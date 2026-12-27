@@ -1,28 +1,43 @@
 // 하루 안내 화면 안의 지도(시안). 종이 지도 한 장 위에 갈 길, 손님의 점, 목적지 사진을 그린다.
 // 손님의 위치는 이 파일 밖으로 나가지 않는다: 점을 그리고 남은 길을 재는 데만 쓰고, 저장하거나 보내지 않는다.
+import type { LngLat } from '@/lib/maps/streetWay';
 import { make, mix, setStyle } from './engine';
+import type { MapBase } from './mapBase';
 
-export type LngLat = [number, number];
-export interface MapSheet { src: string; w: number; h: number; sw: LngLat; ne: LngLat; /** 바깥을 채우는 넓은 지도. */ wide?: { src: string; sw: LngLat; ne: LngLat }; labels: { at: LngLat; text: string; kind: 'place' | 'station' | 'water' }[] }
-export interface MapPart { kind: 'walk' | 'subway' | 'bus' | 'car'; path: LngLat[]; color?: string; /** 지금 할 일 한 줄. */ now?: string }
-export interface MapRoute { sheet: MapSheet; parts: MapPart[]; others?: { at: LngLat; done: boolean }[] }
+export type { LngLat };
+export interface MapPart {
+  kind: 'walk' | 'subway' | 'bus' | 'car';
+  path: LngLat[];
+  color?: string;
+  /** 진짜 길을 몰라 곧게 이은 조각. 점선으로 그린다. */
+  rough?: boolean;
+}
+/** 손님의 자리. p 는 길에서 온 만큼(0~1). */
+export interface MapSpot { p: number; at: LngLat; /** 길에서 벗어나 있다. */ off: boolean }
 
 interface Pt { x: number; y: number }
 interface Cam extends Pt { k: number; tilt: number; turn: number; ax: number; ay: number }
-const DEPTH = 760;
+/** 이 확대 단계의 px 를 자로 쓴다(k = 1). */
+const ZOOM = 15;
+const WORLD = 512 * 2 ** ZOOM;
+/** 기울인 지도의 원근. MapLibre 의 카메라는 화면 높이의 1.5배 거리에서 본다(세로 시야각 36.87도). */
+const depthOf = (h: number) => h * 1.5;
 const RED = '#c23b2a';
 const GREEN = '#1c6b57';
 
-const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+const worldOf = ([lng, lat]: LngLat): Pt => ({ x: ((lng + 180) / 360) * WORLD, y: ((1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2) * WORLD });
+const lngLatOf = (q: Pt): LngLat => [(q.x / WORLD) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * q.y) / WORLD))) * 180) / Math.PI];
 const nearest = (from: number, to: number) => from + (((to - from + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
 
 export interface LegMapOptions {
-  route: MapRoute;
+  base: MapBase;
+  parts: MapPart[];
+  /** 그날의 다른 곳. */
+  others: { at: LngLat; done: boolean }[];
   /** 점 옆의 말("나"). */
   you: string;
   /** 목적지에 세우는 사진(또는 간판). */
   goal: HTMLElement;
-  font: string;
 }
 export interface LegMap {
   node: HTMLElement;
@@ -34,23 +49,24 @@ export interface LegMap {
   draw: (u: number) => void;
   /** 목적지 사진이 선 만큼. */
   plant: (u: number) => void;
-  /** 손님이 온 만큼(0~1). null 이면 점을 그리지 않는다. */
-  me: (p: number | null, hidden?: boolean) => void;
+  /** 손님의 자리. null 이면 점을 그리지 않는다. weak 는 지하처럼 위치가 잠깐 끊긴 것. */
+  me: (spot: MapSpot | null, weak?: boolean) => void;
+  /** 더 나은 길을 찾았다. */
+  reroute: (parts: MapPart[]) => void;
+  /** 지금 할 조각(번호). 지난 조각은 흐려진다. */
+  focus: (part: number) => void;
   /** 손가락으로 민 만큼(화면 px). 놓으면 돌아온다. */
   pan: (dx: number, dy: number) => void;
-  /** 처음 볼 자리: 하루 전체. */
-  sky: (u: number) => void;
-  /** 온 만큼에 맞는 조각 번호. */
-  partAt: (p: number) => number;
+  /** 길 위에서 이 자리에 가장 가까운 곳. gap 은 길에서 떨어진 거리(m). */
+  locate: (at: LngLat) => { p: number; gap: number; part: number };
   /** 카메라를 바로 제자리로. */
   snap: () => void;
   destroy: () => void;
 }
 
-export function createLegMap({ route, you, goal, font }: LegMapOptions): LegMap {
-  const { sheet } = route;
+export function createLegMap({ base, parts: given, others: rest, you, goal }: LegMapOptions): LegMap {
   const node = make(null, { cls: 'pg-mapwin', attrs: { 'aria-hidden': 'true' } });
-  const image = make(node, { cls: 'pg-map-img', style: { width: sheet.w, height: sheet.h } });
+  node.appendChild(base.node);
   const paper = make(node, { tag: 'canvas', cls: 'pg-map-ink' }) as HTMLCanvasElement;
   const fog = make(node, { cls: 'pg-map-fog' });
   const pin = make(node, { cls: 'pg-map-pin' });
@@ -62,28 +78,31 @@ export function createLegMap({ route, you, goal, font }: LegMapOptions): LegMap 
   make(dot, { cls: 'pg-map-you', text: you });
   const pen = paper.getContext('2d');
 
-  const y0 = mercY(sheet.ne[1]);
-  const y1 = mercY(sheet.sw[1]);
-  const put = ([lng, lat]: LngLat): Pt => ({ x: ((lng - sheet.sw[0]) / (sheet.ne[0] - sheet.sw[0])) * sheet.w, y: ((mercY(lat) - y0) / (y1 - y0)) * sheet.h });
-  if (sheet.wide) {
-    const a = put([sheet.wide.sw[0], sheet.wide.ne[1]]);
-    const b = put([sheet.wide.ne[0], sheet.wide.sw[1]]);
-    make(image, { tag: 'img', cls: 'pg-map-far', style: { left: `${a.x}px`, top: `${a.y}px`, width: `${b.x - a.x}px`, height: `${b.y - a.y}px` }, attrs: { alt: '', src: sheet.wide.src, draggable: 'false' } });
-  }
-  make(image, { tag: 'img', cls: sheet.wide ? 'pg-map-near pg-map-soft' : 'pg-map-near', attrs: { alt: '', src: sheet.src, draggable: 'false' } });
+  // 자의 0 을 길 근처로 옮긴다(큰 수끼리 빼면 화면이 떨린다).
+  const zero = worldOf(given[0].path[0]);
+  const put = (at: LngLat): Pt => { const q = worldOf(at); return { x: q.x - zero.x, y: q.y - zero.y }; };
+  /** 이 근처에서 자 1 이 몇 미터인지. */
+  const metre = (40075016 * Math.cos((given[0].path[0][1] * Math.PI) / 180)) / WORLD;
+  let parts = given;
   // 길을 고르게 나눈 점들. 조각이 바뀌는 자리를 함께 적어 둔다.
-  const line: (Pt & { part: number; d: number })[] = [];
+  let line: (Pt & { part: number; d: number })[] = [];
   let total = 0;
-  route.parts.forEach((part, k) => part.path.map(put).forEach((q, n, all) => {
-    const from = n > 0 ? all[n - 1] : line[line.length - 1];
-    const gap = from ? Math.hypot(q.x - from.x, q.y - from.y) : 0;
-    const cuts = Math.max(1, Math.ceil(gap / 10));
-    for (let c = 1; c <= cuts; c += 1) {
-      const at = from ? { x: mix(from.x, q.x, c / cuts), y: mix(from.y, q.y, c / cuts) } : q;
-      total += gap / cuts;
-      line.push({ ...at, part: k, d: total });
-    }
-  }));
+  function lay(next: MapPart[]) {
+    parts = next;
+    line = [];
+    total = 0;
+    const every = Math.max(10, parts.reduce((sum, part) => sum + part.path.map(put).reduce((d, q, n, all) => (n ? d + Math.hypot(q.x - all[n - 1].x, q.y - all[n - 1].y) : 0), 0), 0) / 400);
+    parts.forEach((part, k) => part.path.map(put).forEach((q, n, all) => {
+      const from = n > 0 ? all[n - 1] : line[line.length - 1];
+      const gap = from ? Math.hypot(q.x - from.x, q.y - from.y) : 0;
+      const cuts = Math.max(1, Math.ceil(gap / every));
+      for (let c = 1; c <= cuts; c += 1) {
+        total += gap / cuts;
+        line.push({ ...(from ? { x: mix(from.x, q.x, c / cuts), y: mix(from.y, q.y, c / cuts) } : q), part: k, d: total });
+      }
+    }));
+  }
+  lay(given);
   const spotAt = (p: number) => {
     const want = Math.min(1, Math.max(0, p)) * total;
     let i = line.findIndex((q) => q.d >= want);
@@ -97,8 +116,7 @@ export function createLegMap({ route, you, goal, font }: LegMapOptions): LegMap 
   const headingAt = (p: number, look: number) => { const a = spotAt(p); const b = spotAt(p + look / total); const c = p + look / total > 1 ? spotAt(1 - look / total) : a; return Math.atan2(b.x - c.x, -(b.y - c.y)); };
   const start = line[0];
   const end = line[line.length - 1];
-  const names = sheet.labels.map((l) => ({ ...put(l.at), text: l.text, kind: l.kind }));
-  const others = (route.others || []).map((o) => ({ ...put(o.at), done: o.done }));
+  const others = rest.map((o) => ({ ...put(o.at), done: o.done }));
 
   let w = 390;
   let h = 400;
@@ -106,9 +124,11 @@ export function createLegMap({ route, you, goal, font }: LegMapOptions): LegMap 
   let e = 0;
   let drawn = 0;
   let planted = 0;
-  let here: number | null = null;
-  let hidden = false;
-  let high = 0;
+  /** 손님의 자리: 알려 준 곳(aimed)으로 점이 미끄러져 간다. */
+  let aimed: (Pt & { p: number; off: boolean }) | null = null;
+  let here: (Pt & { p: number; off: boolean }) | null = null;
+  let weak = false;
+  let now = 0;
   const slide = { x: 0, y: 0 };
   let cam: Cam | null = null;
   let frame = 0;
@@ -124,33 +144,32 @@ export function createLegMap({ route, you, goal, font }: LegMapOptions): LegMap 
     const ys = spun.map((q) => q.y);
     const left = Math.min(...xs); const right = Math.max(...xs); const top = Math.min(...ys); const low = Math.max(...ys);
     const roomW = w - 130;
-    const roomH = Math.max(120, h - inset.top - inset.bottom - 142);
+    const roomH = Math.max(120, h - inset.top - inset.bottom - 142); // 위에는 목적지 사진이 설 자리
     const k = Math.min(1.25, roomW / Math.max(1, right - left), roomH / Math.max(1, low - top));
     const cx = (left + right) / 2; const cy = (top + low) / 2;
     return { x: cx * cos + cy * sin, y: -cx * sin + cy * cos, k, tilt: 0, turn, ax: w / 2, ay: inset.top + 104 + roomH / 2 };
   }
   const goalUp = Math.atan2(end.x - start.x, -(end.y - start.y));
+  const blend = (c: Cam, d: Cam, u: number): Cam => ({ x: mix(c.x, d.x, u), y: mix(c.y, d.y, u), k: Math.exp(mix(Math.log(c.k), Math.log(d.k), u)), tilt: mix(c.tilt, d.tilt, u), turn: mix(c.turn, nearest(c.turn, d.turn), u), ax: mix(c.ax, d.ax, u), ay: mix(c.ay, d.ay, u) });
   function aim(): Cam {
-    const p = here === null ? 0 : here;
-    const a = whole(line, goalUp);
-    const at = spotAt(p);
-    const near: Cam = { x: at.x, y: at.y, k: 1.15, tilt: 50, turn: nearest(goalUp, headingAt(p, 90)), ax: w / 2, ay: inset.top + (h - inset.top - inset.bottom) * 0.72 };
-    const far = high > 0 ? whole([...line, ...others], 0) : a;
-    const blend = (c: Cam, d: Cam, u: number): Cam => ({ x: mix(c.x, d.x, u), y: mix(c.y, d.y, u), k: Math.exp(mix(Math.log(c.k), Math.log(d.k), u)), tilt: mix(c.tilt, d.tilt, u), turn: mix(c.turn, nearest(c.turn, d.turn), u), ax: mix(c.ax, d.ax, u), ay: mix(c.ay, d.ay, u) });
-    const low = blend(a, near, e);
-    return high > 0 ? blend(low, far, high) : low;
+    const all = whole(here && here.off ? [...line, here] : line, goalUp);
+    if (!here) return e > 0 ? blend(all, { ...all, k: all.k * 1.25, tilt: 40 }, e) : all; // 위치를 모르면 커져도 길 전체를 본다
+    const p = here.p;
+    const near: Cam = { x: here.x, y: here.y, k: 1.15, tilt: 50, turn: nearest(goalUp, here.off ? goalUp : headingAt(p, 90)), ax: w / 2, ay: inset.top + (h - inset.top - inset.bottom) * 0.72 };
+    return blend(all, near, e);
   }
   function project(c: Cam, q: Pt): { x: number; y: number; f: number } {
     const dx = (q.x - c.x) * c.k; const dy = (q.y - c.y) * c.k;
     const cos = Math.cos(-c.turn); const sin = Math.sin(-c.turn);
     const X = dx * cos - dy * sin; const Y = dx * sin + dy * cos;
     const t = (c.tilt * Math.PI) / 180;
-    const f = DEPTH / Math.max(40, DEPTH - Y * Math.sin(t));
+    const depth = depthOf(h);
+    const f = depth / Math.max(40, depth - Y * Math.sin(t));
     return { x: c.ax + slide.x + X * f, y: c.ay + slide.y + Y * Math.cos(t) * f, f };
   }
   function paint() {
     const c = cam!;
-    setStyle(image, { transform: `translate(${c.ax + slide.x}px,${c.ay + slide.y}px) perspective(${DEPTH}px) rotateX(${c.tilt}deg) rotate(${-c.turn}rad) scale(${c.k}) translate(${-c.x}px,${-c.y}px)` });
+    base.look({ center: lngLatOf({ x: c.x + zero.x, y: c.y + zero.y }), zoom: ZOOM + Math.log2(c.k), bearing: (c.turn * 180) / Math.PI, pitch: c.tilt, x: c.ax + slide.x, y: c.ay + slide.y, w, h });
     setStyle(fog, { opacity: Math.min(1, c.tilt / 40) });
     if (!pen) return;
     const ratio = paper.width / w;
@@ -160,7 +179,7 @@ export function createLegMap({ route, you, goal, font }: LegMapOptions): LegMap 
     pen.lineJoin = 'round';
     const pts = line.map((q) => ({ ...project(c, q), d: q.d, part: q.part }));
     const reach = drawn * total;
-    const gone = here === null ? -1 : here * total;
+    const gone = here ? here.p * total : -1;
     const run = (from: number, to: number, width: number, color: (part: number) => string, dash: number[] = []) => {
       pen.setLineDash(dash);
       let at = -1;
@@ -185,55 +204,42 @@ export function createLegMap({ route, you, goal, font }: LegMapOptions): LegMap 
       while (stop > 0 && pts[stop].d > to) stop -= 1;
       if (at >= 0 && stop > at) flush(stop);
     };
-    const tint = (part: number) => { const piece = route.parts[part]; return piece.color || (piece.kind === 'car' ? '#2b2a28' : RED); };
+    const tint = (part: number) => { const piece = parts[part]; return (piece.color || (piece.kind === 'car' ? '#2b2a28' : RED)) + (part < now ? '73' : ''); };
     run(0, reach, 17, () => '#2b2a2826');
     run(0, reach, 14, () => '#fffdf8');
-    // 온 길은 도장과 같은 초록 점선, 남은 길은 빨간 단추와 같은 빨강.
+    // 온 길은 도장과 같은 초록 점선, 남은 길은 빨간 단추와 같은 빨강. 진짜 길을 모르는 조각과 차 길은 끊어 그린다.
     if (gone > 0) run(0, Math.min(gone, reach), 6, () => GREEN, [0.1, 11]);
-    run(Math.max(0, gone), reach, 8.5, tint, route.parts[0].kind === 'car' ? [15, 13] : []);
+    parts.forEach((piece, k) => {
+      const first = line.findIndex((q) => q.part === k);
+      const next = line.findIndex((q) => q.part > k);
+      if (first < 0) return;
+      run(Math.max(first > 0 ? line[first - 1].d : 0, gone), Math.min(reach, next < 0 ? total : line[next - 1].d), 8.5, () => tint(k), piece.kind === 'car' || piece.rough ? [15, 13] : []);
+    });
     pen.setLineDash([]);
     // 갈아타는 곳
-    pts.forEach((q, n) => { if (n > 0 && q.d <= reach && q.part !== pts[n - 1].part && route.parts[q.part].kind !== 'car') { pen.beginPath(); pen.arc(q.x, q.y, 8 * q.f, 0, 7); pen.fillStyle = '#fffdf8'; pen.fill(); pen.lineWidth = 4 * q.f; pen.strokeStyle = '#2b2a28'; pen.stroke(); } });
+    pts.forEach((q, n) => { if (n > 0 && q.d <= reach && q.part !== pts[n - 1].part && parts[q.part].kind !== 'car') { pen.beginPath(); pen.arc(q.x, q.y, 8 * q.f, 0, 7); pen.fillStyle = '#fffdf8'; pen.fill(); pen.lineWidth = 4 * q.f; pen.strokeStyle = '#2b2a28'; pen.stroke(); } });
     const s = project(c, start);
     pen.beginPath(); pen.arc(s.x, s.y, 9 * s.f, 0, 7); pen.fillStyle = GREEN; pen.fill(); pen.lineWidth = 4 * s.f; pen.strokeStyle = '#fffdf8'; pen.stroke();
     others.forEach((o) => { const q = project(c, o); pen.beginPath(); pen.arc(q.x, q.y, 7, 0, 7); pen.fillStyle = o.done ? GREEN : '#fffdf8'; pen.fill(); pen.lineWidth = 3; pen.strokeStyle = o.done ? '#fffdf8' : '#8a7a60'; pen.stroke(); });
-    // 이름은 돌려도 똑바로. 겹치면 뒤의 것을 뺀다.
     const g = project(c, end);
-    const taken: [number, number, number, number][] = [[g.x - 46, g.y - 104, g.x + 46, g.y + 10]];
-    if (here !== null) { const m = project(c, spotAt(here)); taken.push([m.x - 26, m.y - 26, m.x + 62, m.y + 26]); }
-    names.forEach((l) => {
-      const q = project(c, l);
-      if (q.f < 0.5 || q.x < -40 || q.x > w + 40 || q.y < inset.top + (route.parts.some((part) => part.now) ? 62 : 12) || q.y > h - inset.bottom + 40) return;
-      const size = l.kind === 'station' ? 13 : 13.5;
-      pen.font = `800 ${size}px ${font}`;
-      const half = pen.measureText(l.text).width / 2 + 4;
-      const box: [number, number, number, number] = [q.x - half, q.y - 9, q.x + half, q.y + 9];
-      if (taken.some((t) => t[0] < box[2] && t[2] > box[0] && t[1] < box[3] && t[3] > box[1])) return;
-      taken.push(box);
-      pen.textAlign = 'center';
-      pen.textBaseline = 'middle';
-      pen.lineWidth = 4.5;
-      pen.strokeStyle = '#f7f1e4';
-      pen.strokeText(l.text, q.x, q.y);
-      pen.fillStyle = l.kind === 'station' ? '#2b59a8' : l.kind === 'water' ? '#4f7f88' : '#5a5042';
-      pen.fillText(l.text, q.x, q.y);
-    });
     const size = mix(1, Math.min(1.25, Math.max(0.6, g.f)), Math.min(1, c.tilt / 30));
     setStyle(pin, { opacity: planted > 0.02 ? 1 : 0, transform: `translate(${g.x}px,${g.y}px) scale(${size * planted})` });
-    if (here === null) setStyle(dot, { opacity: 0 });
-    else {
-      const m = project(c, spotAt(here));
-      const face = headingAt(here, 40) - c.turn;
-      setStyle(dot, { opacity: 1, transform: `translate(${m.x}px,${m.y}px)` });
-      setStyle(beam, { transform: `rotate(${face}rad)`, opacity: hidden ? 0 : 1 });
-      dot.classList.toggle('pg-map-lost', hidden);
-    }
+    if (!here) { setStyle(dot, { opacity: 0 }); return; }
+    const m = project(c, here);
+    setStyle(dot, { opacity: 1, transform: `translate(${m.x}px,${m.y}px)` });
+    setStyle(beam, { transform: `rotate(${headingAt(here.p, 40) - c.turn}rad)`, opacity: weak || here.off ? 0 : 1 });
+    dot.classList.toggle('pg-map-lost', weak);
   }
-  function tick(now: number) {
+  function tick(at: number) {
     frame = 0;
     if (closed) return;
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
-    last = now;
+    const dt = Math.min(0.1, Math.max(0, (at - last) / 1000));
+    last = at;
+    if (here && aimed) {
+      const v = 1 - Math.exp(-dt * 4);
+      here = { x: mix(here.x, aimed.x, v), y: mix(here.y, aimed.y, v), p: mix(here.p, aimed.p, v), off: aimed.off };
+      if (!here.off) { const on = spotAt(here.p); here.x = on.x; here.y = on.y; }
+    }
     const want = aim();
     if (!cam) cam = want;
     // 카메라는 살짝 늦게 따라온다.
@@ -241,7 +247,8 @@ export function createLegMap({ route, you, goal, font }: LegMapOptions): LegMap 
     const old = cam;
     cam = { x: mix(old.x, want.x, u), y: mix(old.y, want.y, u), k: mix(old.k, want.k, u), tilt: mix(old.tilt, want.tilt, u), turn: mix(old.turn, nearest(old.turn, want.turn), 1 - Math.exp(-dt * 3.2)), ax: mix(old.ax, want.ax, u), ay: mix(old.ay, want.ay, u) };
     paint();
-    const still = Math.hypot(cam.x - want.x, cam.y - want.y) * cam.k < 0.2 && Math.abs(cam.k - want.k) < 0.001 && Math.abs(cam.tilt - want.tilt) < 0.05 && Math.abs(nearest(cam.turn, want.turn) - cam.turn) < 0.001 && Math.abs(cam.ay - want.ay) < 0.2;
+    const still = Math.hypot(cam.x - want.x, cam.y - want.y) * cam.k < 0.2 && Math.abs(cam.k - want.k) < 0.001 && Math.abs(cam.tilt - want.tilt) < 0.05 && Math.abs(nearest(cam.turn, want.turn) - cam.turn) < 0.001 && Math.abs(cam.ay - want.ay) < 0.2
+      && (!here || !aimed || (Math.abs(here.p - aimed.p) * total < 0.3 && Math.hypot(here.x - aimed.x, here.y - aimed.y) < 0.5));
     if (!still) wake();
   }
   function wake() { if (!frame && !closed) { if (!last) last = performance.now(); frame = requestAnimationFrame(tick); } }
@@ -262,11 +269,28 @@ export function createLegMap({ route, you, goal, font }: LegMapOptions): LegMap 
     grow(u) { e = u; touch(); },
     draw(u) { drawn = u; touch(); },
     plant(u) { planted = u; touch(); },
-    me(p, away = false) { here = p; hidden = away; touch(); },
+    me(spot, away = false) {
+      weak = away;
+      aimed = spot ? { ...(spot.off ? put(spot.at) : spotAt(spot.p)), p: spot.p, off: spot.off } : null;
+      if (!here || !aimed) here = aimed ? { ...aimed } : null;
+      touch();
+    },
+    reroute(next) { lay(next); if (aimed) { aimed = null; here = null; } touch(); },
+    focus(part) { now = part; touch(); },
     pan(dx, dy) { slide.x = dx; slide.y = dy; if (cam) paint(); },
-    sky(u) { high = u; touch(); },
-    partAt: (p) => spotAt(p).part,
+    locate(at) {
+      const q = put(at);
+      let best = { gap: Infinity, d: 0, part: 0 };
+      for (let i = 1; i < line.length; i += 1) {
+        const a = line[i - 1]; const b = line[i];
+        const dx = b.x - a.x; const dy = b.y - a.y; const size = dx * dx + dy * dy;
+        const u = size ? Math.min(1, Math.max(0, ((q.x - a.x) * dx + (q.y - a.y) * dy) / size)) : 0;
+        const gap = Math.hypot(q.x - a.x - dx * u, q.y - a.y - dy * u);
+        if (gap < best.gap) best = { gap, d: mix(a.d, b.d, u), part: b.part };
+      }
+      return { p: total ? best.d / total : 1, gap: best.gap * metre, part: best.part };
+    },
     snap() { cam = aim(); paint(); },
-    destroy() { closed = true; if (frame) cancelAnimationFrame(frame); node.remove(); },
+    destroy() { closed = true; if (frame) cancelAnimationFrame(frame); base.destroy(); node.remove(); },
   };
 }

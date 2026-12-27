@@ -2,6 +2,7 @@
 // 원칙: 모르는 값은 null 이거나 뺀다. 잰 시간이 아니면 estimated. 어떤 플랜이 와도 던지지 않는다.
 import { isAirportStop } from '@/lib/airportStop.js';
 import { sanitizeStopName } from '@/lib/sanitizeName';
+import { chunkPath } from '@/lib/routeSegments';
 import { isSameSpot } from '@/lib/sameSpot';
 import { canonicalCityDisplayName, resolveUiCityKey } from '../../../../api/_shared/cityResolver.js';
 import { describeDietaryEvidence } from '../../../../api/_shared/dietary-evidence-notes.js';
@@ -11,7 +12,7 @@ import { DEV_INSTRUCTION_RE, isMeasuredTransitSource } from '../lib/transitArrow
 import type { PlanDocument } from '../types';
 import { GUIDE_COPY } from './copy';
 import { googleUrl, naverUrl, type MapSpot } from './mapLinks';
-import type { GuideAct, GuideDay, GuideKind, GuideLang, GuideLeg, GuideMode, GuidePlace, GuidePlan, GuideStep } from './types';
+import type { GuideAct, GuideDay, GuideKind, GuideLang, GuideLeg, GuideMode, GuidePlace, GuidePlan, GuideStep, GuideWay } from './types';
 
 type Raw = Record<string, unknown>;
 const isRaw = (v: unknown): v is Raw => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -226,6 +227,37 @@ function buildSteps(value: unknown, lang: GuideLang): GuideStep[] {
   return ends.length <= MAX_STEPS ? ends : steps.filter((s) => s.kind !== 'walk');
 }
 
+type Spot = [number, number];
+/** 저장된 [위도, 경도] 길을 지도가 쓰는 [경도, 위도] 로. 한국 밖의 점이 하나라도 있으면 쓰지 않는다. */
+function pathOf(value: unknown): Spot[] | null {
+  const pairs = chunkPath(value);
+  return pairs && pairs.every(([lat, lng]) => pointOf(lat, lng)) ? pairs.map(([lat, lng]): Spot => [lng, lat]) : null;
+}
+const spotAt = (value: unknown): Spot | null => { const p = pointOf(raw(value).lat, raw(value).lng); return p ? [p.lng, p.lat] : null; };
+
+/** 지도에 그릴 길 조각들. 타는 조각은 하나도 빼지 않는다. */
+function buildWays(value: unknown, lang: GuideLang): GuideWay[] {
+  const ways: GuideWay[] = [];
+  for (const step of list(value).filter(isRaw)) {
+    const kind = step.mode === 'subway' || step.mode === 'bus' || step.mode === 'walk' ? step.mode : null;
+    if (!kind) continue;
+    const path = pathOf(step.path);
+    const color = plainText(step.routeColor);
+    ways.push({
+      kind,
+      line: kind === 'walk' ? null : kind === 'bus' ? plainText(step.busNo) || null : lineLabel(step, lang),
+      color: kind !== 'walk' && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : null,
+      from: kind === 'walk' ? null : stationLabel(step, 'from', lang),
+      to: kind === 'walk' ? null : stationLabel(step, 'to', lang),
+      exit: kind === 'walk' ? null : exitNumber(step.toExit),
+      path,
+      start: path ? path[0] : spotAt(step.fromPoint),
+      end: path ? path[path.length - 1] : spotAt(step.toPoint),
+    });
+  }
+  return ways;
+}
+
 function links(mode: GuideMode, from: MapSpot | null, to: MapSpot | null): Pick<GuideLeg, 'naverUrl' | 'googleUrl'> {
   if (!to) return { naverUrl: null, googleUrl: null };
   const same = from && from.lat !== null && from.lng !== null && to.lat !== null && to.lng !== null
@@ -246,11 +278,14 @@ function buildLeg(value: unknown, from: MapSpot | null, to: MapSpot | null, lang
   // 좌표도 없이 25분으로 채운 값은 짐작도 아니다.
   const blind = leg._blind_fallback === true || leg.source === 'blind_25_no_coords';
   const minutes = mode === 'none' || blind ? null : positive(leg.est_min);
+  const start = from && to && from.lat !== null && from.lng !== null ? pointOf(from.lat, from.lng) : null;
   return {
     mode,
     minutes,
     estimated: mode !== 'none' && !isMeasuredTransitSource(leg.source),
     steps: mode === 'transit' ? buildSteps(leg.steps_detail, lang) : [],
+    ...(start ? { start: [start.lng, start.lat] as Spot } : {}),
+    ...(start && (mode === 'transit' || mode === 'walk') ? { ways: buildWays(leg.steps_detail, lang) } : {}),
     ...links(mode, from, to),
     fromHere: links('transit', null, to),
     train: null,
@@ -311,10 +346,18 @@ function displayName(stop: Raw, lang: GuideLang): string {
   if (lang === 'ko' && HANGUL.test(koreanName(stop))) return koreanName(stop);
   return plainText(sanitizeStopName(firstText(...NAME_FIELDS.map((f) => stop[f])), lang));
 }
+/** 한글 이름만 남긴다. 다만 "BIFF 광장", "해운대 SEA LIFE" 처럼 이름의 일부인 큰 글자 낱말은 두고, 덧붙인 로마자 이름("경복궁 Gyeongbokgung")만 뺀다. */
+function koreanPart(text: string): string {
+  const cut = plainText(sanitizeStopName(text, 'ko'));
+  if (/[|/ㅣ│]/.test(text) || !HANGUL.test(cut)) return cut;
+  const words = text.split(' ').filter((word) => !/[A-Za-z]/.test(word) || HANGUL.test(word) || /^[A-Z][A-Z0-9&'.-]{1,9}$/.test(word));
+  const kept = words.join(' ');
+  return /[A-Z]{2}/.test(kept) && kept !== cut && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(kept) ? kept : cut;
+}
 function koreanName(stop: Raw): string {
   const names = ['name', 'name_ko', 'display_name'].map((field) => plainText(stop[field])).filter(Boolean);
   const korean = names.find((n) => HANGUL.test(n));
-  return korean ? plainText(sanitizeStopName(korean, 'ko')) : names[0] || '';
+  return korean ? koreanPart(korean) : names[0] || '';
 }
 
 const koreanAddress = (...values: unknown[]): string | null => values.map(plainText).find((a) => HANGUL.test(a)) || null;

@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+/** 화면 안 지도(반반 지도, 밀어 올리는 큰 지도)의 눌러 보기 검사. 지도 엔진과 위치는 가짜이고, 자료는 모두 지어낸 것이다. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GUIDE_COPY } from '../../src/pages/PlanDetailPage/guide/copy';
+import { mountGuide, type GuideMaps } from '../../src/pages/PlanDetailPage/guide/view';
+import type { Fix, NoFix } from '../../src/pages/PlanDetailPage/guide/whereAmI';
+import type { GuideLang, GuideLeg, GuidePlace, GuidePlan } from '../../src/pages/PlanDetailPage/guide/types';
+import type { LngLat } from '../../src/lib/maps/streetWay';
+
+const at = (x: number, y: number): LngLat => [126.98 + x * 0.001, 37.57 + y * 0.001];
+const place = (key: string, x: number, y: number, more: Partial<GuidePlace> = {}): GuidePlace => ({
+  key, kind: 'place', act: 'see', name: `Place ${key}`, short: `Place ${key}`, nameKo: `장소 ${key}`, time: null, until: null, lat: at(x, y)[1], lng: at(x, y)[0],
+  addressKo: '서울특별시 지어낸로 1', photo: null, rows: [], more: [], alert: null, say: null, ...more,
+});
+const leg = (more: Partial<GuideLeg> = {}): GuideLeg => ({ mode: 'walk', minutes: 10, estimated: false, steps: [], naverUrl: 'https://map.naver.com/p/search/a', googleUrl: 'https://www.google.com/maps/search/?api=1&query=a', fromHere: { naverUrl: null, googleUrl: null }, train: null, ...more });
+const way = { kind: 'subway' as const, line: '3', color: '#ef7c1c', from: 'Anguk', to: 'Jongno', exit: '8', path: [at(6, 6), at(10, 10)], start: at(6, 6), end: at(10, 10) };
+const walk = { kind: 'walk' as const, line: null, color: null, from: null, to: null, exit: null, path: null, start: null, end: null };
+function trip(lang: GuideLang = 'en'): GuidePlan {
+  return { planId: 'invented', lang, days: [{
+    index: 0, date: null, title: 'Day one', label: 'Day 1',
+    places: [place('a', 5, 5), place('b', 12, 12), place('c', 20, 14), place('d', 21, 15, { lat: null, lng: null })],
+    legs: [leg({ start: at(0, 0) }), leg({ mode: 'transit', minutes: 25, start: at(5, 5), ways: [walk, way, walk], steps: [{ kind: 'walk', line: null, color: null, from: null, to: null, exit: null, minutes: 2 }, { kind: 'subway', line: '3', color: '#ef7c1c', from: 'Anguk', to: 'Jongno', exit: '8', minutes: 9 }, { kind: 'walk', line: null, color: null, from: null, to: null, exit: null, minutes: 2 }] }), leg({ mode: 'ride', start: at(12, 12) }), leg()],
+    home: null,
+  }] };
+}
+const tick = (ms = 0) => new Promise((done) => { setTimeout(done, ms); });
+let root: HTMLElement;
+let view: { destroy: () => void } | null = null;
+let onFix: ((fix: Fix) => void) | null = null;
+let onNone: ((why: NoFix) => void) | null = null;
+const calls = { base: 0, gone: 0, stopped: 0, warm: 0 };
+let wanted = false;
+const $ = (sel: string) => root.querySelector<HTMLElement>(sel);
+const go = async () => { root.querySelector<HTMLElement>('.pg-ui .pg-go')!.click(); await tick(2); };
+const words = GUIDE_COPY.en.map;
+const maps = (): GuideMaps => ({
+  base: () => { calls.base += 1; const node = document.createElement('div'); return { node, look() {}, destroy() { calls.gone += 1; node.remove(); } }; },
+  warm: () => { calls.warm += 1; },
+  better: async (steps) => steps,
+  watch: (a, b) => { onFix = a; onNone = b; wanted = true; return () => { calls.stopped += 1; }; },
+  wants: () => wanted,
+});
+async function mount(lang: GuideLang = 'en', more: Partial<GuideMaps> = {}) {
+  view = mountGuide(root, { guide: trip(lang), who: 'u-me', at: { screen: 'board', day: 0, stop: 0 }, maps: { ...maps(), ...more }, onFullPlan: vi.fn() });
+  await tick();
+}
+const fix = (x: number, y: number, weak = false) => onFix!({ at: at(x, y), weak });
+
+beforeEach(() => {
+  localStorage.clear(); sessionStorage.clear();
+  window.history.replaceState(null, '', '/my-plans/invented');
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: /reduce/.test(query), media: query, addEventListener() {}, removeEventListener() {} }));
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  Object.assign(calls, { base: 0, gone: 0, stopped: 0, warm: 0 });
+  wanted = false; onFix = null; onNone = null;
+  root = document.body.appendChild(document.createElement('section'));
+});
+afterEach(async () => {
+  view?.destroy(); view = null;
+  root.remove();
+  await tick(5);
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
+});
+
+describe('화면 안 지도', () => {
+  it('누르기 전에는 위치를 묻지 않고, 누르면 점이 서고 남은 분이 줄어든다', async () => {
+    await mount();
+    await go();
+    expect($('.pg-map-ask')!.textContent).toBe(words.showMe);
+    expect(onFix).toBeNull();
+    expect(root.querySelectorAll('.pg-ui .pg-go')).toHaveLength(1);
+    $('.pg-map-ask')!.click();
+    expect($('.pg-map-ask')!.textContent).toBe(words.looking);
+    fix(2.6, 2.6);
+    expect($('.pg-map-ask')!.style.visibility).toBe('hidden');
+    expect($('.pg-board')!.textContent).toMatch(/5\s*min/);
+  });
+  it('다 오면 단추의 말이 바뀌고, 다시 멀어지면 돌아온다', async () => {
+    await mount();
+    await go();
+    $('.pg-map-ask')!.click();
+    fix(5, 5);
+    expect($('.pg-go-label')!.textContent).toBe(words.near);
+    fix(4.4, 4.4);
+    expect($('.pg-go-label')!.textContent).toBe(words.near);
+    fix(2, 2);
+    expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
+    expect($('.pg-go-hot')).toBeNull();
+  });
+  it('흐린 자리로는 다 왔다고 하지 않는다', async () => {
+    await mount();
+    await go();
+    $('.pg-map-ask')!.click();
+    fix(5, 5, true);
+    expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
+  });
+  it('아직 먼 나라에 있으면 점을 놓지 않고 한 번만 알려 준다', async () => {
+    await mount();
+    await go();
+    $('.pg-map-ask')!.click();
+    onFix!({ at: [-0.1, 51.5], weak: false });
+    expect(root.textContent).toContain(words.far);
+    expect($('.pg-board')!.textContent).toMatch(/10\s*min/);
+  });
+  it('거절하면 막히지 않고 말해 주고, 단추로 다시 켤 수 있다', async () => {
+    await mount();
+    await go();
+    $('.pg-map-ask')!.click();
+    onNone!('denied');
+    expect(root.textContent).toContain(words.denied);
+    expect($('.pg-map-ask')!.style.visibility).toBe('visible');
+    await go();
+    expect($('h1')!.textContent).toContain('Place a');
+  });
+  it('지하철은 할 일을 하나씩 보여 주고, 누르면 다음 할 일, 위치를 켜면 저절로 넘어간다', async () => {
+    await mount();
+    await go(); await go(); await go();
+    const plate = () => $('.pg-map-now')!.textContent || '';
+    expect(plate()).toContain('1/3');
+    expect(plate()).toContain('Anguk');
+    $('.pg-map-now')!.click();
+    expect(plate()).toContain('2/3');
+    expect(plate()).toMatch(/Anguk . Jongno/);
+    $('.pg-map-ask')!.click();
+    fix(11.5, 11.5);
+    expect(plate()).toContain('3/3');
+    expect(plate()).toContain('Place b');
+  });
+  it('택시는 종이가 먼저이고, 단추를 누르면 화면 안 지도가 열린다. 지도 앱은 그 안에 있다', async () => {
+    await mount();
+    for (let k = 0; k < 5; k += 1) await go();
+    expect($('.pg-slip-name')!.textContent).toBe('장소 c');
+    expect($('.pg-map-main')!.textContent).toBe(words.ridingMap);
+    $('.pg-map-main')!.click();
+    await tick(5);
+    expect($('.pg-map-ask')).not.toBeNull();
+    $('.pg-map-apps')!.click();
+    expect([...root.querySelectorAll<HTMLAnchorElement>('.pg-sheet-act')].map((a) => a.textContent)).toEqual([GUIDE_COPY.en.googleMaps, GUIDE_COPY.en.naverMap]);
+  });
+  it('자리를 모르는 곳으로 가는 길은 지금까지의 표지판 화면이다', async () => {
+    await mount();
+    for (let k = 0; k < 7; k += 1) await go();
+    expect($('.pg-road')).not.toBeNull();
+    expect($('.pg-map-ask')).toBeNull();
+  });
+  it('떠나면 지도와 위치 읽기를 모두 닫는다', async () => {
+    await mount();
+    await go();
+    $('.pg-map-ask')!.click();
+    await go();
+    expect(calls.stopped).toBeGreaterThan(0);
+    await go(); await go();
+    view!.destroy(); view = null;
+    await tick(5);
+    expect(calls.gone).toBe(calls.base);
+  });
+  it('길을 못 찾아도, 지도가 늦어도 단추는 눌린다', async () => {
+    await mount('en', { better: () => new Promise(() => {}) });
+    await go(); await go();
+    expect($('h1')!.textContent).toContain('Place a');
+    view!.destroy(); view = null;
+    await mount('en', { better: async () => { throw new Error('no'); } });
+  });
+  it.each(['en', 'ko', 'ja', 'zh'] as GuideLang[])('%s: 지도 화면의 말이 모두 그 언어로 나온다', async (lang) => {
+    await mount(lang);
+    await go();
+    expect($('.pg-map-ask')!.textContent).toBe(GUIDE_COPY[lang].map.showMe);
+    expect($('.pg-map-apps')!.textContent).toBe(GUIDE_COPY[lang].map.apps);
+    expect($('.pg-map-by')!.textContent).toContain('OpenStreetMap');
+  });
+});

@@ -1,13 +1,17 @@
 // 하루 안내를 페이지에 거는 껍데기. 그림과 움직임은 view.ts, 자료는 model.ts 가 맡는다.
 import { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { canUseWebGL } from '@/lib/maps/mapRules';
 import type { PlanDocument } from '../types';
 import { GUIDE_COPY } from './copy';
+import { betterSteps } from './legParts';
+import { createMapBase, loadPaperMap } from './mapBase';
 import { buildGuidePlan, pickStartDay } from './model';
 import { guidePhotoFor } from './photos';
 import { koreaToday } from './store';
-import { mountGuide, type GuideSpot } from './view';
+import { mountGuide, type GuideMaps, type GuideSpot } from './view';
 import type { GuideLang, GuidePlan } from './types';
+import { wantsPlace, watchPlace } from './whereAmI';
 import './guide.css';
 
 // 우리 사이트가 글꼴을 받는 방식 그대로(Google Fonts, 서비스워커가 저장). 이 화면을 열 때만 받는다.
@@ -54,6 +58,12 @@ function withPhotos(guide: GuidePlan, cities: (string | null)[]): GuidePlan {
   };
 }
 
+/** 화면 안 지도. 지도를 그릴 수 없는 폰은 지금까지의 표지판 화면이다. */
+function mapsFor(lang: GuideLang): GuideMaps | undefined {
+  if (!canUseWebGL()) return undefined;
+  return { base: () => createMapBase(lang), warm: () => { loadPaperMap().catch(() => undefined); }, better: betterSteps, watch: watchPlace, wants: wantsPlace };
+}
+
 export interface PlanGuideProps {
   plan: PlanDocument;
   planId: string;
@@ -89,7 +99,7 @@ export default function PlanGuide({ plan, planId, language, who, onFullPlan }: P
     void loadFonts(current.lang).then(() => {
       if (gone) return;
       const at = spot.current || { screen: 'board' as const, day: startDay(dayKey(who, planId), current), stop: 0 };
-      view = mountGuide(root, { guide: current, who, at, onMove: (next) => { spot.current = next; lastDay.set(dayKey(who, planId), { day: next.day, on: koreaToday() }); }, onFullPlan: () => full.current() });
+      view = mountGuide(root, { guide: current, maps: mapsFor(current.lang), who, at, onMove: (next) => { spot.current = next; lastDay.set(dayKey(who, planId), { day: next.day, on: koreaToday() }); }, onFullPlan: () => full.current() });
     }).catch(() => { if (!gone) full.current(); }); // 그리다 멈추면 지금까지의 화면으로
     return () => { gone = true; view?.destroy(); };
   }, [same, planId, who]);
