@@ -190,3 +190,24 @@ describe('admin booking lists — booker (form) name/email first (2026-12-11 dec
     expect(Object.fromEntries(rows.map((r: any) => [r.id, r.email]))).toEqual({ 'ORD-1': 'booker@x.com', 'ORD-2': 'cust@x.com', 'ORD-3': 'payer@x.com' });
   });
 });
+
+// 2026-12-27 — 시험 결제 때 목록에 tour_seoul_night 코드가 그대로 나오고 주문 번호가 없어 메일·PayPal 과 견줄 수 없었다.
+describe('admin-all-bookings — 상품 이름과 주문 번호', () => {
+  it('나이트투어는 한국어 이름, 줄 끝에 주문 번호', async () => {
+    seed['bookings/ORD-1'] = paypal({ productType: 'tour_seoul_night' });
+    const { items } = await list();
+    const night = items.find((x: any) => x.id === 'ORD-1');
+    expect(night.label).toBe('서울 나이트투어');
+    expect(night.detail).toMatch(/ · 주문 ORD-1$/);
+    expect(items.find((x: any) => x.id === 'CT-9').detail).toMatch(/주문 CT-9$/);
+  });
+
+  it('손님 화면에 이름이 있는 상품은 관리자 이름도 모두 있다 (새 상품이 코드로 나오지 않게)', async () => {
+    // @ts-expect-error — JavaScript helper
+    const { productDisplayLabel } = await import('../../api/_shared/pricing.js');
+    const ko = (await import('../../src/i18n/locales/ko.json')).default as any;
+    const codes = Object.keys(ko.mypage.productLabels);
+    expect(codes.length).toBeGreaterThan(10);
+    for (const code of codes) expect(productDisplayLabel(code), code).toMatch(/[가-힣]|^AI /);
+  });
+});
