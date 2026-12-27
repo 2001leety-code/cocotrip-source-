@@ -230,6 +230,24 @@ describe('화면 안 지도', () => {
     expect(plate()).toContain('1/3');
     clock.mockRestore();
   });
+  it('타는 곳의 자리를 모르는 길도, 걸어서 못 올 만큼 가면 타는 안내로, 다 오면 마지막 안내로 넘어간다', async () => {
+    const guide = trip();
+    guide.days[0].legs[1].ways = [walk, { ...way, path: null, start: null, end: null }, walk];
+    view = mountGuide(root, { guide, who: 'u-me', at: { screen: 'board', day: 0, stop: 0 }, maps: maps(), onFullPlan: vi.fn() });
+    await tick();
+    await go(); await go(); await go();
+    const plate = () => $('.pg-map-now')!.textContent || '';
+    $('.pg-map-ask')!.click();
+    fix(5.5, 5.5); fix(6.5, 6.5); // 걸어서 2분인 역까지
+    expect(plate()).toContain('1/3');
+    fix(9, 9, true); // 흐린 위치로는 넘기지 않는다
+    expect(plate()).toContain('1/3');
+    fix(9, 9);
+    expect(plate()).toContain('2/3');
+    fix(11.9, 11.9);
+    expect(plate()).toContain('3/3');
+    expect($('.pg-go')!.textContent).toContain(words.near);
+  });
   it('길을 다시 그린 것은 새 위치로 세지 않고, 다른 앱에 다녀오면 전의 자리를 잊는다', async () => {
     let found: () => void = () => {};
     await mount('en', { better: (steps) => new Promise((done) => { found = () => done(steps.map((step) => ({ ...step, rough: false }))); }) });

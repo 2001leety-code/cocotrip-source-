@@ -32,6 +32,9 @@ const PEEK_MS = 8000;
 const THERE_M = 50;
 /** 위치의 오차가 이보다 크면 다 왔는지 모른다. 바로 옆으로 가는 길에서는 더 또렷해야 한다. */
 const SURE_M = 65;
+/** 1분에 가장 빨리 걷는 거리와, 그보다 더 가야 탄 것으로 보는 거리(m). */
+const WALK_M = 100;
+const AWAY_M = 200;
 /** 진짜 길을 이만큼(초) 기다리고, 늦으면 곧은 점선부터 그린다. */
 const ROUTE_WAIT_S = 2.5;
 const TAPES = [[34, 58, -6], [58, 70, 3], [50, 52, -9], [22, 64, 5], [66, 56, -3], [40, 72, 8]];
@@ -740,6 +743,12 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
         haptic('success');
         void tween(0.5, (u) => map.plant(1 + 0.18 * Math.sin(u * Math.PI)), EASE.line);
       } else if (there && near > thereM * (thereM < THERE_M ? 1.6 : 2)) arrived(false);
+      // 타는 곳의 자리를 몰라도, 걸어서는 못 올 만큼 멀어졌으면 이미 탄 것이고 다 왔으면 마지막 할 일이다. 그 사이는 손님이 눌러서 본다.
+      if (!placed && tasks.length > 1 && !fix.weak && !held && performance.now() - peeked > PEEK_MS) {
+        const first = leg.steps[0];
+        if (there) doing(tasks.length - 1);
+        else if (task === 0 && first.kind === 'walk' && metres(fix.at, given[0].path[0]) > (first.minutes || 0) * WALK_M + AWAY_M + (fix.error || 0)) doing(1);
+      }
     };
     const off = () => { stopWatch?.(); stopWatch = null; lastFix = null; track.lost(); noDot(); asking(words.showMe); };
     const watch = () => {
