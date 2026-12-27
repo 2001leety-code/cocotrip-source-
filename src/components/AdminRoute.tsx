@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/hooks/useAuth';
 import { signInWithGoogle } from '@/lib/firebase-auth';
+import { OwnerGuard } from '@/components/OwnerGuard';
 
 // 손님의 첫 화면이 받는 파일에 관리 메뉴가 섞이지 않게 관리 화면을 열 때만 받는다.
 const AdminBottomNav = lazy<ComponentType>(() => import('@/components/admin/AdminBottomNav').then((m) => ({ default: m.AdminBottomNav }), () => ({ default: () => null }))); // 못 받아도 화면은 연다
@@ -99,12 +100,13 @@ export function AdminRoute({ children }: { children: ReactNode }) {
   }
 
   return (
+    // 기기 잠금이 켜져 있으면 등록한 기기에서 지문을 대기 전까지 안의 화면을 그리지 않는다.
     // translate="no": 브라우저 자동 번역이 글자를 바꿔 화면이 멈추던 일(removeChild)을 모든 관리 화면에서 막는다.
     // 아래 메뉴가 화면 끝을 가리지 않도록 폰에서만 자리를 비운다.
-    <div translate="no" className="admin-shell bg-[#111318] [color-scheme:dark] max-md:pb-[calc(56px+env(safe-area-inset-bottom))] max-md:[&>.min-h-screen]:min-h-[calc(100dvh-56px-env(safe-area-inset-bottom))]">
+    <OwnerGuard user={user}><div translate="no" className="admin-shell bg-[#111318] [color-scheme:dark] max-md:pb-[calc(56px+env(safe-area-inset-bottom))] max-md:[&>.min-h-screen]:min-h-[calc(100dvh-56px-env(safe-area-inset-bottom))]">
       {children}
       <Suspense fallback={null}><AdminBottomNav /></Suspense>
-    </div>
+    </div></OwnerGuard>
   );
 }
 

@@ -1,0 +1,209 @@
+// 기기 잠금: 등록한 기기에서 본인 확인을 한 로그인만 운영자로 본다.
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FRESH_MS, IDLE_MS, LONGEST_MS, createControlKeys } from '../../api/_shared/control-keys.js';
+import { CONTROL_LOCKED, checkControlLock, controlClosedFor, forgetLockState } from '../../api/_shared/control-lock.js';
+import { lockDb } from './helpers/lockDb';
+import { SoftKey, type SoftKeyOptions } from './helpers/softKey';
+
+const T0 = Date.UTC(2026, 11, 27, 9);
+const ORIGIN = 'https://cocotripkr.com';
+const req = { headers: { host: 'cocotripkr.com' } };
+const phoneInfo = { kind: 'phone', model: 'SM-S918N' };
+
+function world() {
+  const store = lockDb();
+  const told: string[] = [];
+  const env: Record<string, string> = { CONTROL_LOCK_ENABLED: 'true', CONTROL_LOCK_SETUP_UNTIL: new Date(T0 + 30 * 60_000).toISOString(), VERCEL_ENV: 'production' };
+  const w = {
+    ...store, told, env, at: T0,
+    keys: createControlKeys({ db: store.db, env, now: () => w.at, mintToken: async (_uid: string, claims: { ctl: string }) => claims.ctl, alert: async (text: string) => { told.push(text); } } as never),
+    check: (owner: object) => checkControlLock(owner, { env, loadDb: () => store.db, now: () => w.at } as never),
+    /** 등록하고 그 브라우저의 로그인(ctl 이 든 표)을 돌려준다. */
+    async register(owner: { uid: string; ctl?: string }, key: SoftKey, code?: string, how: Partial<SoftKeyOptions> = {}, device: object = phoneInfo) {
+      const { id, options } = await w.keys.registerStart(owner, req, code ? { code } : {});
+      const done = await w.keys.registerFinish(owner, req, { id, response: key.register(options, { origin: ORIGIN, ...how }), device });
+      return { uid: owner.uid, ctl: done.customToken || owner.ctl };
+    },
+    async unlock(owner: { uid: string; ctl?: string }, key: SoftKey, how: Partial<SoftKeyOptions> = {}) {
+      const { id, options } = await w.keys.unlockStart(owner, req);
+      const done = await w.keys.unlockFinish(owner, req, { id, response: key.sign(options, { origin: ORIGIN, ...how }) });
+      return { uid: owner.uid, ctl: done.customToken || owner.ctl };
+    },
+    /** 폰 등록, 비상 번호, 켜기까지 */
+    async ready() {
+      const key = new SoftKey();
+      const phone = await w.register({ uid: 'me' }, key);
+      const { codes } = await w.keys.makeCodes(phone);
+      await w.keys.confirmCodes(phone, { code: codes[0] });
+      await w.keys.turnOn(phone);
+      return { key, phone, codes };
+    },
+  };
+  return w;
+}
+const code = (work: Promise<unknown>) => work.then(() => 'ok', (error) => error.code || String(error));
+
+beforeEach(() => forgetLockState());
+
+describe('켜기 전', () => {
+  it('환경값이 없으면 아무것도 읽지 않고 예전처럼 통과한다', async () => {
+    const { db, reads } = lockDb();
+    expect(await checkControlLock({ uid: 'me' }, { env: {}, loadDb: () => db } as never)).toEqual({ ok: true });
+    expect(await controlClosedFor({}, { env: {}, loadDb: () => db } as never)).toBe(false);
+    expect(await createControlKeys({ db, env: {} } as never).status({ uid: 'me' })).toEqual({ enabled: false });
+    expect(reads).toEqual([]);
+  });
+  it('환경값만 켜고 잠금을 안 켰으면 구글 로그인으로 열린다', async () => {
+    const w = world();
+    expect((await w.check({ uid: 'me' })).ok).toBe(true);
+  });
+  it('첫 등록은 정한 시간에, 한 기기만 된다', async () => {
+    const w = world();
+    w.at = T0 + 31 * 60_000;
+    expect(await code(w.keys.registerStart({ uid: 'me' }, req, {}))).toBe('NOT_ALLOWED');
+    w.at = T0;
+    const [a, b] = [new SoftKey(), new SoftKey()];
+    const both = await Promise.all([w.keys.registerStart({ uid: 'me' }, req, {}), w.keys.registerStart({ uid: 'me' }, req, {})]);
+    const ends = await Promise.all([a, b].map((key, i) => code(w.keys.registerFinish({ uid: 'me' }, req, { id: both[i].id, response: key.register(both[i].options, { origin: ORIGIN }), device: phoneInfo }))));
+    expect(ends.sort()).toEqual(['NOT_ALLOWED', 'ok']);
+    expect(await code(w.keys.registerStart({ uid: 'me' }, req, {}))).toBe('NOT_ALLOWED');
+  });
+  it('첫 등록을 하루 넘게 열어 둔 값은 듣지 않는다', async () => {
+    const w = world();
+    w.env.CONTROL_LOCK_SETUP_UNTIL = new Date(T0 + 48 * 3600_000).toISOString();
+    expect(await code(w.keys.registerStart({ uid: 'me' }, req, {}))).toBe('NOT_ALLOWED');
+  });
+  it('비상 번호를 종이에 적어 보기 전에는 켜지지 않는다', async () => {
+    const w = world();
+    const phone = await w.register({ uid: 'me' }, new SoftKey());
+    expect(await code(w.keys.turnOn(phone))).toBe('NO_CODES');
+    await w.keys.makeCodes(phone);
+    expect(await code(w.keys.turnOn(phone))).toBe('NO_CODES');
+    expect(await code(w.keys.confirmCodes(phone, { code: '000000000000' }))).toBe('WRONG_CODE');
+  });
+});
+
+describe('본인 확인', () => {
+  it('지문을 안 댄 답, 다른 사이트의 답, 다른 열쇠의 답은 받지 않는다', async () => {
+    const w = world();
+    const { key, phone } = await w.ready();
+    expect(await code(w.unlock(phone, key, { verified: false }))).toBe('NOT_VERIFIED');
+    expect(await code(w.unlock(phone, key, { origin: 'https://cocotripkr.com.evil.example' }))).toBe('NOT_VERIFIED');
+    expect(await code(w.unlock(phone, new SoftKey()))).toBe('UNKNOWN_DEVICE');
+    expect(await code(w.register(phone, new SoftKey(), undefined, { verified: false }))).toBe('NOT_VERIFIED');
+  });
+  it('물음 하나는 한 번만, 물은 사람에게만 쓴다', async () => {
+    const w = world();
+    const { key, phone } = await w.ready();
+    const { id, options } = await w.keys.unlockStart(phone, req);
+    const response = key.sign(options, { origin: ORIGIN });
+    expect(await code(w.keys.unlockFinish({ uid: 'someone' }, req, { id, response }))).not.toBe('ok');
+    const again = await w.keys.unlockStart(phone, req);
+    const good = key.sign(again.options, { origin: ORIGIN });
+    expect(await code(w.keys.unlockFinish(phone, req, { id: again.id, response: good }))).toBe('ok');
+    expect(await code(w.keys.unlockFinish(phone, req, { id: again.id, response: good }))).toBe('TRY_AGAIN');
+  });
+  it('구글 로그인만 있으면 막히고, 연 브라우저만 통과한다', async () => {
+    const w = world();
+    const { phone } = await w.ready();
+    expect(await w.check({ uid: 'me' })).toEqual({ ok: false, status: 403, error: CONTROL_LOCKED });
+    expect((await w.check({ uid: 'other', ctl: phone.ctl })).ok).toBe(false);
+    expect((await w.check(phone)).ok).toBe(true);
+    const shown = await w.keys.status({ uid: 'me' });
+    expect(shown).toMatchObject({ on: true, open: false, deviceCount: 1 });
+    expect(shown).not.toHaveProperty('devices');
+  });
+  it('안 쓰면 닫히고, 쓰고 있어도 반나절이 지나면 다시 묻는다', async () => {
+    const w = world();
+    const { key, phone } = await w.ready();
+    w.at += IDLE_MS + 1;
+    expect((await w.check(phone)).ok).toBe(false);
+    expect(await w.keys.touch(phone)).toMatchObject({ open: false });
+    const start = w.at;
+    await w.unlock(phone, key);
+    while (w.at < start + LONGEST_MS - 5 * 60_000) { w.at += 5 * 60_000; expect(await w.keys.touch(phone)).toMatchObject({ open: true }); }
+    w.at = start + LONGEST_MS + 1;
+    expect((await w.check(phone)).ok).toBe(false);
+    expect(await w.keys.touch(phone)).toMatchObject({ open: false });
+  });
+  it('켜져 있는데 못 읽으면 막는다', async () => {
+    const w = world();
+    expect(await checkControlLock({ uid: 'me' }, { env: w.env, loadDb: () => null } as never)).toMatchObject({ ok: false, status: 503 });
+    expect(await controlClosedFor({ headers: {} }, { env: w.env, loadDb: () => { throw new Error('down'); } } as never)).toBe(true);
+  });
+});
+
+describe('바꾸는 일은 방금 지문을 댔을 때만', () => {
+  it('기기 더하기, 빼기, 번호 만들기, 켜고 끄기', async () => {
+    const w = world();
+    const { key, phone } = await w.ready();
+    w.at += FRESH_MS + 1;
+    for (const work of [() => w.keys.pair(phone), () => w.keys.makeCodes(phone), () => w.keys.remove(phone, { deviceId: key.id }), () => w.keys.turnOff(phone), () => w.keys.turnOff({ uid: 'me' })]) expect(await code(work())).toBe('PROVE');
+    await w.unlock(phone, key);
+    expect(await code(w.keys.turnOff(phone))).toBe('ok');
+  });
+  it('새 기기 번호는 한 번만 쓰고, 다섯 번 틀리면 없어지고, 10분이 지나면 안 된다', async () => {
+    const w = world();
+    const { key, phone } = await w.ready();
+    const pc = { uid: 'me' };
+    const first = await w.keys.pair(phone);
+    for (let i = 0; i < 5; i += 1) expect(await code(w.keys.registerStart(pc, req, { code: first.code === '00000000' ? '11111111' : '00000000' }))).toBe(i < 4 ? 'WRONG_CODE' : 'NO_CODE');
+    expect(await code(w.keys.registerStart(pc, req, { code: first.code }))).toBe('NO_CODE');
+    const late = await w.keys.pair(phone);
+    w.at += 10 * 60_000 + 1;
+    expect(await code(w.keys.registerStart(pc, req, { code: late.code }))).toBe('NO_CODE');
+    await w.unlock(phone, key);
+    const good = await w.keys.pair(phone);
+    const opened = await w.register(pc, new SoftKey(), good.code, { synced: true }, { kind: 'pc', model: 'Windows' });
+    expect((await w.check(opened)).ok).toBe(true);
+    expect(await code(w.keys.registerStart(pc, req, { code: good.code }))).toBe('NO_CODE');
+    expect((await w.keys.status(opened)).devices).toMatchObject([{ kind: 'phone', synced: false }, { kind: 'pc', synced: true }]);
+  });
+  it('뺀 기기는 바로 막히고, 켜져 있을 때 하나 남은 기기는 못 뺀다', async () => {
+    const w = world();
+    const { key, phone } = await w.ready();
+    const pcKey = new SoftKey();
+    const pc = await w.register({ uid: 'me' }, pcKey, (await w.keys.pair(phone)).code);
+    await w.keys.remove(pc, { deviceId: key.id });
+    expect((await w.check(phone)).ok).toBe(false);
+    expect(await code(w.unlock(phone, key))).toBe('UNKNOWN_DEVICE');
+    expect(await code(w.keys.remove(pc, { deviceId: pcKey.id }))).toBe('LAST_DEVICE');
+  });
+});
+
+describe('지문이 안 될 때', () => {
+  it('비상 번호로 들어오고, 그 번호는 다시 안 되고, 폰을 새로 등록한다', async () => {
+    const w = world();
+    const { key, codes } = await w.ready();
+    const entered = await w.keys.useCode({ uid: 'me' }, { code: codes[2].replace(/(\d{4})/g, '$1-') });
+    const mine = { uid: 'me', ctl: entered.customToken };
+    expect(entered.left).toBe(7);
+    expect((await w.check(mine)).ok).toBe(true);
+    expect(await code(w.keys.useCode({ uid: 'me' }, { code: codes[2] }))).toBe('WRONG_CODE');
+    await w.register(mine, new SoftKey());
+    expect(await code(w.keys.remove(mine, { deviceId: key.id }))).toBe('ok');
+  });
+  it('여러 번 틀려도 진짜 번호는 막히지 않는다. 대신 다섯 번마다 알린다', async () => {
+    const w = world();
+    const { codes } = await w.ready();
+    w.told.length = 0;
+    for (let i = 0; i < 12; i += 1) expect(await code(w.keys.useCode({ uid: 'me' }, { code: `99999999${String(i).padStart(4, '0')}` }))).toBe('WRONG_CODE');
+    expect(w.told).toHaveLength(2);
+    expect(await code(w.keys.useCode({ uid: 'me' }, { code: codes[1] }))).toBe('ok');
+  });
+  it('비상 번호와 새 기기 번호는 그대로 저장하지 않고, 알림에도 적지 않는다', async () => {
+    const w = world();
+    const { phone, codes } = await w.ready();
+    const { code: pair } = await w.keys.pair(phone);
+    const kept = JSON.stringify([...w.docs]) + w.told.join();
+    for (const secret of [...codes, pair]) expect(kept).not.toContain(secret);
+    expect(kept).not.toContain('99999999');
+  });
+  it('기기를 더하고 빼고, 번호를 쓰고, 켜고 끄면 알린다', async () => {
+    const w = world();
+    const { phone, codes } = await w.ready();
+    await w.keys.useCode({ uid: 'me' }, { code: codes[4] });
+    await w.keys.turnOff(phone);
+    expect(w.told.length).toBeGreaterThanOrEqual(5);
+  });
+});

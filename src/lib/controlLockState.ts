@@ -1,0 +1,58 @@
+/**
+ * 운영자 화면이 지금 잠겨 보이는가 (2026-12-27). 진짜 문은 서버와 데이터베이스 규칙이 지킨다. 여기는 화면만 가린다.
+ *
+ * 잠금이 켜진 적이 있는 기기에는 표시를 남겨, 다음에 열 때 자료를 그리기 전에 잠금 화면부터 보인다.
+ * 연 것은 그 창(탭)에만 적는다. 앱을 새로 열면 다시 지문을 묻고, 새로 고침에는 묻지 않는다.
+ */
+const ON = 'cocotrip.controlLock';
+const OPEN = 'cocotrip.controlOpen';
+const KEY_HERE = 'cocotrip.controlKeyHere';
+const listeners = new Set<() => void>();
+
+const read = (store: () => Storage, key: string) => { try { return store().getItem(key) === '1'; } catch { return false; } };
+const write = (store: () => Storage, key: string, on: boolean) => { try { if (on) store().setItem(key, '1'); else store().removeItem(key); } catch { /* 못 적으면 다음에 한 번 더 묻는다 */ } };
+const local = () => localStorage;
+const session = () => sessionStorage;
+
+let closed = typeof window !== 'undefined' && read(local, ON) && !read(session, OPEN);
+
+export const isControlClosed = () => closed;
+export function onControlLock(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+function show(next: boolean) {
+  if (closed === next) return;
+  closed = next;
+  listeners.forEach((listener) => listener());
+}
+
+/** 기기 열쇠가 준비됐는가(서버가 그렇다고 한 뒤에만). 준비되기 전에는 메뉴에 나오지 않는다. */
+let ready = false;
+export const keysAreReady = () => ready;
+export function setKeysReady(next: boolean) {
+  if (ready === next) return;
+  ready = next;
+  listeners.forEach((listener) => listener());
+}
+
+/** 서버에서 마지막으로 들은 "켜져 있나". 화면을 옮겨 다닐 때마다 다시 묻지 않는다. */
+let known: { on: boolean; at: number } | null = null;
+export function knowLock(on: boolean) { known = { on, at: Date.now() }; }
+export const knownWithin = (ms: number) => known !== null && Date.now() - known.at < ms;
+export const lockIsOn = () => known?.on === true;
+
+/** 이 창에서 이미 열었는가. */
+export const openedHere = () => read(session, OPEN);
+/** 이 브라우저에 등록한 열쇠가 있는가. 없으면 지문 창을 저절로 띄우지 않는다. */
+export const keyIsHere = () => read(local, KEY_HERE);
+export const rememberKeyHere = () => write(local, KEY_HERE, true);
+
+export function closeControl() { write(local, ON, true); write(session, OPEN, false); show(true); }
+export function openControl() { write(session, OPEN, true); show(false); }
+/** 잠금이 켜져 있다. 다음에 앱을 열 때 자료보다 잠금 화면이 먼저 보이게 적어 둔다. */
+export const rememberLock = () => write(local, ON, true);
+/** 잠금이 꺼져 있다. */
+export function freeControl() { write(local, ON, false); write(session, OPEN, false); show(false); }
+/** 새 로그인으로 다시 읽기 직전. 화면은 그대로 두고 표시만 남긴다. */
+export const markOpened = () => write(session, OPEN, true);

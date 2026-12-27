@@ -1,0 +1,133 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { FormEvent } from 'react';
+import type { User } from 'firebase/auth';
+import { ChevronLeft, ChevronRight, FileText, Fingerprint, MonitorSmartphone, TriangleAlert } from 'lucide-react';
+import { GoButton } from '@/components/glance/Feel';
+import { closeControl, freeControl, isControlClosed, keyIsHere, knowLock, knownWithin, lockIsOn, onControlLock, openedHere, rememberLock, setKeysReady } from '@/lib/controlLockState';
+import { closeOnServer, keyTroubleText, openWithCode, readKeyStatus, registerThisDevice, touchControl, unlockWithKey } from '@/lib/controlKeys';
+import { feelPresses } from '@/lib/pressFeel';
+import '@/styles/control-glance.css';
+import '@/styles/control-short.css';
+import '@/styles/control-lock.css';
+
+const AWAY_MS = 10 * 60_000;
+const TOUCH_MS = 4 * 60_000;
+const RECHECK_MS = 60_000;
+
+feelPresses();
+
+
+/**
+ * 지켜보는 일과 잠금 화면. 서버에 "켜져 있나, 열려 있나" 를 묻고, 10분 넘게 다른 데 갔다 오거나 서버가 닫았다고 하면 잠근다.
+ * 꺼져 있으면 아무것도 그리지 않는다.
+ */
+export function ControlLock({ user }: { user: User }) {
+  const closed = useSyncExternalStore(onControlLock, isControlClosed, () => false);
+
+  useEffect(() => {
+    let live = true;
+    let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
+    const check = async () => {
+      if (knownWithin(RECHECK_MS)) return;
+      try {
+        const status = await readKeyStatus(user);
+        if (!live) return;
+        const on = status.enabled && status.on === true;
+        knowLock(on);
+        setKeysReady(status.enabled);
+        if (!on) freeControl(); else if (!status.open || !openedHere()) closeControl(); else rememberLock();
+      } catch { /* 못 물었으면 지금 모습 그대로. 잠긴 화면은 잠긴 채로 있다 */ }
+    };
+    const keepOpen = () => {
+      if (!lockIsOn() || isControlClosed() || document.visibilityState !== 'visible') return;
+      touchControl(user).then((answer) => { if (live && !answer.open) closeControl(); }, () => { /* 한 번 놓쳐도 서버에는 여유가 있다 */ });
+    };
+    const turned = () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+      const away = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+      if (!lockIsOn() || isControlClosed()) return;
+      if (away > AWAY_MS) { closeControl(); closeOnServer(user).catch(() => { /* 서버는 12분이면 스스로 닫는다 */ }); } else keepOpen();
+    };
+    void check();
+    const timer = window.setInterval(keepOpen, TOUCH_MS);
+    document.addEventListener('visibilitychange', turned);
+    return () => { live = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', turned); };
+  }, [user]);
+
+  return closed ? <LockScreen user={user} onOpened={() => knowLock(true)} /> : null;
+}
+
+type Way = 'key' | 'code' | 'number';
+
+export function LockScreen({ user, onOpened }: { user: User; onOpened?: () => void }) {
+  const [way, setWay] = useState<Way>('key');
+  const [busy, setBusy] = useState(false);
+  const [trouble, setTrouble] = useState('');
+  const [typed, setTyped] = useState('');
+  const here = keyIsHere();
+  const run = useCallback(async (work: () => Promise<void>) => {
+    setBusy(true); setTrouble('');
+    try {
+      await work();
+      onOpened?.();
+      // 잠긴 사이에 못 읽은 화면이 다시 읽게 한다(화면들은 창으로 돌아올 때 새로 읽는다).
+      document.dispatchEvent(new Event('visibilitychange'));
+    } catch (error) { setTrouble(keyTroubleText(error)); } finally { setBusy(false); }
+  }, [onOpened]);
+  const open = useCallback(() => run(() => unlockWithKey(user)), [run, user]);
+
+  // 등록한 기기면 화면을 보자마자 지문을 묻는다. 한 번만. 알림을 눌러 뒤에서 켜졌으면 보일 때까지 기다린다.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!here) return;
+    const once = () => { if (asked.current || document.visibilityState !== 'visible') return; asked.current = true; void open(); };
+    once();
+    document.addEventListener('visibilitychange', once);
+    return () => document.removeEventListener('visibilitychange', once);
+  }, [here, open]);
+
+  const go = (next: Way) => { setWay(next); setTyped(''); setTrouble(''); };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void run(() => (way === 'code' ? openWithCode(user, typed) : registerThisDevice(user, typed.replace(/\D/g, ''))));
+  };
+  const length = way === 'code' ? 12 : 8;
+  const count = typed.replace(/\D/g, '').length;
+
+  return (
+    <main className="ck" translate="no" aria-label="Control 잠금 화면">
+      <div className="ck-body">
+        {way === 'key' ? (
+          <>
+            <div className="ck-top">
+              <p className="ck-brand">CocoTrip Control</p>
+              <span className={`ck-finger ${busy ? 'is-on' : ''} ${trouble ? 'is-no' : ''}`} aria-hidden="true"><Fingerprint strokeWidth={1.4} /></span>
+              <h1>{trouble ? '열지 못했어요' : here ? '잠겨 있어요' : '처음 보는 기기예요'}</h1>
+              <p role={trouble ? 'alert' : undefined}>{trouble ? trouble : here ? '지문을 대면 바로 이어서 열려요.' : '등록한 기기에서만 열려요.\n이미 들어온 기기에서 번호를 받아 주세요.'}</p>
+            </div>
+            <ul className="ck-ways">
+              {here
+                ? <li><button type="button" onClick={() => go('number')}><MonitorSmartphone aria-hidden="true" /><span><b>이 기기를 새로 등록</b><small>이미 들어온 기기에서 받은 번호로</small></span><ChevronRight aria-hidden="true" /></button></li>
+                : <li><button type="button" disabled={busy} onClick={open}><Fingerprint aria-hidden="true" /><span><b>전에 등록한 기기예요</b><small>지문으로 열어 볼게요</small></span><ChevronRight aria-hidden="true" /></button></li>}
+              <li><button type="button" onClick={() => go('code')}><FileText aria-hidden="true" /><span><b>비상 번호 쓰기</b><small>종이에 적어 둔 번호. 한 번 쓰면 끝나요</small></span><ChevronRight aria-hidden="true" /></button></li>
+            </ul>
+            {here ? <GoButton className="ck-go" busy={busy} busyText="지문을 기다려요" onClick={open}>{trouble ? '다시 대 보기' : '지문으로 열기'}</GoButton>
+              : <GoButton className="ck-go" onClick={() => go('number')}>받은 번호 넣기</GoButton>}
+          </>
+        ) : (
+          <form onSubmit={submit} className="ck-form">
+            <button type="button" className="ck-back" onClick={() => go('key')}><ChevronLeft aria-hidden="true" />뒤로</button>
+            <h1>{way === 'code' ? '비상 번호' : '새 기기 번호'}</h1>
+            <p>{way === 'code' ? '종이에 적어 둔 숫자 12개를 쳐 주세요.\n쓰면 바로 텔레그램으로 알려 드려요.' : '이미 들어온 기기의 "들어올 수 있는 기기"에서\n"새 기기 더하기"를 누르면 숫자 8개가 나와요.'}</p>
+            <input value={typed} onChange={(event) => setTyped(event.target.value.replace(/[^\d\s-]/g, '').slice(0, 20))} inputMode="numeric" autoComplete="off" autoFocus
+              aria-label={way === 'code' ? '비상 번호 12자리' : '새 기기 번호 8자리'} aria-invalid={Boolean(trouble)} placeholder={way === 'code' ? '0000 0000 0000' : '0000 0000'} />
+            <p className="ck-count" aria-live="polite">{count}/{length}</p>
+            {trouble && <p role="alert" className="ck-trouble"><TriangleAlert aria-hidden="true" />{trouble}</p>}
+            <GoButton className="ck-go" type="submit" busy={busy} busyText={way === 'code' ? '확인하는 중' : '등록하는 중'} disabled={count !== length}>{way === 'code' ? '비상 번호로 열기' : '이 기기 등록하기'}</GoButton>
+          </form>
+        )}
+      </div>
+    </main>
+  );
+}

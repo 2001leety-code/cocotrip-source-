@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+// 잠긴 화면은 안의 자료를 그리지 않고, 지문이 안 되면 다른 길 둘이 늘 보인다.
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.stubGlobal('React', React);
+vi.mock('@/lib/firebase-auth', () => ({ auth: {} }));
+const account = { email: 'owner@example.com', getIdToken: async () => 't' };
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: account, loading: false }) }));
+vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'ko' }) }));
+const startAuthentication = vi.fn();
+vi.mock('@simplewebauthn/browser', () => ({ startAuthentication: (...args: unknown[]) => startAuthentication(...args), startRegistration: vi.fn() }));
+
+type Answer = { status?: number; body: object };
+let answers: Record<string, Answer>;
+const sent: { op: string; code?: string }[] = [];
+const server = vi.fn(async (_url: string, init?: RequestInit) => {
+  const body = init?.body ? JSON.parse(String(init.body)) : { op: 'status' };
+  sent.push(body);
+  const { status = 200, body: answer } = answers[body.op] || { status: 400, body: { ok: false, code: 'UNKNOWN_OP' } };
+  return new Response(JSON.stringify({ ok: status < 400, ...answer }), { status });
+});
+
+HTMLDialogElement.prototype.showModal = function open() { this.setAttribute('open', ''); };
+HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); };
+beforeEach(() => {
+  localStorage.clear(); sessionStorage.clear(); sent.length = 0; answers = {};
+  startAuthentication.mockReset();
+  vi.stubGlobal('fetch', server);
+  vi.resetModules();
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.stubGlobal('React', React); });
+
+const guard = async () => {
+  const { OwnerGuard } = await import('@/components/OwnerGuard');
+  return render(<OwnerGuard user={account as never}><textarea aria-label="손님 답장" defaultValue="" /></OwnerGuard>);
+};
+const page = async () => {
+  const { default: AdminKeys } = await import('@/pages/AdminKeys');
+  return render(<MemoryRouter><AdminKeys /></MemoryRouter>);
+};
+
+describe('잠금 화면', () => {
+  it('켜지 않았으면 예전 그대로 보이고, 표시도 남기지 않는다', async () => {
+    answers.status = { body: { enabled: false } };
+    await guard();
+    expect(screen.getByLabelText('손님 답장')).toBeTruthy();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(screen.queryByText('잠겨 있어요')).toBeNull();
+    expect(localStorage.length).toBe(0);
+  });
+  it('켜진 적이 있는 기기는 서버 답을 기다리지 않고 자료를 가린다', async () => {
+    localStorage.setItem('cocotrip.controlLock', '1');
+    answers.status = { body: { enabled: true, on: true, open: true } };
+    await guard();
+    expect(screen.queryByLabelText('손님 답장')).toBeNull();
+    expect(await screen.findByText('처음 보는 기기예요')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /비상 번호 쓰기/ })).toBeTruthy();
+    expect(startAuthentication).not.toHaveBeenCalled();
+  });
+  it('쓰던 답장은 잠겼다 열려도 그대로 있다', async () => {
+    sessionStorage.setItem('cocotrip.controlOpen', '1'); localStorage.setItem('cocotrip.controlLock', '1');
+    answers.status = { body: { enabled: true, on: true, open: true } };
+    await guard();
+    const box = screen.getByLabelText('손님 답장') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: '내일 9시에 만나요' } });
+    const state = await import('@/lib/controlLockState');
+    act(() => state.closeControl());
+    expect(box.closest('[inert]')).toBeTruthy();
+    act(() => state.openControl());
+    expect((screen.getByLabelText('손님 답장') as HTMLTextAreaElement).value).toBe('내일 9시에 만나요');
+    expect(box.closest('[inert]')).toBeNull();
+  });
+  it('등록한 기기는 보자마자 한 번만 지문을 묻고, 안 되면 다른 길이 보인다', async () => {
+    localStorage.setItem('cocotrip.controlLock', '1'); localStorage.setItem('cocotrip.controlKeyHere', '1');
+    answers.status = { body: { enabled: true, on: true, open: false } };
+    answers['unlock-start'] = { body: { id: 'c1', options: {} } };
+    startAuthentication.mockRejectedValue(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+    await guard();
+    expect(await screen.findByText('열지 못했어요')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('손을 닦고');
+    expect(startAuthentication).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: /이 기기를 새로 등록/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /비상 번호 쓰기/ })).toBeTruthy();
+    startAuthentication.mockResolvedValue({ id: 'k' });
+    answers['unlock-finish'] = { body: {} };
+    fireEvent.click(screen.getByRole('button', { name: '다시 대 보기' }));
+    expect(await screen.findByLabelText('손님 답장')).toBeTruthy();
+  });
+  it('비상 번호는 숫자 12개가 되어야 보내고, 틀리면 그 자리에 알려 준다', async () => {
+    localStorage.setItem('cocotrip.controlLock', '1');
+    answers.status = { body: { enabled: true, on: true, open: false } };
+    answers['use-code'] = { status: 403, body: { code: 'WRONG_CODE' } };
+    await guard();
+    fireEvent.click(await screen.findByRole('button', { name: /비상 번호 쓰기/ }));
+    const box = screen.getByLabelText('비상 번호 12자리');
+    fireEvent.change(box, { target: { value: '1111 2222' } });
+    expect((screen.getByRole('button', { name: '비상 번호로 열기' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(box, { target: { value: '1111 2222 3333' } });
+    fireEvent.click(screen.getByRole('button', { name: '비상 번호로 열기' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('번호가 맞지 않아요');
+    expect(sent.at(-1)).toMatchObject({ op: 'use-code' });
+  });
+});
+
+describe('들어올 수 있는 기기', () => {
+  const device = (id: string, kind: string) => ({ id, name: kind === 'pc' ? 'PC' : '폰', kind, synced: false, createdAt: 1, lastUsedAt: 1 });
+  it('아직 켜지 않았으면 그렇다고만 말한다', async () => {
+    answers.status = { body: { enabled: false } };
+    await page();
+    expect(await screen.findByText(/아직 켜지 않았어요/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /등록|잠금/ })).toBeNull();
+  });
+  it('기기 하나, 비상 번호, 켜기 순서로 할 일이 바뀐다', async () => {
+    answers.status = { body: { enabled: true, on: false, open: true, here: 'a', devices: [device('a', 'phone')], codesLeft: 0 } };
+    const one = await page();
+    expect((await screen.findByRole('button', { name: '새 기기 더하기' })).className).toContain('is-filled');
+    expect(screen.queryByRole('button', { name: '잠금 켜기' })).toBeNull();
+    one.unmount();
+    answers.status = { body: { enabled: true, on: false, open: true, here: 'a', devices: [device('a', 'phone'), device('b', 'pc')], codesLeft: 8 } };
+    await page();
+    fireEvent.click(await screen.findByRole('button', { name: '잠금 켜기' }));
+    expect(screen.getByRole('dialog').textContent).toContain('기기 2대');
+    expect(sent.some((body) => body.op === 'turn-on')).toBe(false);
+  });
+  it('비상 번호는 하나를 다시 쳐 봐야 끝난다', async () => {
+    answers.status = { body: { enabled: true, on: false, open: true, here: 'a', devices: [device('a', 'phone'), device('b', 'pc')], codesLeft: 0 } };
+    answers['make-codes'] = { body: { codes: ['123456789012', '222222222222'] } };
+    answers['confirm-codes'] = { body: {} };
+    await page();
+    fireEvent.click(await screen.findByRole('button', { name: '비상 번호 만들기' }));
+    expect(await screen.findByText('1234 5678 9012')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '다 적었어요' }));
+    expect(screen.queryByText('1234 5678 9012')).toBeNull();
+    fireEvent.change(screen.getByLabelText('적은 비상 번호 하나'), { target: { value: '1234 5678 9012' } });
+    fireEvent.click(screen.getByRole('button', { name: '확인' }));
+    expect(await screen.findByText('비상 번호를 만들었어요')).toBeTruthy();
+    expect(sent.at(-1)).toMatchObject({ op: 'confirm-codes', code: '123456789012' });
+  });
+});

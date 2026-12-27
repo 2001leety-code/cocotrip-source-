@@ -77,7 +77,7 @@ export default async function handler(req, res) {
     }
 
     // ── 3) allowlist 게이트 (mood-data.js 동일 패턴) ─────────
-    const allowlist = await getMoodAllowlist(db);
+    const allowlist = await getMoodAllowlist(db, req);
     if (!isAllowedEmail(allowlist, email)) {
       res.writeHead(403, JSON_HEADERS);
       return res.end(JSON.stringify({ ok: false, error: '접근 권한 없음' }));

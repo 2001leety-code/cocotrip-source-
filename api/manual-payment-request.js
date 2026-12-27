@@ -32,6 +32,7 @@ import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from './_shared/notify.js';
+import { controlClosedFor } from './_shared/control-lock.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
 import { cleanPickupText } from './_shared/booking-contact.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
@@ -205,7 +206,7 @@ export default async function handler(req, res) {
     // Admin TEST 모드 — 인증된 email 이 getAdminBypassEmails() 목록에 있으면 결제 단계
     // 우회 후 즉시 confirm 처리. paymentGate.js / capturePaypalOrder.js 와 동일 패턴.
     // 위변조 방지: body.customerEmail 신뢰 종료 — Firebase token 의 authenticatedEmail 만 사용.
-    const isAdminTestRequest = !!(authenticatedEmail && getAdminBypassEmails().includes(authenticatedEmail));
+    const isAdminTestRequest = !!(authenticatedEmail && getAdminBypassEmails().includes(authenticatedEmail)) && !(await controlClosedFor(req));
 
     // Firestore admin 초기화 + 멱등 저장
     const adminDb = initAdminDb('manual-payment-request');

@@ -46,6 +46,7 @@ const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const Admin = lazy(page('/admin', () => import('@/pages/Admin')));
 const AdminAiOpsCenter = lazy(page('/admin/ai-center', () => import('@/pages/AdminHome')));
 const AdminOwnerApp = lazy(page('/admin/owner-app', () => import('@/pages/AdminOwnerApp')));
+const AdminKeys = lazy(page('/admin/keys', () => import('@/pages/AdminKeys')));
 const AdminReviews = lazy(page('/admin/reviews', () => import('@/pages/AdminReviews')));
 const AdminClaims = lazy(page('/admin/claims', () => import('@/pages/AdminClaims')));
 const AdminPayments = lazy(page('/admin/payments', () => import('@/pages/AdminPayments')));
@@ -86,6 +87,7 @@ const CommunityPostPage = lazy(() => import('@/pages/CommunityPage').then(m => (
 const CommunityComposePage = lazy(() => import('@/pages/CommunityPage').then(m => ({ default: m.CommunityComposePage })));
 const CommunityModerationPage = lazy(() => import('@/pages/CommunityPage').then(m => ({ default: m.CommunityModerationPage })));
 import { AdminRoute } from '@/components/AdminRoute';
+import { GuardIfOwner } from '@/components/OwnerGuard';
 const CharterNewPage = lazy(page('/charter', () => import('@/pages/CharterNewPage')));
 const MyPage = lazy(() => import('@/pages/MyPage'));
 import { EcRouteFallback } from '@/components/ui/states';
@@ -369,6 +371,16 @@ function AnimatedRoutes() {
               <AdminRoute>
                 <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
                   <AdminOwnerApp />
+                </Suspense>
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/keys"
+            element={
+              <AdminRoute>
+                <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
+                  <AdminKeys />
                 </Suspense>
               </AdminRoute>
             }
@@ -734,7 +746,7 @@ function AnimatedRoutes() {
             path="/mood"
             element={
               <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
-                <MoodPortal />
+                <GuardIfOwner><MoodPortal /></GuardIfOwner>
               </Suspense>
             }
           />
