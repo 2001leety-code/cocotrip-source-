@@ -23,31 +23,34 @@ const LINES = {
     hours: '그때부터 24시간 동안 보낸 글만 받아 둡니다', kept: '상담 처리를 마친 뒤 30일', draft: '보내지 않은 답장 초안은 만든 날부터 7일',
     row: "['WhatsApp LLC (Meta 계열) (개인정보 문의: whatsapp.com/legal/privacy-policy)', '미국'", ai: 'WhatsApp 상담 답장 초안 작성과 자동 답장에 쓸 안내 고르기, ',
     stop: "'STOP' 또는 'COCOTRIP SUPPORT STOP'", auto: "부터 새로 시작한 상담에서는 '회사'가 미리 정해 둔 안내 중 질문에 맞는 것을 AI가 골라 자동으로 답장합니다", person: "'담당자'라고 보내시면 그 상담에서는 자동 답장을 멈추고 사람이 답합니다", late: '이 내용은 시행 7일 전보다 늦게 알려 드리므로',
-    refuse: "상담 시작 글 없이 보낸 글도 WhatsApp(Meta) 서버를 거쳐 '회사' 서버에 닿지만 저장하지 않습니다. 이메일로도 문의하실 수 있습니다. 방문 통계",
+    refuse: "상담 시작 글 없이 보낸 글도 WhatsApp(Meta) 서버를 거쳐 '회사' 서버에 닿지만, 바로 받아 답하는 경우(제1조)를 빼고는 저장하지 않습니다. 이메일로도 문의하실 수 있습니다. 방문 통계",
   },
   en: {
     hours: 'keeps only the messages you send in the 24 hours after it', kept: '30 days after the support chat is closed', draft: 'Reply drafts that were not sent: 7 days after they were made',
     row: "['WhatsApp LLC (a Meta company) (privacy contact: whatsapp.com/legal/privacy-policy)', 'USA'", ai: 'drafting replies to WhatsApp support messages and choosing the prepared answer for automatic replies, ',
     stop: "'STOP' or 'COCOTRIP SUPPORT STOP'", auto: "AI picks a matching answer from answers the 'Company' has prepared and the reply is sent automatically", person: "Send 'HUMAN' to stop automatic replies in that support chat", late: 'This point is announced less than 7 days before it takes effect',
-    refuse: "A message sent without the start message still passes through WhatsApp (Meta) servers and reaches the 'Company' server, but it is not stored.",
+    refuse: "A message sent without the start message still passes through WhatsApp (Meta) servers and reaches the 'Company' server, but it is not stored, except where it is received and answered right away (Article 1).",
   },
   ja: {
     hours: 'その時から24時間の間に送られたメッセージのみを保存します', kept: '相談の対応完了から30日', draft: '送らなかった返信の下書きは、作成した日から7日',
     row: "['WhatsApp LLC（Metaグループ）（個人情報の問い合わせ：whatsapp.com/legal/privacy-policy）', '米国'", ai: 'WhatsApp相談の返信の下書き作成と自動返信に使う案内の選択、',
     stop: '「STOP」または「COCOTRIP SUPPORT STOP」', auto: '当社があらかじめ用意した案内の中からご質問に合うものをAIが選び、自動で返信します', person: '「担当者」と送ると、その相談では自動返信を止め', late: 'この内容は施行の7日前より遅いお知らせとなるため',
-    refuse: '開始メッセージなしで送られたメッセージもWhatsApp（Meta）のサーバーを経由して当社のサーバーに届きますが、保存しません。',
+    refuse: '開始メッセージなしで送られたメッセージもWhatsApp（Meta）のサーバーを経由して当社のサーバーに届きますが、すぐに受け取ってお答えする場合（第1条）を除き、保存しません。',
   },
   zh: {
     hours: '本公司仅保存此后24小时内您发送的消息', kept: '咨询处理完毕后30日', draft: '未发送的回复草稿，自创建之日起7日',
     row: "['WhatsApp LLC（Meta旗下）（个人信息咨询：whatsapp.com/legal/privacy-policy）', '美国'", ai: '撰写WhatsApp咨询的回复草稿及选择自动回复所用的说明、',
     stop: '"STOP"或"COCOTRIP SUPPORT STOP"', auto: 'AI会从本公司预先准备的说明中选择与问题相符的内容并自动回复', person: '发送“人工”后，该咨询将停止自动回复', late: '由于此项内容的通知晚于生效前7日',
-    refuse: '未发送开始消息而发来的消息同样会经由WhatsApp（Meta）服务器到达本公司服务器，但不予保存。',
+    refuse: '未发送开始消息而发来的消息同样会经由WhatsApp（Meta）服务器到达本公司服务器，但除直接接收并回复的情形（第一条）外，不予保存。',
   },
 };
 
 describe('privacy policy: WhatsApp support inbox', () => {
   it.each(['시작 단추가 든 안내를 자동으로 보냅니다. 보내신 글은 저장하지 않고', 'automatically sends a guide with a start button. Your message is not stored',
     '開始ボタンの付いた案内を自動で送ります。そのメッセージは保存せず', '自动发送带有开始按钮的说明。该消息不会被保存'])('names the start button for messages without START: %s', line => { expect(count(line)).toBe(1); });
+  // From the effective date a message without START may be answered right away: the first reply says so, and STOP still ends it.
+  it.each(['${DATE.ko}부터는 시작 글 없이 보내신 글도 단추를', "From ${DATE.en}, the 'Company' may also receive and answer a message sent without the start message right away",
+    '${DATE.ja}からは、開始メッセージなしで送られたメッセージも', '自${DATE.zh}起，对于未发送开始消息就发来的消息'])('names the day such messages may be answered without the button: %s', line => { expect(count(line)).toBe(1); });
   it.each(Object.entries(LINES))('%s: 24 hours, 30 days, 7-day drafts, STOP, automatic replies and the way to a person, Meta (USA) row, AI drafts', (_lang, t) => {
     expect(count(t.hours)).toBe(1);
     expect(count(t.kept)).toBeGreaterThanOrEqual(1);
