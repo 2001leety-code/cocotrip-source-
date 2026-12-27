@@ -142,6 +142,20 @@ describe('잠금 화면', () => {
       await later(25, true);
       expect(sent).toHaveLength(1);
       expect(localStorage.length).toBe(0);
+      // 그사이 잠금을 켰으면: 창으로 돌아온 때, 자리를 비운 때, 같은 브라우저의 다른 창에서 켠 때 모두 바로 안다
+      answers.status = { body: { enabled: true, on: true, open: false } };
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      await waitFor(() => expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy());
+    });
+    it.each([['자리를 비운 창', async () => later(12, false)], ['같은 브라우저의 다른 창에서 켠 때', async () => act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'cocotrip.controlLock', newValue: '1' })); })]])('기능이 없다고 들은 뒤에 켜도 가린다: %s', async (_name, happen) => {
+      sessionStorage.clear();
+      answers.status = { body: { enabled: false } };
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await waitFor(() => expect(sent).toHaveLength(1));
+      answers.status = { body: { enabled: true, on: true, open: false } };
+      await happen();
+      await waitFor(() => expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy());
     });
     it('다른 기기에서 끄면 잠긴 창도 저절로 열린다', async () => {
       sessionStorage.clear(); localStorage.setItem('cocotrip.controlLock', '1');

@@ -1,8 +1,8 @@
-import { Suspense, lazy, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import { useAuth } from '@/hooks/useAuth';
-import { isControlClosed, onControlLock } from '@/lib/controlLockState';
+import { closeControl, isControlClosed, lockMayBeOn, onControlLock } from '@/lib/controlLockState';
 
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase();
 
@@ -11,6 +11,8 @@ const ControlLock = lazy<ComponentType<{ user: User }>>(() => import('@/componen
 
 function LoadAgain() {
   const closed = useSyncExternalStore(onControlLock, isControlClosed, () => false);
+  // 자리를 비웠는지 볼 수 없으니, 잠금을 쓰는 기기면 가려 둔다.
+  useEffect(() => { if (lockMayBeOn()) closeControl(); }, []);
   if (!closed) return null;
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#1c1b19] p-6 text-center text-base text-[#f4efe7]">

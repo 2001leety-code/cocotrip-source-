@@ -5,6 +5,7 @@
  * 연 것은 그 창(탭)에만 적는다. 앱을 새로 열면 다시 지문을 묻고, 새로 고침에는 묻지 않는다.
  */
 const ON = 'cocotrip.controlLock';
+export const LOCK_MARK = ON;
 const OPEN = 'cocotrip.controlOpen';
 const KEY_HERE = 'cocotrip.controlKeyHere';
 const listeners = new Set<() => void>();

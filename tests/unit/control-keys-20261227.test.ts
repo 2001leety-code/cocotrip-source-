@@ -234,6 +234,16 @@ describe('지문이 안 될 때', () => {
     await w.register(mine, new SoftKey());
     expect(await code(w.keys.useCode({ uid: 'me' }, last))).toBe('WRONG_CODE');
   });
+  it('새 비상 번호를 확인하면 옛 마지막 번호는 끝나고 새 번호로 들어온다', async () => {
+    const w = world();
+    const { codes } = await w.ready();
+    let mine = { uid: 'me', ctl: '' };
+    for (const code of codes) mine = { uid: 'me', ctl: (await w.keys.useCode({ uid: 'me' }, { code })).customToken };
+    const made = await w.keys.makeCodes(mine);
+    await w.keys.confirmCodes(mine, { code: made.codes[0] });
+    expect(await code(w.keys.useCode({ uid: 'me' }, { code: codes[7] }))).toBe('WRONG_CODE');
+    expect((await w.keys.useCode({ uid: 'me' }, { code: made.codes[0] })).left).toBe(7);
+  });
   it('비상 번호로 들어온 지 5분이 넘으면 빼기와 끄기는 이 기기를 등록한 뒤에 된다', async () => {
     const w = world();
     const { key, codes } = await w.ready();
