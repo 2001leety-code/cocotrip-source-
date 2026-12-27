@@ -28,6 +28,7 @@ import { AdminRecordedAiUsage, type RecordedAiUsage } from '@/components/AdminRe
 import { AdminExternalInbox } from '@/components/AdminExternalInbox';
 import type { CompanyEmailReplyTransport } from '@/components/AdminCompanyEmailReply';
 import { AdminWebchatInbox } from '@/components/AdminWebchatInbox';
+import { AdminBotTryout } from '@/components/AdminBotTryout';
 import { AdminManualGaps } from '@/components/AdminManualGaps';
 import { OwnerRecentAlerts } from '@/components/OwnerRecentAlerts';
 import { AdminOperationalChecks } from '@/components/AdminOperationalChecks';
@@ -913,6 +914,7 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
           <AdminExternalInbox language={language} previewMode={!serverMode} previewData={previewExternalInbox} refreshKey={lastFetchedAt} retentionAction={previewExternalInboxRetentionAction} companyEmailReplyTransport={previewCompanyEmailReplyTransport} whatsappReplyTransport={previewWhatsAppReplyTransport} openId={opened.get('inbox') || ''} />
           <AdminWebchatInbox language={language} previewMode={!serverMode} previewData={previewWebchat} previewDetails={previewWebchatDetails} openId={opened.get('chat') || ''} />
           <AdminManualGaps language={language} previewMode={!serverMode} />
+          <AdminBotTryout language={language} previewMode={!serverMode} />
         </div>
 
         <details id="ops-system" className={`${SECTION_CLASS} mt-2 !pt-1`}>
