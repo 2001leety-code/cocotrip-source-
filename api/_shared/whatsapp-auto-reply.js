@@ -26,6 +26,7 @@ import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.
 import { soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
+import { languageOfSender, onlyHuman } from './whatsapp-start-guide.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
 import { WHATSAPP_SESSIONS_COLLECTION, startedPlain, validateSupportSession } from './whatsapp-support-sessions.js';
 
@@ -190,7 +191,7 @@ async function claim(input) {
       // Only a reply that surely arrived has told the guest. An unknown one may not have, so then it is said again.
       plain: startedPlain(turn.envelope.policy.whatsapp.session),
       first: !turn.envelope.policy.whatsapp.session.lastStartMessageId.startsWith('button:') && !turn.mine.some(row => row.data.text && row.data.status === 'sent'),
-      lastLanguage: before.length ? before.at(-1).data.language : '',
+      lastLanguage: before.length ? before.at(-1).data.language : onlyHuman(asked) ? languageOfSender(turn.envelope.recipient) : '',
       question: asked, // "Hi" and "HUMAN" sent together come back from the start button as two lines of one text.
       wantsPerson: waiting.some(row => [texts.get(row.id) || '', ...(texts.get(row.id) || '').split('\n')].some(wantsPerson)),
       nonText: waiting.some(row => !texts.get(row.id).trim()),
