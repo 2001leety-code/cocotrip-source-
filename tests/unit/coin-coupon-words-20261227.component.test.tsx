@@ -3,18 +3,18 @@
 // 화면은 $5, $10, $25와 1년이라고 했는데 서버는 5%, 10%, 15%와 90일을 주고, 결제는 10%까지만 깎았다.
 import React from 'react';
 import { readFileSync } from 'node:fs';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { translations } from '../../src/i18n';
 
 void React;
 type Lang = 'ko' | 'en' | 'ja' | 'zh';
-const s = vi.hoisted(() => ({ language: 'en' as 'ko' | 'en' | 'ja' | 'zh', loading: false, user: { uid: 'made-up', displayName: 'Coco', email: 'traveler@example.com', photoURL: null }, authFetch: vi.fn(), getDocs: vi.fn() }));
+const s = vi.hoisted(() => ({ coupons: [] as unknown[], language: 'en' as 'ko' | 'en' | 'ja' | 'zh', loading: false, user: { uid: 'made-up', displayName: 'Coco', email: 'traveler@example.com', photoURL: null }, authFetch: vi.fn(), getDocs: vi.fn() }));
 vi.mock('../../src/hooks/useAuth', () => ({ useAuth: () => ({ user: s.user, loading: false }) }));
 vi.mock('../../src/hooks/useLanguage', () => ({ useLanguage: () => ({ language: s.language, changeLanguage: vi.fn(), t: translations[s.language] }) }));
 vi.mock('../../src/hooks/useLoyalty', () => ({
-  useLoyalty: () => ({ loyalty: { tier: 'Gold', tripCoins: 2450, totalSpentUSD: 840, bookingCount: 3, earnRate: 0.02 }, coupons: [], activeCoupons: [], pointHistory: [], loading: s.loading }),
+  useLoyalty: () => ({ loyalty: { tier: 'Gold', tripCoins: 2450, totalSpentUSD: 840, bookingCount: 3, earnRate: 0.02 }, coupons: s.coupons, activeCoupons: [], pointHistory: [], loading: s.loading }),
 }));
 vi.mock('../../src/hooks/useWishlist', () => ({ useWishlist: () => ({ items: [], loading: false }) }));
 vi.mock('../../src/hooks/useItinerary', () => ({ useItinerary: () => ({ itineraries: [], loading: false, deleteItinerary: vi.fn() }) }));
@@ -41,7 +41,7 @@ const tiers = (root: HTMLElement) => [...root.querySelectorAll('.mypage-editoria
   return { coins, percent, text: b.textContent || '' };
 });
 
-beforeEach(() => { s.loading = false; s.getDocs.mockReset().mockResolvedValue({ forEach: () => {} }); s.authFetch.mockReset().mockResolvedValue({ json: async () => ({}) }); vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no network'); })); });
+beforeEach(() => { s.loading = false; s.coupons = []; s.getDocs.mockReset().mockResolvedValue({ forEach: () => {} }); s.authFetch.mockReset().mockResolvedValue({ json: async () => ({}) }); vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no network'); })); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe.each(['ko', 'en', 'ja', 'zh'] as Lang[])('코인 쿠폰 안내 (%s)', (language) => {
@@ -105,4 +105,25 @@ it('포인트와 쿠폰이 온 뒤에야 저장된 일정을 부른다', () => {
   expect(screen.queryByTestId('mypage-loading')).toBeNull();
   expect(s.getDocs).toHaveBeenCalledTimes(1);
   expect(s.getDocs).toHaveBeenCalledWith('plans');
+});
+
+it('바꾸고 나면 새 쿠폰 옆에 받았다는 표시가 뜨고 코드가 복사된다', async () => {
+  s.language = 'en';
+  s.coupons = [{ id: 'c1', code: 'SAVE-MADEUP', type: 'percent', value: 5, label: 'Trip Coins redemption', isUsed: false, expiresAt: Date.now() + 86400000 }];
+  const copy = vi.fn(async () => undefined);
+  vi.stubGlobal('confirm', () => true);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
+  s.authFetch.mockResolvedValue({ json: async () => ({ ok: true, data: { code: 'SAVE-MADEUP' } }) });
+  const { container } = open('/mypage?tab=coupons');
+  const before = container.innerHTML;
+  await act(async () => { fireEvent.click(container.querySelectorAll('.mypage-editorial-redeem-option')[0]); });
+  expect(copy).toHaveBeenCalledWith('SAVE-MADEUP');
+  expect(container.innerHTML).not.toBe(before);
+});
+
+it('내 후기가 있으면 보인다 (서버 규격 { ok, data })', async () => {
+  s.language = 'en';
+  s.authFetch.mockResolvedValue({ json: async () => ({ ok: true, data: { reviews: [{ id: 'r1', authorUid: 'made-up', rating: 5, text: 'A made-up review', targetType: 'plan', targetId: 'p1', createdAt: 1 }] } }) });
+  open('/mypage?tab=reviews');
+  expect(await screen.findByText(/A made-up review/)).toBeInTheDocument();
 });

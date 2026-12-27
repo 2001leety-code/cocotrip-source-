@@ -346,9 +346,10 @@ export default function MyPage() {
         body: JSON.stringify({ action: 'redeem-coupon', coins }),
       });
       const data = await res.json();
-      if (data.success) {
-        navigator.clipboard?.writeText(data.code).catch(() => {});
-        setCopiedCode(data.code);
+      // 서버 규격은 { ok, data } 다. 없는 값(data.success)을 봐서, 코인은 빠졌는데 받았다는 표시가 없었다.
+      if (data.ok && data.data?.code) {
+        navigator.clipboard?.writeText(data.data.code).catch(() => {});
+        setCopiedCode(data.data.code);
         setTimeout(() => setCopiedCode(null), 5000);
       }
     } catch {
@@ -981,7 +982,7 @@ function MyReviewsTab({
     })
       .then(response => response.json())
       .then(data => {
-        if (active) setReviews(data.reviews || []);
+        if (active) setReviews(data.data?.reviews || []); // 서버 규격은 { ok, data }
       })
       .catch(() => {
         if (active) setError(true);
