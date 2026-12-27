@@ -7,9 +7,11 @@ import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
+import { AUTO_ALERT_REASONS } from '../../api/_shared/auto-reply-center.js';
 import { AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
 import { loadChatEntries } from '../../api/_shared/support-chat.js';
-import { GUIDE } from '../../api/_shared/whatsapp-start-guide.js';
+import { customerLanguage } from '../../api/_shared/support-manual-draft.js';
+import { buildStartGuide, GUIDE } from '../../api/_shared/whatsapp-start-guide.js';
 
 const SECRET = 'synthetic-app-secret-only';
 const ENV: Record<string, string> = {
@@ -125,7 +127,11 @@ describe.each(GUESTS)('Meta payloads, %s', (lang, prefix, question, later) => {
   });
   it('HUMAN instead of a tap is answered in the language of the guide before it', async () => {
     button(await guest.write(question));
-    expect(button(await guest.write('HUMAN')).text).toContain(words.person);
+    const { id, title, text } = button(await guest.write('HUMAN'));
+    expect(text).toContain(words.person);
+    const [{ text: { body } }] = await guest.press({ id, title });
+    expect(customerLanguage(body)).toBe(lang);
+    expect(guest.alerts.join()).toContain(AUTO_ALERT_REASONS.person);
   });
   it('a tap that WhatsApp Web delivers without its button (error 131000) gets a new button, not silence', async () => {
     button(await guest.write(question));
@@ -136,4 +142,9 @@ describe.each(GUESTS)('Meta payloads, %s', (lang, prefix, question, later) => {
     expect((await guest.press({ id: next.id, title: next.title }))[0].text.body).toBe(words.started);
     answered(await guest.write(question), reply);
   });
+});
+
+it('words beside HUMAN tell the language, whatever the number is', () => {
+  expect(buildStartGuide({ sender: '14155550000', text: 'HUMAN 아이가 사라졌어요!', urgent: true }).text).toContain(GUIDE.ko.urgent);
+  expect(buildStartGuide({ sender: '14155550000', text: 'HUMAN 助けてください' }).text).toContain(GUIDE.ja.carried);
 });
