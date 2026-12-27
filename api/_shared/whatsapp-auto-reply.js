@@ -27,7 +27,7 @@ import { soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
-import { WHATSAPP_SESSIONS_COLLECTION, validateSupportSession } from './whatsapp-support-sessions.js';
+import { WHATSAPP_SESSIONS_COLLECTION, startedPlain, validateSupportSession } from './whatsapp-support-sessions.js';
 
 /**
  * The day the privacy policy and the support page say that replies can be automatic (operator 2026-12-25 "12월 27일로 준비해"). Written out in
@@ -56,6 +56,13 @@ export const AUTO_INTRO = {
   ja: '🤖 CocoTrip AIの自動返信です。担当者は「担当者」、相談の終了は STOP と送ってください。',
   zh: '🤖 这是CocoTrip AI的自动回复。需要人工请发送“人工”，结束咨询请发送 STOP。',
 };
+/** The same for a guest who wrote without the start message (PLAIN_START_DATE): nobody has told them yet what is stored and who reads it. */
+export const AUTO_INTRO_PLAIN = {
+  en: '🤖 Automatic reply from CocoTrip\'s AI. We store your messages and AI may read them to answer you. Send HUMAN for a person, STOP to end this chat.\nhttps://cocotripkr.com/privacy',
+  ko: '🤖 CocoTrip AI가 자동으로 보낸 답장입니다. 보내신 글은 저장되고, 답하기 위해 AI가 읽을 수 있습니다. 사람은 "담당자", 상담 끝내기는 STOP이라고 보내 주세요.\nhttps://cocotripkr.com/privacy',
+  ja: '🤖 CocoTrip AIの自動返信です。お送りいただいたメッセージは保存され、お答えするためにAIが読む場合があります。担当者は「担当者」、相談の終了は STOP と送ってください。\nhttps://cocotripkr.com/privacy',
+  zh: '🤖 这是CocoTrip AI的自动回复。您发送的消息会被保存，AI可能会阅读以便回复。需要人工请发送“人工”，结束咨询请发送 STOP。\nhttps://cocotripkr.com/privacy',
+};
 /** On every later reply. */
 export const AUTO_LABEL = {
   en: '🤖 CocoTrip AI · Send HUMAN for a person',
@@ -63,7 +70,7 @@ export const AUTO_LABEL = {
   ja: '🤖 CocoTrip AI · 担当者をご希望の場合は「担当者」',
   zh: '🤖 CocoTrip AI · 需要人工服务请发送“人工”',
 };
-const withFooter = (text, language, first) => `${text}\n\n${(first ? AUTO_INTRO : AUTO_LABEL)[language]}`;
+const withFooter = (text, language, { first, plain }) => `${text}\n\n${(!first ? AUTO_LABEL : plain ? AUTO_INTRO_PLAIN : AUTO_INTRO)[language]}`;
 
 // ── 켜짐 ──
 /** Every gate but the switch: no database read. */
@@ -182,7 +189,7 @@ async function claim(input) {
       || waiting.some((a, at) => waiting.slice(at + 1).some(b => a.data.sourceAtMs === b.data.sourceAtMs && isOnTheDay(textOf(turned(a, b)))));
     if (stop) return { stop, ids, today, full: turn.full, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
-    return { stop: '', today, translatable, waiting: waiting.length, ids, personal, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
+    return { stop: '', today, translatable, waiting: waiting.length, ids, personal, first: inSession === 0, plain: startedPlain(turn.envelope?.policy.whatsapp.session), lastLanguage: before.length ? before.at(-1).data.language : '',
       question: asked, wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
       nonText: waiting.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
@@ -234,9 +241,9 @@ async function answerTurn(turn, input) {
   const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.everyTime) };
   const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
   const alone = answer.escalate && !told && Boolean(answer.undelivered);
-  const text = withFooter(alone ? answer.undelivered : answer.reply, language, turn.first);
+  const text = withFooter(alone ? answer.undelivered : answer.reply, language, turn);
   // The same manual sentences in Korean, for the admin screen: not a machine translation.
-  const textKo = withFooter(alone ? answer.undeliveredKorean : answer.korean, 'ko', turn.first);
+  const textKo = withFooter(alone ? answer.undeliveredKorean : answer.korean, 'ko', turn);
 
   const open = await isOpen();
   const envelope = await db.runTransaction(async tx => {

@@ -6,6 +6,18 @@ export const SESSION_DURATION_MS = 86_400_000;
 // Sessions started before that change keep their exact 2-hour deadline: never extended, never treated as corrupt.
 const LEGACY_SESSION_DURATION_MS = 7_200_000;
 export const START_FRESHNESS_MS = 120_000;
+/**
+ * From this day on (Korea time) a first message without the start message opens the consultation by itself (operator 2026-12-27 "세 가지 모두 추천대로").
+ * It is the day on which the privacy policy that says so takes effect: change both together, never this one alone.
+ * After STOP, and for whoever the operator closed or excluded, only the start message or the button opens it again.
+ */
+export const PLAIN_START_DATE = '2027-01-04';
+export const PLAIN_START_MS = Date.parse(`${PLAIN_START_DATE}T00:00:00+09:00`);
+const PLAIN_START_ID = 'plain:';
+/** The first reply of such a consultation tells what the support page would have told. */
+export const startedPlain = session => String(session?.lastStartMessageId || '').startsWith(PLAIN_START_ID);
+// A provider notice, an emoji or a type that nobody can read is no question.
+const OPENS_NOTHING = new Set(['system', 'reaction', 'unknown']);
 export const WHATSAPP_PRIVACY_MODE = 'explicit_sessions_v1';
 const SESSION_KEYS = new Set(['policyVersion', 'accountId', 'sender', 'status', 'startedAtMs', 'expiresAtMs', 'updatedAtMs', 'closedAtMs', 'lastStartMessageId']);
 const safeTime = value => Number.isSafeInteger(value) && value >= 0 && value <= 8_640_000_000_000_000;
@@ -51,8 +63,8 @@ export function supportCommand(kind, text) {
 /** A tap on our own start button (whatsapp-start-button.js) is a START as well. It can carry the guest's question. */
 export const messageCommand = message => (message.start === true ? 'start' : supportCommand(message.kind, message.text));
 
-/** No reads/writes. A malformed existing session must be rejected by the caller, never reset. */
-export function transitionSupportSession(current, message, { nowMs }) {
+/** No reads/writes. A malformed existing session must be rejected by the caller, never reset. plainStart = the bot is there to answer and to tell the guest what is stored. */
+export function transitionSupportSession(current, message, { nowMs, plainStart = false }) {
   const result = { session: current, changed: false, allowMessage: false };
   const { sourceAtMs, accountId, sender, providerMessageId } = message;
   if (!safeTime(nowMs) || !nowMs || !safeTime(sourceAtMs) || !sourceAtMs || sourceAtMs > nowMs
@@ -69,11 +81,13 @@ export function transitionSupportSession(current, message, { nowMs }) {
   }
   // Tapped while the chat is open already: only the question in the button counts.
   const open = Boolean(current && current.status === 'active' && sourceAtMs < current.expiresAtMs);
-  const carries = message.start === true && Boolean(message.text);
-  if (command === 'start' && !(open && carries)) {
-    const startId = message.start === true ? `button:${providerMessageId}` : providerMessageId;
-    // The question in the button is sent in the same moment as the consent, so the chat starts one millisecond before it.
-    const startedAtMs = message.start === true ? sourceAtMs - 1 : sourceAtMs;
+  const plain = plainStart && command === 'message' && !OPENS_NOTHING.has(message.kind) && sourceAtMs >= PLAIN_START_MS
+    && (!current || (current.status === 'active' && sourceAtMs >= current.expiresAtMs));
+  const carries = plain || (message.start === true && Boolean(message.text));
+  if (plain || (command === 'start' && !(open && carries))) {
+    const startId = plain ? `${PLAIN_START_ID}${providerMessageId}` : message.start === true ? `button:${providerMessageId}` : providerMessageId;
+    // The question itself opens the chat (in the button or on its own), so the chat starts one millisecond before it.
+    const startedAtMs = plain || message.start === true ? sourceAtMs - 1 : sourceAtMs;
     if (nowMs - sourceAtMs > START_FRESHNESS_MS || (current && (sourceAtMs <= current.closedAtMs
       || startId === current.lastStartMessageId || open))) return result;
     const session = { policyVersion: 1, accountId, sender, status: 'active', startedAtMs,

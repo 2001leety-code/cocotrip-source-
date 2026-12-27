@@ -102,9 +102,10 @@ export async function writeExternalInboxMessage({ db, message, nowMs, now, reten
  * stats.unstarted = how many ordinary messages were dropped because no consultation was open. A count only: no text, number or id.
  * stats.unstartedMessages = [] asks for those messages and stats.startedMessages = [] for the STARTs that opened a consultation and carried no
  * question, both as they came in and in memory only: whatsapp-start-guide.js answers them in the same request.
+ * plainStart = a first message may open a consultation by itself (whatsapp-support-sessions.js PLAIN_START_DATE); the caller says yes only while the bot answers.
  * stats.createdMessages = [] asks for the rows this call stored ({ docId, data }), for the automatic reply in the same request.
  */
-export async function writeExternalInboxMessages({ db, messages, nowMs, now = Date.now, retentionDays, captureStartAtMs, stats = {} }) {
+export async function writeExternalInboxMessages({ db, messages, nowMs, now = Date.now, retentionDays, captureStartAtMs, stats = {}, plainStart = false }) {
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 1000) throw invalid('INBOX_BATCH_INVALID');
   if (!Number.isSafeInteger(nowMs) || nowMs <= 0 || !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 90) throw invalid('INBOX_POLICY_INVALID');
   const accountId = messages[0] && messages[0].accountId;
@@ -159,7 +160,8 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
             if (linked.changed) { sessions.set(aliasId, linked.session); changed.add(aliasId); }
           }
         }
-        const next = transitionSupportSession(current, message, { nowMs: checkedAtMs });
+        // STOP under the other key of the same guest holds as well.
+        const next = transitionSupportSession(current, message, { nowMs: checkedAtMs, plainStart: plainStart && alias?.status !== 'closed' });
         if (next.changed) { sessions.set(sessionId, next.session); changed.add(sessionId); }
         if (next.changed && !next.allowMessage && messageCommand(message) === 'start') started.push(message);
         if (!next.allowMessage || next.session.startedAtMs < captureStartAtMs) {

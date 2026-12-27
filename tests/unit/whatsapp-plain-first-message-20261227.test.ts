@@ -1,0 +1,177 @@
+/**
+ * From 2027-01-04 a guest who just writes is answered at once, without the start message or the button (operator 2026-12-27 "세 가지 모두 추천대로").
+ * The day is that of the privacy policy that says so. After STOP nothing opens by itself. Fake data only: no Meta, no model.
+ */
+import { createHmac } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeFirestore } from '../helpers/fake-firestore.js';
+import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
+import { AUTO_INTRO, AUTO_INTRO_PLAIN, AUTO_LABEL } from '../../api/_shared/whatsapp-auto-reply.js';
+import { START_FRESHNESS_MS, PLAIN_START_DATE, PLAIN_START_MS, sessionDocId, SESSION_DURATION_MS, transitionSupportSession } from '../../api/_shared/whatsapp-support-sessions.js';
+
+const SECRET = 'synthetic-app-secret-only';
+const ENV: Record<string, string> = {
+  VERCEL_ENV: 'production', WHATSAPP_INBOX_ENABLED: 'true', WHATSAPP_INBOX_WABA_ID: '111', WHATSAPP_INBOX_PHONE_NUMBER_ID: '222',
+  WHATSAPP_INBOX_APP_SECRET: SECRET, WHATSAPP_INBOX_VERIFY_TOKEN: 'synthetic-verify-token-only',
+  WHATSAPP_INBOX_CAPTURE_START_AT: '2026-12-20T00:00:00Z', WHATSAPP_INBOX_RETENTION_DAYS: '30', WHATSAPP_INBOX_PRIVACY_MODE: 'explicit_sessions_v1',
+  WHATSAPP_REPLY_ENABLED: 'true', WHATSAPP_REPLY_SEND_ENABLED: 'true', WHATSAPP_REPLY_ACCESS_TOKEN: 'synthetic-token-only-123456',
+};
+const QUESTION = 'Is there WiFi in the van?';
+type Part = Record<string, unknown>;
+let FROM = '821066660000';
+
+function setup({ at = PLAIN_START_MS + 3_600_000, flag = true, seed = {} } = {}) {
+  let clock = at;
+  const db = createFakeFirestore({ 'admin_config/runtime_flags': { whatsapp_auto_reply_enabled: flag }, ...seed });
+  const alerts: string[] = [];
+  const guides: unknown[] = [];
+  const replies: string[] = [];
+  const handler = createWhatsAppInboxHandler({ getEnv: () => ENV, now: () => clock, loadDb: async () => db,
+    notify: async (text: string) => { alerts.push(text); return { ok: true }; },
+    autoReplyDeps: { wait: async () => {}, recordUsage: () => {},
+      sendGuide: async (guide: unknown) => { guides.push(guide); return { status: 'provider_accepted' }; },
+      send: async ({ text }: { text: string }) => { replies.push(text); return { status: 'provider_accepted', providerMessageId: 'wamid.out' }; },
+      createModel: async () => ({ modelId: 'fake', generateContent: async () => ({ response: { candidates: [{ finishReason: 'STOP' }], text: () => 'CHECK | status=answer | lang=en | money=no | entries=CAR-8' } }) }) } });
+  let sequence = 0;
+  const post = async (...parts: Part[]) => {
+    clock += 2000;
+    const messages = parts.map(part => ({ id: `wamid.${FROM}.${(sequence += 1)}`, from: FROM, timestamp: String((clock - 1000) / 1000), ...part }));
+    const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '111', changes: [{ field: 'messages', value: {
+      messaging_product: 'whatsapp', metadata: { phone_number_id: '222' }, messages } }] }] });
+    const response = await handler(new Request('https://example.invalid/api/whatsapp-inbox-webhook', { method: 'POST', body: raw,
+      headers: { 'x-hub-signature-256': `sha256=${createHmac('sha256', SECRET).update(raw).digest('hex')}` } }));
+    expect(response.status).toBe(200);
+  };
+  const say = (body: string, extra: Part = {}) => post({ type: 'text', text: { body }, ...extra });
+  const dump = () => db.__dump() as Record<string, Record<string, unknown>>;
+  const stored = () => Object.entries(dump()).filter(([path]) => path.startsWith('external_inbox_messages/')).map(([, data]) => data);
+  const session = (sender = FROM) => dump()[`whatsapp_inbox_sessions/${sessionDocId('222', sender)}`];
+  return { alerts, guides, replies, post, say, stored, session, advance: (ms: number) => { clock += ms; }, now: () => clock };
+}
+
+beforeEach(() => { FROM = String(Number(FROM) + 1); vi.stubGlobal('fetch', vi.fn(() => { throw new Error('NETWORK_FORBIDDEN'); })); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe('the day', () => {
+  it('is the day of the policy, at midnight in Korea', () => {
+    expect(PLAIN_START_DATE).toBe('2027-01-04');
+    expect(new Date(PLAIN_START_MS).toISOString()).toBe('2027-01-03T15:00:00.000Z');
+  });
+  it('one minute before it: nothing is stored, the guide with the button goes out', async () => {
+    const context = setup({ at: PLAIN_START_MS - 60_000 });
+    await context.say(QUESTION);
+    expect(context.stored()).toEqual([]);
+    expect(context.session()).toBeUndefined();
+    expect(context.guides).toHaveLength(1);
+    expect(context.replies).toEqual([]);
+  });
+  it('a message written before midnight that arrives after it still needs the button', async () => {
+    const context = setup({ at: PLAIN_START_MS });
+    await context.say(QUESTION, { timestamp: String(PLAIN_START_MS / 1000 - 1) });
+    expect(context.stored()).toEqual([]);
+    expect(context.guides).toHaveLength(1);
+  });
+});
+
+describe('from that day on', () => {
+  it('the first message is stored and answered at once, and the reply says what is stored, who reads it, how to stop and where the policy is', async () => {
+    const context = setup();
+    await context.say(QUESTION);
+    expect(context.stored()).toMatchObject([{ text: QUESTION, sender: FROM }]);
+    expect(context.guides).toEqual([]);
+    expect(context.replies).toHaveLength(1);
+    expect(context.replies[0].endsWith(AUTO_INTRO_PLAIN.en)).toBe(true);
+    expect(context.session()).toMatchObject({ status: 'active', expiresAtMs: Number(context.session().startedAtMs) + SESSION_DURATION_MS });
+    // Later replies carry the short label, as in every consultation.
+    context.advance(60_000);
+    await context.say('And how many people fit?');
+    expect(context.replies[1].endsWith(AUTO_LABEL.en)).toBe(true);
+  });
+  it('the notice names all of it in four languages', () => {
+    for (const lang of ['en', 'ko', 'ja', 'zh'] as const) {
+      const text = AUTO_INTRO_PLAIN[lang];
+      expect(text).toContain('https://cocotripkr.com/privacy');
+      expect(text).toContain('STOP');
+      expect(text).toContain({ en: 'HUMAN', ko: '담당자', ja: '担当者', zh: '人工' }[lang]);
+      expect(text).toMatch({ en: /Automatic.*store.*AI may read/, ko: /자동으로.*저장되고.*AI가 읽을/, ja: /自動返信.*保存され.*AIが読む/, zh: /自动回复.*被保存.*AI可能会阅读/ }[lang]);
+    }
+  });
+  it('whoever sent the start message has read it on the support page, so the short words stay', async () => {
+    const context = setup();
+    await context.say('COCOTRIP SUPPORT START');
+    context.advance(5000);
+    await context.say(QUESTION);
+    expect(context.replies.at(-1)?.endsWith(AUTO_INTRO.en)).toBe(true);
+  });
+  it('after 24 hours the next message opens a new consultation, with the notice again', async () => {
+    const context = setup();
+    await context.say(QUESTION);
+    context.advance(SESSION_DURATION_MS + 60_000);
+    await context.say(QUESTION);
+    expect(context.stored()).toHaveLength(2);
+    expect(context.replies[1].endsWith(AUTO_INTRO_PLAIN.en)).toBe(true);
+  });
+  it('after STOP nothing is stored until the start message or the button', async () => {
+    const context = setup();
+    await context.say(QUESTION);
+    await context.say('STOP');
+    context.advance(60_000);
+    await context.say('One more thing');
+    context.advance(2 * SESSION_DURATION_MS);
+    await context.say('And another one');
+    expect(context.stored()).toHaveLength(1);
+    expect(context.replies).toHaveLength(1);
+    expect(context.guides).toHaveLength(2);
+    context.advance(60_000);
+    await context.say('COCOTRIP SUPPORT START');
+    context.advance(5000);
+    await context.say(QUESTION);
+    expect(context.stored()).toHaveLength(2);
+  });
+  it('STOP under the user ID holds when the same guest writes with a phone number', async () => {
+    const context = setup();
+    const id = `KR.${FROM}`;
+    await context.say(QUESTION, { from: undefined, from_user_id: id });
+    await context.say('STOP', { from: undefined, from_user_id: id });
+    const before = context.stored().length;
+    context.advance(60_000);
+    await context.say(QUESTION, { from_user_id: id });
+    expect(context.stored()).toHaveLength(before);
+    expect(context.guides).toHaveLength(1);
+  });
+  it('an excluded number, a reaction, a notice and a type that nobody can read open nothing', async () => {
+    const excluded = setup({ seed: { [`whatsapp_inbox_sessions/${sessionDocId('222', FROM)}`]: { policyVersion: 1, accountId: '222', sender: FROM, status: 'blocked',
+      startedAtMs: 0, expiresAtMs: 0, updatedAtMs: PLAIN_START_MS, closedAtMs: PLAIN_START_MS, lastStartMessageId: '' } } });
+    await excluded.say(QUESTION);
+    expect(excluded.stored()).toEqual([]);
+    expect(excluded.replies).toEqual([]);
+    for (const type of ['reaction', 'system', 'something_new']) {
+      const context = setup();
+      await context.post({ type });
+      expect(context.session(), type).toBeUndefined();
+      expect(context.stored(), type).toEqual([]);
+    }
+  });
+  it('a photo first: the kind is stored, the guest is asked for words', async () => {
+    const context = setup();
+    await context.post({ type: 'image' });
+    expect(context.stored()).toMatchObject([{ kind: 'image', text: '' }]);
+    expect(context.replies).toHaveLength(1);
+    expect(context.replies[0].endsWith(AUTO_INTRO_PLAIN.en)).toBe(true);
+  });
+  it('with the bot off nobody could tell the guest what is stored: the start message is still needed', async () => {
+    const context = setup({ flag: false });
+    await context.say(QUESTION);
+    expect(context.stored()).toEqual([]);
+    expect(context.session()).toBeUndefined();
+    expect(context.alerts).toHaveLength(1);
+  });
+  it('a message that reached us too late opens nothing, and without the word of the caller none does', () => {
+    const at = PLAIN_START_MS + 60_000;
+    const message = { accountId: '222', sender: FROM, providerMessageId: 'wamid.x', kind: 'text', text: QUESTION, sourceAtMs: at };
+    const move = (nowMs: number, plainStart?: boolean) => transitionSupportSession(null, message, { nowMs, plainStart });
+    expect(move(at + 1000, true)).toMatchObject({ changed: true, allowMessage: true });
+    expect(move(at + START_FRESHNESS_MS + 1, true)).toMatchObject({ changed: false, allowMessage: false });
+    expect(move(at + 1000)).toMatchObject({ changed: false, allowMessage: false });
+  });
+});
