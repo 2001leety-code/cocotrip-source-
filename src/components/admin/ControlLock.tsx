@@ -64,6 +64,7 @@ export function LockScreen({ user, onOpened }: { user: User; onOpened?: () => vo
   const [way, setWay] = useState<Way>('key');
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState('');
+  const [misses, setMisses] = useState(0);
   const [typed, setTyped] = useState('');
   const here = keyIsHere();
   const run = useCallback(async (work: () => Promise<void>) => {
@@ -73,7 +74,7 @@ export function LockScreen({ user, onOpened }: { user: User; onOpened?: () => vo
       onOpened?.();
       // 잠긴 사이에 못 읽은 화면이 다시 읽게 한다(화면들은 창으로 돌아올 때 새로 읽는다).
       document.dispatchEvent(new Event('visibilitychange'));
-    } catch (error) { setTrouble(keyTroubleText(error)); } finally { setBusy(false); }
+    } catch (error) { setTrouble(keyTroubleText(error)); setMisses((n) => n + 1); } finally { setBusy(false); }
   }, [onOpened]);
   const open = useCallback(() => run(() => unlockWithKey(user)), [run, user]);
 
@@ -104,7 +105,7 @@ export function LockScreen({ user, onOpened }: { user: User; onOpened?: () => vo
               <p className="ck-brand">CocoTrip Control</p>
               <span className={`ck-finger ${busy ? 'is-on' : ''} ${trouble ? 'is-no' : ''}`} aria-hidden="true"><Fingerprint strokeWidth={1.4} /></span>
               <h1>{trouble ? '열지 못했어요' : here ? '잠겨 있어요' : '처음 보는 기기예요'}</h1>
-              <p role={trouble ? 'alert' : undefined}>{trouble ? trouble : here ? '지문을 대면 바로 이어서 열려요.' : '등록한 기기에서만 열려요.\n이미 들어온 기기에서 번호를 받아 주세요.'}</p>
+              <p role={trouble ? 'alert' : undefined}>{trouble ? `${trouble}${misses > 1 ? '\n계속 안 되면 아래 비상 번호로 들어오세요.' : ''}` : here ? '지문을 대면 바로 이어서 열려요.' : '등록한 기기에서만 열려요.\n이미 들어온 기기에서 번호를 받아 주세요.'}</p>
             </div>
             <ul className="ck-ways">
               {here
