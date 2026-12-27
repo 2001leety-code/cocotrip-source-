@@ -35,10 +35,17 @@ describe('day guide photos', () => {
     for (const at of photo.focus) expect(at > 0 && at < 1).toBe(true);
 
     const line = SOURCES.split('\n').find((row) => row.startsWith(`| \`${slug}.webp\`, \`${slug}-s.webp\` |`)) || '';
+    expect(line).toContain(`| ${photo.width}x${photo.height} |`);
+    if (place.by) {
+      // PhotoKorea: the gallery number and the photographer, and the same name on the screen.
+      expect(line).toMatch(/ \| \d{6,7} \| /);
+      expect(line).toContain(` | ${place.by} | `);
+      for (const lang of ['en', 'ko', 'ja', 'zh'] as const) expect(guidePhotoFor(name, city, lang)?.credit).toContain(`, ${place.by}`);
+      return;
+    }
     const original = (line.match(/`(\/[^`]+)`/) || [])[1] || '';
     expect(existsSync(resolve(PUBLIC, `.${original}`)), original).toBe(true);
     expect(isKoglType1Photo(original) || original === RECORDED_ELSEWHERE, original).toBe(true);
-    expect(line).toContain(`| ${photo.width}x${photo.height} |`);
   });
 
   it('has the Type 1 record of the one original kept elsewhere, and no stray files', () => {
@@ -75,7 +82,7 @@ describe('day guide photos', () => {
   });
 
   it.each([
-    '경복궁역', '경복궁 근처 점심', '인사동 식당', '인사동', '명동교자', '명동성당', '명동 롯데호텔', '춘천 명동거리', '이니스프리 명동',
+    '경복궁역', '경복궁 근처 점심', '인사동 식당', '명동교자', '여의도 한강공원 피크닉', '이촌한강공원', '명동 롯데호텔', '춘천 명동거리', '이니스프리 명동',
     '광장시장 일호상회', '신포국제시장', '광화문광장', '광화문역', '해운대 시작점', '해운대구', '스파 레이 부산 해운대', '광안리 해변 2.5km',
     '울산바위 정상', '임진각 근처 점심 (자유 선택)', '따릉이 반포 한강공원 대여', '대릉원·첨성대', '스타벅스 경주불국사점', '중앙시장', '남산',
     '팔공산 케이블카', '', 'constructor',
@@ -89,8 +96,15 @@ describe('day guide photos', () => {
       expect(guidePhotoFor('명동 쇼핑 거리', city, 'en')?.src).toBe('/plan-guide/myeongdong.webp');
     }
     for (const city of [null, '', 'chuncheon', '춘천', 'jeju']) {
-      for (const name of ['명동', '명동거리', '북촌', '감천']) expect(guidePhotoFor(name, city, 'en'), `${name} ${city}`).toBeNull();
+      for (const name of ['명동', '명동거리', '북촌', '감천', '자유공원', '가로수길', '송도해수욕장']) expect(guidePhotoFor(name, city, 'en'), `${name} ${city}`).toBeNull();
     }
+  });
+
+  it('tells the two Songdo beaches and the two Udo islands apart', () => {
+    expect(guidePhotoFor('송도해수욕장', 'busan', 'en')?.src).toBe('/plan-guide/busan-songdo-beach.webp');
+    expect(guidePhotoFor('송도해수욕장', 'pohang', 'en')).toBeNull();
+    expect(guidePhotoFor('우도', '제주', 'en')?.src).toBe('/plan-guide/jeju-udo.webp');
+    expect(guidePhotoFor('우도', 'goseong', 'en')).toBeNull();
   });
 
   it('writes the source in the language of the guest', () => {

@@ -1,4 +1,4 @@
-// 지도 3곳 "록핀 방식"(2026-12-10) — maplibre-gl 과 그 CSS 를 import 하는 유일한 파일.
+// 지도 3곳 "록핀 방식"(2026-12-10) — maplibre-gl 과 그 CSS 를 import 하는 파일은 여기와 하루 안내의 paperMap 둘뿐이다.
 // mapRules.startRouteMap 이 지도 상자가 화면 가까이 왔을 때만 dynamic import 한다(async 청크 'maplibre').
 // 여기서 던지면(스타일·CARTO 둘 다 실패, WebGL 문맥 실패) 컴포넌트가 기존 Leaflet 길로 내려간다.
 import 'maplibre-gl/dist/maplibre-gl.css';

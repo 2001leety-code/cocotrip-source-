@@ -329,12 +329,13 @@ describe('P0-B 가입 모달 i18n — 실발급 3혜택·1년과 일치 (4언어
   ];
 
   for (const lang of LANGS) {
-    it(`${lang}: welcomeModal* + couponValid 에 90일/2장 없음, 3혜택·1년·AI플랜 존재`, () => {
+    it(`${lang}: welcomeModal* 에 90일/2장 없음, 3혜택·1년·AI플랜 존재`, () => {
       const mp = readLocale(lang).mypage;
       const modalKeys = [
         'welcomeCouponsBody', 'welcomeModalCouponHeading', 'welcomeModalCoupon0',
         'welcomeModalCoupon1', 'welcomeModalCoupon2', 'welcomeModalExpiry',
-        'welcomeModalBody', 'couponValid',
+        'welcomeModalBody',
+      // couponValid 는 여기 없다: 가입 쿠폰(1년)이 아니라 코인으로 바꾼 쿠폰(90일)의 글이다. coin-coupon-words 시험이 서버 값과 견준다.
       ];
       for (const key of modalKeys) {
         expect(mp[key], `${lang}.mypage.${key} 누락`).toBeTypeOf('string');

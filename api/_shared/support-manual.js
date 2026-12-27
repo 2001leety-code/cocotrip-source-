@@ -5,7 +5,7 @@
  * 고치는 법: 한 항목 = 사실 하나. ko·en 과 support-manual-ja-zh.js 의 ja·zh 를 함께 고친다. AI 는 en 을 읽고 고른다.
  *  - 더하는 답은 support-manual-more.js 에 네 언어를 한 줄로 쓴다. 근거와 읽은 날(checked), 다시 읽을 날(recheck), 저절로 빠지는 날(until)을 함께 적는다.
  *  - 정했지만 화면에 아직 없는 일은 support-manual-next.js 에 둔다. 화면이 바뀌는 PR 에서 켠다.
- *  - 금액·할증·마감 숫자는 적지 않는다. {krw:…} {usd:…} {num:…} 칸이 가격표(api/_pricing_spec.json)와 booking-cutoff.js 를 읽는다.
+ *  - 금액·할증·마감 숫자는 적지 않는다. {krw:…} {usd:…} {num:…} {time:…} 칸이 가격표(api/_pricing_spec.json)와 booking-cutoff.js 를 읽는다.
  *  - ko, en 과 support-manual-ja-zh.js 의 글은 손님에게 나가는 문장 그대로다. AI 는 번호만 고르고 글을 쓰지 않는다(support-manual-draft.js).
  *  - 한 문장만 떼어 읽어도 맞아야 한다: 어느 상품 이야기인지, 예외가 무엇인지 그 항목 안에 적는다. AI 가 엉뚱한 번호를 골라도 틀린 약속이 되지 않게 하려는 것이다.
  *  - 마감은 "N시간 이상 전"으로 쓴다(딱 N시간 남았을 때는 된다: booking-cutoff.js, _refund-policy.js).
@@ -74,8 +74,8 @@ export const SUPPORT_MANUAL = [
     'A charter is a private van with a driver, and you decide the itinerary. It is not a self-drive rental.', ['src/components/charter/CharterSeoInfo.tsx']),
   entry('CHAR-2', 'charter', '정해진 시간을 넘기면요?', '차터는 예약하신 시간을 넘기면 차량 1대 기준 1시간에 스타리아 {krw:extra_charges.overtime_per_hour}, 스프린터 {krw:vehicles.sprinter.metro_charter.overtime_hourly}이 추가됩니다.',
     'If a charter runs over the booked time, each extra hour costs {krw:extra_charges.overtime_per_hour} for a Staria and {krw:vehicles.sprinter.metro_charter.overtime_hourly} for a Sprinter, per vehicle.', ['api/_pricing_spec.json', '운영자 결정 2026-12-23']),
-  entry('CHAR-3', 'charter', '밤에는 더 비싼가요?', '차터와 공항 이동은 18:00부터 05:59 사이에 타시면 차량 요금에 {num:extra_charges.night_surcharge_percent}%의 야간 할증이 더해집니다. 콘서트 전용 밴에는 야간 할증이 없습니다.',
-    'Charter and airport pickups between 18:00 and 05:59 add a {num:extra_charges.night_surcharge_percent}% night surcharge to the vehicle fare. The Concert Private Van has no night surcharge.', ['src/components/charter/CharterSeoInfo.tsx', 'api/_shared/charter-extras.js']),
+  entry('CHAR-3', 'charter', '밤에는 더 비싼가요?', '차터와 공항 이동은 {time:extra_charges.night_surcharge_from}부터 {time:extra_charges.night_surcharge_last} 사이에 타시면 차량 요금에 {num:extra_charges.night_surcharge_percent}%의 야간 할증이 더해집니다. 콘서트 전용 밴에는 야간 할증이 없습니다.',
+    'Charter and airport pickups between {time:extra_charges.night_surcharge_from} and {time:extra_charges.night_surcharge_last} add a {num:extra_charges.night_surcharge_percent}% night surcharge to the vehicle fare. The Concert Private Van has no night surcharge.', ['src/components/charter/CharterSeoInfo.tsx', 'api/_shared/charter-extras.js']),
   entry('CHAR-4', 'charter', '차터는 언제까지 예약할 수 있나요?', '차터와 공항 이동은 탑승까지 {num:cutoff.tour}시간 이상 남아 있으면 온라인으로 예약하실 수 있고, 경로에 따라 {num:cutoff.charter}시간 이상만 남아도 됩니다. 원하시는 시각에 예약이 되는지는 cocotripkr.com/charter 에 나옵니다. 콘서트 전용 밴은 왕복이면 호텔 픽업, 귀가만이면 공연 시작까지 {num:cutoff.concert}시간 이상 남아 있어야 합니다.',
     'Charters and airport transfers can be booked online {num:cutoff.tour} hours or more before pickup, and on some routes {num:cutoff.charter} hour or more before. cocotripkr.com/charter shows whether your pickup time can still be booked. The Concert Private Van needs {num:cutoff.concert} hours or more before the hotel pickup (round trip) or the show start (return after the show).', ['api/_shared/booking-cutoff.js']),
   entry('CHAR-5', 'charter', '어떻게 예약하나요?', 'cocotripkr.com/charter 에서 서비스, 날짜, 인원, 차량, 경로를 고르시면 바로 가격이 나옵니다. 가격은 회원 가입 없이 보실 수 있습니다. 버스나 가격이 나오지 않는 경로는 따로 견적해 드립니다.',
@@ -262,7 +262,12 @@ function readValue(path, spec) {
 /** 칸을 가격표 값으로 채운다. 값이 없으면 null: 그 항목은 통째로 빠지고, AI 는 모르는 일로 넘긴다. */
 export function fillManualText(text, spec) {
   let missing = false;
-  const filled = text.replace(/\{(krw|usd|num):([a-z0-9_.-]+)\}/g, (_match, kind, path) => {
+  const filled = text.replace(/\{(krw|usd|num|time):([a-z0-9_.-]+)\}/g, (_match, kind, path) => {
+    if (kind === 'time') {
+      const time = path.split('.').reduce((node, key) => (node ? node[key] : undefined), spec);
+      if (typeof time !== 'string' || !/^\d\d:\d\d$/.test(time)) { missing = true; return ''; }
+      return time;
+    }
     const value = readValue(path, spec);
     if (value === null) { missing = true; return ''; }
     return kind === 'krw' ? `₩${value.toLocaleString('en-US')}` : kind === 'usd' ? (Number.isInteger(value) ? String(value) : value.toFixed(2)) : value.toLocaleString('en-US');

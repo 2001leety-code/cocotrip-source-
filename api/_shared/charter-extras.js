@@ -67,14 +67,29 @@ export function bookingVehicleFromSnapshot(snapshot, claimedVehicle) {
   return { vehicle: claimedVehicle, cleared: false };
 }
 
-/** 픽업시각(HH:mm) → 야간 여부 (18:00~05:59). 프론트 Step5DateOptions 자동 파생과 동일 규칙.
- *  유효한 시각이 아니면 null (판정 불가 — 클라 flag 사용). 서버가 직접 파생해 night flag
+/** 픽업시각(HH:mm) → 야간 여부. 시각은 가격표 extra_charges.night_surcharge_from ~ night_surcharge_last 하나뿐이다.
+ *  프론트 lib/charterExtras.ts deriveNightFromPickup 과 동일 규칙. 유효한 시각이 아니면 null (판정 불가 — 클라 flag 사용). 서버가 직접 파생해 night flag
  *  위조(야간 예약을 night:false 로 보내 20% 할증 우회)를 차단한다. */
-export function deriveNightFromPickup(pickupTime) {
+export function deriveNightFromPickup(pickupTime, SPEC) {
   const m = String(pickupTime || '').match(/^([01]\d|2[0-3]):[0-5]\d/);
   if (!m) return null;
-  const h = Number(m[1]);
-  return h >= 18 || h < 6;
+  const { night_surcharge_from: from, night_surcharge_last: last } = SPEC.extra_charges;
+  return m[0] >= from || m[0] <= last;
+}
+
+/** 2026-12-27 전에 연 화면이 밤으로 세던 시각. 그 화면은 nightFrom 을 보내지 않는다. */
+const NIGHT_FROM_BEFORE = '18:00';
+
+/**
+ * 이 주문을 만든 화면이 지금과 다른 밤 시각으로 값을 셌는가. 주문을 만들기 전에 거절하고 새로 고침을 부탁한다.
+ * expectedUSD 대조만으로는 못 잡는 화면이 있다: 경유지 차터와 플랜의 공항 카드는 본 금액을 안 보내고, 추정가 차터는 할증이 든 금액을 그대로 보낸다.
+ */
+export function pricedWithOldNightHours({ productType, pickupTime, nightFrom }, SPEC) {
+  if (!isCharterExtrasProduct(productType) && String(productType || '').replace(/-/g, '_') !== 'charter_custom_estimate') return false;
+  const now = deriveNightFromPickup(pickupTime, SPEC);
+  if (now === null) return false;
+  const seen = typeof nightFrom === 'string' && /^\d\d:\d\d$/.test(nightFrom) ? nightFrom : NIGHT_FROM_BEFORE;
+  return now !== deriveNightFromPickup(pickupTime, { extra_charges: { ...SPEC.extra_charges, night_surcharge_from: seen } });
 }
 
 /** body.options 위생 처리 — boolean true 만 통과. */

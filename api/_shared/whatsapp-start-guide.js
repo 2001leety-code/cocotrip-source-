@@ -78,10 +78,15 @@ export const GUIDE = {
 };
 
 // Only for a message without words: the country of the number, or of the user ID.
-const languageOfSender = sender => (/^(?:82|KR\.)/.test(sender) ? 'ko' : /^(?:81|JP\.)/.test(sender) ? 'ja' : /^(?:86|852|853|886|(?:CN|HK|MO|TW)\.)/.test(sender) ? 'zh' : 'en');
+export const languageOfSender = sender => (/^(?:82|KR\.)/.test(sender) ? 'ko' : /^(?:81|JP\.)/.test(sender) ? 'ja' : /^(?:86|852|853|886|(?:CN|HK|MO|TW)\.)/.test(sender) ? 'zh' : 'en');
 
+/** HUMAN is our own word, in no language: the guest's number tells it. With any other word beside it, those words do. */
+export const onlyHuman = text => /^[^\p{L}\p{N}]*human[^\p{L}\p{N}]*$/iu.test(text || '');
 // "担当者" alone has no kana, so it would pass for Chinese.
-const wordsFor = (sender, question) => GUIDE[(/^[^\p{L}]*(?:担当者|有人)[^\p{L}]*$/u.test(question || '') ? 'ja' : question && customerLanguage(question)) || languageOfSender(sender)] || GUIDE.en;
+const wordsFor = (sender, asked) => {
+  const question = onlyHuman(asked) ? '' : asked;
+  return GUIDE[(/^[^\p{L}]*担当者[^\p{L}]*$/u.test(question || '') ? 'ja' : question && customerLanguage(question)) || languageOfSender(sender)] || GUIDE.en;
+};
 const soundsUrgent = question => Boolean(question.trim()) && (inTrouble(question) || soundsHurt(question) || mayWaitForTheDriver(question));
 /** Of several messages the one that asks for something: somebody hurt or in trouble, another urgent one, a request for a person, else the longest text. */
 const oneOf = messages => {

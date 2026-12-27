@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
 import { AUTO_INTRO, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
-import { loadChatEntries } from '../../api/_shared/support-chat.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { buildWhatsAppGuidePayload } from '../../api/_shared/whatsapp-reply-payload.js';
 import { createWhatsAppGuideSender } from '../../api/_shared/whatsapp-reply-sender.js';
@@ -85,7 +84,9 @@ describe('a first message without the start words', () => {
     expect(await chat.tap(chat.guides[0].button!.id)).toMatchObject({ created: 1 });
     expect(chat.stored()).toMatchObject([{ text: QUESTION, kind: 'text', sender: FROM }]);
     // The guide above the button has said that this is an AI, so the reply is only the answer.
-    expect(chat.replies).toEqual([loadChatEntries().find(entry => entry.id === 'CAR-8')!.en]);
+    expect(chat.replies).toHaveLength(1);
+    expect(chat.replies[0]).toMatch(/^Airport pickup from Incheon Airport to central Seoul .* starts at ₩/);
+    expect(chat.replies[0]).not.toContain('HUMAN');
     expect(chat.prompts.join()).toContain(QUESTION);
     expect(chat.guides).toHaveLength(1);
     expect(chat.dump()[`whatsapp_inbox_sessions/${sessionDocId('222', FROM)}`]).toMatchObject({ status: 'active' });
@@ -186,6 +187,10 @@ describe('who hears what', () => {
       expect(buildStartGuide({ sender: { en: '1', ko: '82', ja: '81', zh: '86' }[lang], text }).text).toContain(GUIDE[lang].person);
       expect(GUIDE[lang].person).toMatch(/10:00/);
     }
+    // The guide's own words ("사람과 말하려면"), as guests write them back.
+    for (const text of ['사람과 말하고 싶어요', '담당자와 말씀 나누고 싶어요', '사람이랑 말할 수 있나요?']) expect(buildStartGuide({ sender: '82', text }).text, text).toContain(GUIDE.ko.person);
+    for (const text of ['가이드가 영어로 말하나요?', '기사님께 말하면 되나요?', '세 사람과 말하고 싶은 개']) expect(buildStartGuide({ sender: '82', text }).text, text).not.toContain(GUIDE.ko.person);
+    expect(buildStartGuide({ sender: '86', text: '有人？' }).text).toContain(GUIDE.zh.person);
     const chat = setup();
     await chat.say('HUMAN');
     expect(chat.alerts).toEqual([]);

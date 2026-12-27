@@ -2,25 +2,61 @@
 // 방향을 모르므로 화살표는 그리지 않는다. 짐작한 시간에는 "약"을 붙이고, 모르는 것은 비워 둔다.
 import { haptic } from '@/lib/haptic';
 import { KOGL_PHOTO_SOURCE_URL } from '@/lib/koglPhotos';
+import { metres, type LngLat } from '@/lib/maps/streetWay';
 import { prefersReducedMotion } from '@/lib/motion';
 import { GUIDE_BIG_WORDS, GUIDE_COPY, placeWhisper } from './copy';
 import { BEAT, EASE, createClock, make, mix, setStyle } from './engine';
 import { bookIcon, icon, ringPath, type IconName } from './icons';
+import { createLegMap, type LegMap } from './legMap';
+import { legSteps, type LegStep } from './legParts';
+import type { MapBase } from './mapBase';
 import { naverHref } from './mapLinks';
 import { hasStreetNumber } from './model';
 import { FONT, STAGE_W as W, fitText, makeCard, mixRect, slotLabelSize, slotRect, textWidth, type Card, type Rect } from './paper';
 import { createStamps, createTrail, readOwnPhoto, removeOwnPhoto, shrinkPhoto, writeOwnPhoto } from './store';
-import type { GuideLeg, GuidePhoto, GuidePlace, GuidePlan } from './types';
+import type { GuideLeg, GuidePhoto, GuidePlace, GuidePlan, GuideStep } from './types';
+import type { Fix, NoFix } from './whereAmI';
+import { reachOf, trackSteps } from './whichStep';
 
 const INK = '#2b2a28';
 const CREAM = '#f4efe7';
 const GREEN = '#1c6b57';
 const STAMP_TURN = [-14, 8, 22, -6, 13, -20];
+/** 지도에 함께 찍는 그날의 다른 곳은 이 안에 있을 때만. */
+const NEARBY_M = 6000;
+/** 이보다 멀면 아직 떠나지 않은 것이다. */
+const FAR_M = 5000;
+/** 다음 할 일을 미리 눌러 본 손님에게 이만큼은 그대로 보여 준다. */
+const PEEK_MS = 8000;
+/** 이 안이면 다 왔다. 바로 옆으로 가는 길에서는 떠난 곳까지의 반(처음부터 "다 왔어요"가 되지 않게). */
+const THERE_M = 50;
+/** 위치의 오차가 이보다 크면 다 왔는지 모른다. 바로 옆으로 가는 길에서는 더 또렷해야 한다. */
+const SURE_M = 65;
+/** 1분에 가장 빨리 걷는 거리와, 그보다 더 가야 탄 것으로 보는 거리(m). */
+const WALK_M = 100;
+const AWAY_M = 200;
+/** 진짜 길을 이만큼(초) 기다리고, 늦으면 곧은 점선부터 그린다. */
+const ROUTE_WAIT_S = 2.5;
 const TAPES = [[34, 58, -6], [58, 70, 3], [50, 52, -9], [22, 64, 5], [66, 56, -3], [40, 72, 8]];
 
 export interface GuideSpot { screen: 'board' | 'way' | 'here'; day: number; stop: number; /** 수첩에서 미리 보는 중(아직 가지 않은 곳). */ peek?: boolean; /** 기차에서 내려 첫 장소로 가는 중. */ landed?: boolean; /** 그 장소의 이름표. 플랜이 바뀌어 번호가 밀렸는지 본다. */ key?: string }
+/** 화면 안 지도. 지도를 그릴 수 없는 폰에서는 주지 않는다. 그때는 표지판과 지도 앱 단추만 있는 길 화면이다. */
+export interface GuideMaps {
+  base: () => MapBase;
+  /** 곧 지도가 열린다: 무거운 것을 미리 받는다. */
+  warm: () => void;
+  /** 곧게 이은 길을 진짜 길로. 못 찾으면 받은 것 그대로. */
+  better: (steps: LegStep[]) => Promise<LegStep[]>;
+  /** 손님의 위치를 읽기 시작한다. 돌려준 것을 부르면 멈춘다. */
+  watch: (onFix: (fix: Fix) => void, onNone: (why: NoFix) => void) => () => void;
+  /** 손님이 이번에 이미 위치를 켰다. */
+  wants: () => boolean;
+  /** 손님이 위치를 껐다. */
+  forget: () => void;
+}
 export interface GuideViewOptions {
   guide: GuidePlan;
+  maps?: GuideMaps;
   /** 보는 사람의 칸(store.guideWho). 도장과 사진을 사람마다 나눈다. */
   who?: string;
   /** 처음 펼칠 자리. */
@@ -33,7 +69,7 @@ export interface GuideViewOptions {
 }
 export interface GuideView { destroy: () => void }
 
-export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onMove, onFullPlan, onError = onFullPlan }: GuideViewOptions): GuideView {
+export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, maps, onMove, onFullPlan, onError = onFullPlan }: GuideViewOptions): GuideView {
   const copy = GUIDE_COPY[guide.lang];
   const own = { planId: guide.planId, who };
   const stamps = createStamps(own);
@@ -63,6 +99,9 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
   let waiting: HTMLElement | null = null;
   let closed = false;
   let flying: Card | null = null;
+  /** 지금 떠 있는 지도 길 화면. */
+  let way: { pin: () => Rect; end: () => void; close: () => void } | null = null;
+  const endWay = () => { way?.close(); way = null; };
   let closeSheet: (() => void) | null = null;
 
   // ── 무대 ──
@@ -84,6 +123,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     phone.classList.toggle('pg-wide', wide);
     setStyle(phone, { width, height: H * scale });
     setStyle(stage, { height: H, transform: `scale(${scale})` });
+    stage.classList.toggle('pg-fit', H * scale <= root.clientHeight + 1);
   }
 
   const day = () => guide.days[dayAt];
@@ -110,7 +150,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     const { leg } = stopAt(i)!;
     return cameFrom(i) === i - 1 ? leg : fromHere(leg);
   };
-  const fromHere = (leg: GuideLeg): GuideLeg => ({ ...leg, ...leg.fromHere, mode: leg.mode === 'ride' || leg.mode === 'driver' ? leg.mode : 'none', minutes: null, steps: [], train: null, move: undefined });
+  const fromHere = (leg: GuideLeg): GuideLeg => ({ ...leg, ...leg.fromHere, mode: leg.mode === 'ride' || leg.mode === 'driver' ? leg.mode : 'none', minutes: null, steps: [], ways: undefined, start: undefined, train: null, move: undefined });
   const photoOf = (place: GuidePlace): GuidePhoto | null => {
     const mine = readOwnPhoto(own, place.key);
     return mine ? { src: mine.src, small: mine.src, width: mine.width, height: mine.height, focus: [0.5, 0.5], credit: '', fit: 'print' } : place.photo;
@@ -275,10 +315,12 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
 
   /** 수첩 화면. 다음 할 일을 빨간 단추 하나로 준다. */
   async function board(): Promise<void> {
+    endWay();
     tone(false);
     drawBar('board');
     const d = day();
     const next = nextStop();
+    prepare(next);
     say(`${d.title}. ${guide.days.length > 1 ? copy.dayOf(dayAt + 1, guide.days.length) : ''}`);
     ui.replaceChildren();
     air.replaceChildren();
@@ -377,9 +419,27 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
       page?.remove();
     });
   }
+  /** 지도에 그릴 길. 지도를 못 쓰거나 자리를 모르면 null. */
+  function stepsTo(i: number, leg: GuideLeg): LegStep[] | null {
+    if (!maps) return null;
+    const was = cameFrom(i);
+    const before = was >= 0 ? stopAt(was)!.place : null;
+    const start: LngLat | null = before ? (before.lat !== null && before.lng !== null ? [before.lng, before.lat] : null) : leg.start || null;
+    return legSteps(start, stopAt(i)!.place, leg);
+  }
+  /** 다음 길의 지도를 미리 찾아 둔다. 손님이 사진을 보는 동안 끝난다. */
+  function prepare(i: number) {
+    const steps = i >= 0 && stopAt(i) ? stepsTo(i, legTo(i)) : null;
+    if (!steps || !maps) return;
+    // 자료를 아끼는 폰에서는 길 화면을 열 때 받는다.
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    maps.warm();
+    void maps.better(steps).catch(() => undefined);
+  }
   async function travel(i: number, card: Card, from: Rect, clear: Clear, off = false): Promise<void> {
     const stop = stopAt(i);
     if (!stop) { await board(); return; }
+    endWay();
     const { place } = stop;
     // 도시를 옮기는 날에 첫 곳을 건너뛰어도 기차표가 먼저다. 이미 내렸으면 수첩에 다녀와도 기차표로 돌아가지 않는다.
     const landed = off || (trail.landed(day()) && cameFrom(i) < 0);
@@ -390,8 +450,10 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     const trip = leg.train || leg.move || null;
     say([trip ? trip.to : place.name, modeWord(leg), spokenMinutes(leg)].filter(Boolean).join('. '));
     settle({ screen: 'way', day: dayAt, stop: i, ...(landed ? { landed } : {}) });
+    const steps = trip || landed ? null : stepsTo(i, leg);
     if (trip) await ticket(i, card, from, clear, leg);
-    else if (leg.mode === 'ride' && hasTaxiCard(place)) await taxi(i, card, from, clear, leg);
+    else if (leg.mode === 'ride' && hasTaxiCard(place)) await taxi(i, card, from, clear, leg, steps);
+    else if (steps && leg.mode !== 'ride') await mapWay(i, card, from, clear, leg, steps);
     // 차로 잰 시간인데 기사님께 보일 주소가 없으면 시간을 비운다. 큰 단추(지하철과 버스)의 시간으로 읽히기 때문이다.
     else await roadSign(i, card, from, clear, leg.mode === 'ride' ? { ...leg, mode: 'none', minutes: null } : leg);
   }
@@ -476,6 +538,319 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     ]);
   }
 
+  /** 길 화면(지도판): 위에는 표지판, 아래는 지도. 지도를 밀어 올리면 가득 차고 손님을 따라간다. */
+  async function mapWay(i: number, card: Card, from: Rect, clear: Clear, leg: GuideLeg, given: LegStep[]): Promise<void> {
+    const { place } = stopAt(i)!;
+    const words = copy.map;
+    let steps = given;
+    const goalAt: LngLat = [place.lng!, place.lat!];
+    const thereM = Math.min(THERE_M, metres(given[0].path[0], goalAt) / 2);
+    const scene = lay('pg-road pg-maproad');
+    for (const x of [78, 302]) make(scene, { cls: 'pg-post', style: { left: x, top: 190, height: 90 } });
+    const photo = make(null, { cls: 'pg-map-photo' });
+    const small = makeCard(place, photoOf(place), true);
+    photo.appendChild(small.node);
+    small.set({ x: 4, y: 4, w: 58, h: 66, r: 0, b: 0 });
+    const was = cameFrom(i);
+    const rest = day().places.flatMap((p, k) => (k === i || k === was || p.lat === null || p.lng === null || metres([p.lng, p.lat], goalAt) > NEARBY_M ? [] : [{ at: [p.lng, p.lat] as LngLat, done: isDone(k) }]));
+    const map: LegMap = createLegMap({ base: maps!.base(), parts: steps, others: rest, goalAt, you: words.you, goal: photo });
+    scene.appendChild(map.node);
+    make(map.node, { cls: 'pg-map-grip' });
+
+    const sign = make(scene, { cls: 'pg-board pg-board-low' });
+    make(sign, { cls: 'pg-board-line' });
+    const rides = steps.filter((step) => step.kind !== 'walk');
+    const shape: IconName = rides.length === 0 ? 'foot' : rides[0].kind === 'car' ? 'car' : rides.every((step) => step.kind === 'bus') ? 'bus' : 'train';
+    let digits: HTMLElement | null = null;
+    if (leg.minutes !== null) {
+      const { before, after } = minutesParts(leg.minutes);
+      const row = make(sign, { cls: 'pg-minutes', ...(leg.minutes > 99 ? { style: { fontSize: 62 } } : {}) });
+      const unit = [leg.estimated ? about : '', before.trim()].filter(Boolean).join(' ');
+      if (unit) make(row, { tag: 'span', cls: 'pg-unit', text: unit });
+      digits = make(row, { tag: 'span', text: String(leg.minutes) });
+      make(row, { tag: 'span', cls: 'pg-unit', text: after.trim() });
+      sign.appendChild(icon(shape, '#fff', '#0b5f40', 'pg-board-icon'));
+    } else sign.appendChild(icon(shape, '#fff', '#0b5f40', 'pg-board-icon pg-big-icon'));
+    const name = fitText(callName(place), { font: FONT.lato, width: 188, height: 46, max: 27, min: 14, lines: 2, leading: 1.06 });
+    make(sign, { cls: 'pg-board-name pg-board-guest', text: name.lines.join('\n'), style: { fontSize: name.size } });
+
+    // 지금 할 일 한 줄. 누르면 다음 할 일을 미리 본다. 위치를 켜면 저절로 넘어간다.
+    // 타는 곳의 자리를 모르면 지도에는 두 곳만 잇고, 할 일은 플랜에 적힌 차례대로 보여 준다.
+    const placed = steps.length > 1;
+    const tasks: Pick<GuideStep, 'kind' | 'line' | 'color' | 'from' | 'to' | 'exit'>[] = placed ? steps.map((step) => ({ ...step, kind: step.kind === 'car' ? 'walk' : step.kind, color: step.color || null })) : leg.steps;
+    const plate = tasks.length > 0 ? make(ui, { tag: 'button', cls: 'pg-plate pg-step pg-map-now' }) : null;
+    let task = -1;
+    const doing = (k: number) => {
+      if (!plate || k === task) return;
+      const first = task < 0;
+      task = k;
+      if (placed) map.focus(k);
+      const step = tasks[k];
+      const next = tasks[k + 1];
+      const text = step.kind === 'walk' ? (next && !next.from ? copy.walk : words.walkTo((next && next.from) || callName(place))) : [[step.from, step.to].filter(Boolean).join(' \u2192 '), step.exit ? copy.exit(step.exit) : ''].filter(Boolean).join(', ');
+      plate.replaceChildren();
+      plate.appendChild(icon(step.kind === 'walk' ? 'foot' : step.kind === 'bus' ? 'bus' : 'train', INK, '#fff'));
+      if (step.line) make(plate, { tag: 'b', cls: 'pg-line-badge', text: step.line, style: { background: step.color || INK } });
+      const room = Math.max(90, 218 - (step.line ? Math.max(28, textWidth(step.line, FONT.lato(15)) + 16) + 10 : 0));
+      make(plate, { tag: 'span', cls: 'pg-map-do', text, style: { fontSize: fitText(text, { font: FONT.lato, width: room, height: 40, max: 18, min: 12, lines: 2 }).size } });
+      if (tasks.length > 1) make(plate, { tag: 'span', cls: 'pg-map-count', text: `${k + 1}/${tasks.length}` });
+      if (first) return;
+      haptic('select');
+      void tween(0.4, (u) => setStyle(plate, { scale: 0.9 + 0.1 * u }), EASE.pop);
+    };
+    let peeked = -Infinity;
+    /** 위치가 한 번 되돌린 것을 손님이 다시 골랐으면, 다음 할 일로 넘어갈 때까지 손님 말을 따른다. */
+    let undone = false;
+    let held = false;
+    if (plate) { plate.setAttribute('aria-live', 'polite'); plate.onclick = () => { peeked = performance.now(); held = undone; doing((task + 1) % tasks.length); }; }
+
+    const LOW = 214;
+    let e = 0;
+    const hang: Rect = { x: 32, y: 70, w: 94, h: 122, r: 0, b: 3 };
+    /** 표지판이 작아지면 그 위의 사진도 같은 만큼 작아진다. */
+    const hung = (u: number): Rect => { const k = mix(1, 0.6, u); return { ...hang, x: 18 + mix(0, -6, u) + (hang.x - 18) * k, y: 58 + mix(0, -4, u) + (hang.y - 58) * k, w: hang.w * k, h: hang.h * k, b: 3 * k }; };
+    let landed = false;
+    const spread = (u: number) => {
+      if (gone) return;
+      e = u;
+      const top = mix(LOW, 0, u);
+      setStyle(map.node, { transform: `translateY(${top}px)`, borderRadius: `${24 * (1 - u)}px ${24 * (1 - u)}px 0 0` });
+      map.frame(W, H, { top: mix(plate ? 58 : 6, 158, u), bottom: top + mix(150, 112, u) });
+      map.grow(u);
+      setStyle(sign, { transform: `translate(${mix(0, -6, u)}px,${mix(0, -4, u)}px) scale(${mix(1, 0.6, u)})` });
+      if (plate) setStyle(plate, { top: mix(LOW + 16, 156, u) });
+      if (landed) card.set(hung(u));
+      setStyle(less, { opacity: u, visibility: u > 0.05 ? 'visible' : 'hidden' });
+      tone(u < 0.5);
+    };
+    const less = make(ui, { tag: 'button', cls: 'pg-map-round pg-map-less', attrs: { 'aria-label': words.smaller } });
+    less.appendChild(icon('cross'));
+    const settleTo = (u: number) => { const start = e; haptic('tap'); return tween(0.46, (k) => spread(mix(start, u, k)), EASE.in); };
+    less.onclick = () => void settleTo(0);
+
+    // 손가락: 위로 밀면 지도가 커지고, 커진 뒤에는 둘러본다(놓으면 돌아온다).
+    let down: { x: number; y: number; e: number; mode: '' | 'grow' | 'look' | 'page'; v: number; t: number; ly: number } | null = null;
+    const zoom = () => phone.offsetWidth / W;
+    const onDown = (ev: PointerEvent) => {
+      if (busy || !ev.isPrimary) return;
+      (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+      down = { x: ev.clientX, y: ev.clientY, e, mode: '', v: 0, t: performance.now(), ly: ev.clientY };
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (!down || !ev.isPrimary) return;
+      const dx = (ev.clientX - down.x) / zoom(); const dy = (ev.clientY - down.y) / zoom();
+      if (!down.mode && Math.hypot(dx, dy) > 7) down.mode = !stage.classList.contains('pg-fit') ? 'page' : (down.e < 0.5 ? Math.abs(dy) > Math.abs(dx) : ev.currentTarget === sign) ? 'grow' : 'look';
+      const now = performance.now();
+      down.v = (ev.clientY - down.ly) / Math.max(8, now - down.t); down.t = now; down.ly = ev.clientY;
+      if (down.mode === 'grow') spread(Math.min(1, Math.max(0, down.e - dy / 300)));
+      if (down.mode === 'look') map.pan(dx * 0.8, dy * 0.8);
+    };
+    const onUp = (ev: PointerEvent) => {
+      if (!down || !ev.isPrimary) return;
+      const hand = down;
+      down = null;
+      if (hand.mode === 'page' || (!hand.mode && ev.type === 'pointercancel')) return; // 페이지를 민 것이다
+      if (hand.mode === 'look') { const dx = (ev.clientX - hand.x) * 0.8 / zoom(); const dy = (ev.clientY - hand.y) * 0.8 / zoom(); void tween(0.5, (u) => map.pan(dx * (1 - u), dy * (1 - u)), EASE.pop, 0.25); return; }
+      if (!hand.mode) { if (hand.e < 0.5) void settleTo(1); else if (ev.currentTarget === sign) void settleTo(0); return; }
+      void settleTo(Math.abs(hand.v) > 0.35 ? (hand.v < 0 ? 1 : 0) : e > 0.45 ? 1 : 0);
+    };
+    for (const n of [map.node, sign]) { n.onpointerdown = onDown; n.onpointermove = onMove; n.onpointerup = onUp; n.onpointercancel = onUp; }
+    // 화면을 읽어 주는 기기와 글쇠로도 커지게.
+    const more = make(ui, { tag: 'button', cls: 'pg-sr pg-map-more', text: words.bigger });
+    more.onclick = () => void settleTo(1);
+
+    const go = redButton({ label: copy.tapWhenThere, name: copy.imHere, thumb: place, flag: true, spoken: `${copy.imHere}. ${place.name}`, run: () => arrive(i) });
+    const ask = make(ui, { tag: 'button', cls: 'pg-map-chip pg-map-ask' });
+    ask.appendChild(icon('pin', '#fff', '#2b59e0'));
+    const askWord = make(ask, { tag: 'span', text: words.showMe });
+    const chips = [ask];
+    if (leg.naverUrl || leg.googleUrl) {
+      const apps = make(ui, { tag: 'button', cls: 'pg-map-chip pg-map-apps', text: words.apps });
+      apps.onclick = () => openApps(place, leg);
+      chips.push(apps);
+    }
+    const by = make(ui, { cls: 'pg-map-by' });
+    make(by, { tag: 'a', text: '\u00a9 OpenStreetMap', attrs: { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer' } });
+    make(by, { tag: 'span', text: ' \u00a9 OpenMapTiles, ' });
+    make(by, { tag: 'a', text: 'OpenFreeMap', attrs: { href: 'https://openfreemap.org', target: '_blank', rel: 'noopener noreferrer' } });
+    chips.push(by);
+    for (const chip of chips) setStyle(chip, { opacity: 0 });
+    ui.append(go);
+
+    // ── 손님의 자리 ──
+    let seen = -1;
+    let there = false;
+    const track = trackSteps();
+    let toldSlow = false;
+    /** 마지막으로 위치가 알려 준 할 일. 바뀌면 바로, 손님이 미리 보는 중이면 잠시 뒤에 보여 준다. */
+    let told = 0;
+    let toldFar = false;
+    let lastFix: Fix | null = null;
+    let stopWatch: (() => void) | null = null;
+    /** 위치 단추 하나로 켜고 끈다. */
+    const asking = (word: string) => { askWord.textContent = word; ask.classList.toggle('pg-map-busy', word === words.looking); ask.classList.toggle('pg-map-on', word === words.hideMe); };
+    /** 진짜 길을 모르는 토막이 길다. 얼마나 돌아가야 하는지 알 수 없다. */
+    const unsure = ({ rough, loose, path }: LegStep) => Boolean(rough || (loose && ((loose[0] && metres(path[0], path[1]) > 60) || (loose[1] && metres(path[path.length - 2], path[path.length - 1]) > 60))));
+    const lineWords = () => (steps.some(unsure) ? words.dotted : words.follow);
+    const label = go.querySelector('.pg-go-label');
+    /** 다 왔을 때만 단추의 말이 바뀐다. 다시 멀어지면 처음 말로 돌아간다. */
+    const arrived = (yes: boolean) => {
+      there = yes;
+      go.classList.toggle('pg-go-hot', yes);
+      if (label) label.textContent = yes ? words.near : copy.tapWhenThere;
+      go.setAttribute('aria-label', yes ? `${words.near}. ${place.name}` : `${copy.imHere}. ${place.name}`);
+    };
+    /** 자리를 모르게 됐다: 점을 지우고, 단추의 말과 분을 처음으로. */
+    const noDot = () => {
+      map.me(null);
+      if (there) arrived(false);
+      if (digits && leg.minutes !== null && seen !== leg.minutes) { seen = leg.minutes; digits.textContent = String(seen); }
+    };
+    /**
+     * 타는 곳의 자리를 모르는 길. 아는 것은 떠난 곳과 갈 곳뿐이다.
+     * 떠날 곳 가까이 왔다가(또는 켠 뒤로) 걸어서는 못 올 만큼 멀어지면 탄 것이고, 다 오면 마지막 할 일이다. 그 사이는 손님이 눌러서 본다.
+     * 떠날 곳으로 돌아오거나 갈 곳을 지나쳐 가면 되돌리고, 손님이 다시 고른 것은 그대로 둔다.
+     */
+    let closest = Infinity;
+    let left = false;
+    let phase = 0;
+    let before = 0;
+    const blind = (fix: Fix) => {
+      const start = leg.steps[0];
+      const error = fix.error || 0;
+      const gone = metres(fix.at, given[0].path[0]);
+      const reach = (start.minutes || 0) * WALK_M;
+      closest = Math.min(closest, gone);
+      if (start.kind !== 'walk') left = false;
+      else if (left) left = gone > reach + error;
+      else left = gone > reach + AWAY_M + error && gone - closest > AWAY_M + error;
+      const last = tasks.length - 1;
+      const was = phase;
+      // 다 온 뒤 둘레를 조금 걷는 것은 지나친 것이 아니다.
+      phase = there || (was === 2 && metres(fix.at, goalAt) <= AWAY_M + error) ? 2 : left ? 1 : 0;
+      if (phase !== was) {
+        peeked = -Infinity;
+        if (phase === 2) before = task;
+        else if (was === 2 && task === last) doing(before);
+        if (phase === 0 && was === 1 && task === 1) doing(0);
+      }
+      if (peeked > -Infinity) return;
+      if (phase === 2) doing(last);
+      else if (phase === 1 && task === 0) doing(1);
+    };
+    /** fresh 가 아니면 길을 다시 그린 뒤 전의 자리를 한 번 더 놓는 것이다. 할 일은 넘기지 않는다. */
+    const onFix = (fix: Fix, fresh = true) => {
+      lastFix = fix;
+      asking(words.hideMe);
+      const parts = steps.map((q) => ({ walk: q.kind === 'walk', rough: Boolean(q.rough) }));
+      const on = track.see(map.locate(fix.at), parts, fresh && !fix.weak, fix.error);
+      if (on.gap > FAR_M) {
+        // 아직 호텔이나 집에 있다. 지구 반대편까지 넓히지 않는다.
+        noDot();
+        if (!toldFar) { toldFar = true; tell(words.far); }
+        return;
+      }
+      const step = steps[on.part];
+      const onWay = on.gap <= reachOf(parts[on.part]);
+      // 진짜 길을 모르는 곳(점선)에서는 점을 길 위로 옮기지 않고 있는 자리 그대로 놓는다. 길에서 벗어났을 때도 같다.
+      map.me({ p: on.p, at: fix.at, off: !onWay || on.guess }, fix.weak);
+      if (told !== track.now) { told = track.now; undone = false; held = false; peeked = -Infinity; }
+      if (placed && onWay && !fix.weak && !held && task !== track.now && performance.now() - peeked > PEEK_MS) {
+        undone = peeked > 0;
+        doing(track.now);
+      }
+      if (digits && leg.minutes !== null) {
+        // 남은 분은 처음부터 끝까지 한 가지로 가는, 진짜로 아는 길 위에 있을 때만 센다. 지하철은 거리로 시간을 알 수 없고, 길에서 벗어나면 모른다.
+        // 차는 찻길에서 내린다. 갈 곳이 찻길에서 떨어져 있어도(다리, 공원) 찻길 위의 남은 분은 안다.
+        const steady = steps.length === 1 && (step.kind === 'car' ? !step.rough : step.kind === 'walk' && !unsure(step));
+        // 어림으로 이은 토막에서는 세던 분을 그대로 둔다. 문이 어디인지 모르기 때문이다.
+        if (!onWay || (!fix.weak && !on.guess)) {
+          const left = steady && onWay ? Math.max(1, Math.ceil(leg.minutes * (1 - on.p))) : leg.minutes;
+          if (left !== seen) { seen = left; digits.textContent = String(left); }
+        }
+      }
+      // 오차 안에 떠난 곳이 아직 들어 있으면 떠나지 않은 것일 수 있다.
+      const near = metres(fix.at, goalAt);
+      if (!there && !fix.weak && (fix.error || 0) <= (thereM < THERE_M ? thereM : SURE_M) && near < thereM && metres(fix.at, given[0].path[0]) > (fix.error || 0)) {
+        arrived(true);
+        haptic('success');
+        void tween(0.5, (u) => map.plant(1 + 0.18 * Math.sin(u * Math.PI)), EASE.line);
+      } else if (there && near > thereM * (thereM < THERE_M ? 1.6 : 2)) arrived(false);
+      if (!placed && tasks.length > 1 && !fix.weak) blind(fix);
+    };
+    const off = () => { stopWatch?.(); stopWatch = null; lastFix = null; track.lost(); noDot(); asking(words.showMe); };
+    const watch = () => {
+      stopWatch?.();
+      asking(words.looking);
+      let over = false;
+      stopWatch = maps!.watch(onFix, (why) => {
+        if (why === 'away') { lastFix = null; track.lost(); noDot(); asking(words.looking); return; }
+        if (why === 'waiting') { if (!toldSlow) { toldSlow = true; tell(words.slow); } return; }
+        over = true;
+        off();
+        tell([why === 'denied' ? words.denied : words.unable, lineWords()].join(guide.lang === 'ja' || guide.lang === 'zh' ? '' : ' '));
+      });
+      if (over) stopWatch = null;
+    };
+    ask.onclick = () => {
+      if (gone || !landed) return;
+      haptic('tap');
+      if (stopWatch) { maps!.forget(); off(); } else watch();
+    };
+    let gone = false;
+    const quit = () => { gone = true; stopWatch?.(); stopWatch = null; };
+    way = {
+      pin() {
+        const r = photo.getBoundingClientRect();
+        const s = stage.getBoundingClientRect();
+        const k = zoom();
+        setStyle(photo, { visibility: 'hidden' });
+        return { x: (r.left - s.left) / k + 3, y: (r.top - s.top) / k + 3, w: r.width / k - 6, h: r.height / k - 6, r: 0, b: 3 };
+      },
+      end: quit,
+      close: () => { quit(); map.destroy(); },
+    };
+
+    const lift = -260;
+    spread(0);
+    map.snap();
+    doing(0);
+    setStyle(sign, { translate: `0 ${lift}px` });
+    if (plate) setStyle(plate, { translate: `0 ${lift - 60}px` });
+    setStyle(map.node, { translate: `0 ${H - LOW}px` });
+    const wait = clock.rest(ROUTE_WAIT_S);
+    const found = maps!.better(steps).then((better) => {
+      if (gone || better === steps) return;
+      steps = better;
+      map.reroute(better);
+      if (lastFix) onFix(lastFix, false);
+    }).catch(() => undefined);
+    await Promise.all([clear(), tween(0.62, (u) => card.set(mixRect(from, hung(0), u)), EASE.inOut), rise(go, BEAT / 2).then(() => { go.dataset.up = '1'; })]);
+    await Promise.all([
+      tween(0.5, (u) => setStyle(sign, { translate: `0 ${(1 - u) * lift}px` }), EASE.pop),
+      plate ? tween(0.5, (u) => setStyle(plate, { translate: `0 ${(1 - u) * (lift - 60)}px` }), EASE.pop, BEAT / 2) : null,
+      tween(0.55, (u) => setStyle(map.node, { translate: `0 ${(1 - u) * (H - LOW)}px` }), EASE.in),
+    ]);
+    landed = true;
+    for (const chip of chips) void tween(0.3, (u) => setStyle(chip, { opacity: u, scale: 0.8 + 0.2 * u }), EASE.pop);
+    // 길이 스스로 그려지고, 끝에 사진이 선다. 길을 아직 찾는 중이면 잠깐 기다린다. 손님은 그동안에도 누를 수 있다.
+    void Promise.race([found, wait]).then(() => tween(BEAT * 3, (u) => map.draw(u), EASE.inOut)).then(() => { if (gone) return undefined; haptic('tap'); return tween(0.5, (u) => map.plant(u), EASE.pop); });
+    if (maps!.wants()) watch();
+  }
+  /** 지도 앱 두 개. 걷기는 네이버가, 지하철과 버스는 구글이 먼저다. */
+  function openApps(place: GuidePlace, leg: GuideLeg) {
+    const box = sheet('pg-sheet', copy.map.apps, () => openApps(place, leg));
+    make(box, { tag: 'h2', cls: 'pg-sheet-title', text: copy.map.apps });
+    const list = [{ url: leg.naverUrl && naverHref(leg.naverUrl, navigator.userAgent), app: copy.naverMap }, { url: leg.googleUrl, app: copy.googleMaps }];
+    (leg.mode === 'walk' ? list : list.reverse()).forEach((m) => {
+      if (!m.url) return;
+      const a = make(box, { tag: 'a', cls: 'pg-sheet-act', attrs: { href: m.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${copy.aria.openMap(m.app, place.name)}. ${copy.aria.newTab}` } });
+      a.appendChild(icon('pin', '#0b5f40', '#fbf7ee'));
+      make(a, { tag: 'span', text: m.app });
+    });
+    closeButton(box, 'pg-sheet-x');
+  }
+
   /** 낮은 화면에서는 큰 낱말을 먼저 줄여 종이의 글자를 지킨다. */
   const wordSize = () => Math.min(178, (H - 600) * 0.4 + 88);
   function bigWord(word: string, meaning: string, max: number, color: string): number {
@@ -492,11 +867,28 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     return 46 + font * 1.06;
   }
 
-  async function taxi(i: number, card: Card, from: Rect, clear: Clear, leg: GuideLeg): Promise<void> {
+  async function taxi(i: number, card: Card, from: Rect, clear: Clear, leg: GuideLeg, steps: LegStep[] | null): Promise<void> {
     const { place } = stopAt(i)!;
     lay('pg-gold');
     const target: Rect = place.photo ? { x: 0, y: H * 0.58, w: W, h: H * 0.42, r: 0, b: 0 } : { x: 60, y: H * 0.42, w: 270, h: 190, r: -1.5, b: 6 };
-    const buttons = goButtons(mapButtons(place, leg), hereButton(i, place));
+    const links = mapButtons(place, leg);
+    if (steps && links) {
+      // 택시에 탄 뒤에는 어디쯤인지가 궁금하다. 큰 단추는 화면 안 지도이고, 지도 앱은 그 안에 다 있다.
+      const inside = make(null, { tag: 'button', cls: 'pg-map pg-map-main' });
+      inside.appendChild(icon('car', INK, CREAM));
+      const word = make(inside, { cls: 'pg-map-words' });
+      make(word, { cls: 'pg-map-verb', text: copy.map.ridingMap, style: { fontSize: fitText(copy.map.ridingMap, { font: FONT.lato, width: 150, max: 21, min: 14, lines: 2, height: 46 }).size } });
+      inside.onclick = press(async () => {
+        haptic('tap');
+        const old = [...world.children] as HTMLElement[];
+        await clearUi();
+        setStyle(card.node, { opacity: 1 });
+        await mapWay(i, card, card.rect, async () => { await tween(0.4, (u) => old.forEach((n) => setStyle(n, { opacity: 1 - u })), EASE.line); old.forEach((n) => n.remove()); }, leg, steps);
+      });
+      links.firstElementChild?.replaceWith(inside);
+      links.firstElementChild?.nextElementSibling?.classList.remove('pg-map-only');
+    }
+    const buttons = goButtons(links, hereButton(i, place));
     await Promise.all([clear(), tween(0.62, (u) => card.set(mixRect(from, target, u)), EASE.inOut)]);
     // 사진이 없는 곳의 간판은 기사님께 보일 종이로 바뀐다.
     if (!place.photo) void tween(0.25, (u) => setStyle(card.node, { opacity: 1 - u }), EASE.line, BEAT);
@@ -587,7 +979,16 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     if (!card) { await here(i, null); return; }
     const old = [...world.children] as HTMLElement[];
     setStyle(card.node, { opacity: 1 });
+    way?.end();
     await clearUi();
+    if (way) {
+      // 지도에 서 있던 사진이 커지며 화면이 된다.
+      const a = way.pin();
+      card.set(a);
+      await here(i, a);
+      endWay();
+      return;
+    }
     if (sign) {
       // 표지판이 다가와 그 사진 속으로 들어간다.
       const a = card.rect;
@@ -640,6 +1041,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     const entering = words.map((n, k) => tween(0.4, (u) => setStyle(n, { opacity: u, translate: `0 ${(1 - u) * 14}px` }), EASE.in, Math.min(k, 6) * (BEAT / 4)));
 
     const next = nextStop();
+    if (!peeking) prepare(isDone(i) ? next : day().places.findIndex((p, k) => k !== i && !stamps.has(p.key)));
     let go: HTMLElement;
     if (peeking && !isDone(i)) go = redButton({ label: copy.showWay, name: callName(place), thumb: place, run: () => fromPeek(i) });
     else if (isDone(i)) go = redButton(next >= 0
@@ -715,7 +1117,9 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     if (photo) {
       if (photo.credit) make(ui, { cls: 'pg-credit pg-dark', text: photo.credit });
       const w = Math.min(314, Math.max(220, ((room * photo.width) / photo.height) * 1.25));
-      return { x: (W - w) / 2, y, w, h: room, r: -2, b: 9 };
+      // 옆으로 넓은 사진은 잘라서 키우지 않고 그 모양대로 둔다. 작은 사진도 흐려지지 않는다.
+      const h = Math.min(room, Math.max(200, ((w - 18) * photo.height) / photo.width + 18));
+      return { x: (W - w) / 2, y: y + (room - h) / 2, w, h, r: -2, b: 9 };
     }
     const h = Math.min(room - 6, 290);
     const label = make(ui, { tag: 'label', cls: 'pg-add', style: { top: y + h - 74 } });
@@ -888,6 +1292,108 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     closeButton(box, 'pg-driver-x');
   }
 
+  // ── 손가락을 따라 움직이는 화면: 도착한 곳에서 아래로 끌면 수첩으로, 수첩에서 옆으로 밀면 다른 날로 ──
+  {
+    let hand: { id: number; x: number; y: number; move: ((dx: number, dy: number) => void) | null; done: ((dx: number, dy: number, v: number) => void) | null; vx: number; vy: number; lx: number; ly: number; t: number; dead: boolean } | null = null;
+    let slipped = false;
+    const k = () => phone.offsetWidth / W;
+    function pullToBook() {
+      const card = flying!;
+      const from = card.rect;
+      const slot = rectOf(spot.stop);
+      const before = [...world.children] as HTMLElement[];
+      const page = notebook(nextStop(), spot.stop);
+      const shown = [...ui.children] as HTMLElement[];
+      const light = stage.classList.contains('pg-light');
+      const to = (u: number) => {
+        card.set(mixRect(from, slot, u));
+        before.forEach((n) => setStyle(n, { opacity: 1 - Math.min(1, u * 1.6) }));
+        shown.forEach((n) => setStyle(n, { opacity: 1 - Math.min(1, u * 2.4) }));
+        tone(u < 0.35 && light);
+      };
+      let u = 0;
+      return {
+        move(_dx: number, dy: number) { u = Math.min(1, Math.max(0, dy / 420)); to(u); },
+        done(_dx: number, dy: number, v: number) {
+          const was = u;
+          void press(async () => {
+            if (dy > 40 && (v > 0.4 || was > 0.28)) { haptic('select'); await tween(0.36, (n) => to(mix(was, 1, n)), EASE.in); trap(false); await board(); } else { await tween(0.36, (n) => to(was * (1 - n)), EASE.pop); page.remove(); }
+          })();
+        },
+      };
+    }
+    function turnPage(dir: number) {
+      const to = dayAt + dir;
+      const now = world.firstElementChild as HTMLElement;
+      const shown = [...ui.children] as HTMLElement[];
+      let page: HTMLElement | null = null;
+      if (guide.days[to]) {
+        const keep = dayAt;
+        dayAt = to;
+        page = notebook(nextStop());
+        dayAt = keep;
+        page.classList.add('pg-next-page');
+        world.appendChild(page);
+      }
+      const at = (x: number) => { setStyle(now, { transform: `translateX(${x}px)` }); if (page) setStyle(page, { transform: `translateX(${x + dir * W}px)` }); shown.forEach((n) => setStyle(n, { opacity: 1 - Math.min(1, Math.abs(x) / 160) })); };
+      let x = 0;
+      return {
+        move(dx: number) { x = page ? dx : dx * 0.25; at(x); },
+        done(dx: number, _dy: number, _v: number, vx: number) {
+          const was = x;
+          void press(async () => {
+            if (page && Math.sign(dx) === -dir && (Math.abs(vx) > 0.4 || Math.abs(dx) > W * 0.32)) { haptic('select'); await tween(0.32, (n) => at(mix(was, -dir * W, n)), EASE.in); dayAt = to; await board(); } else { await tween(0.36, (n) => at(was * (1 - n)), EASE.pop); page?.remove(); }
+          })();
+        },
+      };
+    }
+    listen(stage, 'pointerdown', (raw) => {
+      const ev = raw as PointerEvent;
+      if (!ev.isPrimary) return; // 둘째 손가락은 못 본 척한다
+      slipped = false;
+      if (hand?.done) lift(ev, true);
+      if (busy || closeSheet || spot.screen === 'way') { hand = null; return; }
+      hand = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, move: null, done: null, vx: 0, vy: 0, lx: ev.clientX, ly: ev.clientY, t: performance.now(), dead: false };
+    });
+    listen(window, 'pointermove', (raw) => {
+      const ev = raw as PointerEvent;
+      if (!hand || hand.dead || ev.pointerId !== hand.id) return;
+      const dx = (ev.clientX - hand.x) / k(); const dy = (ev.clientY - hand.y) / k();
+      const now = performance.now(); const dt = Math.max(8, now - hand.t);
+      hand.vx = (ev.clientX - hand.lx) / dt; hand.vy = (ev.clientY - hand.ly) / dt; hand.lx = ev.clientX; hand.ly = ev.clientY; hand.t = now;
+      if (!hand.move) {
+        if (Math.hypot(dx, dy) < 9) return;
+        const h = hand;
+        let g: { move: (a: number, b: number) => void; done: (a: number, b: number, v: number, vx: number) => void } | null = null;
+        if (spot.screen === 'here' && dy > Math.abs(dx) && flying) g = pullToBook();
+        else if (spot.screen === 'board' && Math.abs(dx) > Math.abs(dy) && guide.days.length > 1) g = turnPage(dx < 0 ? 1 : -1);
+        if (!g) { h.dead = true; return; }
+        slipped = true;
+        busy = true;
+        const did = g;
+        h.move = did.move;
+        h.done = (a, b, v) => did.done(a, b, v, h.vx);
+      }
+      hand.move?.(dx, dy);
+    });
+    const lift = (raw: Event, drop = false) => {
+      const ev = raw as PointerEvent;
+      const h = hand;
+      if (!h || (!drop && ev.pointerId !== h.id)) return;
+      hand = null;
+      if (!h.done) return;
+      busy = false;
+      // 폰이 손짓을 가져갔으면(취소) 처음 자리로 돌아간다.
+      if (drop || ev.type === 'pointercancel') { h.vx = 0; h.done(0, 0, 0); return; }
+      h.done((ev.clientX - h.x) / k(), (ev.clientY - h.y) / k(), h.vy);
+    };
+    listen(window, 'pointerup', (ev) => lift(ev));
+    listen(window, 'pointercancel', (ev) => lift(ev));
+    // 끌고 난 뒤의 손 떼기는 누른 것이 아니다.
+    listen(stage, 'click', (ev) => { if (slipped) { slipped = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
+  }
+
+
   // ── 폰의 뒤로 가기: 종이를 닫고, 그다음 수첩으로. 수첩에서 한 번 더 누르면 이 화면을 나간다. ──
   let trapped = (window.history.state as { planGuide?: number } | null)?.planGuide === 1; // 다시 그리거나 새로고침해도 이어서
   let leaving = false;
@@ -907,6 +1413,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
 
   // ── 크기, 글쇠, 인터넷 ──
   function redraw() {
+    endWay();
     const again = reopen;
     hideSheet?.();
     clock.abandon();
@@ -964,6 +1471,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     destroy() {
       closed = true;
       clock.stop();
+      endWay();
       hideSheet?.();
       off.forEach((run) => run());
       phone.remove();

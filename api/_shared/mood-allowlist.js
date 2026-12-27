@@ -16,6 +16,8 @@
  * → 이 헬퍼는 백엔드 (admin SDK) 에서만 호출.
  */
 
+import { controlClosedFor, controlLockEnabled } from './control-lock.js';
+
 const ALLOWLIST_PATH = ['mood_config', 'allowlist'];
 
 // MOOD 관리자 권한은 이 단일 계정에만 귀속된다. Firestore admins 배열은
@@ -28,10 +30,20 @@ function normEmail(e) {
 
 /**
  * mood_config/allowlist 문서를 읽어 정규화된 형태로 반환.
+ * 기기 잠금(control-lock.js)이 켜져 있고 이 요청이 본인 확인을 하지 않은 로그인이면 운영자 이메일을 목록에서 뺀다.
+ * 구글 계정만으로 무드의 운영자 문이 열리지 않게 하려는 것이라, 끝점은 반드시 req 를 넘긴다.
  * @param {FirebaseFirestore.Firestore} db - admin SDK Firestore
+ * @param {object} [req] - 로그인한 사람의 요청
  * @returns {Promise<{ emails: string[], admins: string[], settlementApproverEmails: string[], clientId: string | null }>}
  */
-export async function getMoodAllowlist(db) {
+export async function getMoodAllowlist(db, req) {
+  const allowlist = await readMoodAllowlist(db);
+  if (!controlLockEnabled() || !(await controlClosedFor(req))) return allowlist;
+  const others = (emails) => emails.filter((email) => email !== PRIMARY_MOOD_ADMIN_EMAIL);
+  return { ...allowlist, emails: others(allowlist.emails), admins: others(allowlist.admins), settlementApproverEmails: others(allowlist.settlementApproverEmails) };
+}
+
+async function readMoodAllowlist(db) {
   const snap = await db.collection(ALLOWLIST_PATH[0]).doc(ALLOWLIST_PATH[1]).get();
   if (!snap.exists) {
     return { emails: [], admins: [], settlementApproverEmails: [], clientId: null };

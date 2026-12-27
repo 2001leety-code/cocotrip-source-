@@ -16,6 +16,7 @@
  *    Directions 로 km/톨비 계산 → computeMoodTotalKRW 로 예상 금액 분해 표시
  *    (시급×시간 + 거리추가(50km↑) + 톨비). 🔴 실제 청구는 백엔드 재계산(P311).
  */
+import { GuardIfOwner } from '@/components/OwnerGuard';
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { signInWithGoogle } from '@/lib/firebase-auth';
@@ -395,7 +396,7 @@ function moodShareDataFromBooking(booking: MoodBooking, routeOverride?: MoodRout
   };
 }
 
-export default function MoodPortal() {
+function Portal() {
   const { user, loading } = useAuth();
   const { language } = useLanguage();
   const accountIdentity = user?.uid || user?.email || '';
@@ -2500,4 +2501,9 @@ export default function MoodPortal() {
       </div>
     </div>
   );
+}
+
+/** 운영자로 로그인했을 때만 기기 잠금을 두른다(OwnerGuard.tsx). 광고사 화면은 그대로다. */
+export default function MoodPortal() {
+  return <GuardIfOwner><Portal /></GuardIfOwner>;
 }

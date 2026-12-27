@@ -54,7 +54,7 @@ export default async function handler(req, res) {
     }
 
     // 🔒 포털 접근 게이트 — allowlist 밖은 읽기/쓰기 모두 차단.
-    const allowlist = await getMoodAllowlist(db);
+    const allowlist = await getMoodAllowlist(db, req);
     if (!isAllowedEmail(allowlist, auth.email)) {
       res.writeHead(403, JSON_HEADERS);
       return res.end(JSON.stringify({ ok: false, error: '접근 권한 없음' }));
