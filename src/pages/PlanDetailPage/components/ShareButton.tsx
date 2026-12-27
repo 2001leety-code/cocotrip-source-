@@ -39,7 +39,8 @@ async function claimShareReward(
       }),
     });
     const data = await res.json();
-    if (data.success && !data.alreadyRewarded) {
+    // 서버 규격은 { ok, data }. 하루 한도를 넘으면 earnedCoins 가 0 이다.
+    if (data.ok && data.data?.earnedCoins > 0) {
       toast.success(rewardLabel || '+20 Trip Coins earned!');
     }
   } catch (e) {

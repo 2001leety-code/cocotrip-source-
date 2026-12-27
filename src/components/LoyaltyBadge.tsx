@@ -20,7 +20,7 @@ const TIER_CONFIG: Record<TierType, { icon: string; color: string; bg: string; g
 export function LoyaltyBadge() {
   const { user } = useAuth();
   const { language } = useLanguage();
-  const { loyalty, activeCoupons, coinsToUSD, loading } = useLoyalty();
+  const { loyalty, activeCoupons, loading } = useLoyalty();
   const [expanded, setExpanded] = useState(false);
 
   if (!user || loading || !loyalty) return null;
@@ -66,7 +66,6 @@ export function LoyaltyBadge() {
                 <span className="flex items-center gap-2 text-sm"><Coins size={16} aria-hidden />Trip Coins</span>
                 <div className="text-right">
                   <p className="text-lg font-bold">{loyalty.tripCoins.toLocaleString()}</p>
-                  <p className={label}>≈ ${coinsToUSD(loyalty.tripCoins)}</p>
                 </div>
               </div>
               {activeCoupons.length > 0 && (
@@ -152,9 +151,6 @@ export function LoyaltyBadge() {
               <div className="text-right">
                 <p className="text-[#C4956A] font-bold text-lg">
                   {loyalty.tripCoins.toLocaleString()}
-                </p>
-                <p className="text-white/55 text-[10px]">
-                  ≈ ${coinsToUSD(loyalty.tripCoins)}
                 </p>
               </div>
             </div>

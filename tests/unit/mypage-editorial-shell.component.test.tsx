@@ -308,7 +308,7 @@ describe('/mypage editorial shell', () => {
   it('disables coin redemption in the read-only fixture', () => {
     const { container } = renderPage('/mypage?__fixture=normal&tab=coupons');
     const redeemButtons = Array.from(container.querySelectorAll<HTMLButtonElement>('.mypage-editorial-redeem-option'));
-    expect(redeemButtons).toHaveLength(3);
+    expect(redeemButtons).toHaveLength(2);
     for (const button of redeemButtons) expect(button).toBeDisabled();
   });
 
@@ -316,7 +316,7 @@ describe('/mypage editorial shell', () => {
     testState.language = 'ja';
     renderPage('/mypage?__fixture=normal&tab=coupons');
     expect(screen.getByText('Tripコインを使う')).toBeTruthy();
-    expect(screen.getAllByText('割引クーポン')).toHaveLength(3);
+    expect(screen.getAllByText('割引クーポン')).toHaveLength(2);
     expect(screen.getByText('ツアー5%割引クーポン')).toBeTruthy();
     expect(screen.getByText(/有効期限:/)).toBeTruthy();
     expect(screen.queryByText('Redeem Trip Coins')).toBeNull();

@@ -38,7 +38,7 @@ vi.mock('../../src/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 
 vi.mock('../../src/hooks/useLoyalty', () => ({
   useLoyalty: () => ({
     loyalty: { tier: 'Gold', tripCoins: 1450, totalSpentUSD: 840, bookingCount: 3, earnRate: 0.02 },
-    coupons: [], activeCoupons: [], pointHistory: [], loading: s.accountLoading, coinsToUSD: (c: number) => (c * 0.01).toFixed(2),
+    coupons: [], activeCoupons: [], pointHistory: [], loading: s.accountLoading,
   }),
 }));
 vi.mock('../../src/hooks/useWishlist', () => ({ useWishlist: () => ({ items: s.wishlist, loading: false }) }));
@@ -366,7 +366,7 @@ describe('tier badge in the header', () => {
     window.history.replaceState({}, '', path);
     const { container } = render(<LoyaltyBadge />);
     fireEvent.click(screen.getByRole('button'));
-    expect(container.textContent).toMatch(/Gold.*1,450.*2\.0%.*14\.50.*\$840.*3/);
+    expect(container.textContent).toMatch(/Gold.*1,450.*2\.0%.*\$840.*3/);
     const cream = on && path === '/tours';
     expect(/gradient|text-white|#[0-9a-f]{6}/i.test(container.innerHTML)).toBe(!cream);
   });
