@@ -10,6 +10,8 @@ export interface PartSpot {
   gap: number;
   /** 조각의 처음부터 온 거리(m). */
   into: number;
+  /** 조각의 길이(m). */
+  long: number;
   /** 그 자리의 선이 어림으로 이은 것이다. */
   guess: boolean;
 }
@@ -48,12 +50,15 @@ export function trackSteps() {
     lost() { maybe = -1; moves = []; },
     /** sure 는 또렷하고 새로 받은 위치. 그런 위치가 두 번 잇달아 같은 말을 해야 할 일이 넘어간다. 돌려주는 것은 점을 놓을 조각. */
     see(spots: PartSpot[], parts: StepPart[], sure: boolean, blur = 0): PartSpot {
-      const far = Math.max(MOVE_M, blur * 2);
-      if (sure) spots.forEach((q, k) => { if (q.gap <= reachOf(parts[k])) moved(k, q.into, far); else moves[k] = null; });
+      // 갈아타러 잠깐 걷는 길은 그 절반만 움직여도 안다. 길보다 많이 움직이라고 하면 버스를 기다릴 때까지 지하철 안내가 남는다.
+      const far = (long: number) => Math.min(Math.max(MOVE_M, blur * 2), Math.max(SIDE_M, long / 2));
+      if (sure) spots.forEach((q, k) => { if (q.gap <= reachOf(parts[k])) moved(k, q.into, far(q.long)); else moves[k] = null; });
       const closest = Math.min(...spots.map((q) => q.gap));
       const near = spots.filter((q) => q.gap <= Math.min(closest + SIDE_M, reachOf(parts[q.part])));
       const along = near.filter((q) => moves[q.part]?.way === 1);
-      const gone = spots[now].gap > closest + CLEAR_M;
+      // 다음에 할 짧은 길 위라면 그 절반만 떨어져도 떠난 것이다(지하에서 위치가 없다가 나와서 잡혔을 때).
+      const best = spots.find((q) => q.gap === closest) || spots[now];
+      const gone = spots[now].gap > closest + (best.part > now ? Math.min(CLEAR_M, Math.max(SIDE_M, best.long / 2)) : CLEAR_M);
       let want = now;
       if (near.length && !along.some((q) => q.part === now)) {
         // 앞으로 따라가는 조각이 있으면 그것이 할 일이다. 지나온 일로는 그 길을 아주 떠났을 때만 돌아간다(역 쪽으로 잠깐 되돌아 걸을 때).

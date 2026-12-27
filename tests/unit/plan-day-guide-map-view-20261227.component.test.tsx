@@ -360,6 +360,22 @@ describe('지도에 그리는 선', () => {
     // 옆 블록의 인도(31m 옆) 쪽으로 위치가 잡혀도, 그 길을 거꾸로 가고 있으면 아직 지하철이다.
     map.reroute([{ kind: 'walk', path: [at(-2, 0), at(0, 0)] }, { kind: 'subway', path: [at(0, 0), at(0, 10)] }, { kind: 'walk', path: [at(0.35, 10), at(0.35, 7)] }]);
     expect(after([0.35, 7.5], [0.35, 8], [0.35, 8.4])).toBe(1);
+    // 지하철에서 내려 잠깐 걸어(30m, 50m, 90m) 버스로 갈아탄다. 폰의 오차가 커도 버스를 기다리는 동안은 걷기이고, 역에 닿기 전에는 지하철, 버스를 타면 버스다.
+    for (const metres of [30, 50, 90]) for (const blur of [10, 20, 30, 45]) {
+      const far = metres / 88.2;
+      map.reroute([{ kind: 'subway', path: [at(0, 0), at(0, 10)] }, { kind: 'walk', path: [at(0, 10), at(far, 10)] }, { kind: 'bus', path: [at(far, 10), at(far, 20)] }]);
+      const three = [{ walk: false, rough: false }, { walk: true, rough: false }, { walk: false, rough: false }];
+      const t = trackSteps();
+      const go = (...way: [number, number][]) => { for (const [x, y] of way) t.see(map.locate(at(x, y)), three, true, blur); return t.now; };
+      expect(go([0, 5], [0, 6], [0, 7], [0, 8], [0, 9], [0, 9.6], [0, 10])).toBe(0);
+      expect(go([far * 0.84, 10], [far * 0.96, 10], [far, 10], [far, 10])).toBe(1);
+      expect(go([far, 11], [far, 12], [far, 13])).toBe(2);
+      // 지하라 위치가 없다가, 갈아타는 길 중간에서야 잡혀도 같다.
+      const u = trackSteps();
+      const up = (...way: [number, number][]) => { for (const [x, y] of way) u.see(map.locate(at(x, y)), three, true, blur); return u.now; };
+      expect(up([far * 0.75, 10], [far * 0.85, 10], [far, 10], [far, 10])).toBe(1);
+      expect(up([far, 11], [far, 12], [far, 13])).toBe(2);
+    }
     map.reroute([{ kind: 'walk', path: [at(0, 0), at(0, 10)] }]); map.draw(1);
     strokes.length = 0;
     map.me({ p: 0.5, at: at(2, 5), off: true }); map.snap();

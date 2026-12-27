@@ -308,17 +308,19 @@ export function createLegMap({ base, parts: given, others: rest, goalAt, you, go
       return parts.map((_, k) => {
         let best = { gap: Infinity, d: 0, guess: false };
         let first = -1;
+        let last = 0;
         for (let i = 0; i < line.length; i += 1) {
           const b = line[i];
           if (b.part !== k) continue;
           const a = line[i - 1] || b;
           if (first < 0) first = a.d;
+          last = b.d;
           const dx = b.x - a.x; const dy = b.y - a.y; const size = dx * dx + dy * dy;
           const u = size ? Math.min(1, Math.max(0, ((q.x - a.x) * dx + (q.y - a.y) * dy) / size)) : 0;
           const gap = Math.hypot(q.x - a.x - dx * u, q.y - a.y - dy * u);
           if (gap < best.gap) best = { gap, d: mix(a.d, b.d, u), guess: b.guess };
         }
-        return { p: total ? best.d / total : 1, part: k, gap: best.gap * metre, into: (best.d - first) * metre, guess: best.guess };
+        return { p: total ? best.d / total : 1, part: k, gap: best.gap * metre, into: (best.d - first) * metre, long: (last - first) * metre, guess: best.guess };
       });
     },
     snap() { cam = aim(); paint(); },
