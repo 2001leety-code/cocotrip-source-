@@ -20,14 +20,16 @@ import { sessionDocId } from './whatsapp-support-sessions.js';
 // ── 손님에게 가는 글 ──
 const POLICY_URL = 'https://cocotripkr.com/privacy';
 /**
- * hello says once that this is an AI and how to reach a person (operator 2026-12-27 16:06): the answers after it carry no label.
+ * hello says once that this is an AI and how to reach a person (operator 2026-12-27 16:06): the answers after it carry no label. Before the tap nobody can be
+ * told of a HUMAN, so it says "after you tap", and whoever asks for a person here reads what the tap does (person).
  * agree names the chat, not "the next 24 hours": a second button tapped in an open chat only adds its message, and the end of the chat stays.
  * ended = whom to call, for somebody who sounds urgent and has just ended the chat: no button, because they want no new one.
  * Titles: 20 characters at most (Meta).
  */
 export const GUIDE = {
   en: {
-    hello: 'Hi, this is CocoTrip\'s AI chat. To talk to a person, send HUMAN.',
+    hello: 'Hi, this is CocoTrip\'s AI chat. To talk to a person, tap the button and then send HUMAN.',
+    person: 'Hi, this is CocoTrip\'s AI chat. Tap the button below and we will tell our team that you want to talk to a person. They reply on weekdays, 10:00 to 18:00 Korea time.',
     ended: 'If you are in danger, call 119 (ambulance, fire) or 112 (police) first. This chat has ended, so our team cannot see your message. To talk to us again, just write here.',
     urgent: 'If you are in danger, call 119 or 112 first. Our team cannot see your message yet. Tap the button and we will alert them right away.',
     carried: 'Tap the button below and we will reply to this message. You don\'t need to type it again.',
@@ -38,7 +40,8 @@ export const GUIDE = {
     started: 'Your chat with CocoTrip is open. What would you like to know? Please type your question.',
   },
   ko: {
-    hello: '안녕하세요. CocoTrip AI 상담이에요. 사람과 말하려면 HUMAN이라고 보내 주세요.',
+    hello: '안녕하세요. CocoTrip AI 상담이에요. 사람과 말하려면 단추를 누른 다음 HUMAN이라고 보내 주세요.',
+    person: '안녕하세요. CocoTrip AI 상담이에요. 아래 단추를 누르시면 사람과 말하고 싶어 하신다고 담당자에게 알리겠습니다. 담당자는 한국 시각 평일 10:00~18:00에 답해 드립니다.',
     ended: '위험하시면 먼저 119(구급·화재)나 112(경찰)에 전화해 주세요. 상담이 끝나서 담당자는 이 글을 볼 수 없습니다. 다시 상담하시려면 여기에 글을 보내 주세요.',
     urgent: '위험하시면 먼저 119나 112에 전화해 주세요. 담당자는 아직 이 글을 볼 수 없습니다. 단추를 누르시면 바로 담당자에게 알리겠습니다.',
     carried: '아래 단추를 누르시면 이 글에 답해 드립니다. 다시 적지 않으셔도 됩니다.',
@@ -49,7 +52,8 @@ export const GUIDE = {
     started: 'CocoTrip 상담이 시작됐습니다. 궁금한 것을 적어 보내 주세요.',
   },
   ja: {
-    hello: 'こんにちは。CocoTripのAI相談です。担当者とお話しになりたい場合は HUMAN と送ってください。',
+    hello: 'こんにちは。CocoTripのAI相談です。担当者とお話しになりたい場合は、ボタンを押してから HUMAN と送ってください。',
+    person: 'こんにちは。CocoTripのAI相談です。下のボタンを押していただければ、担当者との会話をご希望であることを担当者に知らせます。担当者の対応時間は、平日10:00～18:00（韓国時間）です。',
     ended: '危険な場合は、まず119（救急・消防）または112（警察）にお電話ください。相談が終了しているため、担当者はこのメッセージを見ることができません。もう一度相談するには、こちらにメッセージをお送りください。',
     urgent: '危険な場合は、まず119または112にお電話ください。担当者はまだこのメッセージを見ることができません。ボタンを押していただければ、すぐに担当者に知らせます。',
     carried: '下のボタンを押していただければ、このメッセージにお答えします。もう一度入力する必要はありません。',
@@ -60,7 +64,8 @@ export const GUIDE = {
     started: 'CocoTripの相談を開始しました。ご質問を入力してお送りください。',
   },
   zh: {
-    hello: '您好，这里是CocoTrip AI咨询。需要人工服务请发送 HUMAN。',
+    hello: '您好，这里是CocoTrip AI咨询。需要人工服务请先点一下按钮，再发送 HUMAN。',
+    person: '您好，这里是CocoTrip AI咨询。点一下下面的按钮，我们就会通知工作人员您需要人工服务。人工回复时间为工作日10:00至18:00（韩国时间）。',
     ended: '如有危险，请先拨打119（急救、消防）或112（警察）。咨询已结束，工作人员看不到您的消息。如需再次咨询，请在这里发消息。',
     urgent: '如有危险，请先拨打119或112。工作人员现在还看不到您的消息。点一下按钮，我们会立即通知他们。',
     carried: '点一下下面的按钮，我们就会回复这条消息，不用重新输入。',
@@ -75,12 +80,13 @@ export const GUIDE = {
 // Only for a message without words: the country of the number, or of the user ID.
 const languageOfSender = sender => (/^(?:82|KR\.)/.test(sender) ? 'ko' : /^(?:81|JP\.)/.test(sender) ? 'ja' : /^(?:86|852|853|886|(?:CN|HK|MO|TW)\.)/.test(sender) ? 'zh' : 'en');
 
-const wordsFor = (sender, question) => GUIDE[(question && customerLanguage(question)) || languageOfSender(sender)] || GUIDE.en;
+// "担当者" alone has no kana, so it would pass for Chinese.
+const wordsFor = (sender, question) => GUIDE[(/^[^\p{L}]*(?:担当者|有人)[^\p{L}]*$/u.test(question || '') ? 'ja' : question && customerLanguage(question)) || languageOfSender(sender)] || GUIDE.en;
 const soundsUrgent = question => Boolean(question.trim()) && (inTrouble(question) || soundsHurt(question) || mayWaitForTheDriver(question));
-/** Of several messages the one that asks for something: the urgent one, a request for a person, else the longest text. */
+/** Of several messages the one that asks for something: somebody hurt or in trouble, another urgent one, a request for a person, else the longest text. */
 const oneOf = messages => {
   const texts = messages.filter(message => message.kind === 'text' && message.text.trim());
-  return texts.find(message => soundsUrgent(message.text)) || texts.find(message => wantsPerson(message.text))
+  return texts.find(message => inTrouble(message.text) || soundsHurt(message.text)) || texts.find(message => soundsUrgent(message.text)) || texts.find(message => wantsPerson(message.text))
     || texts.sort((a, b) => b.text.length - a.text.length)[0] || messages.at(-1);
 };
 
@@ -90,7 +96,8 @@ export function buildStartGuide({ sender, text, urgent = soundsUrgent(typeof tex
   const words = wordsFor(sender, question);
   const { id, carried } = startButton(question);
   // Nobody else is told what stands in the message, so the guest hears it first: whom to call, and that our team does not know yet.
-  return { urgent, carried, text: [[words.hello, ...(urgent ? [words.urgent] : []), carried ? words.carried : words.again].join('\n'),
+  const person = carried && !urgent && wantsPerson(question);
+  return { urgent, carried, text: [(person ? [words.person] : [words.hello, ...(urgent ? [words.urgent] : []), carried ? words.carried : words.again]).join('\n'),
     `${carried ? words.agree : words.agreeAgain}\n${POLICY_URL}`].join('\n\n'),
   button: { id, title: carried ? words.answer : words.start }, footer: words.footer };
 }
