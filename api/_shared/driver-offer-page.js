@@ -391,6 +391,7 @@ function render(r){
     if(!prev)box.className+=' near-by';
     if(sender){var from=el('p','from');from.appendChild(el('b','',sender));from.appendChild(document.createTextNode('에서 보낸 배차'));view.insertBefore(from,box);}
     pay(r.payKrw,r.payNote);view.appendChild(el('p','lead',r.driverName+' 기사님께 온 배차예요.'+(sender?'':' 먼저 수락한 한 분으로 정해져요.')));if(!r.known)phoneBox(r.driverName);
+    if(r.keepsPhone)view.appendChild(el('p','fine keep','수락하시면 이 번호를 배차 기록에 저장하고, 손님께 기사님 이름, 차와 함께 메일로 알려 드려요. 운행이 끝나면 다음 날까지 배차 기록에서 지워요.'));
     action('수락하기','go','accept');action('이번엔 어려워요','no','reject');
     view.appendChild(el('p','fine',sender?'정확한 주소는 수락하면 보여요. 궁금한 것은 '+sender+'에 물어보세요.':'호텔 이름과 손님 연락처는 수락하면 보여요.'));
   }else if(s==='accepted'){
@@ -444,7 +445,7 @@ function send(what,quiet){
   var mine=++turn,asked=Date.now(),stay=moved,shown=!!last&&last.state==='accepted';clearTimeout(timer);
   var stop=new AbortController(),limit=setTimeout(function(){stop.abort();},15000);
   fetch('/api/driver-offer',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',signal:stop.signal,
-    body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',phone:what==='accept'||what==='reject'?typed:'',step:what==='step'?pressed:undefined})})
+    body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',phone:what==='accept'||what==='reject'?typed:'',told:what==='accept'&&!!last.keepsPhone||undefined,step:what==='step'?pressed:undefined})})
   .then(function(res){return res.json();})
   .then(function(body){
     guard(); // 10분을 새 답으로 고쳐 세기 전에 먼저 본다 — 1초마다 도는 확인 사이에 온 답도 가린 뒤에 온 답으로 다룬다

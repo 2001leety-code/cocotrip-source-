@@ -75,7 +75,7 @@ export const FIXED_LINES = new Set([
 // 상품 이름은 관리자가 손으로 쓴 것일 수 있다("○○님 투어") → 아는 상품만. 목록에 없으면 줄이 빠진다.
 const PRODUCT_CODE = /^(?:ai_planner|charter|tour|planner|cart|코코트립 서비스)(?:[_-][a-z0-9_-]+)?$/;
 const PRODUCT_KEYS = [
-  'ai_planner_full', 'charter_custom_estimate', 'charter_multiday', 'charter_transfer', 'tour_hourly', 'cart',
+  'ai_planner_full', 'charter_custom_estimate', 'charter_multiday', 'charter_transfer', 'tour_hourly', 'tour_seoul_night', 'cart',
   'kpop_shuttle_oneway', 'kpop_shuttle_roundtrip', 'concert_van_return', 'concert_van_roundtrip', 'charter_seoul_city', 'charter_seoul_suburb', 'charter_dmz',
   'charter_gangwon', 'charter_ski', 'charter_gyeongju', 'charter_busan', 'charter_nami_chuncheon', 'charter_seoraksan', 'charter_gyeongju_busan', 'charter_suwon', 'charter_winter_snow', 'charter_danyang', 'charter_chuncheon', 'charter_sokcho',
   'charter_gangneung', 'charter_yongpyong', 'charter_high1', 'charter_vivaldi', 'charter_gyeongju_seoul', 'charter_jeonju', 'combo_airport_seoul', 'combo_airport_nami',

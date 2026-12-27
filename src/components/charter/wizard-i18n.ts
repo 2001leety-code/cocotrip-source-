@@ -168,7 +168,7 @@ export interface WizardI18n {
   // 2026-05-04: BookingDetailModal voucher PDF 다운로드 버튼 (api/voucher.js)
   mbDetailDownloadVoucher?: string;
   mbCancelReasonPrompt: string;
-  mbCancelConfirm: (pct: number, amountKRW: string) => string;
+  mbCancelConfirm: (pct: number, amount: string) => string;
   // 2026-07-17: native confirm() → 인앱 취소 확인 모달 버튼 라벨
   mbCancelModalConfirm: string;
   mbCancelModalKeep: string;
