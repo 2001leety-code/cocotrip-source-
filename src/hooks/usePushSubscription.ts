@@ -11,6 +11,15 @@ import {
 
 type PushState = 'unsupported' | 'denied' | 'default' | 'granted';
 
+/** 이 손님의 이 폰 기록과, 그것을 읽고 쓰는 도구. 첫 화면을 무겁게 하지 않게 쓸 때 받는다. */
+const openRecord = async (uid: string, name: string) => {
+  const [store, { db }] = await Promise.all([import('firebase/firestore'), import('@/lib/firebase.js')]);
+  return { ...store, record: store.doc(db, 'push_subscriptions', `${uid}_${name}`) };
+};
+
+/** 이 폰의 이름: 알림 주소의 끝 32자. */
+const phoneName = (sub: PushSubscription) => btoa(sub.toJSON().endpoint || '').slice(-32);
+
 function initialPushState(): PushState {
   if (typeof window === 'undefined') return 'default';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
@@ -55,11 +64,8 @@ export function usePushSubscription() {
     try {
       const phone = await subscribe();
       if (!phone) return false;
-      const subId = btoa(phone.endpoint).slice(-32);
-      const [{ doc, setDoc, serverTimestamp }, { db }] = await Promise.all([
-        import('firebase/firestore'), import('@/lib/firebase.js'),
-      ]);
-      await setDoc(doc(db, 'push_subscriptions', `${user.uid}_${subId}`), {
+      const { record, setDoc, serverTimestamp } = await openRecord(user.uid, btoa(phone.endpoint).slice(-32));
+      await setDoc(record, {
         uid: user.uid, endpoint: phone.endpoint, keys: phone.keys, vapidPublicKey: phone.vapidPublicKey,
         userAgent: navigator.userAgent, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
       });
@@ -82,15 +88,11 @@ export function usePushSubscription() {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
       if (!sub) return true;
-      const subId = btoa((sub.toJSON() as { endpoint?: string }).endpoint || '').slice(-32);
       await sub.unsubscribe();
       // 기다리지 않는다: 통신이 끊기면 쓰기가 끝나지 않는데, 알림은 이미 꺼졌다.
-      void (async () => {
-        const [{ doc, setDoc, serverTimestamp }, { db }] = await Promise.all([
-          import('firebase/firestore'), import('@/lib/firebase.js'),
-        ]);
-        await setDoc(doc(db, 'push_subscriptions', `${uid}_${subId}`), { uid, updatedAt: serverTimestamp() });
-      })().catch(() => console.error('[push] record not cleared'));
+      openRecord(uid, phoneName(sub))
+        .then(({ record, setDoc, serverTimestamp }) => setDoc(record, { uid, updatedAt: serverTimestamp() }))
+        .catch(() => console.error('[push] record not cleared'));
       return true;
     } catch {
       console.error('[push] disable failed');
@@ -109,12 +111,8 @@ export function usePushSubscription() {
     if (!sub) return false;
     const existingKey = getPushSubscriptionApplicationServerKeyBytes(sub.options?.applicationServerKey);
     if (!existingKey || !isSameVapidPublicKey(existingKey, configured.bytes)) return false;
-    const subId = btoa((sub.toJSON() as { endpoint?: string }).endpoint || '').slice(-32);
-    const [{ doc, getDoc, getDocFromServer }, { db }] = await Promise.all([
-      import('firebase/firestore'), import('@/lib/firebase.js'),
-    ]);
-    const reference = doc(db, 'push_subscriptions', `${user.uid}_${subId}`);
-    const snap = options?.serverOnly ? await getDocFromServer(reference) : await getDoc(reference);
+    const { record, getDoc, getDocFromServer } = await openRecord(user.uid, phoneName(sub));
+    const snap = await (options?.serverOnly ? getDocFromServer : getDoc)(record);
     return snap.exists();
   }, [state, user]);
 
@@ -124,7 +122,7 @@ export function usePushSubscription() {
     if (state === 'unsupported' || !configured) return '';
     const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
     const key = sub && getPushSubscriptionApplicationServerKeyBytes(sub.options?.applicationServerKey);
-    return key && isSameVapidPublicKey(key, configured.bytes) ? btoa((sub.toJSON() as { endpoint?: string }).endpoint || '').slice(-32) : '';
+    return key && isSameVapidPublicKey(key, configured.bytes) ? phoneName(sub) : '';
   }, [state]);
 
   return { state, busy, enable, disable, isEnabled, subscribe, phoneId };
