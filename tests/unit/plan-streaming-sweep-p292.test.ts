@@ -265,7 +265,9 @@ describe('streaming sweep authentication (offline)', () => {
     await runner({ method: 'GET', query: { job: 'plan-streaming-sweep' }, headers: { authorization: `Bearer ${syntheticSecret}` } }, res);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: true, swept: 1 }));
-    expect(mock.init).toHaveBeenCalledOnce();
+    // 작업이 한 번, 자동 작업 기록 스위치를 보려고 한 번(2026-12-25). 스위치가 없으면(기본 꺼짐) 아무것도 적지 않는다.
+    expect(mock.init).toHaveBeenCalledTimes(2);
+    expect(Object.keys(db.__dump()).filter((key) => key.startsWith('cron_heartbeats/'))).toEqual([]);
     expect(mock.admin).not.toHaveBeenCalled();
     expect(db.__get(path).status).toBe('error');
   });

@@ -13,6 +13,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowDown, AlertTriangle, Activity, Loader2, Info, Clock } from 'lucide-react';
 import { authFetch } from '@/lib/authFetch';
+import { ShortFunnel } from '@/components/short/ShortFunnel';
+import { ShortWarn } from '@/components/short/ShortParts';
 
 interface FunnelStep {
   id: string;
@@ -20,7 +22,7 @@ interface FunnelStep {
   count: number;
 }
 
-interface FunnelData {
+export interface FunnelData {
   semanticsVersion: string;
   generatedAt: string;
   windowStart: string;
@@ -45,7 +47,7 @@ function fmtDateTime(iso: string): string {
   }
 }
 
-export default function ConversionFunnel() {
+export default function ConversionFunnel({ short = false }: { short?: boolean }) {
   const [data, setData] = useState<FunnelData | null>(null);
   const [error, setError] = useState<FunnelErrorKind | null>(null);
   const [loading, setLoading] = useState(true);
@@ -105,6 +107,18 @@ export default function ConversionFunnel() {
   const overallConversion = steps.length > 0 && steps[0].count > 0
     ? ((steps[steps.length - 1].count / steps[0].count) * 100).toFixed(1)
     : '0';
+
+  if (short) {
+    return (
+      <>
+        {error?.kind === 'not_configured' && <ShortWarn>방문 기록(PostHog)이 아직 연결되지 않아 셀 수 없어요. 0명이라는 뜻이 아니에요.</ShortWarn>}
+        {error?.kind === 'query_failed' && <ShortWarn>방문 기록을 못 읽었어요. 0명이라는 뜻이 아니에요. {error.message}</ShortWarn>}
+        {error?.kind === 'invalid' && <ShortWarn>센 숫자가 서로 맞지 않아 보여 드리지 않아요. {error.message}</ShortWarn>}
+        {data && steps.length > 0 ? <ShortFunnel data={data} total={overallConversion} worst={worstDropIdx} worstRate={worstDropRate} when={fmtDateTime} />
+          : <div className="cs-empty">{loading ? '세는 중이에요.' : error ? '화면을 다시 열면 다시 읽어요.' : '보여 드릴 단계가 없어요.'}</div>}
+      </>
+    );
+  }
 
   return (
     <div className="space-y-6">

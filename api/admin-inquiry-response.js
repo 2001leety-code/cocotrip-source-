@@ -84,7 +84,7 @@ export async function resolveOutcome(db, inquiryId, auth, resolution, now) {
       return { ok: false, code: 'INQUIRY_CLOSED', workflow };
     }
     if (workflow.deliveryStatus !== 'outcome_unknown') {
-      return { ok: false, code: 'NOT_OUTCOME_UNKNOWN' };
+      return { ok: false, code: 'NOT_OUTCOME_UNKNOWN', workflow }; // 화면이 지금 상태(이미 보냄, 보내는 중)를 알아야 다시 보내기를 내지 않는다
     }
     const sent = resolution === 'sent';
     const nextWorkflow = {
