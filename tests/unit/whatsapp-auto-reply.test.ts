@@ -887,7 +887,7 @@ describe('what a person must decide', () => {
   });
   it('knows the request in four languages, and does not hear it in ordinary questions', () => {
     for (const text of ['HUMAN', 'human please', 'Can I talk to a real person?', 'I want to speak with someone', 'not a bot please', '담당자', '상담원 연결해 주세요', '사람이랑 얘기하고 싶어요',
-      '담당자님과 통화하고 싶어요', '사람과 말하고 싶어요', '사람이랑 말할 수 있나요?', '사람 부탁드려요', '직원분 연결 부탁드립니다', 'Staff please',
+      '담당자님과 통화하고 싶어요', '사람과 말하고 싶어요', '사람이랑 말할 수 있나요?', '상담원과 직접 말할 수 있을까요?', '담당자랑 말할게요', '사람 부탁드려요', '직원분 연결 부탁드립니다', 'Staff please',
       '担当者', '担当者と話したいです', 'オペレーターにつないでください', '人工', '转人工', '我想找真人客服']) expect(WANTS_PERSON.test(text), text).toBe(true);
     for (const text of ['Is the price per person?', 'We are 4 people', 'Does the driver speak English?', '4명인데 사람 수 추가되나요?', '한 사람당 얼마예요?', '人数は4人です', '一个人可以参加吗', 'Do you have staff at the airport?', '工作人员在哪里等我们',
       '몇 명이에요?', '사람 몇 명까지 타요?', '사람 수가 많으면 상담해야 하나요', '네 사람인데 통화 가능한 차 있어요?', '호텔 직원에게 뭐라고 말할까요?', '기사님이나 직원에게 한국어로 말할 수 있나요?', 'スタッフは何人ですか', '人工智能是什么'])
