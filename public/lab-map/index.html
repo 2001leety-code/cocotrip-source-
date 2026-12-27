@@ -1,0 +1,61 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>map lab</title><link rel="stylesheet" href="maplibre-gl.css">
+<style>html,body{margin:0;background:#888;overflow:hidden;height:100%}#shot{position:absolute;inset:0;overflow:hidden}#map{position:absolute;left:0;top:0;transform-origin:0 0}#pad{position:absolute;left:0;bottom:0;z-index:9;background:#fff;font:12px monospace;padding:4px}#pad.off{opacity:.01}#pad textarea{width:420px;height:60px}#out{max-width:900px;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:0}</style></head><body>
+<div id="shot"><div id="map"></div></div>
+<div id="pad"><textarea id="code" aria-label="code"></textarea><button id="run" type="button">run</button><b id="state">start</b><pre id="out"></pre></div>
+<script type="module">
+import { Map as GL, setWorkerUrl } from './maplibre-gl.mjs';
+import { paperStyle, INK } from './style.js';
+setWorkerUrl(new URL('./maplibre-gl-worker.mjs', location.href).href);
+const $ = (id) => document.getElementById(id);
+const state = (t) => { $('state').textContent = t; };
+let map = null;
+/** 큰 지도 한 장을 그리고 화면만큼씩 잘라 보여 준다. */
+async function draw({ center, zoom, w, h, ratio = 2, lang = 'ko', colors = {}, patch, bearing = 0 }) {
+  state('drawing');
+  if (map) map.remove();
+  const box = $('map');
+  box.style.cssText = `position:absolute;left:0;top:0;transform-origin:0 0;width:${w}px;height:${h}px;transform:scale(${ratio})`;
+  let style = paperStyle(lang, { ...INK, ...colors });
+  if (patch) style = patch(style) || style;
+  map = new GL({ container: box, style, center, zoom, bearing, pixelRatio: ratio, interactive: false, attributionControl: false, fadeDuration: 0, maxCanvasSize: [8192, 8192], localIdeographFontFamily: '"Noto Sans KR","Noto Sans CJK KR",sans-serif' });
+  map.on('error', (e) => { $('out').textContent += `\n${e.error && e.error.message}`; });
+  await new Promise((done) => map.once('idle', done));
+  const b = map.getBounds();
+  $('out').textContent = JSON.stringify({ sw: b.getSouthWest().toArray(), ne: b.getNorthEast().toArray(), canvas: [map.getCanvas().width, map.getCanvas().height], ratio: map.getPixelRatio() });
+  state('idle');
+}
+function crop(x, y) { $('shot').style.transform = `translate(${-x}px,${-y}px)`; $('shot').style.overflow = 'visible'; state(`crop ${x},${y}`); }
+/** 지도 조각의 길로 그래프를 만들어 걷는 길을 찾는다. */
+function walk(from, to, { avoid = ['motorway', 'trunk', 'rail', 'transit', 'ferry'] } = {}) {
+  const key = (p) => `${Math.round(p[0] * 2e4)},${Math.round(p[1] * 2.5e4)}`; // 약 4.4m 안은 같은 자리
+  const nodes = new Map(); const near = new Map();
+  const dist = (a, b) => Math.hypot((a[0] - b[0]) * 88200, (a[1] - b[1]) * 111200);
+  const link = (a, b, k) => { const ka = key(a); const kb = key(b); if (ka === kb) return; if (!nodes.has(ka)) nodes.set(ka, a); if (!nodes.has(kb)) nodes.set(kb, b); const d = dist(a, b) * k; (near.get(ka) || near.set(ka, new Map()).get(ka)).set(kb, d); (near.get(kb) || near.set(kb, new Map()).get(kb)).set(ka, d); };
+  const cost = { primary: 1.25, secondary: 1.15, tertiary: 1.05, minor: 1, service: 1.3, path: 0.95, pedestrian: 0.9, track: 1.3 };
+  for (const f of map.querySourceFeatures('m', { sourceLayer: 'transportation' })) {
+    if (avoid.includes(f.properties.class) || !/Line/.test(f.geometry.type)) continue;
+    const parts = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    for (const p of parts) for (let i = 1; i < p.length; i += 1) {
+      const n = Math.max(1, Math.ceil(dist(p[i - 1], p[i]) / 12));
+      let last = p[i - 1];
+      for (let j = 1; j <= n; j += 1) { const q = [p[i - 1][0] + ((p[i][0] - p[i - 1][0]) * j) / n, p[i - 1][1] + ((p[i][1] - p[i - 1][1]) * j) / n]; link(last, q, cost[f.properties.class] || 1.2); last = q; }
+    }
+  }
+  const snap = (p) => { let best = ''; let d = Infinity; for (const [k, q] of nodes) { const e = dist(p, q); if (e < d) { d = e; best = k; } } return best; };
+  const start = snap(from); const goal = snap(to);
+  const far = new Map([[start, 0]]); const prev = new Map(); const open = new Set([start]); const done = new Set();
+  while (open.size) {
+    let k = ''; let d = Infinity;
+    for (const o of open) { const v = far.get(o); if (v < d) { d = v; k = o; } }
+    open.delete(k); done.add(k);
+    if (k === goal) break;
+    for (const [n, w] of near.get(k)) if (!done.has(n) && d + w < (far.get(n) || Infinity)) { far.set(n, d + w); prev.set(n, k); open.add(n); }
+  }
+  const path = []; for (let k = goal; k; k = prev.get(k)) path.unshift(nodes.get(k));
+  let metres = 0; for (let i = 1; i < path.length; i += 1) metres += dist(path[i - 1], path[i]);
+  return { found: done.has(goal), metres: Math.round(metres), path: path.map((p) => [Number(p[0].toFixed(5)), Number(p[1].toFixed(5))]) };
+}
+const say = (x) => { $('out').textContent = typeof x === 'string' ? x : JSON.stringify(x); state('said'); };
+$('run').onclick = async () => { try { await (new Function('draw', 'crop', 'walk', 'say', 'map', '$', `return (async()=>{${$('code').value}\n})()`))(draw, crop, walk, say, () => map, $); } catch (e) { say(`ERR ${e && e.message}`); } };
+state('ready');
+</script></body></html>
