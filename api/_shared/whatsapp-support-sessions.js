@@ -72,7 +72,7 @@ export function transitionSupportSession(current, message, { nowMs }) {
   const carries = message.start === true && Boolean(message.text);
   if (command === 'start' && !(open && carries)) {
     const startId = message.start === true ? `button:${providerMessageId}` : providerMessageId;
-    // The question in the button is sent in the same moment as the consent, so the chat starts one millisecond before it.
+    // The question in the button is sent in the same moment as the consent, so the chat starts one millisecond before it. See consentAtMs below.
     const startedAtMs = message.start === true ? sourceAtMs - 1 : sourceAtMs;
     if (nowMs - sourceAtMs > START_FRESHNESS_MS || (current && (sourceAtMs <= current.closedAtMs
       || startId === current.lastStartMessageId || open))) return result;
@@ -83,7 +83,9 @@ export function transitionSupportSession(current, message, { nowMs }) {
     return { session, changed: true, allowMessage: carries };
   }
   // Meta timestamps have second precision: equality cannot prove text followed consent.
-  result.allowMessage = Boolean(current && current.status === 'active' && sourceAtMs > current.startedAtMs
+  // A tap started the chat one millisecond early for the sake of its own question, so for every other message the second of the tap is still too early.
+  const consentAtMs = current && !carries && current.lastStartMessageId.startsWith('button:') ? current.startedAtMs + 1 : current?.startedAtMs;
+  result.allowMessage = Boolean(current && current.status === 'active' && sourceAtMs > consentAtMs
     && sourceAtMs < current.expiresAtMs && nowMs < current.expiresAtMs);
   return result;
 }

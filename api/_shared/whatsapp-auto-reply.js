@@ -19,7 +19,7 @@
  * 이 기록에는 손님 글·전화번호·이름이 없다. 봇이 보낸 매뉴얼 문장만 있고, 손님 글과 함께 지운다(external-inbox-retention-sweep.js).
  */
 import {
-  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, isOnTheDay, namesCare, namesDriverOrPlace, receiptStatus, sendOnce,
+  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, channelOpen, channelOpenMs, counterIds, decideAnswer, isOnTheDay, namesCare, namesDriverOrPlace, receiptStatus, sendOnce, wantsPerson, withoutAskingWho,
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
@@ -49,21 +49,18 @@ const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 
 // ── 손님에게 붙이는 글 ──
-/** On the first reply of a consultation: who answers, how to reach a person, how to stop. */
+/**
+ * Said once in a consultation: who answers, how to reach a person, how to stop (operator 2026-12-27 16:06 "그렇게 바꿔서 올려"). Every other reply is only
+ * the answer. A guest who came in with our button has read it in the guide above the button (GUIDE in whatsapp-start-guide.js); whoever typed the start
+ * words reads it under the first answer. HUMAN and STOP work all the time, and whoever asks whether a person answers gets IS_AI (auto-reply-center.js).
+ */
 export const AUTO_INTRO = {
-  en: '🤖 This is an automatic reply from CocoTrip\'s AI assistant. To talk to a person, send HUMAN. To end this chat, send STOP.',
-  ko: '🤖 CocoTrip AI 상담 도우미가 자동으로 보낸 답장입니다. 사람과 이야기하시려면 "담당자"라고, 상담을 끝내시려면 STOP이라고 보내 주세요.',
-  ja: '🤖 CocoTripのAIアシスタントによる自動返信です。担当者とお話しになりたい場合は「担当者」、相談を終える場合は STOP と送ってください。',
-  zh: '🤖 这是CocoTrip的AI助手自动发送的回复。如需人工服务，请发送“人工”；如需结束咨询，请发送 STOP。',
+  en: 'This is CocoTrip\'s AI chat. To talk to a person, send HUMAN. To end the chat, send STOP.',
+  ko: 'CocoTrip AI 상담이에요. 사람과 말하려면 HUMAN, 상담을 끝내려면 STOP이라고 보내 주세요.',
+  ja: 'CocoTripのAI相談です。担当者とお話しになりたい場合は HUMAN、相談を終了するには STOP と送ってください。',
+  zh: '这里是CocoTrip AI咨询。需要人工服务请发送 HUMAN，结束咨询请发送 STOP。',
 };
-/** On every later reply. */
-export const AUTO_LABEL = {
-  en: '🤖 CocoTrip AI · Send HUMAN for a person',
-  ko: '🤖 CocoTrip AI · 사람과 이야기하려면 "담당자"',
-  ja: '🤖 CocoTrip AI · 担当者をご希望の場合は「担当者」',
-  zh: '🤖 CocoTrip AI · 需要人工服务请发送“人工”',
-};
-const withFooter = (text, language, first) => `${text}\n\n${(first ? AUTO_INTRO : AUTO_LABEL)[language]}`;
+const withIntro = (text, language, first) => (first ? `${text}\n\n${AUTO_INTRO[language]}` : text);
 
 // ── 켜짐 ──
 /** Every gate but the switch: no database read. */
@@ -160,7 +157,7 @@ async function claim(input) {
     const inAnyOrder = (rows, judge) => judge(textOf(rows)) || rows.some(a => rows.some(b => a !== b && a.data.sourceAtMs === b.data.sourceAtMs && judge(textOf([a, b]))));
     // All of the waiting messages are judged and answered as one: an answer to a part of them would close the rest as well.
     const asked = textOf(waiting);
-    const named = inAnyOrder(waiting, keepFromAi);
+    const named = inAnyOrder(waiting, text => keepFromAi(withoutAskingWho(text)));
     // Judged over all of it: the word about health can stand in an earlier message.
     const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row) || answered.includes(row) || unjudged.includes(row)), ...waiting];
     // Kept on the row, so it holds for the whole consultation, also when a person was asked for, a reply did not go out or its text is gone.
@@ -182,9 +179,12 @@ async function claim(input) {
       || waiting.some((a, at) => waiting.slice(at + 1).some(b => a.data.sourceAtMs === b.data.sourceAtMs && isOnTheDay(textOf(turned(a, b)))));
     if (stop) return { stop, ids, today, full: turn.full, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
-    return { stop: '', today, translatable, waiting: waiting.length, ids, personal, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
+    return { stop: '', today, translatable, waiting: waiting.length, ids, personal,
+      // Only a reply that surely arrived has told the guest. An unknown one may not have, so then it is said again.
+      first: !turn.envelope.policy.whatsapp.session.lastStartMessageId.startsWith('button:') && !turn.mine.some(row => row.data.text && row.data.status === 'sent'),
+      lastLanguage: before.length ? before.at(-1).data.language : '',
       question: asked, // "Hi" and "HUMAN" sent together come back from the start button as two lines of one text.
-      wantsPerson: waiting.some(row => [texts.get(row.id) || '', ...(texts.get(row.id) || '').split('\n')].some(line => WANTS_PERSON.test(line))),
+      wantsPerson: waiting.some(row => [texts.get(row.id) || '', ...(texts.get(row.id) || '').split('\n')].some(wantsPerson)),
       nonText: waiting.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
       // A question can name an illness in one message and go on in the next: only the whole one was judged, so its parts stay out as well.
@@ -235,9 +235,9 @@ async function answerTurn(turn, input) {
   const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.everyTime) };
   const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
   const alone = answer.escalate && !told && Boolean(answer.undelivered);
-  const text = withFooter(alone ? answer.undelivered : answer.reply, language, turn.first);
+  const text = withIntro(alone ? answer.undelivered : answer.reply, language, turn.first && !answer.saysAi);
   // The same manual sentences in Korean, for the admin screen: not a machine translation.
-  const textKo = withFooter(alone ? answer.undeliveredKorean : answer.korean, 'ko', turn.first);
+  const textKo = withIntro(alone ? answer.undeliveredKorean : answer.korean, 'ko', turn.first && !answer.saysAi);
 
   const open = await isOpen();
   const envelope = await db.runTransaction(async tx => {

@@ -14,7 +14,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { isOnAndNotStopped } from './runtime-flags.js';
-import { finishedModelText } from './support-manual-draft.js';
+import { customerLanguage, finishedModelText } from './support-manual-draft.js';
 import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, parseChatChoice, personalMatterReply, soundsHurt } from './support-chat.js';
 import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 
@@ -74,6 +74,26 @@ export const WANTS_PERSON = new RegExp([
   '^\\s*(?:担当者|オペレーター|スタッフ|人間|有人)[^\\p{L}\\p{N}]*$|(?:担当者|オペレーター|スタッフ|人間|人)(?:と|に|へ)(?:直接)?(?:話|つな|繋|代わ|替わ|かわ|連絡|相談)|ボットではなく|AIではなく',
   '^\\s*(?:人工|人工客服|客服|真人)[^\\p{L}\\p{N}]*$|(?:转|轉|找|要|联系|聯繫|接)(?:一下)?(?:人工|真人|客服)|(?:和|跟|与)(?:真人|客服|工作人员|工作人員)|(?:不要|不想).{0,4}(?:机器人|機器人)',
 ].join('|'), 'iu');
+
+/** "Are you a bot?", "Am I talking to a real person?": a question about who answers, and no request for a person. */
+const ASKS_IF_AI = new RegExp([
+  "\\b(?:are|r) (?:you|u)(?: (?:an?|the|real|really|just|actually|even|guys))* (?:bots?|chatbots?|robots?|ai|a\\.i\\.|machines?|humans?|person|people|automated|real)(?! (?:guide|driver))\\b|\\bis (?:this|it|that)(?: (?:an?|the|real|really|just|actually))* (?:bot|chatbot|robot|ai|a\\.i\\.|machine|human|person|automated|automatic)(?! (?:guide|driver))\\b",
+  "\\bam i (?:really |actually )?(?:talking|speaking|chatting|texting|writing)(?: here)? (?:to|with) (?:an? |the )?(?:real |live |actual )?(?:bot|chatbot|robot|ai|machine|human|person|someone real)\\b(?: or (?:an? )?(?:real )?(?:bot|robot|ai|machine|human|person)\\b)?|\\b(?:bot|robot|ai|machine) or (?:an? )?(?:real )?(?:human|person)\\b|\\b(?:human|person) or (?:an? )?(?:bot|robot|ai|machine)\\b",
+  '(?:^|[.!?~\\n]) ?(?:(?:안녕하세요|혹시|지금|여기|이거|이건|거기|그쪽|저기요?|답(?:하|해)[가-힣 ]{0,6}(?:분|게|건|거)[은는이]?)[.!~, ]*)*(?:진짜 |실제 )?(?:봇|로봇|ai|에이아이|챗봇|기계|사람|자동 ?답장)(?:이세요|이에요|예요|이신가요|인가요|이야|야|입니까|이 ?맞[가-힣]*|맞[가-힣]*)',
+  '(?:AI|ボット|ロボット|人間|自動(?:返信|応答)|(?<![\\d何一二三四五六七八九十])人)(?:さん)?(?:です|でしょう|なの|の方です)か?',
+  '(?:你|您|这|這)(?:们|們)?(?:是不是|是)(?:一个|一個|个|個)?(?:真人|人工|机器人|機器人|AI|人)(?:客服)?(?:吗|嗎|(?:还是|還是)(?:真人|人工|机器人|機器人|AI|人)|(?=[?？]))',
+].join('|'), 'giu');
+/** The message without that question: it is answered by a fixed line, so no AI reads it and its words ("bot") hold back nothing else. */
+export const withoutAskingWho = text => String(text).replace(ASKS_IF_AI, ' ');
+/** A request for a person. "Am I talking to a real person?" alone is none. */
+export const wantsPerson = text => WANTS_PERSON.test(withoutAskingWho(text));
+export const IS_AI = {
+  en: 'You are chatting with CocoTrip\'s AI. To talk to a person, send HUMAN.',
+  ko: '지금은 CocoTrip의 AI가 답하고 있어요. 사람과 말하려면 HUMAN이라고 보내 주세요.',
+  ja: '現在はCocoTripのAIがお答えしています。担当者とお話しになりたい場合は HUMAN と送ってください。',
+  zh: '现在是CocoTrip的AI在回复您。需要人工服务请发送 HUMAN。',
+};
+const ONLY_A_GREETING = /\b(?:hi|hello|hey|good (?:morning|afternoon|evening)|please|ok(?:ay)?|so|um+|wait|or|and|there|sorry|just|curious|wondering|an?|real|human|person|bot|robot|ai|machine)\b|안녕하세요|안녕|혹시|저기요?|궁금[가-힣]*|こんにちは|こんばんは|すみません|ちなみに|これは|は|你好|您好|请问|請問/giu;
 
 /** The words ask to cancel, to change or for money back: the same judgement as in the answer itself, for text that no AI is asked about. */
 export const asksForChange = text => /^취소/.test(composeChatReply({ raw: 'CHECK | status=handoff | lang=en | money=no | entries=none', entries: loadChatEntries(), customerText: text }).note);
@@ -212,11 +232,24 @@ const handover = language => {
 /**
  * The words of the reply, before the footer. The same judgement for every channel.
  * @param {{ question: string, personal: boolean, lastLanguage?: string, earlier: string[], earlierForAi: string[], wantsPerson?: boolean, nonText?: boolean, today?: boolean }} turn
- * @returns {Promise<{ reply: string, korean: string, undelivered: string, undeliveredKorean?: string, language: string, entries: string[], escalate: boolean, reason: string, pause: boolean, gap?: boolean, everyTime?: boolean }>}
+ * @returns {Promise<{ reply: string, korean: string, undelivered: string, undeliveredKorean?: string, language: string, entries: string[], escalate: boolean, reason: string, pause: boolean, gap?: boolean, everyTime?: boolean, saysAi?: boolean }>}
  *   escalate = a person must look at it too, reason = one of AUTO_ALERT_REASONS, everyTime = it rings although the same reason has just rung
  */
 export async function decideAnswer(turn, input) {
-  if (turn.wantsPerson || WANTS_PERSON.test(turn.question)) {
+  const rest = withoutAskingWho(turn.question);
+  if (rest === turn.question) return answerQuestion(turn, input);
+  // Whoever asks gets the truth first, and then the answer to the rest of the message.
+  const more = turn.nonText || turn.wantsPerson || turn.today || /\p{L}|\p{N}/u.test(rest.replace(ONLY_A_GREETING, ' ')) ? await answerQuestion({ ...turn, question: rest.trim() || turn.question }, input) : null;
+  const own = customerLanguage(turn.question);
+  const language = more?.language || (LANGUAGES.includes(own) ? own : 'en');
+  const first = (text, lang) => [IS_AI[lang] || IS_AI.en, ...(text ? [text] : [])].join('\n\n');
+  if (!more) return { reply: first('', language), korean: IS_AI.ko, undelivered: '', undeliveredKorean: '', language, entries: [], escalate: false, reason: '', pause: false, saysAi: true };
+  return { ...more, reply: first(more.reply, language), korean: first(more.korean, 'ko'), saysAi: true,
+    ...(more.undelivered ? { undelivered: first(more.undelivered, language), undeliveredKorean: first(more.undeliveredKorean || '', 'ko') } : {}) };
+}
+
+async function answerQuestion(turn, input) {
+  if (turn.wantsPerson || wantsPerson(turn.question)) {
     // No model: the hand-over, with 119 and 112 or the cancellation rule on top when the words call for them.
     const base = composeChatReply({ raw: '', entries: [], customerText: turn.question });
     const short = turn.question.trim().split(/\s+/).length < 3;
