@@ -117,10 +117,10 @@ export const SHORT_DEADLINE = {
 };
 /** One sentence of the same, for a brief answer to somebody who waits for a person and names no booking and no reason. */
 export const STILL_FREE = {
-  ko: '예약이 있으시면 시작 24시간 전(한국 시각)까지는 취소하셔도 전액 환불됩니다.',
-  en: 'If you have a booking, you can cancel it for a full refund until 24 hours before the start (Korea time).',
-  ja: 'ご予約がある場合は、開始の24時間前（韓国時間）までのキャンセルで全額返金いたします。',
-  zh: '如果您已有预订，在开始前24小时（韩国时间）之前取消可全额退款。',
+  ko: '저희 투어나 차량 예약이 있으시면 시작 24시간 전(한국 시각)까지는 취소하셔도 전액 환불됩니다.',
+  en: 'If you have a tour or vehicle booking with us, you can cancel it for a full refund until 24 hours before the start (Korea time).',
+  ja: '当社のツアーや車のご予約がある場合は、開始の24時間前（韓国時間）までのキャンセルで全額返金いたします。',
+  zh: '如果您已有我们的行程或用车预订，在开始前24小时（韩国时间）之前取消可全额退款。',
 };
 // Every cancellation, change and refund gets the same reply, whatever the reason and whatever the model picked: the hand-over, then
 // WRONG_PAYMENT, the rule CXL-1 (24 hours, and the cases our team decides) and where the guest sees the booking. Nothing here reads
