@@ -8,6 +8,8 @@ import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
 import { AUTO_INTRO, AUTO_INTRO_PLAIN } from '../../api/_shared/whatsapp-auto-reply.js';
 import { counterIds } from '../../api/_shared/auto-reply-center.js';
+import { readWhatsAppInboxConfig } from '../../api/_shared/whatsapp-inbox.js';
+import { createWhatsAppReplyResolver } from '../../api/_shared/whatsapp-reply-source.js';
 import { START_FRESHNESS_MS, PLAIN_START_DATE, PLAIN_START_MS, sessionDocId, SESSION_DURATION_MS, transitionSupportSession } from '../../api/_shared/whatsapp-support-sessions.js';
 
 const SECRET = 'synthetic-app-secret-only';
@@ -189,6 +191,53 @@ describe('from that day on', () => {
     context.advance(60_000);
     await context.say('My mother uses a wheelchair');
     expect(context.stored().map(row => row.text)).toEqual(['Hi', 'My mother uses a wheelchair']);
+  });
+  it('our team can still answer the question from before that start message or tap', async () => {
+    for (const agree of ['typed', 'tapped']) {
+      const context = setup();
+      await context.say('Can we change the pickup place?');
+      const [path] = Object.entries(context.db.__dump() as Record<string, Record<string, unknown>>).find(([key]) => key.startsWith('external_inbox_messages/'))!;
+      const answerable = () => context.db.runTransaction((tx: unknown) => createWhatsAppReplyResolver({ db: context.db, now: context.now,
+        inboxConfig: readWhatsAppInboxConfig(ENV, context.now()) } as never)(tx, { channel: 'whatsapp', messageId: path.split('/')[1] }));
+      expect(await answerable(), agree).toBeTruthy();
+      context.advance(60_000);
+      if (agree === 'typed') await context.say('COCOTRIP SUPPORT START');
+      else {
+        await context.say('My mother uses a wheelchair');
+        const { id, title } = (context.guides[0] as { button: { id: string; title: string } }).button;
+        await context.post({ type: 'interactive', interactive: { type: 'button_reply', button_reply: { id, title } } });
+      }
+      expect(String(context.session().lastStartMessageId)).not.toMatch(/^plain:/);
+      context.advance(1000);
+      expect(await answerable(), agree).toBeTruthy();
+      FROM = String(Number(FROM) + 1);
+    }
+  });
+  it('STOP under the user ID alone ends the chat under the phone number too; the start message opens a new one', async () => {
+    const context = setup();
+    const id = `KR.${FROM}`;
+    await context.say(QUESTION, { from_user_id: id });
+    context.advance(60_000);
+    await context.say('STOP', { from: undefined, from_user_id: id });
+    context.advance(60_000);
+    await context.say('Hello again', { from_user_id: id });
+    expect(context.stored().map(row => row.text)).toEqual([QUESTION]);
+    expect(context.replies).toHaveLength(1);
+    expect(context.guides).toHaveLength(1);
+    context.advance(60_000);
+    await context.say('COCOTRIP SUPPORT START', { from_user_id: id });
+    context.advance(60_000);
+    await context.say('Hello again', { from_user_id: id });
+    expect(context.stored().map(row => row.text)).toEqual([QUESTION, 'Hello again']);
+  });
+  it('in a month that is full whoever sounds urgent still reads 119 and 112', async () => {
+    const now = PLAIN_START_MS + 3_600_000;
+    const context = setup({ at: now, seed: { [`whatsapp_auto_reply_counters/${counterIds('whatsapp', now)[1]}`]: { count: 800 } } });
+    await context.say('There is a fire in the hotel');
+    expect(context.guides).toHaveLength(1);
+    expect(context.alerts).toHaveLength(1);
+    await context.say(QUESTION, { from: String(Number(FROM) + 5000) });
+    expect(context.guides).toHaveLength(1);
   });
   it('on a day or in a month without a reply left nobody could tell the guest what is stored: only the button', async () => {
     for (const [at, count] of [[0, 95], [1, 795]]) {

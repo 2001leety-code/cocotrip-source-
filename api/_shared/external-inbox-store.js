@@ -151,8 +151,8 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
       if (!Number.isSafeInteger(checkedAtMs) || checkedAtMs < nowMs) throw invalid('INBOX_CLOCK_INVALID');
       for (const message of chunk) {
         const sessionId = sessionDocId(accountId, message.sender);
-        const current = sessions.get(sessionId);
-        if (corrupt.has(sessionId) || (current && !validateSupportSession(current, { accountId, sender: message.sender, sessionId }))
+        const stored = sessions.get(sessionId);
+        if (corrupt.has(sessionId) || (stored && !validateSupportSession(stored, { accountId, sender: message.sender, sessionId }))
           || message.sourceAtMs > checkedAtMs
           || message.sourceAtMs + Math.min(retentionDays, INBOX_CLOSED_RETENTION_DAYS) * DAY_MS <= checkedAtMs) { ignored++; continue; }
         const aliasId = message.aliasSender ? sessionDocId(accountId, message.aliasSender) : '';
@@ -170,6 +170,9 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
             if (linked.changed) { sessions.set(aliasId, linked.session); changed.add(aliasId); }
           }
         }
+        // A STOP that came under the user ID alone ends the chat under the phone number as well, from the first message that shows both.
+        const current = stored && alias && stored.status === 'active' && alias.closedAtMs > stored.startedAtMs
+          ? { ...stored, status: 'closed', closedAtMs: alias.closedAtMs, updatedAtMs: Math.max(stored.updatedAtMs, alias.closedAtMs) } : stored;
         // A START from before a STOP under the other key opens nothing.
         if (alias && message.sourceAtMs <= alias.closedAtMs && messageCommand(message) === 'start') { ignored++; continue; }
         // By itself a message opens nothing for whoever ended the chat, or has one open, under the other key, nor beside a message of the same guest that

@@ -91,7 +91,8 @@ export function transitionSupportSession(current, message, { nowMs, plainStart =
   const startId = plain ? `${PLAIN_START_ID}${providerMessageId}` : message.start === true ? `button:${providerMessageId}` : providerMessageId;
   if (open && command === 'start' && startedPlain(current) && sourceAtMs > current.startedAtMs && nowMs < current.expiresAtMs) {
     // The guest agrees now, in a chat that a plain message opened: from here on it is like any other. It ends when it would have ended.
-    const session = { ...current, lastStartMessageId: startId, updatedAtMs: nowMs };
+    // updatedAtMs stays: a reply by our team is refused for every message older than it (whatsapp-reply-source.js), and the first question still waits for one.
+    const session = { ...current, lastStartMessageId: startId };
     return validateSupportSession(session, { accountId, sender, sessionId: sessionDocId(accountId, sender) })
       ? { session, changed: true, agreed: true, allowMessage: Boolean(carries) } : result;
   }
