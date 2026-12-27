@@ -34,6 +34,14 @@ describe('문마다', () => {
     expect(text('src/components/AdminRoute.tsx')).toMatch(/<OwnerGuard user=\{user\}>[\s\S]*\{children\}[\s\S]*<AdminBottomNav \/>[\s\S]*<\/OwnerGuard>/);
     expect(text('src/pages/MoodPortal.tsx')).toContain('<GuardIfOwner><Portal /></GuardIfOwner>');
   });
+
+  it('잠금 화면과 로그인 화면은 관리 주소를 열 때만 받는다(손님 첫 화면 파일에 섞이지 않는다)', () => {
+    const route = text('src/components/AdminRoute.tsx');
+    for (const file of ['@/components/OwnerGuard', '@/components/admin/AdminDoor', '@/components/admin/AdminBottomNav']) {
+      expect(route).toContain(`import('${file}')`);
+      expect(route).not.toContain(`from '${file}'`);
+    }
+  });
   it('데이터베이스와 사진 규칙의 운영자 문은 하나이고 잠금을 본다', () => {
     const store = text('firestore.rules');
     const photos = text('storage.rules');
