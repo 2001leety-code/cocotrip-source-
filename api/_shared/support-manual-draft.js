@@ -64,6 +64,7 @@ export function customerLanguage(text) {
   const hangul = count(/[\uAC00-\uD7A3]/g);
   const kana = count(/[\u3040-\u30FF]/g);
   const han = count(/[\u4E00-\u9FFF]/g);
+  if (/日本語/.test(value)) return 'ja';
   if (hangul + kana + han <= count(/[A-Za-zÀ-ÿ]+/g)) return 'en';
   if (hangul > kana + han) return 'ko';
   return kana > 0 ? 'ja' : 'zh';

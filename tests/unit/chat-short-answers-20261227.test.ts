@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { decideAnswer } from '../../api/_shared/auto-reply-center.js';
 import { loadInquiryPricingSpec } from '../../api/_shared/inquiry-quote.js';
-import { CANCEL_SHORT, plainAnswer } from '../../api/_shared/support-chat-short.js';
+import { ASK_ROUTE, CANCEL_SHORT, DATE_SHORT, plainAnswer, REFUND_SHORT } from '../../api/_shared/support-chat-short.js';
 import { loadChatEntries, STILL_FREE, WHILE_WAITING } from '../../api/_shared/support-chat.js';
 import { HELD_PRICES } from '../../api/_shared/support-manual-prices.js';
 import { buildWhatsAppDraftFacts } from '../../api/_shared/whatsapp-draft-facts.js';
+import { leavesContact } from '../../api/_shared/whatsapp-message-korean.js';
 
 const entries = new Map(loadChatEntries().map(item => [item.id, item]));
 const ask = (question: string, ids: string, { status = 'answer', lang = 'en', money = 'no', short = true, earlier = [] as string[] } = {}) => decideAnswer(
@@ -13,7 +14,7 @@ const ask = (question: string, ids: string, { status = 'answer', lang = 'en', mo
     text: () => `CHECK | status=${status} | lang=${lang} | money=${money} | entries=${ids}` } }) }) } as never);
 const won = (key: string) => `₩${buildWhatsAppDraftFacts().find((row: { key: string }) => row.key === key)!.amountKRW.toLocaleString('en-US')}`;
 
-describe('the only two short answers', () => {
+describe('the only short answers', () => {
   it.each([
     ['How much is it from Incheon Airport to Myeongdong?', 'seoul-central', 'en'], ['Hi! How much from ICN to Hongdae for 4 people?', 'seoul-central', 'en'],
     ["What's the price from Incheon airport terminal 2 to Gangnam, please?", 'seoul-gangnam', 'en'], ['How much is a private transfer from Incheon Airport to Busan?', 'busan', 'en'],
@@ -32,15 +33,45 @@ describe('the only two short answers', () => {
   it.each(["What's your cancellation policy?", '취소 규정이 어떻게 되나요?', 'キャンセルポリシーを教えてください', '取消政策是什么？'])('what the rule is: %s', question => {
     expect(plainAnswer(question)).toEqual([CANCEL_SHORT]);
   });
+  it.each([
+    ['How much is airport pickup?', 'en'], ['How much is airport pickup from Incheon?', 'en'], ['How much from Incheon airport to Seoul for 4 people?', 'en'], ['공항 픽업 얼마예요?', 'ko'], ['인천공항에서 서울까지 얼마인가요?', 'ko'],
+    ['空港送迎はいくらですか？', 'ja'], ['仁川空港からソウルまでいくらですか', 'ja'], ['机场接机多少钱？', 'zh'], ['从仁川机场到首尔多少钱', 'zh'],
+  ] as const)('the price of an airport pickup without a place: central Seoul as the example, and which airport and where to: %s', async (question, lang) => {
+    const answer = await ask(question, 'AIR-1,QUOTE-1', { lang });
+    expect(answer.reply).toContain(won('seoul-central'));
+    expect(answer.reply).toContain(ASK_ROUTE[lang]);
+    expect(answer).toMatchObject({ escalate: true, reason: 'quote', undelivered: '' });
+  });
+  it.each(['Can I change the date of my tour for free?', 'How do I change the date of my booking?', '날짜를 무료로 바꿀 수 있나요?', '日程変更は可能ですか？', '可以免费改日期吗？'])('whether a date can be changed: %s', async question => {
+    expect(plainAnswer(question)).toEqual([DATE_SHORT]);
+    // Our team is told as before, and when that fails the guest is not told that somebody checks.
+    const answer = await ask(question, 'CHG-1');
+    expect(answer).toMatchObject({ escalate: true, reason: 'change' });
+    expect(answer.undelivered).not.toBe('');
+  });
+  it.each(['When will I get my refund?', 'How long does a refund take?', '환불금 언제 받나요?', '返金はいつですか？', '退款多久到账？'])('when a refund arrives: %s', async question => {
+    expect(plainAnswer(question)).toEqual([REFUND_SHORT]);
+    expect((await ask(question, 'none', { status: 'handoff' })).escalate).toBe(true);
+  });
+  it('they say what the manual says', () => {
+    for (const part of ['free of charge 24 hours or more before the start', 'available', 'Concert Private Van']) { expect(entries.get('CHG-1')!.en).toContain(part); expect(DATE_SHORT.en).toContain(part); }
+    expect(REFUND_SHORT.en).toContain(entries.get('CXL-3')!.en);
+    expect(REFUND_SHORT.ko).toContain(entries.get('CXL-3')!.ko);
+  });
+  it.each([
+    'How much is airport pickup from Gimpo?', 'How much is airport pickup to Itaewon?', 'How much is airport pickup at 2am?', 'How much from Seoul to Incheon airport?', '서울에서 인천공항까지 얼마예요?', '从首尔到仁川机场多少钱', 'How much is a taxi from Incheon airport to Seoul?',
+    'How much is airport pickup for 9 people?', 'How much is the airport pickup and the DMZ tour?', 'Can I change the date of my concert van?', 'Can I change the date because of the typhoon?', 'I want to change the date to January 5', 'Can I change the date and add 2 people?',
+    'I was charged twice, when will I get my refund?', 'When will I get my tax refund?', '환불 언제 되나요 안 들어왔어요',
+  ])('and one word more keeps the long answer here too: %s', question => { expect(plainAnswer(question)).toBeNull(); });
   it('the rule comes with every case that a person decides', () => {
     expect(CANCEL_SHORT.en).toMatch(/weather.*flight.*strike.*disaster.*illness.*show.*wrong charge.*our side/s);
     for (const lang of ['en', 'ko', 'ja', 'zh'] as const) expect(CANCEL_SHORT[lang]).toContain('24');
   });
   it.each([
-    'How much from Incheon airport to Seoul?', 'How much from Myeongdong to Incheon airport?', 'How much is it from Incheon airport to Itaewon?', 'How much from Incheon airport to Myeongdong for 9 people?',
+    'How much from Myeongdong to Incheon airport?', 'How much is it from Incheon airport to Itaewon?', 'How much from Incheon airport to Myeongdong for 9 people?',
     'How much from Incheon Airport to Yongsan for 4 people 5 people', 'How much from Incheon airport to Myeongdong at 2am?', 'How much from Gimpo airport to Myeongdong?', 'How much from Incheon airport to Sokcho?',
     'How much from Jeju airport to Jeju city?', 'How much from Incheon airport to Myeongdong round trip?', 'How much from Incheon airport to Myeongdong and Gangnam?', 'How much is a taxi from Incheon airport to Myeongdong?',
-    'How much from Incheon airport to Myeongdong with 8 bags', 'How much is the airport pickup?', 'What car for 4 people from ICN to Hongdae?', 'How much from Incheon Airport to Busan Airport?', 'How much from Incheon airport to Myeongdong per person?', 'How much from Incheon airport to Busan Haeundae',
+    'How much from Incheon airport to Myeongdong with 8 bags', 'What car for 4 people from ICN to Hongdae?', 'How much from Incheon Airport to Busan Airport?', 'How much from Incheon airport to Myeongdong per person?', 'How much from Incheon airport to Busan Haeundae',
     'How much from Incheon airport to Myeongdong? My son is missing', 'How much from Incheon airport to Myeongdong\nand to Sokcho?', '인천공항에서 명동까지 버스 얼마예요?', '인천공항에서 강남역까지 얼마예요?', '仁川空港から明洞まで21時でいくら',
     'What is your cancellation policy if my flight is cancelled', "What's your cancellation policy? My mom is ill", "what's your cancellation policy? if I cancel 2 days before do I get the full refund", 'Can I cancel?', 'Refund policy for tax free shopping', '환불해 주세요', '',
   ])('one word more and the long answer stays: %s', question => { expect(plainAnswer(question)).toBeNull(); });
@@ -98,4 +129,9 @@ describe('every other answer keeps its words, without what nobody asked for', ()
       expect([a.escalate, a.reason, a.pause], question).toEqual([b.escalate, b.reason, b.pause]);
     }
   });
+});
+
+it('a phone charger is a thing in the van; a phone number beside it is still a number', () => {
+  for (const text of ['Do you have a phone charger?', 'Can I charge my phone in the car?', '폰 충전 되나요', '車でスマホを充電できますか']) expect(leavesContact(text), text).toBe(false);
+  for (const text of ['my phone charger is 010 2222 3333', 'Do you have a phone charger? Call my phone', '폰 충전 되나요? 제 폰은 공일공']) expect(leavesContact(text), text).toBe(true);
 });
