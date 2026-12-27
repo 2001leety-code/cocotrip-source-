@@ -47,6 +47,15 @@ export const lockMayBeOn = () => (known ? known.on : read(local, ON));
 /** 이 기능이 아예 켜지지 않은 사이트라고 서버가 말했는가. */
 export const lockIsAbsent = () => known?.ready === false;
 
+/**
+ * 서버가 "열려 있다" 고 마지막으로 말해 준 것이 언제까지인가. 이때를 넘기면 다시 물어보고, 물어볼 수 없으면 가린다.
+ * 물어본 때부터 센다(답이 늦게 와도 서버보다 오래 열어 두지 않는다).
+ */
+let trustedUntil: number | null = null;
+export const trustUntil = (at: number) => { trustedUntil = at; };
+export const trustedOnce = () => trustedUntil !== null;
+export const trustIsOver = () => trustedUntil !== null && Date.now() >= trustedUntil;
+
 /** 마지막으로 만진 때. 창 여러 개가 함께 쓴다: 한 창에서 일하는 동안 다른 창이 잠그지 않는다. */
 const TOUCHED = 'cocotrip.controlTouched';
 let touchedAt = Date.now();

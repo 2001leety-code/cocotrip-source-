@@ -98,7 +98,7 @@ describe('잠금 화면', () => {
     const later = async (minutes: number, touch: boolean) => { for (let i = 0; i < minutes; i += 1) { if (touch) fireEvent.keyDown(document.body, { key: 'a' }); await act(async () => { await vi.advanceTimersByTimeAsync(60_000); }); } };
     it('켜 놓고 자리를 비우면 인터넷이 끊겨 있어도 10분 뒤 가린다. 쓰는 동안은 그대로다', async () => {
       answers.status = { body: { enabled: true, on: true, open: true } };
-      answers.touch = { body: { open: true } };
+      answers.touch = { body: { open: true, leftMs: 12 * 60_000 } };
       await guard();
       await act(async () => { await vi.dynamicImportSettled(); });
       await waitFor(() => expect(sent.some((body) => body.op === 'status')).toBe(true));
@@ -106,10 +106,46 @@ describe('잠금 화면', () => {
       expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
       expect(sent.filter((body) => body.op === 'touch').length).toBeGreaterThan(4);
       vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
-      await later(9, false);
+      await later(7, false); // 서버가 마지막으로 이어 준 것이 많아야 4분 전이라 8분까지는 늘 그대로다
       expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
-      await later(3, false);
+      await later(5, false);
       expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy();
+    });
+    it('쓰는 중이어도 서버가 말해 준 때를 넘겼는데 다시 못 물으면 가린다. 물을 수 있으면 그대로다', async () => {
+      answers.status = { body: { enabled: true, on: true, open: true, leftMs: 12 * 60_000 } };
+      answers.touch = { body: { open: true, leftMs: 12 * 60_000 } };
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await waitFor(() => expect(sent.some((body) => body.op === 'status')).toBe(true));
+      await later(30, true);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+      await later(8, true);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
+      await later(5, true);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy();
+    });
+    it('서버가 짧게 남았다고 하면 그 시각을 지킨다. 다른 창이 이어 두었으면 그대로 둔다', async () => {
+      answers.status = { body: { enabled: true, on: true, open: true, leftMs: 2 * 60_000 } };
+      answers.touch = { body: { open: true, leftMs: 2 * 60_000 } };
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await waitFor(() => expect(sent.some((body) => body.op === 'status')).toBe(true));
+      await later(6, true);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
+      answers.status = { body: { enabled: true, on: true, open: false } }; answers.touch = { body: { open: false } };
+      await later(3, true);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy();
+    });
+    it('잠금을 안 쓰면 인터넷이 오래 끊겨도 가리지 않는다', async () => {
+      sessionStorage.clear();
+      answers.status = { body: { enabled: true, on: false, open: false } };
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await waitFor(() => expect(sent).toHaveLength(1));
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+      await later(40, true);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
     });
     it('새로 고친 뒤 첫 물음부터 인터넷이 끊겨도, 잠금을 쓰던 기기면 10분 뒤 가린다', async () => {
       localStorage.setItem('cocotrip.controlLock', '1');

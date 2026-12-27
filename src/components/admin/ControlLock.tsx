@@ -4,7 +4,7 @@ import type { User } from 'firebase/auth';
 import { ChevronLeft, ChevronRight, FileText, Fingerprint, MonitorSmartphone, TriangleAlert } from 'lucide-react';
 import { GoButton } from '@/components/glance/Feel';
 import { useBackCloses } from '@/hooks/useBackCloses';
-import { closeControl, freeControl, idleFor, isControlClosed, keyIsHere, knowLock, knownWithin, LOCK_MARK, lockIsAbsent, lockIsOn, lockMayBeOn, noteTouch, onControlLock, openedHere, rememberLock, setKeysReady } from '@/lib/controlLockState';
+import { closeControl, freeControl, idleFor, isControlClosed, keyIsHere, knowLock, knownWithin, LOCK_MARK, lockIsAbsent, lockIsOn, lockMayBeOn, noteTouch, onControlLock, openedHere, rememberLock, setKeysReady, trustedOnce, trustIsOver, trustUntil } from '@/lib/controlLockState';
 import { closeOnServer, keyTroubleText, openWithCode, readKeyStatus, registerThisDevice, touchControl, unlockWithKey } from '@/lib/controlKeys';
 import { feelPresses } from '@/lib/pressFeel';
 import '@/styles/control-glance.css';
@@ -23,6 +23,7 @@ feelPresses();
 
 /**
  * 지켜보는 일과 잠금 화면. 서버에 "켜져 있나, 열려 있나" 를 묻고, 10분 넘게 다른 데 갔다 오거나 서버가 닫았다고 하면 잠근다.
+ * 서버가 말해 준 끝나는 때를 넘겼는데 다시 물어볼 수 없으면(인터넷이 끊김) 쓰는 중이어도 가린다.
  * 꺼져 있으면 아무것도 그리지 않는다.
  */
 export function ControlLock({ user }: { user: User }) {
@@ -30,6 +31,7 @@ export function ControlLock({ user }: { user: User }) {
 
   useEffect(() => {
     let live = true;
+    if (!trustedOnce()) trustUntil(Date.now() + AWAY_MS); // 첫 답을 못 들은 채로는 10분까지만
     let touched = Date.now(); // 서버에 마지막으로 이어 달라고 한 때
     const check = async (wait = RECHECK_MS) => {
       if (knownWithin(wait)) return;
@@ -42,12 +44,16 @@ export function ControlLock({ user }: { user: User }) {
         knowLock(on, status.enabled);
         setKeysReady(status.enabled);
         if (!on) freeControl(); else if (!status.open || !openedHere()) closeControl(); else rememberLock();
-      } catch { /* 못 물었으면 지금 모습 그대로. 잠긴 화면은 잠긴 채로 있다 */ }
+      } catch {
+        // 못 물었으면 지금 모습 그대로. 다만 서버가 말해 준 때를 넘겼으면 가린다
+        if (live && !isControlClosed() && lockMayBeOn() && trustIsOver()) closeControl();
+      }
     };
     // 1분마다, 그리고 창으로 돌아올 때. 인터넷이 끊겨도 안 만진 지 10분이면 가린다.
     const look = (ticking = false) => {
       if (document.visibilityState !== 'visible') return;
       if (!isControlClosed() && lockMayBeOn() && idleFor() > AWAY_MS) { closeControl(); closeOnServer(user).catch(() => { /* 서버는 12분이면 스스로 닫는다 */ }); return; }
+      if (!isControlClosed() && lockMayBeOn() && trustIsOver()) { void check(0); return; } // 다른 창에서 이어 두었을 수 있으니 먼저 묻는다
       if (isControlClosed() || !lockIsOn()) { void check(lockIsAbsent() ? (ticking ? ABSENT_MS : 0) : RECHECK_MS); return; } // 다른 기기에서 켜거나 껐을 수 있다
       if (Date.now() - touched < TOUCH_MS) return;
       touched = Date.now();
@@ -147,7 +153,7 @@ export function LockScreen({ user, onOpened }: { user: User; onOpened?: () => vo
               {here
                 ? <li><button type="button" onClick={() => go('number')}><MonitorSmartphone aria-hidden="true" /><span><b>이 기기를 새로 등록</b><small>이미 들어온 기기에서 받은 번호로</small></span><ChevronRight aria-hidden="true" /></button></li>
                 : <li><button type="button" disabled={busy} onClick={open}><Fingerprint aria-hidden="true" /><span><b>전에 등록한 기기예요</b><small>지문으로 열어 볼게요</small></span><ChevronRight aria-hidden="true" /></button></li>}
-              <li><button type="button" onClick={() => go('code')}><FileText aria-hidden="true" /><span><b>비상 번호 쓰기</b><small>종이에 적어 둔 번호. 한 번 쓰면 끝나요</small></span><ChevronRight aria-hidden="true" /></button></li>
+              <li><button type="button" onClick={() => go('code')}><FileText aria-hidden="true" /><span><b>비상 번호 쓰기</b><small>종이에 적어 둔 번호. 마지막 하나는 지우지 마세요</small></span><ChevronRight aria-hidden="true" /></button></li>
             </ul>
             {here ? <GoButton className="ck-go" busy={busy} busyText="지문을 기다려요" onClick={open}>{trouble ? '다시 대 보기' : '지문으로 열기'}</GoButton>
               : <GoButton className="ck-go" onClick={() => go('number')}>받은 번호 넣기</GoButton>}
