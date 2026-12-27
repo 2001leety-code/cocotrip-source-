@@ -32,6 +32,9 @@ const PEEK_MS = 8000;
 const THERE_M = 50;
 /** 위치의 오차가 이보다 크면 다 왔는지 모른다. 바로 옆으로 가는 길에서는 더 또렷해야 한다. */
 const SURE_M = 65;
+/** 1분에 가장 빨리 걷는 거리와, 그보다 더 가야 탄 것으로 보는 거리(m). */
+const WALK_M = 100;
+const AWAY_M = 200;
 /** 진짜 길을 이만큼(초) 기다리고, 늦으면 곧은 점선부터 그린다. */
 const ROUTE_WAIT_S = 2.5;
 const TAPES = [[34, 58, -6], [58, 70, 3], [50, 52, -9], [22, 64, 5], [66, 56, -3], [40, 72, 8]];
@@ -703,6 +706,38 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       if (there) arrived(false);
       if (digits && leg.minutes !== null && seen !== leg.minutes) { seen = leg.minutes; digits.textContent = String(seen); }
     };
+    /**
+     * 타는 곳의 자리를 모르는 길. 아는 것은 떠난 곳과 갈 곳뿐이다.
+     * 떠날 곳 가까이 왔다가(또는 켠 뒤로) 걸어서는 못 올 만큼 멀어지면 탄 것이고, 다 오면 마지막 할 일이다. 그 사이는 손님이 눌러서 본다.
+     * 떠날 곳으로 돌아오거나 갈 곳을 지나쳐 가면 되돌리고, 손님이 다시 고른 것은 그대로 둔다.
+     */
+    let closest = Infinity;
+    let left = false;
+    let phase = 0;
+    let before = 0;
+    const blind = (fix: Fix) => {
+      const start = leg.steps[0];
+      const error = fix.error || 0;
+      const gone = metres(fix.at, given[0].path[0]);
+      const reach = (start.minutes || 0) * WALK_M;
+      closest = Math.min(closest, gone);
+      if (start.kind !== 'walk') left = false;
+      else if (left) left = gone > reach + error;
+      else left = gone > reach + AWAY_M + error && gone - closest > AWAY_M + error;
+      const last = tasks.length - 1;
+      const was = phase;
+      // 다 온 뒤 둘레를 조금 걷는 것은 지나친 것이 아니다.
+      phase = there || (was === 2 && metres(fix.at, goalAt) <= AWAY_M + error) ? 2 : left ? 1 : 0;
+      if (phase !== was) {
+        peeked = -Infinity;
+        if (phase === 2) before = task;
+        else if (was === 2 && task === last) doing(before);
+        if (phase === 0 && was === 1 && task === 1) doing(0);
+      }
+      if (peeked > -Infinity) return;
+      if (phase === 2) doing(last);
+      else if (phase === 1 && task === 0) doing(1);
+    };
     /** fresh 가 아니면 길을 다시 그린 뒤 전의 자리를 한 번 더 놓는 것이다. 할 일은 넘기지 않는다. */
     const onFix = (fix: Fix, fresh = true) => {
       lastFix = fix;
@@ -726,7 +761,8 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       }
       if (digits && leg.minutes !== null) {
         // 남은 분은 처음부터 끝까지 한 가지로 가는, 진짜로 아는 길 위에 있을 때만 센다. 지하철은 거리로 시간을 알 수 없고, 길에서 벗어나면 모른다.
-        const steady = steps.length === 1 && !unsure(step) && (step.kind === 'walk' || step.kind === 'car');
+        // 차는 찻길에서 내린다. 갈 곳이 찻길에서 떨어져 있어도(다리, 공원) 찻길 위의 남은 분은 안다.
+        const steady = steps.length === 1 && (step.kind === 'car' ? !step.rough : step.kind === 'walk' && !unsure(step));
         // 어림으로 이은 토막에서는 세던 분을 그대로 둔다. 문이 어디인지 모르기 때문이다.
         if (!onWay || (!fix.weak && !on.guess)) {
           const left = steady && onWay ? Math.max(1, Math.ceil(leg.minutes * (1 - on.p))) : leg.minutes;
@@ -740,6 +776,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
         haptic('success');
         void tween(0.5, (u) => map.plant(1 + 0.18 * Math.sin(u * Math.PI)), EASE.line);
       } else if (there && near > thereM * (thereM < THERE_M ? 1.6 : 2)) arrived(false);
+      if (!placed && tasks.length > 1 && !fix.weak) blind(fix);
     };
     const off = () => { stopWatch?.(); stopWatch = null; lastFix = null; track.lost(); noDot(); asking(words.showMe); };
     const watch = () => {

@@ -71,7 +71,8 @@ body.pg-open [role='region'][class*='z-[10001]'] .mt-3 { margin-top: 6px; }
 .pg-count { position: absolute; width: 30px; height: 30px; border-radius: 50%; background: var(--pg-ink); color: #fffdf9; font-weight: 900; font-size: 18px; line-height: 30px; text-align: center; }
 .pg-slot-name, .pg-slot-time { position: absolute; left: -14px; right: -14px; text-align: center; white-space: nowrap; line-height: 1.1; }
 .pg-slot-name { font-weight: 700; }
-.pg-full { position: absolute; left: 50%; bottom: 106px; transform: translateX(-50%); min-height: 44px; padding: 0 16px; color: var(--pg-ink); font-weight: 700; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+/* transform 으로 가운데에 두지 않는다: index.css 가 누르는 동안 button 의 transform 을 scale 로 바꿔서, 단추가 손가락 밑에서 옆으로 비켜난다. */
+.pg-full { position: absolute; left: 0; right: 0; bottom: 106px; width: fit-content; margin-inline: auto; min-height: 44px; padding: 0 16px; color: var(--pg-ink); font-weight: 700; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .pg-stage .pg-full { padding: 0 16px; color: var(--pg-ink); }
 
 /* 빨간 단추: 모든 화면에서 늘 같은 자리 */
