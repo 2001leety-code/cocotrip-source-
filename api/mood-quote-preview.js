@@ -62,7 +62,7 @@ async function requireMoodAdmin(req, db) {
   if (!auth.emailVerified) {
     return { ok: false, status: 403, error: '이메일 미검증', code: 'EMAIL_UNVERIFIED' };
   }
-  const allowlist = await getMoodAllowlist(db);
+  const allowlist = await getMoodAllowlist(db, req);
   if (!isAdminEmail(allowlist, auth.email)) {
     return { ok: false, status: 403, error: '권한 없음 (관리자 전용)', code: 'ADMIN_ONLY' };
   }

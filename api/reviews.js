@@ -22,6 +22,7 @@
 // ── 표준 응답 래퍼 (api/_shared/response.js와 동일 형식) ──────────
 import { verifyUserToken } from './_shared/user-auth.js';
 import { verifyAdminToken } from './_shared/admin-auth.js';
+import { controlClosedFor } from './_shared/control-lock.js';
 
 const _ok  = (data) => ({ ok: true, data });
 const _err = (msg, code = 'UNKNOWN_ERROR') => ({ ok: false, error: msg, code });
@@ -394,7 +395,7 @@ export default async function handler(req, res) {
       const isAuthor = review.authorUid === userId;
       // ADMIN_EMAIL env (verifyAdminToken 패턴과 동일 source-of-truth).
       const adminEmailEnv = (process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || '').toLowerCase().trim();
-      const isAdmin = !!adminEmailEnv && userEmail === adminEmailEnv;
+      const isAdmin = !!adminEmailEnv && userEmail === adminEmailEnv && !(await controlClosedFor(req));
 
       if (!isAuthor && !isAdmin) {
         res.writeHead(403, JSON_CORS);

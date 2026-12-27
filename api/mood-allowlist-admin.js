@@ -82,7 +82,7 @@ export default async function handler(req, res) {
     }
 
     // 운영자(admins) 만 이메일 관리 가능 — allowlist.emails 만으로는 부족.
-    const allowlist = await getMoodAllowlist(db);
+    const allowlist = await getMoodAllowlist(db, req);
     if (!isAdminEmail(allowlist, email)) {
       res.writeHead(403, JSON_HEADERS);
       return res.end(JSON.stringify({ ok: false, error: '관리 권한 없음 (운영자 전용)' }));

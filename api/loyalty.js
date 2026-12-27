@@ -12,6 +12,7 @@
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { verifyUserToken } from './_shared/user-auth.js';
+import { controlClosedFor } from './_shared/control-lock.js';
 // 운영자 테스트 결제 식별 SSOT — 매출 카운터와 동일 기준으로 포인트도 제외한다.
 import { isAdminBypassOrderId } from './_shared/admin-bypass-detector.js';
 import { calculateLoyaltyTier } from './_shared/loyalty-policy.js';
@@ -248,13 +249,14 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(_err('Invalid coins amount', 'INVALID_AMOUNT')));
       }
 
+      const ownerClosed = Boolean(couponId) && await controlClosedFor(req);
       const result = await db.runTransaction(async (tx) => {
         const userSnap = await tx.get(userRef);
         if (!userSnap.exists) throw new Error('User not found');
 
         // batch 9 fix (B9-3): 어드민 본인은 쿠폰 isUsed 마킹 skip — 같은 쿠폰 무제한 재사용.
         // tripCoins 차감은 그대로 (쿠폰만 무제한, 포인트는 정상 차감).
-        const isAdmin = isAdminUser(userSnap);
+        const isAdmin = isAdminUser(userSnap) && !ownerClosed;
 
         const currentCoins = userSnap.data().tripCoins || 0;
         if (currentCoins < coins) throw new Error('Insufficient Trip Coins');
@@ -301,7 +303,7 @@ export default async function handler(req, res) {
 
       // batch 9 fix (B9-3): 어드민은 isUsed 마킹 skip + 감사 기록.
       const userSnap = await userRef.get();
-      if (isAdminUser(userSnap)) {
+      if (isAdminUser(userSnap) && !(await controlClosedFor(req))) {
         const adminEmail = (userSnap.data()?.email || '').toLowerCase().trim();
         console.log('[loyalty] ADMIN coupon use — isUsed skipped:', adminEmail, '| coupon:', couponId);
         // 비치명적 — 실패해도 200 OK
