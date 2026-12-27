@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { START_FRESHNESS_MS, WHATSAPP_PRIVACY_MODE, isWhatsAppUserId, supportCommand, validSupportMessageId, validSupportSender } from './whatsapp-support-sessions.js';
+import { readStartButton } from './whatsapp-start-button.js';
 import { INBOX_CLOSED_RETENTION_DAYS } from './external-inbox-retention.js';
 
 export const WHATSAPP_INBOX_BODY_LIMIT = 4_194_304;
@@ -179,6 +180,7 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs, t
         if (inspected > MAX_BATCH_MESSAGES) throw inputError('BATCH_TOO_LARGE');
         // The phone number stays the key whenever Meta sends one. Username-only guests are keyed by their user ID once
         // that is switched on; until then they are dropped and counted so the operator hears of it. Never log text or ids.
+        const tapped = readStartButton(incoming);
         const testText = incoming && incoming.type === 'text' ? textAfterTestWord(incoming.text?.body, testWordSha256) : null;
         if (testText !== null && (!testText || config.usernameTest !== true || incoming.from)) {
           ignored += 1;
@@ -195,8 +197,9 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs, t
         const sourceAtMs = Number(incoming.timestamp) * 1000;
         if (!Number.isSafeInteger(sourceAtMs) || sourceAtMs < config.captureStartAtMs || sourceAtMs > nowMs
           || sourceAtMs + Math.min(config.retentionDays, INBOX_CLOSED_RETENTION_DAYS) * 86_400_000 <= nowMs) { ignored += 1; continue; }
-        const kind = TYPES.has(incoming.type) ? incoming.type : 'unknown';
-        const text = testText ?? (kind === 'text' && typeof incoming.text?.body === 'string' ? incoming.text.body : '');
+        // The question that the guest wrote before the tap, brought back by our own button.
+        const kind = tapped ? 'text' : TYPES.has(incoming.type) ? incoming.type : 'unknown';
+        const text = tapped ? (textAfterTestWord(tapped.text, testWordSha256) === null ? tapped.text : '') : testText ?? (kind === 'text' && typeof incoming.text?.body === 'string' ? incoming.text.body : '');
         if (supportCommand(kind, text) === 'start' && nowMs - sourceAtMs > START_FRESHNESS_MS) { ignored += 1; continue; }
         const message = {
           channel: 'whatsapp', accountId: config.accountId,
@@ -204,6 +207,7 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs, t
           sourceAtMs, sender, subject: '',
           text,
           kind, truncated: false,
+          ...(tapped ? { start: true } : {}),
           // Same guest, other key: lets an earlier STOP target or exclusion under the user ID still count. Never stored.
           ...((config.usernameSenders === true || config.usernameTest === true) && sender !== incoming.from_user_id && isWhatsAppUserId(incoming.from_user_id)
             ? { aliasSender: incoming.from_user_id } : {}),

@@ -6,7 +6,8 @@ import { handToWaitUntil } from './_shared/after-response.js';
 import { storeKoreanTranslation } from './_shared/whatsapp-message-korean.js';
 import { buildAutoReplyAlert } from './_shared/auto-reply-center.js';
 import { autoReplyConfigured, autoReplyOpen, queueAutoReplies, runAutoReply } from './_shared/whatsapp-auto-reply.js';
-import { createWhatsAppReplySender } from './_shared/whatsapp-reply-sender.js';
+import { createWhatsAppGuideSender, createWhatsAppReplySender } from './_shared/whatsapp-reply-sender.js';
+import { sendStartGuides } from './_shared/whatsapp-start-guide.js';
 import { writeExternalInboxMessages } from './_shared/external-inbox-store.js';
 import { WHATSAPP_SESSIONS_COLLECTION, sessionDocId, supportCommand, validateSupportSession } from './_shared/whatsapp-support-sessions.js';
 
@@ -145,6 +146,22 @@ async function startAutoReplies({ db, env, inboxConfig, created, now, notify, de
   }
 }
 
+/**
+ * Answers at once whoever wrote without an open consultation: a fixed guide with one start button, no AI, nothing stored.
+ * false = the bot is off or not ready: the caller sends the count, as before.
+ */
+async function startGuides({ db, env, inboxConfig, missed, now, notify, deps }) {
+  const unstarted = missed.unstartedMessages;
+  const started = missed.startedMessages.filter(message => !missed.createdMessages.some(item => item.data.sender === message.sender));
+  if (!unstarted.length && !started.length) return true;
+  if (!autoReplyConfigured({ env, inboxConfig, nowMs: now() })) return false;
+  if (!await autoReplyOpen({ db, env, inboxConfig, nowMs: now() }).catch(() => false)) return false;
+  const work = sendStartGuides({ db, unstarted, started, now, notify, send: deps.sendGuide || createWhatsAppGuideSender({ env, now }) })
+    .catch(error => console.error(`[WA_START] run failed: ${error?.code || error?.name || 'unknown'}`));
+  if (!handToWaitUntil(work)) await work;
+  return true;
+}
+
 /** After a committed write only. Reads the senders' session documents for the deadline; never reads message text. */
 async function alertNewMessages({ db, messages, created, nowMs, notify }) {
   const accountId = messages[0].accountId;
@@ -216,7 +233,7 @@ export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = D
     } catch (error) {
       return response(error.code === 'BATCH_TOO_LARGE' ? 413 : 400, error.code === 'BATCH_TOO_LARGE' ? 'BATCH_TOO_LARGE' : 'PAYLOAD_INVALID');
     }
-    const missed = { unstarted: 0, nonPhoneSender: batch.nonPhoneSender, createdMessages: [] };
+    const missed = { unstarted: 0, nonPhoneSender: batch.nonPhoneSender, createdMessages: [], unstartedMessages: [], startedMessages: [] };
     const reportMissed = () => alertWithinBudget(alertMissed({ missed, nowMs, notify }), alertBudgetMs);
     if (!batch.messages.length && missed.nonPhoneSender) await reportMissed();
     if (!batch.messages.length) return response(200, 'NO_NEW_MESSAGES', { created: 0, duplicate: 0, ignored: batch.ignored });
@@ -234,9 +251,9 @@ export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = D
     if (counts.created > 0) {
       const taken = await startAutoReplies({ db, env, inboxConfig: config, created: missed.createdMessages, now, notify, deps: autoReplyDeps });
       if (!taken) await alertWithinBudget(alertNewMessages({ db, messages: batch.messages, created: counts.created, nowMs, notify }), alertBudgetMs);
-    } else if (missed.unstarted || missed.nonPhoneSender) {
-      await reportMissed();
     }
+    if (await startGuides({ db, env, inboxConfig: config, missed, now, notify, deps: autoReplyDeps })) missed.unstarted = 0;
+    if (missed.unstarted || missed.nonPhoneSender) await reportMissed();
     return response(200, counts.created ? 'RECEIVED' : 'NO_NEW_MESSAGES', { ...counts, ignored: batch.ignored + counts.ignored });
   };
 }
