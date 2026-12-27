@@ -36,6 +36,9 @@ export function ShortReviewGate({ reviews, loading, error, filter, onFilter, onR
   const open = picked && !stamp ? reviews.find((review) => review.id === picked.id) || picked : picked;
   const gone = open !== null && !stamp && !loading && !error && !reviews.some((review) => review.id === open.id);
   const [step, setStep] = useState<Decision | null>(null);
+  /** 누른 단추가 스스로 '적는 중'이 된다. 다른 단추가 바뀌면 잘못 누른 줄 안다. */
+  const [going, setGoing] = useState<Decision>('keep');
+  const press = (review: ReportedReview, decision: Decision) => { setGoing(decision); void run(() => decide(review, decision)); };
   const job = open ? `review:${open.id}:${open.status}` : '';
   const { busy, unsure, error: problem, run, forget } = useAct(job);
   const look = (review: ReportedReview | null) => { if (isGoing(job)) return; setStep(null); forget(); show(review); };
@@ -77,8 +80,8 @@ export function ShortReviewGate({ reviews, loading, error, filter, onFilter, onR
               {!stamp && !unsure && !gone && (
                 <div className="cs-acts">
                   <button type="button" className="cg-button is-minor" disabled={busy} onClick={() => { forget(); setStep('delete'); }}>지우기</button>
-                  {open.status !== 'hidden' && <button type="button" className="cg-button" disabled={busy} onClick={() => { void run(() => decide(open, 'hide')); }}>숨기기</button>}
-                  {open.status !== 'published' && <GoButton className="flex-[1.5]" disabled={busy} busy={busy} busyText="적는 중" onClick={() => { void run(() => decide(open, 'keep')); }}>{open.status === 'hidden' ? '다시 보이기' : '그대로 두기'}</GoButton>}
+                  {open.status !== 'hidden' && (busy && going === 'hide' ? <GoButton className="flex-[1.5]" busy busyText="적는 중" /> : <button type="button" className="cg-button" disabled={busy} onClick={() => press(open, 'hide')}>숨기기</button>)}
+                  {open.status !== 'published' && <GoButton className={busy && going === 'hide' ? '' : 'flex-[1.5]'} disabled={busy} busy={busy && going === 'keep'} busyText="적는 중" onClick={() => press(open, 'keep')}>{open.status === 'hidden' ? '다시 보이기' : '그대로 두기'}</GoButton>}
                 </div>
               )}
               <button type="button" className="cg-button mt-3 w-full" disabled={busy} onClick={() => look(null)}>닫기</button>
