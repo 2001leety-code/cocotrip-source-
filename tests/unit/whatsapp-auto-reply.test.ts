@@ -1042,7 +1042,7 @@ describe('words', () => {
     await context.ask('Is there WiFi in the van, please?');
     expect(context.sent.at(-1)?.text).toContain(AUTO_INTRO.en);
   });
-  it.each([['Are you a bot?', 'en'], ['Am I talking to a real person?', 'en'], ['Hi, is this AI or a human?', 'en'], ['사람이세요?', 'ko'], ['혹시 AI예요?', 'ko'], ['AIですか？', 'ja'], ['你是机器人吗？', 'zh'], ['您是真人还是AI？', 'zh']] as const)('whoever asks gets the truth, and no person is called: %s', async (question, lang) => {
+  it.each([['Are you a bot?', 'en'], ['Am I talking to a real person?', 'en'], ['Hi, is this AI or a human?', 'en'], ['Are you a bot or a real person?', 'en'], ['Is this a real person or a bot?', 'en'], ['진짜 사람 맞나요?', 'ko'], ['사람 맞아요?', 'ko'], ['사람이세요?', 'ko'], ['혹시 AI예요?', 'ko'], ['AIですか？', 'ja'], ['你是机器人吗？', 'zh'], ['您是真人还是AI？', 'zh']] as const)('whoever asks gets the truth, and no person is called: %s', async (question, lang) => {
     const context = setup();
     await context.ask(question);
     expect(context.sent.map(item => item.text)).toEqual([IS_AI[lang]]);
@@ -1052,6 +1052,13 @@ describe('words', () => {
     await context.ask('Is there WiFi in the van?');
     expect(context.sent[1].text).toBe(byId.get('CAR-8')?.en);
     await context.ask('HUMAN');
+    expect(context.alerts).toHaveLength(1);
+  });
+  it.each(['사람이 맞았어요!', '사람이 맞고 있어요', '사람이 맞아서 피가 나요', 'Are you a bot? My son is missing'])('somebody hurt or in trouble is no question about who answers: %s', async text => {
+    const context = setup({ model: pick('handoff', /[가-힣]/.test(text) ? 'ko' : 'en', 'none') });
+    await context.ask(text);
+    expect(context.sent[0].text).not.toContain(IS_AI.ko);
+    expect(context.sent[0].text).toMatch(/119/);
     expect(context.alerts).toHaveLength(1);
   });
   it('the truth stands above the answer to the rest of the message, and beside a request for a person', async () => {
