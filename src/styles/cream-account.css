@@ -117,7 +117,7 @@
 .ec-cream .mypage-editorial-main > :is([role='tabpanel'], [aria-busy]) { margin-top: 20px; }
 
 /* Small print of the night page: 9 to 11px there. */
-.ec-cream :is(.mypage-editorial-benefits-label, .mypage-editorial-section-label, .mypage-editorial-nexttrip-eyebrow, .mypage-editorial-stat-label, .mypage-editorial-stat-sub, .mypage-editorial-plan-date, .mypage-editorial-redeem-note, .mypage-editorial-redeem-bonus, .mypage-editorial-coupon-used, .mypage-editorial-wishlist-type) { font-size: 12px; }
+.ec-cream :is(.mypage-editorial-benefits-label, .mypage-editorial-section-label, .mypage-editorial-nexttrip-eyebrow, .mypage-editorial-stat-label, .mypage-editorial-stat-sub, .mypage-editorial-plan-date, .mypage-editorial-redeem-note, .mypage-editorial-coupon-used, .mypage-editorial-wishlist-type) { font-size: 12px; }
 .ec-cream :is(.mypage-editorial-plan-title, .mypage-editorial-wishlist-name, .mypage-editorial-adcard-title, .mypage-editorial-adcard-body, .mypage-editorial-inline-link, .mypage-editorial-review-link, .mypage-editorial-review-delete, .mypage-editorial-nexttrip-date, .mypage-editorial-weather) { font-size: 14px; }
 .ec-cream :is(.mypage-editorial-nav-item, .mypage-editorial-coupon-label, .mypage-editorial-log-desc) { font-size: 15px; }
 
