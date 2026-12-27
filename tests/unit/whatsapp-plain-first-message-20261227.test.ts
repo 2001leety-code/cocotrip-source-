@@ -139,6 +139,44 @@ describe('from that day on', () => {
     expect(context.stored()).toHaveLength(before);
     expect(context.guides).toHaveLength(1);
   });
+  it('a first message about health, a disability, a diet or a belief is not stored: only the button', async () => {
+    for (const text of ['My daughter has a nut allergy, is lunch included?', 'My mother uses a wheelchair', '저는 임신 중인데 참여해도 되나요?', 'ムスリムです。お祈りの場所はありますか', '我怀孕了，可以参加吗']) {
+      const context = setup();
+      await context.say(text);
+      expect(context.stored(), text).toEqual([]);
+      expect(context.session(), text).toBeUndefined();
+      expect(context.guides, text).toHaveLength(1);
+      expect(context.replies, text).toEqual([]);
+      // The rest of the sentence comes right after it.
+      await context.say('Is lunch included?');
+      expect(context.stored(), text).toEqual([]);
+      FROM = String(Number(FROM) + 1);
+    }
+  });
+  it('also when it stands beside other words in one delivery', async () => {
+    const context = setup();
+    await context.post({ type: 'text', text: { body: 'Hi' } }, { type: 'text', text: { body: 'I have a peanut allergy' } });
+    expect(context.stored()).toEqual([]);
+    expect(context.guides).toHaveLength(1);
+  });
+  it('an urgent first message: the guest reads whom to call and the operator is told, whichever way it takes', async () => {
+    const urgent = async (text: string, before: (context: ReturnType<typeof setup>) => Promise<unknown> = async () => {}) => {
+      FROM = String(Number(FROM) + 1);
+      const context = setup();
+      await before(context);
+      const [alerts, sent] = [context.alerts.length, context.guides.length + context.replies.length];
+      await context.say(text);
+      const words = [...context.guides.map(guide => (guide as { text: string }).text), ...context.replies].slice(sent);
+      expect(words, text).toHaveLength(1);
+      expect(words[0], text).toMatch(/119/);
+      expect(context.alerts.length - alerts, text).toBe(1);
+    };
+    for (const text of ['There is a fire in the hotel', 'I lost my son, he is gone', '아이가 사라졌어요', 'My friend fell and is bleeding', 'My son has a high fever and cannot breathe', `${'We are staying at the hotel near the station. '.repeat(12)} There is a fire!`]) {
+      await urgent(text);
+      await urgent(text, async context => { await context.say('STOP'); context.advance(60_000); });
+      await urgent(text, async context => { await context.say('My mother uses a wheelchair'); });
+    }
+  });
   it('an excluded number, a reaction, a notice and a type that nobody can read open nothing', async () => {
     const excluded = setup({ seed: { [`whatsapp_inbox_sessions/${sessionDocId('222', FROM)}`]: { policyVersion: 1, accountId: '222', sender: FROM, status: 'blocked',
       startedAtMs: 0, expiresAtMs: 0, updatedAtMs: PLAIN_START_MS, closedAtMs: PLAIN_START_MS, lastStartMessageId: '' } } });

@@ -102,10 +102,10 @@ export async function writeExternalInboxMessage({ db, message, nowMs, now, reten
  * stats.unstarted = how many ordinary messages were dropped because no consultation was open. A count only: no text, number or id.
  * stats.unstartedMessages = [] asks for those messages and stats.startedMessages = [] for the STARTs that opened a consultation and carried no
  * question, both as they came in and in memory only: whatsapp-start-guide.js answers them in the same request.
- * plainStart = a first message may open a consultation by itself (whatsapp-support-sessions.js PLAIN_START_DATE); the caller says yes only while the bot answers.
+ * plainStart(message) = this first message may open a consultation by itself (whatsapp-support-sessions.js PLAIN_START_DATE). The caller decides: whatsapp-plain-start.js.
  * stats.createdMessages = [] asks for the rows this call stored ({ docId, data }), for the automatic reply in the same request.
  */
-export async function writeExternalInboxMessages({ db, messages, nowMs, now = Date.now, retentionDays, captureStartAtMs, stats = {}, plainStart = false }) {
+export async function writeExternalInboxMessages({ db, messages, nowMs, now = Date.now, retentionDays, captureStartAtMs, stats = {}, plainStart = () => false }) {
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 1000) throw invalid('INBOX_BATCH_INVALID');
   if (!Number.isSafeInteger(nowMs) || nowMs <= 0 || !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 90) throw invalid('INBOX_POLICY_INVALID');
   const accountId = messages[0] && messages[0].accountId;
@@ -121,6 +121,8 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
   // This deliberately discards ambiguous same-batch text instead of briefly reopening a closed chat.
   unique.sort((a, b) => Number(messageCommand(b) === 'stop') - Number(messageCommand(a) === 'stop')
     || a.sourceAtMs - b.sourceAtMs);
+  // Who ends the chat in this same delivery, and when: the words before it wait for no answer any more.
+  const endedAt = new Map(unique.filter(message => messageCommand(message) === 'stop').map(message => [message.sender, message.sourceAtMs]));
   const stateRef = db.collection(EXTERNAL_INBOX_STATE_COLLECTION).doc('whatsapp');
   const counts = { created: 0, duplicate: messages.length - unique.length, ignored: 0 };
   stats.unstarted = 0;
@@ -161,14 +163,14 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
           }
         }
         // STOP under the other key of the same guest holds as well.
-        const next = transitionSupportSession(current, message, { nowMs: checkedAtMs, plainStart: plainStart && alias?.status !== 'closed' });
+        const next = transitionSupportSession(current, message, { nowMs: checkedAtMs, plainStart: alias?.status !== 'closed' && plainStart(message) });
         if (next.changed) { sessions.set(sessionId, next.session); changed.add(sessionId); }
         if (next.changed && !next.allowMessage && messageCommand(message) === 'start') started.push(message);
         if (!next.allowMessage || next.session.startedAtMs < captureStartAtMs) {
           ignored++;
           // An excluded personal contact stays silent; START/STOP themselves are not missed questions.
           if ((messageCommand(message) === 'message' ? !NOT_A_QUESTION.has(message.kind) : message.start === true && message.text && !next.changed)
-            && current?.status !== 'blocked') unstarted.push(message);
+            && current?.status !== 'blocked') unstarted.push(message.sourceAtMs <= (endedAt.get(message.sender) || 0) ? { ...message, ended: true } : message);
           continue;
         }
         allowed.push(prepareExternalInboxMessage({ ...message, whatsappPolicyVersion: 1, whatsappSessionId: sessionId }, { nowMs: checkedAtMs, retentionDays }));
