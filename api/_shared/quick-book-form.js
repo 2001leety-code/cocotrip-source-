@@ -332,7 +332,7 @@ export function tableFare({ service, vehicle, from, to, time, adultCount, childC
   }
   if (!productType) return null; // 다일투어·K팝 공연은 이 양식의 정보로 값이 정해지지 않는다
   const krw = resolveLineItemKrw(spec, { productType, vehicle, passengers: adultCount + childCount, pickupTime: time, options: {} });
-  return krw > 0 ? { krw, night: deriveNightFromPickup(time) === true, hours } : null;
+  return krw > 0 ? { krw, night: deriveNightFromPickup(time, spec) === true, hours } : null;
 }
 
 /** 요금 칸 옆에 붙는 참고 한 줄. 값이 없으면 빈 글자. */

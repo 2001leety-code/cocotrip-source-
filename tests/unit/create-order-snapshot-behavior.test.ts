@@ -173,13 +173,13 @@ describe('🔴 createPaypalOrder — 스냅샷 실패 = fail-closed', () => {
 describe('createPaypalOrder — 야간할증은 차량 요금에만 (airport_seoul_central staria_9)', () => {
   const ALL = { licensedGuide: true, airportPicket: true, childSeat: true };
   it.each([
-    ['17:59', { childSeat: true }, 151_000, '112.00'],
-    ['18:00', { childSeat: true }, 177_200, '131.00'],
-    ['17:59', ALL, 471_000, '349.00'],
-    ['18:00', ALL, 497_200, '368.00'],
+    ['20:59', { childSeat: true }, 151_000, '112.00'],
+    ['21:00', { childSeat: true }, 177_200, '131.00'],
+    ['20:59', ALL, 471_000, '349.00'],
+    ['21:00', ALL, 497_200, '368.00'],
   ])('pickup %s %o → expectedKRW %i / $%s, PayPal 금액 = 스냅샷', async (pickupTime, options, krw, usd) => {
     const out = await callHandler({ method: 'POST', headers: {}, body: {
-      productType: 'airport_seoul_central', vehicle: 'staria_9', passengers: 2, dateStart: FUTURE_START, pickupTime, options } });
+      productType: 'airport_seoul_central', vehicle: 'staria_9', passengers: 2, dateStart: FUTURE_START, pickupTime, nightFrom: '21:00', options } });
     expect(out.statusCode).toBe(200);
     expect(snapshotWrites).toHaveLength(1);
     const snap = snapshotWrites[0].data;

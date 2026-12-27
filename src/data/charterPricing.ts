@@ -196,6 +196,9 @@ export const calculateTotalPrice = (
 export const EXTRA_CHARGES = {
   overtimePerHour: spec.extra_charges.overtime_per_hour,
   nightSurchargePercent: spec.extra_charges.night_surcharge_percent,
+  /** 야간 할증 픽업 시각(HH:mm, 둘 다 포함) */
+  nightFrom: spec.extra_charges.night_surcharge_from,
+  nightLast: spec.extra_charges.night_surcharge_last,
   peakSeasonPercent: spec.extra_charges.peak_season_percent,
   roundTripDiscountPercent: spec.extra_charges.round_trip_discount_percent,
   multiDayDiscountPercent: (spec.extra_charges as Record<string, unknown>).multi_day_discount_percent as number | undefined,
