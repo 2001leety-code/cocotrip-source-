@@ -51,8 +51,9 @@ export function trackSteps() {
     /** sure 는 또렷하고 새로 받은 위치. 그런 위치가 두 번 잇달아 같은 말을 해야 할 일이 넘어간다. 돌려주는 것은 점을 놓을 조각. */
     see(spots: PartSpot[], parts: StepPart[], sure: boolean, blur = 0): PartSpot {
       // 갈아타러 잠깐 걷는 길은 그 절반만 움직여도 안다. 길보다 많이 움직이라고 하면 버스를 기다릴 때까지 지하철 안내가 남는다.
-      const far = (long: number) => Math.min(Math.max(MOVE_M, blur * 2), Math.max(SIDE_M, long / 2));
-      if (sure) spots.forEach((q, k) => { if (q.gap <= reachOf(parts[k])) moved(k, q.into, far(q.long)); else moves[k] = null; });
+      // 그 앞의 노선도 같다. 온 쪽으로 되돌아 걸으면 노선을 뒤로 가는 것이라, 걷기보다 늦게 알면 안 된다.
+      const far = (k: number) => Math.min(Math.max(MOVE_M, blur * 2), Math.max(SIDE_M, Math.min(spots[k].long, parts[k + 1]?.walk ? spots[k + 1].long : Infinity) / 2));
+      if (sure) spots.forEach((q, k) => { if (q.gap <= reachOf(parts[k])) moved(k, q.into, far(k)); else moves[k] = null; });
       const closest = Math.min(...spots.map((q) => q.gap));
       const near = spots.filter((q) => q.gap <= Math.min(closest + SIDE_M, reachOf(parts[q.part])));
       const along = near.filter((q) => moves[q.part]?.way === 1);

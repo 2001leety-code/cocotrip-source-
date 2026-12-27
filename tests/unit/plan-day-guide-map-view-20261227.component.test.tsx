@@ -376,6 +376,19 @@ describe('지도에 그리는 선', () => {
       expect(up([far * 0.75, 10], [far * 0.85, 10], [far, 10], [far, 10])).toBe(1);
       expect(up([far, 11], [far, 12], [far, 13])).toBe(2);
     }
+    // 온 쪽으로 되돌아 50m, 80m 걸어 갈아타도 같다(선로에서 5m 떨어진 인도).
+    for (const metres of [50, 80]) for (const blur of [10, 20, 30, 45]) {
+      const stop = 10 - metres / 111;
+      map.reroute([{ kind: 'subway', path: [at(0, 0), at(0, 10)] }, { kind: 'walk', path: [at(0.057, 10), at(0.057, stop)] }, { kind: 'bus', path: [at(0.057, stop), at(0.057, stop - 10)] }]);
+      const three = [{ walk: false, rough: false }, { walk: true, rough: false }, { walk: false, rough: false }];
+      const t = trackSteps();
+      const go = (...way: number[][]) => way.map(([x, y]) => { t.see(map.locate(at(x, y)), three, true, blur); return t.now; });
+      expect(new Set(go([0, 5], [0, 6], [0, 7], [0, 8], [0, 9], [0, 9.3], [0, 9.6], [0, 9.8], [0, 10]))).toEqual(new Set([0]));
+      const steps = go(...Array.from({ length: 11 }, (_, n) => [0.057, 10 - ((10 - stop) * n) / 10]));
+      expect(steps[steps.length - 1]).toBe(1);
+      expect(new Set(go([0.057, stop], [0.057, stop], [0.057, stop]))).toEqual(new Set([1])); // 버스를 기다린다
+      expect(go([0.057, stop - 1], [0.057, stop - 2], [0.057, stop - 3]).pop()).toBe(2);
+    }
     map.reroute([{ kind: 'walk', path: [at(0, 0), at(0, 10)] }]); map.draw(1);
     strokes.length = 0;
     map.me({ p: 0.5, at: at(2, 5), off: true }); map.snap();
