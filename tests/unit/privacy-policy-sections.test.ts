@@ -246,6 +246,16 @@ describe('privacy policy articles', () => {
     expect(count(name)).toBe(4);
   });
 
+  // 2026-12-27: reviews are translated too, for the operator to read (2 lines in article 5, 2 rows in article 6, the items once, the change twice).
+  it.each([
+    ['ko', '번역(문의·메일·WhatsApp 상담 글·후기·커뮤니티 글)', '번역할 문의 내용, 후기와 커뮤니티 글', 'AI로 번역하는 글에 후기를 더했습니다'],
+    ['en', 'translation (inquiries, emails, WhatsApp support messages, reviews and community posts)', 'inquiry text, reviews and community posts to be translated', 'added reviews to the texts that AI translates'],
+    ['ja', '翻訳（お問い合わせ・メール・WhatsApp相談メッセージ・レビュー・コミュニティ投稿）', '翻訳するお問い合わせ内容・レビュー・コミュニティ投稿', 'AIで翻訳する文章にレビューを追加しました'],
+    ['zh', '翻译（咨询内容、邮件、WhatsApp咨询消息、评价及社区帖子）', '需翻译的咨询内容、评价及社区帖子', '在由AI翻译的内容中新增评价'],
+  ])('%s: reviews are among the texts AI translates', (_lang, list, items, change) => {
+    expect([count(list), count(items), count(change)]).toEqual([4, 1, 2]);
+  });
+
   it('every language takes the effective date from privacyVersions.ts, with no date written by hand', () => {
     expect(src).toContain('applies from ${DATE.en}');
     expect(src).toContain('${DATE.ko}부터 적용됩니다');
