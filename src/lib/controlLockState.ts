@@ -42,6 +42,22 @@ export function knowLock(on: boolean) { known = { on, at: Date.now() }; }
 export const knownWithin = (ms: number) => known !== null && Date.now() - known.at < ms;
 export const lockIsOn = () => known?.on === true;
 
+/** 마지막으로 만진 때. 창 여러 개가 함께 쓴다: 한 창에서 일하는 동안 다른 창이 잠그지 않는다. */
+const TOUCHED = 'cocotrip.controlTouched';
+let touchedAt = Date.now();
+let sharedAt = 0;
+export function noteTouch() {
+  touchedAt = Date.now();
+  if (touchedAt - sharedAt < 10_000) return;
+  sharedAt = touchedAt;
+  try { localStorage.setItem(TOUCHED, String(touchedAt)); } catch { /* 이 창의 시간만 본다 */ }
+}
+export function idleFor() {
+  let shared = 0;
+  try { shared = Number(localStorage.getItem(TOUCHED)) || 0; } catch { /* 이 창의 시간만 본다 */ }
+  return Date.now() - Math.max(touchedAt, Math.min(shared, Date.now()));
+}
+
 /** 이 창에서 이미 열었는가. */
 export const openedHere = () => read(session, OPEN);
 /** 이 브라우저에 등록한 열쇠가 있는가. 없으면 지문 창을 저절로 띄우지 않는다. */

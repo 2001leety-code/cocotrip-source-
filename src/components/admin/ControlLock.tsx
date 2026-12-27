@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import { ChevronLeft, ChevronRight, FileText, Fingerprint, MonitorSmartphone, TriangleAlert } from 'lucide-react';
 import { GoButton } from '@/components/glance/Feel';
-import { closeControl, freeControl, isControlClosed, keyIsHere, knowLock, knownWithin, lockIsOn, onControlLock, openedHere, rememberLock, setKeysReady } from '@/lib/controlLockState';
+import { closeControl, freeControl, idleFor, isControlClosed, keyIsHere, knowLock, knownWithin, lockIsOn, noteTouch, onControlLock, openedHere, rememberLock, setKeysReady } from '@/lib/controlLockState';
 import { closeOnServer, keyTroubleText, openWithCode, readKeyStatus, registerThisDevice, touchControl, unlockWithKey } from '@/lib/controlKeys';
 import { feelPresses } from '@/lib/pressFeel';
 import '@/styles/control-glance.css';
@@ -11,8 +11,10 @@ import '@/styles/control-short.css';
 import '@/styles/control-lock.css';
 
 const AWAY_MS = 10 * 60_000;
-const TOUCH_MS = 4 * 60_000;
-const RECHECK_MS = 60_000;
+const TOUCH_MS = 3.5 * 60_000;
+const RECHECK_MS = 50_000;
+const LOOK_MS = 60_000;
+const TOUCHES = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
 
 feelPresses();
 
@@ -26,39 +28,40 @@ export function ControlLock({ user }: { user: User }) {
 
   useEffect(() => {
     let live = true;
-    let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
+    let touched = Date.now(); // 서버에 마지막으로 이어 달라고 한 때
     const check = async () => {
       if (knownWithin(RECHECK_MS)) return;
+      const before = isControlClosed();
       try {
         const status = await readKeyStatus(user);
-        if (!live) return;
+        // 묻는 사이에 지문으로 열었거나 잠갔으면 옛 답이다
+        if (!live || before !== isControlClosed()) return;
         const on = status.enabled && status.on === true;
         knowLock(on);
         setKeysReady(status.enabled);
         if (!on) freeControl(); else if (!status.open || !openedHere()) closeControl(); else rememberLock();
       } catch { /* 못 물었으면 지금 모습 그대로. 잠긴 화면은 잠긴 채로 있다 */ }
     };
-    const keepOpen = () => {
+    // 1분마다, 그리고 창으로 돌아올 때. 인터넷이 끊겨도 안 만진 지 10분이면 가린다.
+    const look = () => {
       if (document.visibilityState !== 'visible') return;
-      if (!knownWithin(Infinity)) { void check(); return; } // 처음에 못 물었으면 다시 묻는다
-      if (!lockIsOn() || isControlClosed()) return;
+      if (isControlClosed() || !lockIsOn()) { void check(); return; } // 다른 기기에서 켜거나 껐을 수 있다
+      if (idleFor() > AWAY_MS) { closeControl(); closeOnServer(user).catch(() => { /* 서버는 12분이면 스스로 닫는다 */ }); return; }
+      if (Date.now() - touched < TOUCH_MS) return;
+      touched = Date.now();
       touchControl(user).then((answer) => { if (live && !answer.open) closeControl(); }, () => { /* 한 번 놓쳐도 서버에는 여유가 있다 */ });
     };
-    const turned = () => {
-      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
-      const away = hiddenAt ? Date.now() - hiddenAt : 0;
-      hiddenAt = 0;
-      if (isControlClosed()) return;
-      if (!lockIsOn()) { void check(); return; } // 다른 기기에서 켰을 수 있다
-      if (away > AWAY_MS) { closeControl(); closeOnServer(user).catch(() => { /* 서버는 12분이면 스스로 닫는다 */ }); } else keepOpen();
-    };
     void check();
-    const timer = window.setInterval(keepOpen, TOUCH_MS);
-    document.addEventListener('visibilitychange', turned);
-    return () => { live = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', turned); };
+    const timer = window.setInterval(look, LOOK_MS);
+    document.addEventListener('visibilitychange', look);
+    TOUCHES.forEach((name) => window.addEventListener(name, noteTouch, { passive: true, capture: true }));
+    return () => {
+      live = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', look);
+      TOUCHES.forEach((name) => window.removeEventListener(name, noteTouch, { capture: true }));
+    };
   }, [user]);
 
-  return closed ? <LockScreen user={user} onOpened={() => knowLock(true)} /> : null;
+  return closed ? <LockScreen user={user} onOpened={() => { noteTouch(); knowLock(true); }} /> : null;
 }
 
 type Way = 'key' | 'code' | 'number';

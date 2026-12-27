@@ -21,25 +21,16 @@ export const CHALLENGE_COLLECTION = 'control_challenges';
 
 // 무드와 데이터베이스 규칙이 보는 운영자 이메일. mood-allowlist.js 의 PRIMARY_MOOD_ADMIN_EMAIL 과 같다.
 const OWNER_EMAIL = '2001leety@gmail.com';
-const STATE_CACHE_MS = 15_000;
 const SESSION_ID = /^[A-Za-z0-9_-]{20,64}$/;
-
-let cached = null; // { on, at }
 
 export function controlLockEnabled(env = process.env) {
   return String(env.CONTROL_LOCK_ENABLED || '').trim() === 'true';
 }
 
-/** 다음 요청이 새로 읽게 한다. 켜거나 끈 직후와 시험에서 쓴다. */
-export function forgetLockState() { cached = null; }
-
-/** 잠금이 켜져 있는가. 못 읽으면 throw — 부른 쪽이 막는다. */
-export async function readLockOn(db, { now = Date.now, fresh = false } = {}) {
-  if (!fresh && cached && now() - cached.at < STATE_CACHE_MS) return cached.on;
+/** 잠금이 켜져 있는가. 못 읽으면 throw — 부른 쪽이 막는다. 서버마다 따로 기억하면 켠 뒤에도 잠깐 열리므로 늘 새로 읽는다. */
+export async function readLockOn(db) {
   const snap = await db.collection(LOCK_COLLECTION).doc('state').get();
-  const on = snap.exists && snap.data()?.on === true;
-  cached = { on, at: now() };
-  return on;
+  return snap.exists && snap.data()?.on === true;
 }
 
 export function sessionIdOf(decoded) {
@@ -60,7 +51,7 @@ export async function checkControlLock(decoded, { env = process.env, loadDb = ()
   try {
     const db = loadDb();
     if (!db) return { ok: false, status: 503, error: 'Control lock unavailable' };
-    if (!(await readLockOn(db, { now }))) return { ok: true };
+    if (!(await readLockOn(db))) return { ok: true };
     const id = sessionIdOf(decoded);
     if (!id) return { ok: false, status: 403, error: CONTROL_LOCKED };
     const snap = await db.collection(SESSION_COLLECTION).doc(id).get();
@@ -82,7 +73,7 @@ export async function controlClosedFor(req, { env = process.env, loadDb = () => 
   try {
     const db = loadDb();
     if (!db) return true;
-    if (!(await readLockOn(db, { now }))) return false;
+    if (!(await readLockOn(db))) return false;
     const header = req?.headers?.authorization || req?.headers?.Authorization || '';
     const match = /^Bearer\s+(.+)$/i.exec(String(header));
     if (!match) return true;

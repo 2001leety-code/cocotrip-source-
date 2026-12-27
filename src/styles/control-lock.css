@@ -1,5 +1,6 @@
+/* .ck 는 맨 위에 덮는다: 화면 밖(body)에 붙는 영수증 창까지 가린다. */
 /* 기기 잠금: 잠금 화면(.ck)과 '들어올 수 있는 기기'(.ck-page). 색은 control-glance.css 의 값을 쓴다. */
-.ck { --cg-ink: #23211f; --cg-paper: #f4efe7; --cg-soft: #cfc8bc; --cg-dim: #a8a094; --cg-yellow: #ffc917; --cg-red: #d9463b; --cg-line: rgb(244 239 231 / 0.16); min-height: 100dvh; background: #1c1b19; color: var(--cg-paper); color-scheme: dark; word-break: keep-all; letter-spacing: -0.01em; }
+.ck { position: fixed; inset: 0; z-index: 2147483000; overflow-y: auto; --cg-ink: #23211f; --cg-paper: #f4efe7; --cg-soft: #cfc8bc; --cg-dim: #a8a094; --cg-yellow: #ffc917; --cg-red: #d9463b; --cg-line: rgb(244 239 231 / 0.16); min-height: 100dvh; background: #1c1b19; color: var(--cg-paper); color-scheme: dark; word-break: keep-all; letter-spacing: -0.01em; }
 .ck-body { display: flex; min-height: 100dvh; max-width: 440px; margin: 0 auto; flex-direction: column; padding: max(24px, env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)); }
 .ck-top { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px 0 20px; text-align: center; }
 .ck-top h1 { font-size: 26px; font-weight: 850; line-height: 1.3; letter-spacing: -0.03em; color: #fff; }
@@ -41,7 +42,7 @@ p.ck-trouble, .ck-form > p.ck-trouble { display: flex; align-items: flex-start; 
 .ck-page { display: flex; width: 100%; max-width: 560px; margin: 0 auto; flex-direction: column; }
 .ck-page > .ck-go { margin-top: auto; padding-top: 14px; }
 .ck-page > button.ck-go { padding-top: 0; }
-.ck-page > .cg-button.is-one { flex: none; width: 100%; margin-top: 14px; }
+.ck-page > div.ck-go.is-after { margin-top: 0; padding-top: 10px; }
 .cs-main.ck-page { padding-bottom: 16px; }
 .ck-head { padding-top: 14px; font-size: 27px; font-weight: 850; line-height: 1.3; letter-spacing: -0.03em; white-space: pre-line; color: #fff; }
 .ck-note { margin: 10px 0; font-size: 15px; line-height: 1.55; color: var(--cg-soft); }

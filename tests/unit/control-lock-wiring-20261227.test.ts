@@ -82,8 +82,6 @@ describe('서버의 운영자 확인', () => {
     store.docs.set('mood_config/allowlist', { emails: [me, 'agency@example.com'], admins: [me], settlementApproverEmails: [], clientId: 'c' });
     expect((await getMoodAllowlist(store.db, req)).admins).toEqual([me]);
     store.docs.set('control_lock/state', { on: true });
-    const { forgetLockState } = await import('../../api/_shared/control-lock.js');
-    forgetLockState();
     expect(await getMoodAllowlist(store.db, req)).toMatchObject({ emails: ['agency@example.com'], admins: [] });
   });
 });

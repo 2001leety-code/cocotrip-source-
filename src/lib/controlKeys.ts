@@ -1,6 +1,6 @@
 /** 기기 열쇠(패스키)로 운영자 화면을 열고 등록하는 일. /api/admin-keys 와 짝이다 (2026-12-27). */
 import { signInWithCustomToken, type User } from 'firebase/auth';
-import { startAuthentication, startRegistration, type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
+import { browserSupportsWebAuthn, startAuthentication, startRegistration, type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import { auth } from '@/lib/firebase-auth';
 import { markOpened, openControl, rememberKeyHere } from '@/lib/controlLockState';
 
@@ -31,6 +31,7 @@ const WORDS: Record<string, string> = {
   LAST_DEVICE: '하나 남은 기기라 뺄 수 없어요. 새 기기를 먼저 더해 주세요.',
   TOO_MANY: '기기는 10대까지예요. 안 쓰는 기기를 먼저 빼 주세요.',
   NO_SENSOR: '이 기기에는 지문이나 화면 잠금이 없어요. 기기 설정에서 화면 잠금을 먼저 만들어 주세요.',
+  NO_BROWSER: '이 브라우저에서는 지문을 쓸 수 없어요. 크롬에서 cocotripkr.com/admin 을 열어 주세요.',
   OFFLINE: '인터넷이 끊겼어요. 연결을 보고 다시 해 주세요.',
 };
 export const keyTroubleText = (error: unknown) => {
@@ -54,6 +55,7 @@ async function ask<T>(account: Account, body?: Record<string, unknown>): Promise
 
 /** 지문 창에서 그만두거나 시간이 지난 것과, 이 기기가 못 하는 것을 가른다. */
 async function withKey<T>(run: () => Promise<T>): Promise<T> {
+  if (!browserSupportsWebAuthn()) throw new KeyTrouble('NO_BROWSER');
   try { return await run(); } catch (error) {
     const name = error instanceof Error ? error.name : '';
     if (name === 'InvalidStateError') throw new KeyTrouble('ALREADY');
@@ -63,11 +65,11 @@ async function withKey<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /** 새 로그인을 받았으면 그것으로 바꾸고 화면을 처음부터 다시 읽는다(열린 화면들이 옛 로그인을 들고 있다). */
-async function enter(result: { customToken?: string }): Promise<void> {
-  if (!result.customToken) { openControl(); return; }
-  await signInWithCustomToken(auth, result.customToken);
+async function enter(result: { customToken?: string }, next = ''): Promise<void> {
+  if (!result.customToken && !next) { openControl(); return; }
+  if (result.customToken) await signInWithCustomToken(auth, result.customToken);
   markOpened();
-  window.location.reload();
+  if (next && window.location.pathname !== next) window.location.assign(next); else window.location.reload();
   await new Promise(() => { /* 다시 읽을 때까지 단추를 눌린 채로 둔다 */ });
 }
 
@@ -98,8 +100,9 @@ export async function registerThisDevice(account: Account, code?: string) {
   await enter(result);
 }
 
+/** 비상 번호로 들어오면 새 기기를 등록하는 화면부터 연다. 그냥 두면 다음에 또 번호를 써야 한다. */
 export async function openWithCode(account: Account, code: string) {
-  await enter(await ask<{ customToken?: string }>(account, { op: 'use-code', code }));
+  await enter(await ask<{ customToken?: string }>(account, { op: 'use-code', code }), '/admin/keys');
 }
 
 /** 방금 지문을 댔을 때만 되는 일. 오래됐으면 지문을 한 번 묻고 다시 한다. */

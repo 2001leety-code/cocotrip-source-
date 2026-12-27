@@ -79,7 +79,8 @@ export default function AdminKeys() {
     </>
   );
   else {
-    const next = devices.length < 2 ? 'pair' : !codes ? 'codes' : !status.on ? 'on' : '';
+    const byCode = status.here === 'recovery';
+    const next = byCode ? '' : devices.length < 2 ? 'pair' : !codes ? 'codes' : !status.on ? 'on' : '';
     body = (
       <>
         <p className={`ck-state ${status.on ? 'is-on' : ''}`}>{status.on ? <LockKeyhole aria-hidden="true" /> : <LockOpen aria-hidden="true" />}<span><b>{status.on ? '지문으로 잠가 뒀어요' : '아직 안 잠갔어요'}</b><small>{status.on ? '아래 기기에서 지문을 대야 열려요' : '구글 로그인만으로 열려요'}</small></span></p>
@@ -93,9 +94,10 @@ export default function AdminKeys() {
           ))}
           <li><button type="button" disabled={Boolean(busy)} onClick={makeCodes}><FileText aria-hidden="true" /><span><b>비상 번호</b><small className={codes ? '' : 'is-missing'}>{codes ? `${codes}개 남음. 누르면 새로 만들어요` : '아직 없어요. 누르면 만들어요'}</small></span><ChevronRight aria-hidden="true" /></button></li>
         </ul>
-        {status.here === 'recovery' && <button type="button" className="cg-button is-one" disabled={Boolean(busy)} onClick={() => act('first', () => registerThisDevice(user))}>이 기기를 열쇠로 등록</button>}
+        {byCode && <p className="ck-note">비상 번호로 들어왔어요. 지금 이 기기를 등록해 두면 다음부터 지문으로 열려요. {codes ? `남은 비상 번호는 ${codes}개예요.` : '비상 번호를 다 썼으니 새로도 만들어 주세요.'} 잃어버린 기기는 위에서 눌러 빼 주세요.</p>}
         {next === 'pair' && <p className="ck-note">기기가 하나뿐이면 잃어버렸을 때 비상 번호만 남아요. PC도 등록해 두세요.</p>}
-        <div className="ck-go flex gap-2">
+        {byCode && <GoButton className="ck-go" busy={busy === 'first'} busyText="지문을 기다려요" onClick={() => act('first', () => registerThisDevice(user))}>이 기기를 열쇠로 등록</GoButton>}
+        <div className={`ck-go flex gap-2 ${byCode ? 'is-after' : ''}`}>
           <button type="button" className={`cg-button ${next === 'pair' ? 'is-filled' : ''}`} disabled={Boolean(busy)} onClick={pair}>새 기기 더하기</button>
           {next === 'codes' && <button type="button" className="cg-button is-filled" disabled={Boolean(busy)} onClick={makeCodes}>비상 번호 만들기</button>}
           {!status.on && codes > 0 && <button type="button" className={`cg-button ${next === 'on' ? 'is-filled' : ''}`} disabled={Boolean(busy)} onClick={() => setOpen({ kind: 'on' })}>잠금 켜기</button>}
@@ -119,7 +121,7 @@ export default function AdminKeys() {
         <dl className="cs-facts">
           <div><dt>등록한 날</dt><dd>{when(open.device.createdAt)}</dd></div>
           <div><dt>마지막으로 연 때</dt><dd>{when(open.device.lastUsedAt)}</dd></div>
-          <div><dt>열쇠가 있는 곳</dt><dd>{open.device.synced ? '구글 계정에 저장돼 다른 기기로도 옮겨져요' : '이 기기 안에만 있어요'}</dd></div>
+          <div><dt>열쇠가 있는 곳</dt><dd>{open.device.synced ? '같은 계정의 다른 기기로 옮겨질 수 있어요' : '이 기기 안에만 있어요'}</dd></div>
         </dl>
         {alert}
         <p className="ck-note">빼면 바로 막혀요. 다시 쓰려면 새로 등록해야 해요.</p>

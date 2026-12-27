@@ -11,7 +11,7 @@ const account = { email: 'owner@example.com', getIdToken: async () => 't' };
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: account, loading: false }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'ko' }) }));
 const startAuthentication = vi.fn();
-vi.mock('@simplewebauthn/browser', () => ({ startAuthentication: (...args: unknown[]) => startAuthentication(...args), startRegistration: vi.fn() }));
+vi.mock('@simplewebauthn/browser', () => ({ startAuthentication: (...args: unknown[]) => startAuthentication(...args), startRegistration: vi.fn(), browserSupportsWebAuthn: () => true }));
 
 type Answer = { status?: number; body: object };
 let answers: Record<string, Answer>;
@@ -88,6 +88,37 @@ describe('잠금 화면', () => {
     answers['unlock-finish'] = { body: {} };
     fireEvent.click(screen.getByRole('button', { name: '다시 대 보기' }));
     expect(await screen.findByLabelText('손님 답장')).toBeTruthy();
+  });
+  describe('시간이 지나면', () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] }); sessionStorage.setItem('cocotrip.controlOpen', '1'); });
+    afterEach(() => { vi.useRealTimers(); });
+    const later = async (minutes: number, touch: boolean) => { for (let i = 0; i < minutes; i += 1) { if (touch) fireEvent.keyDown(document.body, { key: 'a' }); await act(async () => { await vi.advanceTimersByTimeAsync(60_000); }); } };
+    it('켜 놓고 자리를 비우면 인터넷이 끊겨 있어도 10분 뒤 가린다. 쓰는 동안은 그대로다', async () => {
+      answers.status = { body: { enabled: true, on: true, open: true } };
+      answers.touch = { body: { open: true } };
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await waitFor(() => expect(sent.some((body) => body.op === 'status')).toBe(true));
+      await later(25, true);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
+      expect(sent.filter((body) => body.op === 'touch').length).toBeGreaterThan(4);
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+      await later(9, false);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
+      await later(3, false);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy();
+    });
+    it('다른 기기에서 끄면 잠긴 창도 저절로 열린다', async () => {
+      sessionStorage.clear(); localStorage.setItem('cocotrip.controlLock', '1');
+      answers.status = { body: { enabled: true, on: true, open: false } };
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await waitFor(() => expect(sent.some((body) => body.op === 'status')).toBe(true));
+      expect(screen.queryByLabelText('손님 답장')).toBeNull();
+      answers.status = { body: { enabled: true, on: false, open: false } };
+      await later(2, false);
+      expect(screen.getByLabelText('손님 답장')).toBeTruthy();
+    });
   });
   it('비상 번호는 숫자 12개가 되어야 보내고, 틀리면 그 자리에 알려 준다', async () => {
     localStorage.setItem('cocotrip.controlLock', '1');

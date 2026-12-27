@@ -1,7 +1,7 @@
 // 기기 잠금: 등록한 기기에서 본인 확인을 한 로그인만 운영자로 본다.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { FRESH_MS, IDLE_MS, LONGEST_MS, createControlKeys } from '../../api/_shared/control-keys.js';
-import { CONTROL_LOCKED, checkControlLock, controlClosedFor, forgetLockState } from '../../api/_shared/control-lock.js';
+import { CONTROL_LOCKED, checkControlLock, controlClosedFor } from '../../api/_shared/control-lock.js';
 import { lockDb } from './helpers/lockDb';
 import { SoftKey, type SoftKeyOptions } from './helpers/softKey';
 
@@ -42,8 +42,6 @@ function world() {
   return w;
 }
 const code = (work: Promise<unknown>) => work.then(() => 'ok', (error) => error.code || String(error));
-
-beforeEach(() => forgetLockState());
 
 describe('켜기 전', () => {
   it('환경값이 없으면 아무것도 읽지 않고 예전처럼 통과한다', async () => {
@@ -102,6 +100,23 @@ describe('본인 확인', () => {
     const good = key.sign(again.options, { origin: ORIGIN });
     expect(await code(w.keys.unlockFinish(phone, req, { id: again.id, response: good }))).toBe('ok');
     expect(await code(w.keys.unlockFinish(phone, req, { id: again.id, response: good }))).toBe('TRY_AGAIN');
+  });
+  it('한 서버에서 켜면 다른 서버도 다음 요청부터 막는다', async () => {
+    const w = world();
+    const phone = await w.register({ uid: 'me' }, new SoftKey());
+    const { codes } = await w.keys.makeCodes(phone);
+    await w.keys.confirmCodes(phone, { code: codes[0] });
+    expect((await w.check({ uid: 'me' })).ok).toBe(true);
+    w.docs.set('control_lock/state', { on: true });
+    expect((await w.check({ uid: 'me' })).ok).toBe(false);
+  });
+  it('등록하는 사이에 빼거나 닫힌 창은 등록을 끝내지 못한다', async () => {
+    const w = world();
+    const { phone } = await w.ready();
+    const key = new SoftKey();
+    const { id, options } = await w.keys.registerStart(phone, req, {});
+    await w.keys.close(phone);
+    expect(await code(w.keys.registerFinish(phone, req, { id, response: key.register(options, { origin: ORIGIN }), device: phoneInfo }))).toBe('NOT_ALLOWED');
   });
   it('구글 로그인만 있으면 막히고, 연 브라우저만 통과한다', async () => {
     const w = world();
@@ -190,6 +205,25 @@ describe('지문이 안 될 때', () => {
     expect(await code(w.keys.useCode({ uid: 'me' }, { code: codes[2] }))).toBe('WRONG_CODE');
     await w.register(mine, new SoftKey());
     expect(await code(w.keys.remove(mine, { deviceId: key.id }))).toBe('ok');
+  });
+  it('비상 번호로 들어와 오래 다른 일을 해도 새 기기를 등록하고 번호를 새로 만들 수 있다', async () => {
+    const w = world();
+    const { codes } = await w.ready();
+    let mine = { uid: 'me', ctl: '' };
+    for (const code of codes) mine = { uid: 'me', ctl: (await w.keys.useCode({ uid: 'me' }, { code })).customToken };
+    expect((await w.keys.status(mine)).codesLeft).toBe(0);
+    for (let i = 0; i < 8; i += 1) { w.at += 5 * 60_000; await w.keys.touch(mine); }
+    expect(await code(w.keys.makeCodes(mine))).toBe('ok');
+    expect(await code(w.register(mine, new SoftKey()))).toBe('ok');
+    w.at += FRESH_MS + 1;
+    expect(await code(w.keys.turnOff(mine))).toBe('PROVE');
+  });
+  it('새 로그인을 못 만들면 비상 번호도 쓰지 않은 것으로 남는다', async () => {
+    const w = world();
+    const { codes } = await w.ready();
+    const broken = createControlKeys({ db: w.db, env: w.env, now: () => w.at, mintToken: async () => { throw new Error('down'); }, alert: async () => undefined } as never);
+    expect(await code(broken.useCode({ uid: 'me' }, { code: codes[1] }))).not.toBe('ok');
+    expect(await code(w.keys.useCode({ uid: 'me' }, { code: codes[1] }))).toBe('ok');
   });
   it('구글 계정이 새서 로그인 번호가 바뀌어도 등록한 기기로 그대로 들어온다', async () => {
     const w = world();
