@@ -258,12 +258,15 @@ export async function decideAnswer(turn, input) {
 async function answerQuestion(turn, input) {
   if (turn.wantsPerson || wantsPerson(turn.question)) {
     // No model: the hand-over, with 119 and 112 or the cancellation rule on top when the words call for them.
-    const base = composeChatReply({ raw: '', entries: [], customerText: turn.question, earlier: input.short ? turn.earlier : [], brief: Boolean(input.short) });
+    // An allergy or a driver who has not come keeps its own words, although a person is asked for as well.
+    const waiting = Boolean(input.short) && mayWaitForTheDriver(turn.question);
+    const base = input.short && !waiting && namesCare(turn.question) ? personalMatterReply({ customerText: turn.question, earlier: turn.earlier, brief: true })
+      : composeChatReply({ raw: '', entries: [], customerText: turn.question, earlier: input.short ? turn.earlier : [], onTheSpot: waiting && waitsForTheDriver(turn.question), maybeWaiting: waiting, brief: Boolean(input.short) });
     const short = turn.question.trim().split(/\s+/).length < 3;
     const language = /担当者|オペレーター|スタッフ|有人/.test(turn.question) ? 'ja' : short && turn.lastLanguage ? turn.lastLanguage : base.language;
     const answer = language === base.language ? base : { ...base, ...handover(language, Boolean(input.short)) };
     return { ...answer, language, // A missing child or a threat rings as "look at it first", although a person is asked for as well.
-      reason: soundsHurt(turn.question, turn.earlier) ? 'danger' : inTrouble(turn.question) ? 'now' : 'person', escalate: true, pause: true };
+      reason: soundsHurt(turn.question, turn.earlier) ? 'danger' : inTrouble(turn.question) || waiting ? 'now' : 'person', escalate: true, pause: true, ...(waiting ? { everyTime: true } : {}) };
   }
   if (!turn.question) {
     return { reply: TEXT_ONLY[turn.lastLanguage || 'en'], korean: TEXT_ONLY.ko, undelivered: '', language: turn.lastLanguage || 'en', entries: [],

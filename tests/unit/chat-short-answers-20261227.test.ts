@@ -40,6 +40,8 @@ describe('the only short answers', () => {
     const answer = await ask(question, 'AIR-1,QUOTE-1', { lang });
     expect(answer.reply).toContain(won('seoul-central'));
     expect(answer.reply).toContain(ASK_ROUTE[lang]);
+    const { night_surcharge_from: from, night_surcharge_last: last } = loadInquiryPricingSpec().extra_charges;
+    expect(answer.reply).toContain(from); expect(answer.reply).toContain(last); // the night hours come from the price table
     expect(answer).toMatchObject({ escalate: true, reason: 'quote', undelivered: '' });
   });
   it.each(['Can I change the date of my tour for free?', 'How do I change the date of my booking?', '날짜를 무료로 바꿀 수 있나요?', '日程変更は可能ですか？', '可以免费改日期吗？'])('whether a date can be changed: %s', async question => {
@@ -60,6 +62,10 @@ describe('the only short answers', () => {
   });
   it.each([
     'How much is airport pickup from Gimpo?', 'How much is airport pickup to Itaewon?', 'How much is airport pickup at 2am?', 'How much from Seoul to Incheon airport?', '서울에서 인천공항까지 얼마예요?', '从首尔到仁川机场多少钱', 'How much is a taxi from Incheon airport to Seoul?',
+    // The same words in another order are another question (the PC's check of 2026-12-27).
+    '환불금은 얼마나 받을 수 있나요?', '환불 얼마나 되나요?', '可以退款吗，多久能收到？', '退款能退多少', 'How much refund will I get?', 'When can I get a refund?', '환불 언제까지 되나요?', '返金はいくらですか',
+    '투어 날짜를 무료로 예약할 수 있나요?', 'Can I change my day tour to a charter?', 'Can I change my tour?', 'Can I book the tour date for free?', 'Is there a fee to change the date?', '날짜 변경 수수료 있나요?',
+    '서울 → 인천공항 얼마예요?', '서울 인천공항 얼마예요?', 'Seoul - Incheon airport price?', 'How much is airport pickup from Seoul?', 'How much is airport transfer to Incheon airport?', 'ソウルから仁川空港までいくらですか', '首尔 仁川机场 多少钱', '공항 픽업 언제 와요?',
     'How much is airport pickup for 9 people?', 'How much is the airport pickup and the DMZ tour?', 'Can I change the date of my concert van?', 'Can I change the date because of the typhoon?', 'I want to change the date to January 5', 'Can I change the date and add 2 people?',
     'I was charged twice, when will I get my refund?', 'When will I get my tax refund?', '환불 언제 되나요 안 들어왔어요',
   ])('and one word more keeps the long answer here too: %s', question => { expect(plainAnswer(question)).toBeNull(); });
@@ -134,4 +140,21 @@ describe('every other answer keeps its words, without what nobody asked for', ()
 it('a phone charger is a thing in the van; a phone number beside it is still a number', () => {
   for (const text of ['Do you have a phone charger?', 'Can I charge my phone in the car?', '폰 충전 되나요', '車でスマホを充電できますか']) expect(leavesContact(text), text).toBe(false);
   for (const text of ['my phone charger is 010 2222 3333', 'Do you have a phone charger? Call my phone', '폰 충전 되나요? 제 폰은 공일공']) expect(leavesContact(text), text).toBe(true);
+});
+
+describe('a person is asked for together with something that has its own words', () => {
+  it.each([
+    ['기사님이 안 와요. 담당자랑 말할래요', '기사 연락처', 'now'], ['The driver is not here, I want to talk to a person', 'contact the driver directly', 'now'],
+    ['저는 땅콩 알레르기가 있어요. 담당자랑 말하고 싶어요', '식당에 직접 확인', 'person'], ['I have a peanut allergy, can I talk to a person?', 'confirm directly with the restaurant', 'person'],
+  ])('%s', async (question, words, reason) => {
+    const answer = await ask(question, 'none', { status: 'handoff' });
+    expect(answer.reply).toContain(words);
+    expect(answer.reply).toContain('119');
+    expect(answer).toMatchObject({ reason, escalate: true, pause: true });
+  });
+  it('a person alone gets the usual hand-over', async () => {
+    const answer = await ask('담당자랑 말하고 싶어요', 'none', { status: 'handoff' });
+    expect(answer.reply).not.toMatch(/기사|식당/);
+    expect(answer).toMatchObject({ reason: 'person', pause: true });
+  });
 });
