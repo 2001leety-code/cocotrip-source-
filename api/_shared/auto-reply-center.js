@@ -14,7 +14,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { isOnAndNotStopped } from './runtime-flags.js';
-import { finishedModelText } from './support-manual-draft.js';
+import { customerLanguage, finishedModelText } from './support-manual-draft.js';
 import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, parseChatChoice, personalMatterReply, soundsHurt } from './support-chat.js';
 import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 
@@ -75,6 +75,26 @@ export const WANTS_PERSON = new RegExp([
   '^\\s*(?:人工|人工客服|客服|真人)[^\\p{L}\\p{N}]*$|(?:转|轉|找|要|联系|聯繫|接)(?:一下)?(?:人工|真人|客服)|(?:和|跟|与)(?:真人|客服|工作人员|工作人員)|(?:不要|不想).{0,4}(?:机器人|機器人)',
 ].join('|'), 'iu');
 
+/** "Are you a bot?", "Am I talking to a real person?": a question about who answers, and no request for a person. */
+const ASKS_IF_AI = new RegExp([
+  "\\b(?:are|r) (?:you|u)(?: (?:an?|the|real|really|just|actually|even|guys))* (?:bots?|chatbots?|robots?|ai|a\\.i\\.|machines?|humans?|person|people|automated|real)(?! (?:guide|driver))\\b(?: or (?:an? )?(?:real |actual |live )?(?:bot|robot|ai|machine|human|person)\\b)?|\\bis (?:this|it|that)(?: (?:an?|the|real|really|just|actually))* (?:bot|chatbot|robot|ai|a\\.i\\.|machine|human|person|automated|automatic)(?! (?:guide|driver))\\b(?: or (?:an? )?(?:real |actual |live )?(?:bot|robot|ai|machine|human|person)\\b)?",
+  "\\bam i (?:really |actually )?(?:talking|speaking|chatting|texting|writing)(?: here)? (?:to|with) (?:an? |the )?(?:real |live |actual )?(?:bot|chatbot|robot|ai|machine|human|person|someone real)\\b(?: or (?:an? )?(?:real )?(?:bot|robot|ai|machine|human|person)\\b)?|\\b(?:bot|robot|ai|machine) or (?:an? )?(?:real )?(?:human|person)\\b|\\b(?:human|person) or (?:an? )?(?:bot|robot|ai|machine)\\b",
+  '(?:^|[.!?~\\n]) ?(?:(?:안녕하세요|혹시|지금|여기|이거|이건|거기|그쪽|저기요?|답(?:하|해)[가-힣 ]{0,6}(?:분|게|건|거)[은는이]?)[.!~, ]*)*(?:진짜 |실제 )?(?:봇|로봇|ai|에이아이|챗봇|기계|사람|자동 ?답장)(?:이세요|이에요|예요|이신가요|인가요|이야|야|입니까| ?(?:이 ?|게 ?)?맞(?:나요|으신가요|으세요|으시죠|죠|습니까|아요(?= ?[?？])|아(?= ?[?？])))',
+  '(?:AI|ボット|ロボット|人間|自動(?:返信|応答)|(?<![\\d何一二三四五六七八九十])人)(?:さん)?(?:です|でしょう|なの|の方です)か?',
+  '(?:你|您|这|這)(?:们|們)?(?:是不是|是)(?:一个|一個|个|個)?(?:真人|人工|机器人|機器人|AI|人)(?:客服)?(?:吗|嗎|(?:还是|還是)(?:真人|人工|机器人|機器人|AI|人)|(?=[?？]))',
+].join('|'), 'giu');
+/** The message without that question: it is answered by a fixed line, so no AI reads it and its words ("bot") hold back nothing else. */
+export const withoutAskingWho = text => String(text).replace(ASKS_IF_AI, ' ');
+/** A request for a person. "Am I talking to a real person?" alone is none. */
+export const wantsPerson = text => WANTS_PERSON.test(withoutAskingWho(text));
+export const IS_AI = {
+  en: 'You are chatting with CocoTrip\'s AI. To talk to a person, send HUMAN.',
+  ko: '지금은 CocoTrip의 AI가 답하고 있어요. 사람과 말하려면 HUMAN이라고 보내 주세요.',
+  ja: '現在はCocoTripのAIがお答えしています。担当者とお話しになりたい場合は HUMAN と送ってください。',
+  zh: '现在是CocoTrip的AI在回复您。需要人工服务请发送 HUMAN。',
+};
+const ONLY_A_GREETING = /\b(?:hi|hello|hey|good (?:morning|afternoon|evening)|please|ok(?:ay)?|so|um+|wait|or|and|there|sorry|just|curious|wondering|an?|real|human|person|bot|robot|ai|machine)\b|안녕하세요|안녕|혹시|저기요?|궁금[가-힣]*|こんにちは|こんばんは|すみません|ちなみに|これは|は|你好|您好|请问|請問/giu;
+
 /** The words ask to cancel, to change or for money back: the same judgement as in the answer itself, for text that no AI is asked about. */
 export const asksForChange = text => /^취소/.test(composeChatReply({ raw: 'CHECK | status=handoff | lang=en | money=no | entries=none', entries: loadChatEntries(), customerText: text }).note);
 
@@ -111,7 +131,7 @@ const ABOUT_THE_DRIVER = new Set(['MEET-1', 'MEET-2', 'MEET-3', 'MEET-4', 'MEET-
 const TODAY = /\b(?:today|tonight|now|this (?:morning|afternoon|evening))\b|오늘|지금|방금|아까|今日|本日|今朝|今晩|ただ今|ただいま|今(?![度回年月週後ま頃ご])|今天|今晚|今早|今夜|现在|現在|刚才|剛才/iu;
 const ON_THE_SPOT = new RegExp([
   "\\b(?:just (?:landed|arrived)|(?:have|has|we|i|flight) (?:already )?(?:landed|arrived)|(?:we|i)'ve (?:just |already |now )?(?:landed|arrived)|(?:in|for|since) (?:about |the last )?\\d{1,3} ?min(?:ute)?s?|since \\d{1,2}[:.]\\d\\d)\\b",
-  "\\b(?:we|i)(?:'re|'m| are| am) (?:now |already |still |all )?(?:here|at|outside|waiting|standing|lost|late|running (?:\\d{1,3} ?min\\w* )?late|in the|on the way)\\b|\\bstill waiting\\b|\\bwaiting (?:for (?:the|our|my) (?:driver|van|car)|outside|here|in the)\\b",
+  "\\b(?:we|i)(?:'re|'m| are| am) (?:now |already |still |all )?(?:here|at|outside|waiting|standing|lost|late|running (?:\\d{1,3} ?min\\w* )?late|in the|on the way)\\b|\\bstill waiting\\b|^[^\\p{L}\\p{N}]*(?:(?:ok(?:ay)?|thanks?|thank you|thx)[ ,.!]+){1,3}(?:and )?(?:(?:we|i)(?:'re|'m| are| am) )?(?:still |just )?waiting\\b|\\bwaiting (?:for (?:the|our|my) (?:driver|van|car)|outside|here|in the)\\b",
   "\\bwhere(?:'s| is| are) (?:the|our|my|your) (?:driver|van|car|guide)|\\b(?:is|has) (?:the|our|my) (?:driver|van|car) (?:here|there|arrived|coming|on)|(?:can ?not|can'?t|could ?n[o']?t|do ?n[o']?t) (?:find|see|reach) (?:him|her|them|you|(?:the|our|my|any) (?:driver|van|car|guide|exit|gate|pick|meeting))|\\b(?:no|not a) (?:van|driver|car) (?:here|there|yet)\\b|(?:driver|van|car) (?:is ?n[o']?t|is not|has ?n[o']?t|has not|did ?n[o']?t) (?:here|there|come|arrived|show|answer|pick)|\\bnobody (?:is |has )?(?:here|there|came|come)|\\bwhere (?:are|r) (?:you|u)\\b(?! (?:located|based|from))|\\bwhere is (?:he|she)\\b|\\bstill no (?:driver|van|car)|\\bno sign of\\b|\\b(?:no ?one is|he(?:'s| is) not|she(?:'s| is) not) here\\b|\\bready to go\\b|\\bjust got (?:here|there)\\b|(?:do ?n'?t|do not|can'?t|cannot) see (?:any ?(?:one|body|driver|van|car)|him|her)\\b|\\b(?:driver|van|car|pick ?up)(?: (?:is )?not here| late)\\b|^[^\\p{L}\\p{N}]*(?:(?:the |our |my )?driver|waiting)[^\\p{L}\\p{N}]*$|(?:missed|left without)|\\bis (?:he|she) (?:here|coming)|\\d{1,3} ?min(?:ute)?s? (?:late|later)\\b|(?<!\\b(?:if|when) (?:the |our |my )?)(?:driver|van|car|guide|pick ?up|flight|plane|train) (?:is|was|has been|got) (?:late|delayed)",
   "\\b(?:want|need|like|can|could|may) (?:we |i |to |us )*(?:keep|extend|stay)\\b.{0,30}\\b(?:hours?|longer|later|time)\\b|\\bextend (?:the|our|my) (?:tour|van|time|booking|charter|car|hours)\\b",
   '전화를? ?안 ?받|아무도 ?(?:없|안)|(?:기사님?|차|버스)(?:은|는|이|가)? ?언제 ?(?:오|와|도착)|(?:분|시간) ?(?:정도 ?|쯤 ?)?(?:늦|지연)|지연됐|연착|놓쳤|도착했|기다리고 ?있|기다리는 ?중|안 ?보(?:여|이|입)|(?<!(?:가격|요금|홈페이지|사이트|링크|메뉴)[^.\\n]{0,14})못 ?찾|안 ?(?:왔|와|오[셨시세네는])|(?:왔|오셨|도착하셨|계신|계세)(?:나요|어요|는지|가요|죠)|어디(?:세요|쯤|신가|계)|안 ?계[세시]|차가 ?없|(?:로비|호텔 ?앞|공항|출구|정문|입구)(?:에|앞에)? ?(?:있어요|있습니다|나왔|왔)|(?:기사님?|가이드님?|차량?|버스)(?:은|는|이|가)? ?어디(?!서|에서)|연장 ?(?:하|되|할|해|이 ?되|가능)|더 ?(?:쓰|타|이용하)고 ?싶',
@@ -123,12 +143,13 @@ const onTheSpot = text => ON_THE_SPOT.test(plain(`${text || ''}\n${joined(text)}
 // Somebody who is gone, a threat, a fire, a theft: a person hears of the message, whatever the model picked, and the guest reads after the answer that our team
 // looks at it and to call 119 or 112 first. No answer is taken away, so it may be generous: a lost umbrella rings once too. A plain "can you help me?" does not.
 const IN_TROUBLE = new RegExp([
-  "\\b(?:missing|lost|disappeared|vanished|kidnap\\w*|knife|gun|weapon|threat\\w*|attack\\w*|assault\\w*|robbed|robbery|stolen|stole|harass\\w*|stalk\\w*|police|unsafe|in danger|scared|afraid|frightened|terrified|strangers?|evacuat\\w*)\\b|(?<!\\b(?:i|we|you|he|she|they|to|not|no|don't|anyone|people|and|or|husband|wife|father|friends?) )\\bsmoke\\b(?!-| ?free)|\\bopen (?:my|our) door|(?:^|[.!?,\\n]) ?(?:please )?help(?: me| us)?(?: please)? ?(?:[!.,]|$)|\\bfires?\\b(?! ?(?:works?|place|show|pit))|\\b(?:is|are|keeps?) following (?:us|me)\\b|(?:can ?not|can'?t|could ?n[o']?t) find (?:my|our|him|her|them)\\b",
+  "\\b(?:missing|lost|disappeared|vanished|kidnap\\w*|knife|gun|weapon|threat\\w*|attack\\w*|assault\\w*|robbed|robbery|stolen|stole|harass\\w*|stalk\\w*|police|unsafe|in danger|scared|afraid|frightened|terrified|strangers?|evacuat\\w*)\\b|(?<!\\b(?:i|we|you|he|she|they|to|not|no|don't|anyone|people|and|or|husband|wife|father|friends?) )\\bsmoke\\b(?!-| ?free)|\\bsparks?\\b(?=,? (?:and|from|in|under|coming)\\b)|\\bopen (?:my|our) door|(?:^|[.!?,\\n]) ?(?:please )?help(?: me| us)?(?: please)? ?(?:[!.,]|$)|\\bfires?\\b(?! ?(?:works?|place|show|pit))|\\b(?:is|are|keeps?) following (?:us|me)\\b|(?:can ?not|can'?t|could ?n[o']?t) find (?:my|our|him|her|them)\\b",
   '사라졌|사라지[셨시]|없어졌|없어지[셨시]|실종|잃어버|안 ?보여|납치|흉기|칼(?!국수|로리|제비|칼)|위협|협박|무서워|무섭|폭행|낯선|때려|때렸|쫓아|따라(?:와|오[고는])|훔쳐|도둑|소매치기|경찰|(?<!문)화재|불이? ?(?:났|나[고서요]|나는 ?(?:중|것)|붙었|붙어)|연기가 ?(?:나|났|자욱|보|들어|가득)|대피|살려',
-  'はぐれ|いなくな|行方不明|迷子|見つから|誘拐|ナイフ|刃物|包丁|脅[さしかす迫]|襲われ|殴|盗まれ|スリに|つけられ|ついて(?:くる|きて|きます)|怖[いく]|知らない人|警察|火事|火災|燃えて|煙が|避難|助けて',
+  'はぐれ|いなくな|行方不明|迷子|見つから|(?<!(?:料金|価格|値段|サイト|ページ|リンク)[^。\\n]{0,10})見つかりませ|誘拐|ナイフ|刃物|包丁|脅[さしかす迫]|襲われ|殴|盗まれ|スリに|つけられ|ついて(?:くる|きて|きます)|怖[いく]|知らない人|警察|火事|火災|燃えて|煙が|避難|助けて',
   '走散|走丢|走丟|走失|失踪|失蹤|不见了|不見了|找不到|绑架|綁架|(?<!剪)刀|威胁|威脅|抢劫|搶劫|被抢|被搶|被偷|小偷|扒手|跟踪|跟蹤|跟着我们|跟著我們|打人|疏散|害怕|陌生|警察|报警|報警|着火|起火(?!锅|鍋)|失火|火灾|火災|冒烟|冒煙|救命',
 ].join('|'), 'iu');
-const inTrouble = text => IN_TROUBLE.test(plain(`${text || ''}\n${joined(text)}`));
+/** The chat of the site asks it too (2026-12-27): there every message reaches Telegram, but the urgent mark and 119 hung on the entry that the model picked. */
+export const inTrouble = text => IN_TROUBLE.test(plain(`${text || ''}\n${joined(text)}`));
 export const isOnTheDay = text => TODAY.test(plain(text)) || onTheSpot(text) || inTrouble(text);
 // Names the driver, the van or the place where they meet. Few words and no wording: beside a hand-over or a mere greeting that is enough to ring.
 const DRIVER_OR_PLACE = /\b(?:driver|van|minivan|car|bus|guide|pick(?:ed|ing)?[- ]?up|lobby|exit|gate|arrivals?)\b|기사|가이드|차량|차[가는를도]|버스|픽업|로비|출구|ドライバー|運転手|ガイド|車|バス|迎え|ロビー|出口|司机|司機|师傅|師傅|导游|導遊|车|車|接机|接機|大堂|大厅|大廳/iu;
@@ -211,11 +232,25 @@ const handover = language => {
 /**
  * The words of the reply, before the footer. The same judgement for every channel.
  * @param {{ question: string, personal: boolean, lastLanguage?: string, earlier: string[], earlierForAi: string[], wantsPerson?: boolean, nonText?: boolean, today?: boolean }} turn
- * @returns {Promise<{ reply: string, korean: string, undelivered: string, undeliveredKorean?: string, language: string, entries: string[], escalate: boolean, reason: string, pause: boolean, gap?: boolean, everyTime?: boolean }>}
+ * @returns {Promise<{ reply: string, korean: string, undelivered: string, undeliveredKorean?: string, language: string, entries: string[], escalate: boolean, reason: string, pause: boolean, gap?: boolean, everyTime?: boolean, saysAi?: boolean }>}
  *   escalate = a person must look at it too, reason = one of AUTO_ALERT_REASONS, everyTime = it rings although the same reason has just rung
  */
 export async function decideAnswer(turn, input) {
-  if (turn.wantsPerson || WANTS_PERSON.test(turn.question)) {
+  const rest = withoutAskingWho(turn.question);
+  // Somebody hurt or in trouble comes before the question who answers, whatever else the words may be.
+  if (rest === turn.question || soundsHurt(turn.question, turn.earlier) || inTrouble(turn.question)) return answerQuestion(turn, input);
+  // Whoever asks gets the truth first, and then the answer to the rest of the message.
+  const more = turn.nonText || turn.wantsPerson || turn.today || /\p{L}|\p{N}/u.test(rest.replace(ONLY_A_GREETING, ' ')) ? await answerQuestion({ ...turn, question: rest.trim() || turn.question }, input) : null;
+  const own = customerLanguage(turn.question);
+  const language = more?.language || (LANGUAGES.includes(own) ? own : 'en');
+  const first = (text, lang) => [IS_AI[lang] || IS_AI.en, ...(text ? [text] : [])].join('\n\n');
+  if (!more) return { reply: first('', language), korean: IS_AI.ko, undelivered: '', undeliveredKorean: '', language, entries: [], escalate: false, reason: '', pause: false, saysAi: true };
+  return { ...more, reply: first(more.reply, language), korean: first(more.korean, 'ko'), saysAi: true,
+    ...(more.undelivered ? { undelivered: first(more.undelivered, language), undeliveredKorean: first(more.undeliveredKorean || '', 'ko') } : {}) };
+}
+
+async function answerQuestion(turn, input) {
+  if (turn.wantsPerson || wantsPerson(turn.question)) {
     // No model: the hand-over, with 119 and 112 or the cancellation rule on top when the words call for them.
     const base = composeChatReply({ raw: '', entries: [], customerText: turn.question });
     const short = turn.question.trim().split(/\s+/).length < 3;
