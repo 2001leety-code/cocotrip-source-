@@ -1,13 +1,17 @@
 // 하루 안내를 페이지에 거는 껍데기. 그림과 움직임은 view.ts, 자료는 model.ts 가 맡는다.
 import { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { canUseWebGL } from '@/lib/maps/mapRules';
 import type { PlanDocument } from '../types';
 import { GUIDE_COPY } from './copy';
-import { buildGuidePlan, pickStartDay } from './model';
+import { betterSteps } from './legParts';
+import { createMapBase, loadPaperMap } from './mapBase';
+import { buildGuidePlan, guideCities, pickStartDay } from './model';
 import { guidePhotoFor } from './photos';
 import { koreaToday } from './store';
-import { mountGuide, type GuideSpot } from './view';
-import type { GuideLang, GuidePlan } from './types';
+import { mountGuide, type GuideMaps, type GuideSpot } from './view';
+import type { GuideLang, GuidePlace, GuidePlan } from './types';
+import { forgetPlace, wantsPlace, watchPlace } from './whereAmI';
 import './guide.css';
 
 // 우리 사이트가 글꼴을 받는 방식 그대로(Google Fonts, 서비스워커가 저장). 이 화면을 열 때만 받는다.
@@ -47,11 +51,21 @@ function loadFonts(lang: string): Promise<unknown> {
   return Promise.race([ready, wait]);
 }
 
-function withPhotos(guide: GuidePlan, cities: (string | null)[]): GuidePlan {
+/** 식당 이름이 관광지와 똑같을 때가 있다("경복궁" 고깃집). 먹는 곳에는 시장과 거리와 동네 사진만 붙인다. */
+const FOOD_AREA = /(시장|거리|골목|마을|길|타운|동|뮤지엄)$/;
+const photoFor = (p: GuidePlace, city: string | undefined, lang: GuideLang) => ((p.kind === 'eat' || p.kind === 'cafe') && !FOOD_AREA.test(p.nameKo.replace(/\s*\(.*\)$/, '')) ? null : guidePhotoFor(p.nameKo, city || null, lang));
+
+function withPhotos(guide: GuidePlan, cities: string[]): GuidePlan {
   return {
     ...guide,
-    days: guide.days.map((day, i) => ({ ...day, places: day.places.map((p) => ({ ...p, photo: guidePhotoFor(p.nameKo, cities[i], guide.lang) })) })),
+    days: guide.days.map((day, i) => ({ ...day, places: day.places.map((p) => ({ ...p, photo: photoFor(p, cities[i], guide.lang) })) })),
   };
+}
+
+/** 화면 안 지도. 지도를 그릴 수 없는 폰은 지금까지의 표지판 화면이다. */
+function mapsFor(lang: GuideLang): GuideMaps | undefined {
+  if (!canUseWebGL()) return undefined;
+  return { base: () => createMapBase(lang), warm: () => { loadPaperMap().catch(() => undefined); }, better: betterSteps, watch: watchPlace, wants: wantsPlace, forget: forgetPlace };
 }
 
 export interface PlanGuideProps {
@@ -72,8 +86,7 @@ export default function PlanGuide({ plan, planId, language, who, onFullPlan }: P
   const guide = useMemo(() => {
     try {
       const built = buildGuidePlan(plan, { planId, lang: language as GuideLang });
-      const days = (plan.itinerary?.days || []) as { city?: unknown }[];
-      return withPhotos(built, built.days.map((_, i) => (typeof days[i]?.city === 'string' ? (days[i].city as string) : null)));
+      return withPhotos(built, guideCities(plan));
     } catch { return null; } // 바꾸다 멈추면 지금까지의 화면으로
   }, [plan, planId, language]);
   // 같은 내용이 다시 오면(저장소가 같은 플랜을 또 보내는 일이 잦다) 화면을 새로 그리지 않는다.
@@ -89,10 +102,13 @@ export default function PlanGuide({ plan, planId, language, who, onFullPlan }: P
     void loadFonts(current.lang).then(() => {
       if (gone) return;
       const at = spot.current || { screen: 'board' as const, day: startDay(dayKey(who, planId), current), stop: 0 };
-      view = mountGuide(root, { guide: current, who, at, onMove: (next) => { spot.current = next; lastDay.set(dayKey(who, planId), { day: next.day, on: koreaToday() }); }, onFullPlan: () => full.current() });
+      view = mountGuide(root, { guide: current, maps: mapsFor(current.lang), who, at, onMove: (next) => { spot.current = next; lastDay.set(dayKey(who, planId), { day: next.day, on: koreaToday() }); }, onFullPlan: () => full.current() });
     }).catch(() => { if (!gone) full.current(); }); // 그리다 멈추면 지금까지의 화면으로
     return () => { gone = true; view?.destroy(); };
   }, [same, planId, who]);
+
+  // 위치를 켠 것은 이 사람이 이 플랜을 보는 동안만이다. 다른 플랜이나 다음 사람에게 저절로 켜지지 않는다.
+  useEffect(() => forgetPlace, [planId, who]);
 
   useEffect(() => {
     document.body.classList.add('pg-open');
