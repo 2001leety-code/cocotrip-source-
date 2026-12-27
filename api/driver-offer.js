@@ -2,7 +2,7 @@
  * 기사님 배차 링크 (2026-12-23) — 주소는 /driver/offer#t=<열쇠> (vercel.json rewrite).
  *
  * GET  = 화면 껍데기. 예약 정보도 열쇠도 없다. 몇 번을 열어도 아무것도 바뀌지 않는다.
- * POST = { action: 'view' | 'guest' | 'accept' | 'reject' | 'step', token, device, seen, phone, step? }   phone = 기사님 본인 휴대폰 번호(답할 때만) → { ok, data: { state, … } }
+ * POST = { action: 'view' | 'guest' | 'accept' | 'reject' | 'step', token, device, seen, phone, told?, step? }   phone = 기사님 본인 휴대폰 번호(답할 때만), told = 번호를 저장한다는 말을 보여 줬다 → { ok, data: { state, … } }
  *        손님 정보는 guest 의 답에만 있다.
  *        열쇠(256비트)가 곧 권한이다. 규칙은 _shared/driver-offer.js.
  */
@@ -59,7 +59,7 @@ export default async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
-  const { action, token, device, seen, phone, step } = body || {};
+  const { action, token, device, seen, phone, told, step } = body || {};
   if (!ACTIONS.has(action)) return json(res, 400, { ok: false, code: 'INVALID_ACTION' });
 
   if (process.env.VERCEL_ENV === 'preview') {
@@ -75,7 +75,7 @@ export default async function handler(req, res) {
       const fresh = known ? await renewSession(db, token, session).catch(() => '') : '';
       return fresh ? { 'Set-Cookie': sessionCookie(fresh) } : {};
     };
-    const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, step, session });
+    const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, told, step, session });
     if (result.state === 'invalid') { // 우리 예약의 링크가 아니면 초대한 사장님이 올린 배차인지 본다
       const partner = await handlePartnerOffer({ db, action, token, device, seen, phone, step, session });
       if (partner.changed) await tellOwner(db, partner);

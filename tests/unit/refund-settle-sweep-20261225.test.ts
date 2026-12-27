@@ -169,6 +169,7 @@ describe('환불 답이 끊겼을 때', () => {
     expect(new Set(paypal.posts.map((p) => `${p.key}|${p.body}`)).size).toBe(1); // 다시 보낼 때 키도 본문도 같다
     expect(h.seat).toHaveBeenCalledTimes(1);
     expect(h.mail).toHaveBeenCalledTimes(1);
+    expect(h.mail.mock.calls[0][0].text).toMatch(/\$100\.00 \(.{1,6}₩143,000\)/);
     expect(dispatchNotices()).toBe(1); // 기사님께 배차 취소가 간다
     expect(alertNames()).toEqual([]);
     expect(await runSweep(10)).toEqual({}); // 다시 돌아도 할 일이 없다
