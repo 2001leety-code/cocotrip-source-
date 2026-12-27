@@ -13,7 +13,7 @@ import {
 import { AUTO_INTRO, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
 import { whatsappAutoReplyWatch } from '../../api/_crons/inquiry-response-sweep.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from '../../api/_shared/external-inbox-reply-workflow.js';
-import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, ON_THE_SPOT_REST, SHOP_TAX, SHORT_DEADLINE, WHILE_WAITING, WRONG_CHARGE } from '../../api/_shared/support-chat.js';
+import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, ON_THE_SPOT_REST, SHOP_TAX, SHORT_DEADLINE, STILL_FREE, WHILE_WAITING, WRONG_CHARGE } from '../../api/_shared/support-chat.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { RUNTIME_FLAG_KEYS } from '../../api/_shared/runtime-flags.js';
 import { sessionDocId, SESSION_DURATION_MS } from '../../api/_shared/whatsapp-support-sessions.js';
@@ -658,9 +658,9 @@ describe('what a person must decide', () => {
   it('when the alert did not go out, the guest is not told that the team will answer', async () => {
     const context = setup({ model: pick('handoff', 'en', 'none'), alertOk: false });
     await context.ask('Can you give me a discount?');
-    expect(context.sent[0].text).toContain(chatFailureReply('en').undelivered);
+    expect(context.sent[0].text).toBe(`${chatFailureReply('en').undelivered.split('\n\n')[0]}\n\n${STILL_FREE.en}\n\n${AUTO_INTRO.en}`);
     expect(context.sent[0].text).not.toContain('Our team will check');
-    expect(context.rows()[0].textKo).toContain(chatFailureReply('ko').undelivered);
+    expect(context.rows()[0].textKo).toContain(chatFailureReply('ko').undelivered.split('\n\n')[0]);
     // The team hears it later, once, and the guest's reply stays as it is.
     expect(context.alerts).toHaveLength(2);
     expect(context.rows()[0]).toMatchObject({ status: 'sent', alertOwed: true });
@@ -874,24 +874,29 @@ describe('what a person must decide', () => {
     const context = setup();
     await context.ask('HUMAN');
     expect(context.deps.createModel).not.toHaveBeenCalled();
-    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.en}\n\n${WHILE_WAITING.en}\n\n${AUTO_INTRO.en}`);
+    // HUMAN is a word of no language, so the Korean number decides.
+    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.ko}\n\n${STILL_FREE.ko}\n\n${AUTO_INTRO.ko}`);
     expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.person);
     await context.ask('Is there WiFi in the van?');
     expect(context.sent).toHaveLength(1);
     expect(context.alerts[1]).toContain(AUTO_ALERT_REASONS.handed);
   });
+  it('a missing child rings as "look at it first", although a person is asked for as well', async () => {
+    const answer = await decideAnswer({ question: '사람과 말하고 싶어요. 아이가 갑자기 사라졌어요.', earlier: [], earlierForAi: [] } as never, {} as never);
+    expect(answer).toMatchObject({ reason: 'now', escalate: true, pause: true });
+  });
   it('knows the request in four languages, and does not hear it in ordinary questions', () => {
     for (const text of ['HUMAN', 'human please', 'Can I talk to a real person?', 'I want to speak with someone', 'not a bot please', '담당자', '상담원 연결해 주세요', '사람이랑 얘기하고 싶어요',
-      '담당자님과 통화하고 싶어요', '사람 부탁드려요', '직원분 연결 부탁드립니다', 'Staff please',
+      '담당자님과 통화하고 싶어요', '사람과 말하고 싶어요', '사람이랑 말할 수 있나요?', '사람 부탁드려요', '직원분 연결 부탁드립니다', 'Staff please',
       '担当者', '担当者と話したいです', 'オペレーターにつないでください', '人工', '转人工', '我想找真人客服']) expect(WANTS_PERSON.test(text), text).toBe(true);
     for (const text of ['Is the price per person?', 'We are 4 people', 'Does the driver speak English?', '4명인데 사람 수 추가되나요?', '한 사람당 얼마예요?', '人数は4人です', '一个人可以参加吗', 'Do you have staff at the airport?', '工作人员在哪里等我们',
-      '몇 명이에요?', '사람 몇 명까지 타요?', '사람 수가 많으면 상담해야 하나요', '네 사람인데 통화 가능한 차 있어요?', 'スタッフは何人ですか', '人工智能是什么'])
+      '몇 명이에요?', '사람 몇 명까지 타요?', '사람 수가 많으면 상담해야 하나요', '네 사람인데 통화 가능한 차 있어요?', '호텔 직원에게 뭐라고 말할까요?', '기사님이나 직원에게 한국어로 말할 수 있나요?', 'スタッフは何人ですか', '人工智能是什么'])
       expect(WANTS_PERSON.test(text), text).toBe(false);
   });
   it('answers in the language of the request, also when it is one word', async () => {
     const context = setup();
     await context.ask('担当者');
-    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.ja}\n\n${WHILE_WAITING.ja}\n\n${AUTO_INTRO.ja}`);
+    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.ja}\n\n${STILL_FREE.ja}\n\n${AUTO_INTRO.ja}`);
   });
   it('a photo or a voice message: asks for words and tells the operator', async () => {
     const context = setup();
