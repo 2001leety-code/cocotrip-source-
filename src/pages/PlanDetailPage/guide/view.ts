@@ -761,7 +761,8 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       }
       if (digits && leg.minutes !== null) {
         // 남은 분은 처음부터 끝까지 한 가지로 가는, 진짜로 아는 길 위에 있을 때만 센다. 지하철은 거리로 시간을 알 수 없고, 길에서 벗어나면 모른다.
-        const steady = steps.length === 1 && !unsure(step) && (step.kind === 'walk' || step.kind === 'car');
+        // 차는 찻길에서 내린다. 갈 곳이 찻길에서 떨어져 있어도(다리, 공원) 찻길 위의 남은 분은 안다.
+        const steady = steps.length === 1 && (step.kind === 'car' ? !step.rough : step.kind === 'walk' && !unsure(step));
         // 어림으로 이은 토막에서는 세던 분을 그대로 둔다. 문이 어디인지 모르기 때문이다.
         if (!onWay || (!fix.weak && !on.guess)) {
           const left = steady && onWay ? Math.max(1, Math.ceil(leg.minutes * (1 - on.p))) : leg.minutes;

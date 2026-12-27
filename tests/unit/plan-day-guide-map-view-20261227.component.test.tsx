@@ -346,6 +346,24 @@ describe('화면 안 지도', () => {
     $('.pg-map-apps')!.click();
     expect([...root.querySelectorAll<HTMLAnchorElement>('.pg-sheet-act')].map((a) => a.textContent)).toEqual([GUIDE_COPY.en.googleMaps, GUIDE_COPY.en.naverMap]);
   });
+  it('택시는 갈 곳이 찻길에서 떨어져 있어도(다리, 공원) 찻길 위의 남은 분을 센다', async () => {
+    await mount('en', { better: async (steps) => steps.map((step) => ({ ...step, rough: false, path: [at(12, 12), at(16, 12), at(18, 12), at(20, 14)], loose: [false, true] })) });
+    for (let k = 0; k < 5; k += 1) await go();
+    $('.pg-map-main')!.click();
+    await tick(5);
+    $('.pg-map-ask')!.click();
+    const minutes = () => Number(/(\d+)\s*min/.exec($('.pg-board')!.textContent || '')![1]);
+    fix(12.1, 12);
+    expect(minutes()).toBe(10);
+    fix(15, 12);
+    const half = minutes();
+    expect(half).toBeLessThan(9);
+    fix(17.9, 12);
+    expect(minutes()).toBeLessThan(half);
+    const last = minutes();
+    fix(19, 13); // 찻길을 벗어난 토막에서는 세던 분을 그대로 둔다
+    expect(minutes()).toBe(last);
+  });
   it('자리를 모르는 곳으로 가는 길은 지금까지의 표지판 화면이다', async () => {
     await mount();
     for (let k = 0; k < 7; k += 1) await go();
