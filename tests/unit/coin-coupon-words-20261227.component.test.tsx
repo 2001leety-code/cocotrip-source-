@@ -10,11 +10,11 @@ import { translations } from '../../src/i18n';
 
 void React;
 type Lang = 'ko' | 'en' | 'ja' | 'zh';
-const s = vi.hoisted(() => ({ language: 'en' as 'ko' | 'en' | 'ja' | 'zh', authFetch: vi.fn() }));
-vi.mock('../../src/hooks/useAuth', () => ({ useAuth: () => ({ user: { uid: 'made-up', displayName: 'Coco', email: 'traveler@example.com', photoURL: null }, loading: false }) }));
+const s = vi.hoisted(() => ({ language: 'en' as 'ko' | 'en' | 'ja' | 'zh', loading: false, user: { uid: 'made-up', displayName: 'Coco', email: 'traveler@example.com', photoURL: null }, authFetch: vi.fn(), getDocs: vi.fn() }));
+vi.mock('../../src/hooks/useAuth', () => ({ useAuth: () => ({ user: s.user, loading: false }) }));
 vi.mock('../../src/hooks/useLanguage', () => ({ useLanguage: () => ({ language: s.language, changeLanguage: vi.fn(), t: translations[s.language] }) }));
 vi.mock('../../src/hooks/useLoyalty', () => ({
-  useLoyalty: () => ({ loyalty: { tier: 'Gold', tripCoins: 2450, totalSpentUSD: 840, bookingCount: 3, earnRate: 0.02 }, coupons: [], activeCoupons: [], pointHistory: [], loading: false }),
+  useLoyalty: () => ({ loyalty: { tier: 'Gold', tripCoins: 2450, totalSpentUSD: 840, bookingCount: 3, earnRate: 0.02 }, coupons: [], activeCoupons: [], pointHistory: [], loading: s.loading }),
 }));
 vi.mock('../../src/hooks/useWishlist', () => ({ useWishlist: () => ({ items: [], loading: false }) }));
 vi.mock('../../src/hooks/useItinerary', () => ({ useItinerary: () => ({ itineraries: [], loading: false, deleteItinerary: vi.fn() }) }));
@@ -24,6 +24,7 @@ vi.mock('../../src/sections/Footer', () => ({ Footer: () => null }));
 vi.mock('../../src/components/MyBookingsTab', () => ({ MyBookingsTab: () => null }));
 vi.mock('../../src/pages/PlannerPage/components/courseBuilder/CourseMiniMap', () => ({ CourseMiniMap: () => null }));
 vi.mock('../../src/lib/firebase', () => ({ db: {} }));
+vi.mock('firebase/firestore', () => ({ collection: (_db: unknown, name: string) => name, query: (name: string) => name, where: vi.fn(), getDocs: s.getDocs }));
 vi.mock('../../src/lib/authFetch', () => ({ authFetch: s.authFetch }));
 
 import { LoyaltyBadge } from '../../src/components/LoyaltyBadge';
@@ -40,7 +41,7 @@ const tiers = (root: HTMLElement) => [...root.querySelectorAll('.mypage-editoria
   return { coins, percent, text: b.textContent || '' };
 });
 
-beforeEach(() => { s.authFetch.mockReset().mockResolvedValue({ json: async () => ({}) }); vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no network'); })); });
+beforeEach(() => { s.loading = false; s.getDocs.mockReset().mockResolvedValue({ forEach: () => {} }); s.authFetch.mockReset().mockResolvedValue({ json: async () => ({}) }); vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no network'); })); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe.each(['ko', 'en', 'ja', 'zh'] as Lang[])('코인 쿠폰 안내 (%s)', (language) => {
@@ -90,4 +91,18 @@ it('코인을 달러로 바꿔 적지 않는다 (마이페이지 첫 탭, 머리
   const badge = render(<MemoryRouter><LoyaltyBadge /></MemoryRouter>);
   fireEvent.click(screen.getByRole('button'));
   expect(badge.container.textContent).not.toMatch(/≈|24\.50/);
+});
+
+it('포인트와 쿠폰이 온 뒤에야 저장된 일정을 부른다', () => {
+  s.language = 'en';
+  s.loading = true;
+  const tree = () => <MemoryRouter initialEntries={['/mypage']}><MyPage /></MemoryRouter>;
+  const page = render(tree());
+  expect(screen.getByTestId('mypage-loading')).toBeInTheDocument();
+  expect(s.getDocs).not.toHaveBeenCalled();
+  s.loading = false;
+  page.rerender(tree());
+  expect(screen.queryByTestId('mypage-loading')).toBeNull();
+  expect(s.getDocs).toHaveBeenCalledTimes(1);
+  expect(s.getDocs).toHaveBeenCalledWith('plans');
 });

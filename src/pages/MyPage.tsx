@@ -250,8 +250,10 @@ export default function MyPage() {
   const [recentPlans, setRecentPlans] = useState<{ id: string; title: string; date: string; cover?: string }[]>([]);
   const [weather, setWeather] = useState<{ temp: string; desc: string; icon: string; city: string } | null>(null);
 
+  // 일정은 통째로 받아 온다(하나가 크다). 포인트와 쿠폰이 같은 길로 오므로 그것이 먼저 온 뒤에 부른다.
+  // 함께 부르면 일정이 많은 손님은 그걸 다 받을 때까지 화면이 빈 줄로 남는다(2026-12-27, 한 계정에서 25초).
   useEffect(() => {
-    if (fixture || !user) return;
+    if (fixture || !user || loading) return;
     (async () => {
       try {
         const q = query(collection(db, 'plans'), where('uid', '==', user.uid));
@@ -279,7 +281,7 @@ export default function MyPage() {
         /* silent */
       }
     })();
-  }, [fixture, user]);
+  }, [fixture, user, loading]);
 
   // 회원가입 직후 웰컴 모달은 App.tsx GlobalWidgets 의 OnboardingCouponModal 이
   // sessionStorage 플래그를 감지해 전역 노출. MyPage 에서 중복 토스트 제거 (2026-05-07).
