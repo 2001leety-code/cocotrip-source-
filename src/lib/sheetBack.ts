@@ -9,13 +9,16 @@ type Close = () => void;
 const open: { close: Close }[] = [];
 let leaving = false;
 let timer = 0;
+let giveUp = 0;
 
 const onMark = () => Boolean((window.history.state as { sheetBack?: boolean } | null)?.sheetBack);
 const stepBack = () => {
   leaving = true;
   window.history.back();
   // 그 순간 다른 화면으로 옮겨 가면 되돌아가기가 취소되고 알림도 오지 않는다. 멈춘 채로 두지 않는다.
-  window.setTimeout(() => { if (leaving) { leaving = false; settleSoon(); } }, 1000);
+  // 앞의 되돌아가기에 건 것은 지운다. 남아 있으면 이번 되돌아가기를 운영자가 누른 것으로 잘못 알고 새로 연 창을 닫는다.
+  window.clearTimeout(giveUp);
+  giveUp = window.setTimeout(() => { if (leaving) { leaving = false; settleSoon(); } }, 1000);
 };
 
 /** 떠 있는 창이 있으면 칸을 두고, 없으면 치운다. 한 번에 닫고 여는 것이 다 끝난 뒤에 맞춘다. */
