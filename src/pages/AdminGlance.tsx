@@ -341,7 +341,7 @@ export default function AdminGlance() {
           {data.notices.map((line) => <LineLink key={line.id} to={line.link} label={line.label} detail={line.detail} />)}
           <LineLink to={`${FULL}#ops-inbox`} label="왓츠앱, 메일, 채팅" detail="받은 글과 답장 초안" />
           <LineLink to={FULL} label="자세히 보기" detail="예약 전체, 연결 상태, 알림 설정" />
-          {data.limited && <p className="cg-label pt-3">예약이 많아 최근 것과 곧 떠나는 것만 세었어요. 매출은 모두 셌어요.</p>}
+          {data.limited && <p className="cg-label pt-3">예약이 많아 최근 것과 곧 떠나는 것만 세었어요.{data.sales && !oldDay ? ' 매출은 모두 셌어요.' : ''}</p>}
         </ReadSheet>
       )}
     </div>

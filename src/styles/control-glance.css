@@ -261,6 +261,7 @@
 .cg-sheet { position: fixed; width: 100%; max-width: 640px; max-height: 85dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 18px 18px 0 0; background: #292724; color: var(--cg-paper); animation: cg-sheet-in 0.42s var(--cg-in); }
 @media (min-width: 640px) { .cg-sheet { max-width: 460px; margin: auto; border-radius: 18px; } }
 .cg-sheet::backdrop { background: rgb(5 6 8 / 0.62); animation: cg-appear 0.2s; }
+.cg-sheet, .cg-sheet * { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.28) transparent; }
 .cg-sheet-body { padding: 22px 20px calc(20px + env(safe-area-inset-bottom)); }
 @keyframes cg-sheet-in { from { transform: translateY(100%); } }
 .cg-sheet-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #fff; }

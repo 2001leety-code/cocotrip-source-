@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
 import {
-  alertStuckAutoReplies, answeredWithoutStaff, AUTO_ALERT_REASONS, buildAutoReplyAlert, clearUnsentReplies, isOnTheDay, readAutoReply, TEXT_ONLY, WANTS_PERSON,
+  alertStuckAutoReplies, answeredWithoutStaff, AUTO_ALERT_REASONS, buildAutoReplyAlert, clearUnsentReplies, isOnTheDay, readAutoReply, TEXT_ONLY, WANTS_PERSON, IS_AI, decideAnswer,
 } from '../../api/_shared/auto-reply-center.js';
-import { AUTO_INTRO, AUTO_LABEL, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
+import { AUTO_INTRO, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
 import { whatsappAutoReplyWatch } from '../../api/_crons/inquiry-response-sweep.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from '../../api/_shared/external-inbox-reply-workflow.js';
 import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, ON_THE_SPOT_REST, SHOP_TAX, SHORT_DEADLINE, WHILE_WAITING, WRONG_CHARGE } from '../../api/_shared/support-chat.js';
@@ -137,12 +137,12 @@ describe('a question the manual answers', () => {
     const own = JSON.stringify(context.rows());
     for (const secret of ['Synthetic', FROM, 'WiFi?']) expect(own).not.toContain(secret);
   });
-  it('the second reply carries the short label, and the model sees the earlier question, not the bot\'s own words', async () => {
+  it('the second reply is only the answer, and the model sees the earlier question, not the bot\'s own words', async () => {
     const context = setup();
     await context.ask('Is there WiFi in the van?');
     context.state.model = pick('answer', 'en', 'CAR-1');
     await context.ask('And how many people?');
-    expect(context.sent[1].text).toBe(`${byId.get('CAR-1')?.en}\n\n${AUTO_LABEL.en}`);
+    expect(context.sent[1].text).toBe(byId.get('CAR-1')?.en);
     expect(context.prompts[1]).toContain('Customer: Is there WiFi in the van?');
     expect(context.prompts[1]).toContain('Last customer message: And how many people?');
     expect(context.prompts[1]).not.toContain('CocoTrip:');
@@ -1035,13 +1035,48 @@ describe('words', () => {
       expect(safe).toContain('답이 필요한 글');
     }
   });
-  it('every first reply names the AI, a person and STOP; every later one still names a person', () => {
+  it('a first reply that may not have arrived does not count: the next one says again that it is an AI', async () => {
+    const context = setup();
+    context.deps.send.mockResolvedValueOnce({ status: 'outcome_unknown' });
+    await context.ask('Is there WiFi in the van?');
+    await context.ask('Is there WiFi in the van, please?');
+    expect(context.sent.at(-1)?.text).toContain(AUTO_INTRO.en);
+  });
+  it.each([['Are you a bot?', 'en'], ['Am I talking to a real person?', 'en'], ['Hi, is this AI or a human?', 'en'], ['Are you a bot or a real person?', 'en'], ['Is this a real person or a bot?', 'en'], ['진짜 사람 맞나요?', 'ko'], ['사람 맞아요?', 'ko'], ['사람이세요?', 'ko'], ['혹시 AI예요?', 'ko'], ['AIですか？', 'ja'], ['你是机器人吗？', 'zh'], ['您是真人还是AI？', 'zh']] as const)('whoever asks gets the truth, and no person is called: %s', async (question, lang) => {
+    const context = setup();
+    await context.ask(question);
+    expect(context.sent.map(item => item.text)).toEqual([IS_AI[lang]]);
+    expect(context.prompts).toEqual([]);
+    expect(context.alerts).toEqual([]);
+    // The bot goes on, and HUMAN still brings a person.
+    await context.ask('Is there WiFi in the van?');
+    expect(context.sent[1].text).toBe(byId.get('CAR-8')?.en);
+    await context.ask('HUMAN');
+    expect(context.alerts).toHaveLength(1);
+  });
+  it.each(['사람이 맞았어요!', '사람이 맞고 있어요', '사람이 맞아서 피가 나요', 'Are you a bot? My son is missing'])('somebody hurt or in trouble is no question about who answers: %s', async text => {
+    const context = setup({ model: pick('handoff', /[가-힣]/.test(text) ? 'ko' : 'en', 'none') });
+    await context.ask(text);
+    expect(context.sent[0].text).not.toContain(IS_AI.ko);
+    expect(context.sent[0].text).toMatch(/119/);
+    expect(context.alerts).toHaveLength(1);
+  });
+  it('the truth stands above the answer to the rest of the message, and beside a request for a person', async () => {
+    const context = setup();
+    await context.ask('Are you a bot? Is there WiFi in the van?');
+    expect(context.sent[0].text).toBe(`${IS_AI.en}\n\n${byId.get('CAR-8')?.en}`);
+    await context.ask('Are you a bot? I want to talk to a real person');
+    expect(context.sent[1].text.startsWith(IS_AI.en)).toBe(true);
+    expect(context.alerts).toHaveLength(1);
+    for (const text of ['두 사람이에요', '2人ですか', 'Are you real guides?', 'Is this a bus?']) expect((await decideAnswer({ question: text, personal: true, earlier: [], earlierForAi: [] } as never, { createModel: () => { throw new Error('none'); }, recordUsage: () => undefined })).reply).not.toContain('AI');
+  });
+  it('every first reply names the AI, a person and STOP, without a robot', () => {
     for (const lang of ['en', 'ko', 'ja', 'zh'] as const) {
       expect(AUTO_INTRO[lang]).toMatch(/AI/);
       expect(AUTO_INTRO[lang]).toMatch(/STOP/);
-      const word = { en: 'HUMAN', ko: '담당자', ja: '担当者', zh: '人工' }[lang];
-      for (const text of [AUTO_INTRO[lang], AUTO_LABEL[lang]]) expect(text).toContain(word);
-      expect(WANTS_PERSON.test(word)).toBe(true);
+      expect(AUTO_INTRO[lang]).toContain('HUMAN');
+      expect(AUTO_INTRO[lang]).not.toContain('🤖');
+      for (const word of ['HUMAN', '담당자', '担当者', '人工']) expect(WANTS_PERSON.test(word)).toBe(true);
     }
   });
   it('the four longest entries together still fit into one WhatsApp message of 4,000 characters, and staff hears about the rest', async () => {
