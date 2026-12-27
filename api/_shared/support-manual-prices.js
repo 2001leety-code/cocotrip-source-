@@ -25,14 +25,14 @@ const TOURS = {
   'suwon-folk-village': ['Suwon Hwaseong & Korean Folk Village Tour', '수원화성·한국민속촌 투어', '水原華城・韓国民俗村ツアー', '水原华城韩国民俗村一日游'],
   'winter-snow': ['Winter Snow Park & Starlight Garden Tour (winter only)', '겨울 눈썰매·별빛정원 투어(겨울에만 운영)', '冬の雪遊び・星明かり庭園ツアー（冬のみ）', '冬季玩雪星光庭园一日游（仅限冬季）'],
 };
-const AIRPORTS = {
+export const AIRPORTS = {
   ICN: ['Incheon Airport', '인천공항', '仁川空港', '仁川机场'],
   GMP: ['Gimpo Airport', '김포공항', '金浦空港', '金浦机场'],
   PUS: ['Gimhae Airport (Busan)', '김해공항(부산)', '金海空港（釜山）', '金海机场（釜山）'],
   CJU: ['Jeju Airport', '제주공항', '済州空港', '济州机场'],
 };
 const SEOUL_CENTER = ['central Seoul (Myeongdong, Hongdae, Jongno, Yongsan)', '서울 도심(명동, 홍대, 종로, 용산)', 'ソウル中心部（明洞、弘大、鍾路、龍山）', '首尔市中心（明洞、弘大、钟路、龙山）'];
-const AREAS = {
+export const AREAS = {
   'seoul-central': ['ICN', SEOUL_CENTER],
   'seoul-gangnam': ['ICN', ['Gangnam, Jamsil or Songpa in Seoul', '서울 강남, 잠실, 송파', 'ソウルの江南、蚕室、松坡', '首尔江南、蚕室或松坡']],
   'suwon-yongin': ['ICN', ['Suwon or Yongin', '수원, 용인', '水原、龍仁', '水原或龙仁']],
