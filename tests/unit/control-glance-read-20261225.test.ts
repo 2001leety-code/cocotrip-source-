@@ -11,6 +11,7 @@ const NOW = Date.parse('2026-12-25T09:00:00+09:00');
 type Row = Record<string, unknown>;
 let rows: Record<string, Record<string, Row>>;
 let broken: string[];
+let unreadable: string[] = [];
 
 /** 두 읽기를 나눠 본다: 최근에 만든 순서(상한 있음)와 여행일 범위. */
 function fakeDb() {
@@ -20,7 +21,7 @@ function fakeDb() {
       orderBy: (field: string) => make(filters, field, max),
       limit: (n: number) => make(filters, order, n),
       select: () => make(filters, order, max),
-      doc: (id: string) => ({ get: async () => ({ exists: Boolean(rows[name]?.[id]), data: () => rows[name]?.[id] }) }),
+      doc: (id: string) => ({ get: async () => { if (unreadable.includes(id)) throw new Error('unavailable'); return { exists: Boolean(rows[name]?.[id]), data: () => rows[name]?.[id] }; } }),
       get: async () => {
         if (broken.includes(name)) throw new Error('unavailable');
         const pass = (row: Row) => filters.every(([field, op, value]) => {
@@ -50,6 +51,7 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   broken = [];
+  unreadable = [];
   rows = {
     drivers: { 11: { name: '김기사' }, 22: { name: '박기사' } },
     bookings: {
@@ -98,6 +100,48 @@ describe('첫 화면이 읽는 자료', () => {
     expect(data.troubles).toHaveLength(1);
 
     delete rows.bookings.june;
+    expect((await glance()).troubles).toHaveLength(1);
+  });
+
+  const june = (over: Row = {}) => trip({ status: 'COMPLETED', createdAt: Date.parse('2026-06-10T12:00:00+09:00'), tourDate: '2026-06-15', ...over });
+  const stuckRow = (over: Row = {}): Row => ({ status: 'manual-intervention', updatedAt: NOW - 190 * DAY, ...over });
+
+  it('뒤처리 목록이 상한에서 잘렸으면 시험만 보여도 알린다', async () => {
+    rows.pending_processor_retries = { j1: stuckRow(), j2: stuckRow(), j3: stuckRow() }; // 상한 3건
+    Object.assign(rows.bookings, { j1: june(), j2: june(), j3: june() });
+    expect((await glance()).troubles).toHaveLength(1);
+    delete rows.pending_processor_retries.j3;
+    expect((await glance()).troubles).toEqual([]);
+  });
+
+  it('시험을 빼도 다시 해 보는 중인 진짜 예약은 남고, 손님 정보는 나가지 않는다', async () => {
+    rows.pending_processor_retries = { j1: stuckRow(), real: { status: 'pending', attempts: 2, updatedAt: NOW } };
+    rows.bookings.j1 = june({ customerName: 'SECRET NAME', customerEmail: 'secret@example.com' });
+    const data = await glance();
+    expect(data.troubles).toEqual([]);
+    expect(data.retrying).toMatchObject([{ count: 1, tried: 2 }]);
+    expect(JSON.stringify(data)).not.toMatch(/secret/i);
+  });
+
+  it('장바구니 예약은 안에 줄 없는 주문번호가 적혀 있어도 시험으로 가린다', async () => {
+    rows.pending_processor_retries = { PAY1__L0: stuckRow({ payload: { orderID: 'PAY1' } }) };
+    rows.bookings.PAY1__L0 = june();
+    expect((await glance()).troubles).toEqual([]);
+  });
+
+  it('주문번호가 다르거나 메일 줄이면 같은 이름의 시험 예약으로 가리지 않는다', async () => {
+    rows.bookings.j1 = june();
+    rows.pending_processor_retries = { j1: stuckRow({ payload: { orderID: 'other' } }) };
+    expect((await glance()).troubles).toHaveLength(1);
+    rows.pending_processor_retries = { j1: stuckRow() };
+    rows.pending_email_retries = { j1: stuckRow() };
+    expect((await glance()).troubles.map((line: Row) => line.label)).toEqual(['손님 메일']);
+  });
+
+  it('예약을 못 읽으면 알린다', async () => {
+    rows.pending_processor_retries = { j1: stuckRow() };
+    rows.bookings.j1 = june();
+    unreadable = ['j1'];
     expect((await glance()).troubles).toHaveLength(1);
   });
 });

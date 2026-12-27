@@ -94,7 +94,8 @@ function sourceState(key, result, limit) {
 async function stuckBookings(db, retries, nowMs) {
   const stuck = retries.filter((row) => isStuckRetry(row.data, nowMs)).slice(0, 50);
   const read = await Promise.all(stuck.map(async ({ id }) => {
-    const booking = await db.collection('bookings').doc(id).get().catch(() => null);
+    const late = new Promise((resolve) => { setTimeout(resolve, 3_000, null).unref?.(); });
+    const booking = await Promise.race([db.collection('bookings').doc(id).get().catch(() => null), late]);
     return booking && booking.exists ? { id, data: booking.data() || {} } : null;
   }));
   return read.filter(Boolean);
@@ -345,6 +346,7 @@ export default async function handler(req, res) {
           ...buildGlance({
             nowMs, workItems: aggregate.workItems, reservations, summary: aggregate.summary,
             docs: read, failures: [...new Set(failures)], heartbeatOn,
+            cut: sources.filter((source) => source.possiblyTruncated).map((source) => source.key),
           }),
         },
       });
