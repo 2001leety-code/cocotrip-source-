@@ -9,7 +9,7 @@
  *   → { expiresAtMs, trip, offers: [{ id, driverName, url, message, alerted? }] }   message = 카톡에 붙일 글(지역 이름과 기사님 금액까지만)
  *   memberId = 배차 바로가기에 초대한 기사님(/api/admin-dispatch-members). 이름까지 명단과 같아야 하고, 링크를 만들면서 그분 폰에 알림을 보낸다. alerted = 알림이 간 폰이 있다. false 면 카톡으로 보내야 한다.
  *     스위치가 꺼졌거나 명단과 다르면 MEMBER_CHANGED — 링크도 만들지 않는다.
- *   phone = 기사님 번호. 저장하지 않고 링크를 연 분이 맞는지 볼 때 쓸 해시만 남긴다. lastDay = 여러 날 운행의 마지막 날(YYYY-MM-DD).
+ *   phone = 기사님 번호. 여기서는 저장하지 않고 링크를 연 분이 맞는지 볼 때 쓸 해시만 남긴다(기사님이 수락하며 적은 번호는 driver-offer.js 규칙). lastDay = 여러 날 운행의 마지막 날(YYYY-MM-DD).
  *   trip = 마지막 날을 적을 때 본 여행 날짜(앞선 답의 trip 그대로). 안 보내거나 그 사이 예약의 날짜가 바뀌었으면 LAST_DAY_REQUIRED 와 지금의 firstDay, trip 을 돌려주고 아무것도 쓰지 않는다.
  *   replace = GET 의 accepted.key: 운영자가 본 그 배차를 풀고 새로 보낸다. 없으면 ALREADY_ACCEPTED, 그 사이 바뀌었거나 같은 요청이 두 번 오면 DISPATCH_CHANGED. 앞 기사님께는 운영자가 직접 알린다.
  *   shown = guestTexts 에서 운영자가 확인한 글의 key. 보내지 않은 글은 수락한 기사님께도 나가지 않고 "운영자에게 확인"으로 보인다(손님이 낸 금액이 섞여 있을 수 있다).
