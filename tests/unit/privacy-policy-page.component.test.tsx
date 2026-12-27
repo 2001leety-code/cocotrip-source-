@@ -60,9 +60,9 @@ describe('privacy policy page', () => {
   // (messages and replies; status and not-accepted-number records) and the WhatsApp LLC overseas transfer row;
   // 2026-12-10 added the two map background rows (CARTO, OpenFreeMap); 2026-12-27 revision added the Discord row;
   // the dispatch page revision (2026-12-25) added seven retention rows and the Apple row.
-  it.each(LANGS)('%s: retention table 33 × 2, overseas transfer table 17 × 6', (lang) => {
+  it.each(LANGS)('%s: retention table 35 × 2, overseas transfer table 17 × 6', (lang) => {
     show(lang);
-    expect(cellsPerRow(3)).toEqual(Array(33).fill(2));
+    expect(cellsPerRow(3)).toEqual(Array(35).fill(2));
     expect(cellsPerRow(6)).toEqual(Array(17).fill(6));
     expect(document.querySelectorAll('#article-6 thead th[scope="col"]')).toHaveLength(6);
     // A table wider than the screen scrolls inside its own box; the box takes keyboard focus and is named by its article.
@@ -107,7 +107,7 @@ describe('privacy policy page', () => {
   it('on a phone every table row becomes a card labelled by the column names', () => {
     show('ko', true);
     expect(document.querySelector('table')).toBeNull();
-    expect(document.querySelectorAll('#article-3 dl')).toHaveLength(33);
+    expect(document.querySelectorAll('#article-3 dl')).toHaveLength(35);
     const cards = document.querySelectorAll('#article-6 dl');
     expect(cards).toHaveLength(17);
     expect([...cards[0].querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
@@ -328,6 +328,27 @@ describe('privacy policy page', () => {
     const rows = [...document.querySelectorAll('#article-3 tbody tr')].map((tr) => tr.textContent!);
     expect(rows.filter((row) => row.includes(consent) && row.includes(consentGoes))).toHaveLength(1);
     expect(rows.filter((row) => row.includes(browser) && row.includes(browserGoes))).toHaveLength(1);
+  });
+
+  // The day-before mail (2026-12-27): guest-day-before.js sends the number, driver-offer.js keeps it only after the notice and sweepDriverPhones
+  // deletes it 3 hours after the last day (the next day), or within the hour when the ride is no longer this driver's.
+  it.each([
+    ['en', 'the number itself is stored only in the cases in the next item', 'after the page has said that the number will be stored and given to the customer', 'Until the day after the last day of the ride at the latest', 'Until the registration ends', 'the evening before the trip', "driver's name and mobile phone number", 'only in the cases in Article 1', 'does not store the number itself'],
+    ['ko', '번호 그대로는 다음 항목의 경우에만 저장합니다', '번호를 저장하고 손님께 알린다는 안내를 보고 수락한 기사', '늦어도 마지막 운행일의 다음 날까지', '등록을 끝낼 때까지', '떠나기 전날 저녁부터', '기사의 이름과 휴대폰 번호', '제1조에 적은 경우에만', '번호 그대로를 저장하지 않습니다'],
+    ['ja', '番号そのものは次の項目の場合にのみ保存します', '番号を保存しお客様にお知らせするという案内を見て承諾したドライバー', '遅くとも最終運行日の翌日まで', '登録を終えるまで', 'ご出発前日の夕方から', 'ドライバーの氏名と携帯電話番号', '第1条に記載した場合にのみ', '番号そのものを保存しません'],
+    ['zh', '号码本身仅在下一项所列情形下保存', '在看到将保存号码并告知客人的说明后接受派车的司机', '最迟至最后行驶日的次日', '至登记结束为止', '自出发前一天傍晚起', '司机的姓名和手机号码', '仅在第一条所列情形下', '不保存号码本身'],
+  ] as const)('%s: the driver number that the guest is given is in articles 1, 2, 3, 6, 7, 10, the notice and article 12', (lang, only, told, until, registered, evening, mail, cases, never) => {
+    show(lang);
+    const text = (id: string) => document.getElementById(id)!.textContent!;
+    for (const word of [only, told]) expect(text('article-1')).toContain(word);
+    for (const word of [until, registered]) expect(text('article-3')).toContain(word);
+    const places = [text('article-2'), text('article-7'), document.querySelector('[role="note"]')!.textContent!, text('article-12')];
+    for (const place of places) expect(place).toContain(evening);
+    const resend = [...document.querySelectorAll('#article-6 tbody tr')].filter((tr) => tr.textContent!.includes('Plus Five Five'));
+    expect(resend).toHaveLength(1);
+    expect(resend[0].textContent).toContain(mail);
+    expect(text('article-10')).toContain(cases);
+    for (const id of ['article-1', 'article-10']) expect(text(id)).not.toContain(never);
   });
 
   it.each(LANGS)('%s: the dispatch page is in articles 1, 3, 5, 6, 7, 10, the notice and article 12', (lang) => {

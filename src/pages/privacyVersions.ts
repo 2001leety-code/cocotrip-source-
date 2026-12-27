@@ -41,6 +41,8 @@
  *    announces one upcoming revision at a time. The runtime flag dispatch_app_enabled stays off until this revision applies, and the
  *    code of claude/dispatch-consent-20261225 (agreement, deletion periods) must be live by then, because articles 1 and 3 describe it.
  *    2026-12-26: automatic replies to emails and quote inquiries (articles 1, 3, 5, 6, 12) joined this same draft (operator 2026-12-26 "처리방침에 함께 넣기").
+ *    2026-12-27: the driver's mobile number emailed to the guest the day before (articles 1, 2, 3, 6, 7, 10, 12) joined this same draft
+ *    (operator 2026-12-27; the drivers were told that day). The runtime flag guest_day_before_enabled stays off until this revision applies.
  *    🔴 When the date here changes, the email and inquiry openDate in api/_shared/auto-reply-center.js (#1732) must be the same day.
  */
 import { PRIVACY_20261130 } from './privacy20261130';
