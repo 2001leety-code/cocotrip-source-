@@ -15,6 +15,7 @@ import { Link } from 'react-router-dom';
 import { DEFAULT_DIAL_BY_LANG, parsePhoneValue, normalizeNationalNumber, composePhoneValue, type DialLang } from '@/lib/country-dials';
 import { CountryDialPicker } from '@/components/booking/CountryDialPicker';
 import { AddressAutocomplete, type AddressResult } from '@/components/charter/AddressAutocomplete';
+import { isValidInternationalPhone } from '@/lib/phone-validation';
 import { GUARDIAN_CONSENT_VERSION, type GuardianConsent } from '@/lib/guardianConsent';
 
 export interface BookingFormData {
@@ -161,7 +162,7 @@ const STR = {
     freeCancel24h: '✓ 사용일 24시간 전까지 무료 취소',
     travelerSection: '이용객 · 연락처 정보', travelerSub: 'Traveler & contact',
     lastName: '영문 성 (Last name)', firstName: '영문 이름 (First name)',
-    phone: '휴대폰 번호', phoneHint: '투어 당일 연락에만 사용',
+    phone: '휴대폰 번호', phoneHint: '투어 당일 연락에만 사용', phoneWrong: '번호가 맞지 않아요. 숫자를 다시 확인해 주세요.',
     email: '이메일 주소', emailHint: '예약 확인서 발송에만 사용',
     messenger: '메신저 연락처', optQuick: '(선택 · 빠른 안내)',
     messengerPh: '메신저 ID 또는 번호',
@@ -204,7 +205,7 @@ const STR = {
     freeCancel24h: '✓ Free cancellation until 24h before use',
     travelerSection: 'Traveler & contact', travelerSub: '',
     lastName: 'Last name (passport)', firstName: 'First name (passport)',
-    phone: 'Mobile number', phoneHint: 'For tour-day contact only',
+    phone: 'Mobile number', phoneHint: 'For tour-day contact only', phoneWrong: 'This number does not look right. Please check the digits.',
     email: 'Email address', emailHint: 'Only for booking confirmation',
     messenger: 'Messenger contact', optQuick: '(optional · faster updates)',
     messengerPh: 'Messenger ID or number',
@@ -247,7 +248,7 @@ const STR = {
     freeCancel24h: '✓ ご利用日の24時間前まで無料キャンセル',
     travelerSection: '利用者・連絡先情報', travelerSub: 'Traveler & contact',
     lastName: '姓（ローマ字）', firstName: '名（ローマ字）',
-    phone: '携帯電話番号', phoneHint: 'ツアー当日の連絡のみに使用',
+    phone: '携帯電話番号', phoneHint: 'ツアー当日の連絡のみに使用', phoneWrong: '番号が正しくないようです。もう一度ご確認ください。',
     email: 'メールアドレス', emailHint: '予約確認書の送付のみに使用',
     messenger: 'メッセンジャー連絡先', optQuick: '（任意・迅速なご案内）',
     messengerPh: 'メッセンジャーIDまたは番号',
@@ -290,7 +291,7 @@ const STR = {
     freeCancel24h: '✓ 使用日前24小时可免费取消',
     travelerSection: '乘客·联系信息', travelerSub: 'Traveler & contact',
     lastName: '姓（英文/拼音）', firstName: '名（英文/拼音）',
-    phone: '手机号码', phoneHint: '仅用于出行当天联系',
+    phone: '手机号码', phoneHint: '仅用于出行当天联系', phoneWrong: '号码似乎不正确，请再检查一下。',
     email: '电子邮箱', emailHint: '仅用于发送预订确认函',
     messenger: '即时通讯联系方式', optQuick: '（可选·更快通知）',
     messengerPh: '账号ID或号码',
@@ -475,6 +476,9 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
   }
 
   // dial 또는 번호 변경 시 합성값 emit — "+{dial} {national}" (공백 1개, leading 0 strip, 이중 prefix strip).
+  // 적고 나간 번호가 전화번호 꼴이 아니면 그 칸 바로 밑에서 알려 준다. 다시 들어와 적는 동안에는 끈다(국가번호를 바꾸고 온 손님).
+  const [phoneLeft, setPhoneLeft] = useState(false);
+  const phoneWrong = phoneLeft && !!localNumber.trim() && !isValidInternationalPhone(composePhoneValue(selDial, normalizeNationalNumber(localNumber, selDial)));
   const emitPhone = (dial: string, rawNumber: string) => {
     const national = normalizeNationalNumber(rawNumber, dial);
     const composed = composePhoneValue(dial, national);
@@ -638,11 +642,15 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
                   placeholder={props.placeholderPhone !== undefined ? props.placeholderPhone : (PHONE_PLACEHOLDER_BY_DIAL[selDial] || '')}
                   inputMode="tel"
                   style={{ ...C.input, flex: '1 1 auto', minWidth: 0 }}
-                  onFocus={focusable}
-                  onBlur={blurable}
+                  aria-invalid={phoneWrong || undefined}
+                  aria-describedby={phoneWrong ? `${phoneId}-wrong` : undefined}
+                  onFocus={(e) => { focusable(e); setPhoneLeft(false); }}
+                  onBlur={(e) => { blurable(e); setPhoneLeft(true); }}
                 />
               </div>
-              <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.35)', marginTop: 6 }}>{s.phoneHint}</div>
+              {phoneWrong
+                ? <div id={`${phoneId}-wrong`} role="alert" className="booking-field-wrong" style={{ ...C.req, fontSize: 14, marginTop: 6 }}>{s.phoneWrong}</div>
+                : <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.35)', marginTop: 6 }}>{s.phoneHint}</div>}
             </div>
             <div>
               <label htmlFor={emailId} style={C.label}>{s.email} <span style={C.req}>*</span></label>
