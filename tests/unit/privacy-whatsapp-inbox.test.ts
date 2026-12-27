@@ -46,6 +46,8 @@ const LINES = {
 };
 
 describe('privacy policy: WhatsApp support inbox', () => {
+  it.each(['시작 단추가 든 안내를 자동으로 보냅니다. 보내신 글은 저장하지 않고', 'automatically sends a guide with a start button. Your message is not stored',
+    '開始ボタンの付いた案内を自動で送ります。そのメッセージは保存せず', '自动发送带有开始按钮的说明。该消息不会被保存'])('names the start button for messages without START: %s', line => { expect(count(line)).toBe(1); });
   it.each(Object.entries(LINES))('%s: 24 hours, 30 days, 7-day drafts, STOP, automatic replies and the way to a person, Meta (USA) row, AI drafts', (_lang, t) => {
     expect(count(t.hours)).toBe(1);
     expect(count(t.kept)).toBeGreaterThanOrEqual(1);
