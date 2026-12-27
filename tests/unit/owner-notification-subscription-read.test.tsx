@@ -25,7 +25,8 @@ vi.mock('firebase/firestore', () => ({
   doc: fake.doc, getDoc: fake.getDoc, getDocFromServer: fake.getDocFromServer,
   setDoc: fake.setDoc, deleteDoc: fake.deleteDoc, serverTimestamp: vi.fn(),
 }));
-vi.mock('@/lib/pushSubscriptionKey', () => ({
+vi.mock('@/lib/pushSubscriptionKey', async (original) => ({
+  ...(await original<typeof import('@/lib/pushSubscriptionKey')>()),
   getConfiguredVapidPublicKey: keyMock.configured,
   getPushSubscriptionApplicationServerKeyBytes: keyMock.extract,
   isSameVapidPublicKey: keyMock.equal,
@@ -34,8 +35,8 @@ vi.mock('@/lib/pushSubscriptionKey', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  fake.getDoc.mockResolvedValue({ exists: () => true });
-  fake.getDocFromServer.mockResolvedValue({ exists: () => false });
+  fake.getDoc.mockResolvedValue({ data: () => ({ endpoint: 'saved' }) });
+  fake.getDocFromServer.mockResolvedValue({ data: () => undefined });
   fake.setDoc.mockResolvedValue(undefined);
   fake.deleteDoc.mockResolvedValue(undefined);
   keyMock.configured.mockReturnValue({ value: PUBLIC_KEY, bytes: keyA });

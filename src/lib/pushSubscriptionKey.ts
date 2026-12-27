@@ -58,3 +58,6 @@ export function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   new Uint8Array(buffer).set(bytes);
   return buffer;
 }
+
+/** 이 폰의 이름: 알림 주소의 끝 32자. */
+export const phoneName = (sub: PushSubscription) => btoa(sub.toJSON().endpoint || '').slice(-32);
