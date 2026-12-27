@@ -45,7 +45,7 @@ export const config = { runtime: 'nodejs' };
 
 const CORS_METHODS = 'POST, OPTIONS';
 
-async function handleCorrectionPreview({ body, email, res, headers }) {
+async function handleCorrectionPreview({ req, body, email, res, headers }) {
   const bookingId = String(body.bookingId || '').trim();
   const expectedRevision = Number(body.expectedRevision);
   const reason = String(body.reason || '').trim();
@@ -134,7 +134,7 @@ async function handleCorrectionPreview({ body, email, res, headers }) {
       res.writeHead(500, headers);
       return res.end(JSON.stringify({ ok: false, error: 'Firestore unavailable' }));
     }
-    const allowlist = await getMoodAllowlist(db);
+    const allowlist = await getMoodAllowlist(db, req);
     if (!isAdminEmail(allowlist, email)) {
       res.writeHead(403, headers);
       return res.end(JSON.stringify({ ok: false, error: '권한 없음 (운영자 전용)' }));
@@ -257,7 +257,7 @@ export default async function handler(req, res) {
     return res.end(JSON.stringify({ ok: false, error: 'INVALID_PREVIEW_MODE' }));
   }
   if (mode === 'correction') {
-    return handleCorrectionPreview({ body, email, res, headers: JSON_HEADERS });
+    return handleCorrectionPreview({ req, body, email, res, headers: JSON_HEADERS });
   }
 
   const bookingId = String(body.bookingId || '').trim();
@@ -343,7 +343,7 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify({ ok: false, error: 'Firestore unavailable' }));
     }
 
-    const allowlist = await getMoodAllowlist(db);
+    const allowlist = await getMoodAllowlist(db, req);
     if (!isAdminEmail(allowlist, email)) {
       res.writeHead(403, JSON_HEADERS);
       return res.end(JSON.stringify({ ok: false, error: '권한 없음 (운영자 전용)' }));

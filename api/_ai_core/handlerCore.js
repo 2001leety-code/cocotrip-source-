@@ -11,6 +11,7 @@
  */
 import { resolveLlmApiKey, adoptLlmMock, enterLlmMockContext } from '../_shared/llm/index.js';
 import { verifyUserToken, verifyFirebaseIdentityToken, resolveGuestAnonOwner, isGuestCheckoutAllowed } from '../_shared/user-auth.js';
+import { controlClosedFor } from '../_shared/control-lock.js';
 import { getSpotContext } from '../_spots_helper.js';
 import { enforceDietaryCoverage, mealCitiesForTrip, buildTripFoodContext } from './dietaryCoverageGate.js';
 import { getAttractionsContext } from '../_attractions_helper.js';
@@ -165,7 +166,7 @@ export default async function handler(req, res) {
     const couponOwner = body.aiCouponCode && !body.revisionOf ? await resolveGuestAnonOwner(req, body.uid) : null;
     const couponContext = couponOwner ? { ...couponOwner, verifiedHistoryUid: auth.uid } : null;
     const ownerUid = auth.ok ? auth.uid : ((await verifyFirebaseIdentityToken(req)).uid || null);
-    const gate = await withStep('paymentGate', () => enforcePaymentAndRevision(body, adminDb, authenticatedEmail, auth.uid, couponContext, { ownerUid, healthCheck: auth.ok && auth.healthCheck === true }));
+    const gate = await withStep('paymentGate', () => enforcePaymentAndRevision(body, adminDb, authenticatedEmail, auth.uid, couponContext, { ownerUid, healthCheck: auth.ok && auth.healthCheck === true, ownerClosed: () => controlClosedFor(req) }));
     if (gate.rejection) {
       const { statusCode, code, message, details } = gate.rejection;
       res.writeHead(statusCode, { ...CORS, 'Content-Type': 'application/json' });

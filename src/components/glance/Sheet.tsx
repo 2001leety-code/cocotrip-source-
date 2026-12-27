@@ -11,7 +11,12 @@ export function Sheet({ title, show = true, onClose, children }: { title: string
     const el = node.current;
     if (!el || !show) return;
     let here = true;
-    const open = () => { if (!el.open && typeof el.showModal === 'function') el.showModal(); };
+    // 글자를 크게 쓰는 폰에서는 창이 맨 아래 '닫기'로 내려간 채 뜬다. 치는 칸이 없으면 제목부터 보인다.
+    const open = () => {
+      if (el.open || typeof el.showModal !== 'function') return;
+      el.showModal();
+      if (!el.querySelector('input, textarea, select')) el.scrollTop = 0;
+    };
     // 폰 크롬은 뒤로 단추로 묻지 않고 창을 닫을 때가 있다. 그때도 화면이 닫힌 줄 알게 하고, 닫으면 안 되는 창(보내는 중)은 다시 띄운다.
     const forced = () => {
       if (el.open) return;

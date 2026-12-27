@@ -46,6 +46,7 @@ const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const Admin = lazy(page('/admin', () => import('@/pages/Admin')));
 const AdminAiOpsCenter = lazy(page('/admin/ai-center', () => import('@/pages/AdminHome')));
 const AdminOwnerApp = lazy(page('/admin/owner-app', () => import('@/pages/AdminOwnerApp')));
+const AdminKeys = lazy(page('/admin/keys', () => import('@/pages/AdminKeys')));
 const AdminReviews = lazy(page('/admin/reviews', () => import('@/pages/AdminReviews')));
 const AdminClaims = lazy(page('/admin/claims', () => import('@/pages/AdminClaims')));
 const AdminPayments = lazy(page('/admin/payments', () => import('@/pages/AdminPayments')));
@@ -369,6 +370,16 @@ function AnimatedRoutes() {
               <AdminRoute>
                 <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
                   <AdminOwnerApp />
+                </Suspense>
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/keys"
+            element={
+              <AdminRoute>
+                <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
+                  <AdminKeys />
                 </Suspense>
               </AdminRoute>
             }

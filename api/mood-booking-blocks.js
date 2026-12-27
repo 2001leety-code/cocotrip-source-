@@ -159,7 +159,7 @@ export default async function handler(req, res) {
     const db = initAdminDb('mood-booking-blocks');
     if (!db) return sendJson(res, 500, JSON_HEADERS, { ok: false, error: 'FIRESTORE_UNAVAILABLE' });
 
-    const allowlist = await getMoodAllowlist(db);
+    const allowlist = await getMoodAllowlist(db, req);
     if (req.method === 'GET') {
       if (!isAllowedEmail(allowlist, email) && !isAdminEmail(allowlist, email)) {
         return sendJson(res, 403, JSON_HEADERS, { ok: false, error: 'ACCESS_DENIED' });
