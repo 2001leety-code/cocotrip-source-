@@ -65,9 +65,10 @@ describe('잠금 화면', () => {
   });
   it('쓰던 답장은 잠겼다 열려도 그대로 있다', async () => {
     sessionStorage.setItem('cocotrip.controlOpen', '1'); localStorage.setItem('cocotrip.controlLock', '1');
+    localStorage.setItem('cocotrip.controlTouched', String(Date.now()));
     answers.status = { body: { enabled: true, on: true, open: true } };
     await guard();
-    const box = screen.getByLabelText('손님 답장') as HTMLTextAreaElement;
+    const box = await screen.findByLabelText('손님 답장') as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: '내일 9시에 만나요' } });
     const state = await import('@/lib/controlLockState');
     act(() => state.closeControl());
@@ -93,12 +94,12 @@ describe('잠금 화면', () => {
     expect(await screen.findByLabelText('손님 답장')).toBeTruthy();
   });
   describe('시간이 지나면', () => {
-    beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] }); sessionStorage.setItem('cocotrip.controlOpen', '1'); });
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] }); vi.setSystemTime(Date.now()); sessionStorage.setItem('cocotrip.controlOpen', '1'); });
     afterEach(() => { vi.useRealTimers(); });
     const later = async (minutes: number, touch: boolean) => { for (let i = 0; i < minutes; i += 1) { if (touch) fireEvent.keyDown(document.body, { key: 'a' }); await act(async () => { await vi.advanceTimersByTimeAsync(60_000); }); } };
     it('켜 놓고 자리를 비우면 인터넷이 끊겨 있어도 10분 뒤 가린다. 쓰는 동안은 그대로다', async () => {
       answers.status = { body: { enabled: true, on: true, open: true } };
-      answers.touch = { body: { open: true } };
+      answers.touch = { body: { open: true, leftMs: 12 * 60_000 } };
       await guard();
       await act(async () => { await vi.dynamicImportSettled(); });
       await waitFor(() => expect(sent.some((body) => body.op === 'status')).toBe(true));
@@ -106,20 +107,139 @@ describe('잠금 화면', () => {
       expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
       expect(sent.filter((body) => body.op === 'touch').length).toBeGreaterThan(4);
       vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
-      await later(9, false);
+      await later(7, false); // 서버가 마지막으로 이어 준 것이 많아야 4분 전이라 8분까지는 늘 그대로다
       expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
-      await later(3, false);
+      await later(5, false);
       expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy();
     });
-    it('새로 고친 뒤 첫 물음부터 인터넷이 끊겨도, 잠금을 쓰던 기기면 10분 뒤 가린다', async () => {
-      localStorage.setItem('cocotrip.controlLock', '1');
-      vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    it('쓰는 중이어도 서버가 말해 준 때를 넘겼는데 다시 못 물으면 가린다. 물을 수 있으면 그대로다', async () => {
+      answers.status = { body: { enabled: true, on: true, open: true, leftMs: 12 * 60_000 } };
+      answers.touch = { body: { open: true, leftMs: 12 * 60_000 } };
       await guard();
       await act(async () => { await vi.dynamicImportSettled(); });
-      await later(9, false);
+      await waitFor(() => expect(sent.some((body) => body.op === 'status')).toBe(true));
+      await later(30, true);
       expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
-      await later(3, false);
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+      await later(8, true);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
+      await later(5, true);
       expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy();
+    });
+    // 아래는 서버의 끝나는 때(ends)를 진짜처럼 줄여 가며 답한다
+    let ends = 0;
+    const real = async (_url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : { op: 'status' };
+      sent.push(body);
+      if (body.op === 'touch' && ends > Date.now()) ends = Date.now() + 12 * 60_000;
+      const leftMs = Math.max(0, ends - Date.now());
+      return new Response(JSON.stringify({ ok: true, enabled: true, on: true, open: leftMs > 0, leftMs }));
+    };
+    const start = async (leftMs: number) => {
+      ends = Date.now() + leftMs;
+      vi.stubGlobal('fetch', vi.fn(real));
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+      await act(async () => { await Promise.resolve(); });
+    };
+    const offline = () => vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    const seconds = async (count: number) => { for (let i = 0; i < count; i += 1) { if (i % 20 === 0) fireEvent.keyDown(document.body, { key: 'a' }); await act(async () => { await vi.advanceTimersByTimeAsync(1_000); }); } };
+    const hidden = () => Boolean(screen.getByLabelText('손님 답장').closest('[inert]'));
+    it('남은 시간이 짧을 때 들어와도 바로 이어 달라고 해서, 쓰는 동안 잠기지 않는다', async () => {
+      await start(40_000);
+      await waitFor(() => expect(sent.some((body) => body.op === 'touch')).toBe(true));
+      await seconds(180);
+      expect(hidden()).toBe(false);
+    });
+    it('서버가 말해 준 때에서 몇 초 안에 잠근다', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true, enabled: true, on: true, open: true, leftMs: 61_000 }))));
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await waitFor(() => expect(localStorage.getItem('cocotrip.controlLock')).toBe('1'));
+      offline();
+      await seconds(55);
+      expect(hidden()).toBe(false);
+      await seconds(9);
+      expect(hidden()).toBe(true);
+      expect(screen.getByRole('dialog', { name: 'Control 잠금 화면' })).toBeTruthy();
+    });
+    it('때가 지나 다시 묻는 동안에도 가리고, 다른 창에서 이어 두었으면 쓰던 화면 그대로 돌아온다', async () => {
+      await start(12 * 60_000);
+      const box = screen.getByLabelText('손님 답장') as HTMLTextAreaElement;
+      fireEvent.change(box, { target: { value: '내일 9시에 만나요' } });
+      let say: (answer: Response) => void = () => {};
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((done) => { say = done; })));
+      fireEvent.keyDown(document.body, { key: 'a' });
+      vi.setSystemTime(Date.now() + 9 * 60_000); fireEvent.keyDown(document.body, { key: 'a' });
+      vi.setSystemTime(Date.now() + 4 * 60_000);
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(hidden()).toBe(true);
+      expect(screen.getByRole('status').textContent).toContain('다시 확인하고');
+      expect(screen.queryByRole('dialog', { name: 'Control 잠금 화면' })).toBeNull();
+      await act(async () => { say(new Response(JSON.stringify({ ok: true, enabled: true, on: true, open: true, leftMs: 11 * 60_000 }))); });
+      await waitFor(() => expect(hidden()).toBe(false));
+      expect(box.value).toBe('내일 9시에 만나요');
+    });
+    // 새로 고침: 이 창은 열어 둔 창이고, 이 기기는 잠금을 쓴다
+    const reload = async (minutesAgo: number) => {
+      localStorage.setItem('cocotrip.controlLock', '1');
+      localStorage.setItem('cocotrip.controlTouched', String(Date.now() - minutesAgo * 60_000));
+      await guard();
+    };
+    const lockScreen = () => screen.queryByRole('dialog', { name: 'Control 잠금 화면' });
+    it('새로 고치면 서버가 아직 열려 있다고 할 때까지 자료를 그리지 않는다. 지문은 다시 묻지 않는다', async () => {
+      ends = Date.now() + 60_000;
+      let go = () => {};
+      const gate = new Promise<void>((done) => { go = done; });
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => { await gate; return real(url, init); }));
+      await reload(1);
+      await act(async () => { await vi.dynamicImportSettled(); });
+      expect(screen.queryByLabelText('손님 답장')).toBeNull();
+      expect(screen.getByRole('status').textContent).toContain('다시 확인하고');
+      go();
+      expect(await screen.findByLabelText('손님 답장')).toBeTruthy();
+      expect(lockScreen()).toBeNull();
+    });
+    it('새로 고쳤는데 서버에 못 물으면 자료를 보이지 않고 잠근다', async () => {
+      offline();
+      await reload(1);
+      await waitFor(() => expect(lockScreen()).toBeTruthy());
+      expect(screen.queryByLabelText('손님 답장')).toBeNull();
+    });
+    it.each([['10분 넘게 안 만진 창', 11], ['기기 시계가 뒤로 맞춰져 앞날이 적힌 창', -5]])('새로 고쳐도 만진 것으로 치지 않는다: %s', async (_name, minutesAgo) => {
+      ends = Date.now() + 60_000;
+      vi.stubGlobal('fetch', vi.fn(real));
+      await reload(minutesAgo);
+      await waitFor(() => expect(lockScreen()).toBeTruthy());
+      expect(screen.queryByLabelText('손님 답장')).toBeNull();
+      expect(sent.some((body) => body.op === 'touch')).toBe(false);
+      expect(sent.some((body) => body.op === 'close')).toBe(true);
+    });
+    it('쓰는 중에 기기 시계가 뒤로 맞춰져도, 답이 늦게 와도 잠그는 때는 그대로다', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+      const state = await import('@/lib/controlLockState');
+      const first = state.nextAsk(); const second = state.nextAsk();
+      state.trustFor(2 * 60_000, state.steadyNow(), second);
+      state.trustFor(12 * 60_000, state.steadyNow(), first); // 먼저 물은 것의 답이 나중에 왔다
+      vi.setSystemTime(Date.now() - 5 * 60_000);
+      vi.advanceTimersByTime(119_000);
+      expect(state.trustIsOver()).toBe(false);
+      vi.advanceTimersByTime(2_000);
+      expect(state.trustIsOver()).toBe(true);
+      state.trustFor(99 * 60 * 60_000, state.steadyNow(), state.nextAsk()); // 말이 안 되게 긴 답
+      vi.advanceTimersByTime(12 * 60_000 + 1);
+      expect(state.trustIsOver()).toBe(true);
+    });
+    it('잠금을 안 쓰면 인터넷이 오래 끊겨도 가리지 않는다', async () => {
+      sessionStorage.clear();
+      answers.status = { body: { enabled: true, on: false, open: false } };
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await waitFor(() => expect(sent).toHaveLength(1));
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+      await later(40, true);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
     });
     it('잠긴 화면을 만진 것은 일한 것으로 치지 않고, 10분이 지난 뒤의 첫 손길은 바로 잠근다', async () => {
       answers.status = { body: { enabled: true, on: true, open: true } };

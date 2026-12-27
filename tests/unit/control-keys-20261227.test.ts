@@ -137,6 +137,10 @@ describe('본인 확인', () => {
     const start = w.at;
     await w.unlock(phone, key);
     while (w.at < start + LONGEST_MS - 5 * 60_000) { w.at += 5 * 60_000; expect(await w.keys.touch(phone)).toMatchObject({ open: true }); }
+    // 화면이 스스로 가릴 수 있게 남은 시간을 알려 준다: 쓰는 동안은 12분, 끝날 무렵에는 남은 만큼만
+    w.at = start + LONGEST_MS - 60_000;
+    expect(await w.keys.touch(phone)).toMatchObject({ open: true, leftMs: 60_000 });
+    expect(await w.keys.status(phone)).toMatchObject({ open: true, leftMs: 60_000 });
     w.at = start + LONGEST_MS + 1;
     expect((await w.check(phone)).ok).toBe(false);
     expect(await w.keys.touch(phone)).toMatchObject({ open: false });
