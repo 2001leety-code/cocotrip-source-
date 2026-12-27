@@ -36,7 +36,7 @@ All routes defined in `src/App.tsx` `<AnimatedRoutes/>` (lines 169-364). 23 acti
 | `/terms` | `Terms` | `src/pages/Terms.tsx` | public |
 | `/privacy` | `Privacy` | `src/pages/Privacy.tsx` | public |
 | `/travel-terms` | `TravelTerms` | `src/pages/TravelTerms.tsx` | public |
-| `/mypage` | `MyPage` | `src/pages/MyPage.tsx` (753L) | **auth** |
+| `/mypage` | `MyPage` | `src/pages/MyPage.tsx` (일정 완성 알림 끄기 = `src/components/GuestAlertSwitch.tsx`) | **auth** |
 | `/my-plans` | `MyPlansPage` | `src/pages/MyPlansPage.tsx` | **auth** |
 | `/my-plans/:planId` | `PlanDetailPage` | `src/pages/PlanDetailPage/index.tsx` (352L) | public (planId is access token) |
 | `/admin` | `Admin` | `src/pages/Admin.tsx` (423L) | **admin** |
