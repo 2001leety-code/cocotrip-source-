@@ -181,13 +181,18 @@ describe('four small gaps of the PC check (2026-12-27, night)', () => {
     expect(reply).toContain(WHILE_WAITING[lang]);
     expect(reason).toBe('now');
   });
-  it.each(['눈 때문에 차 도착이 30분 늦어졌어요. 오늘 투어는 어떻게 되나요?', '비 때문에 기사님이 30분 늦으신대요. 오늘 투어 어떻게 하죠?', '비가 와서 차 도착이 늦어요. 투어 하나요?', '빙판길이라 기사님이 늦어요. 투어 하나요?'])('snow, rain and ice too: %s', async question => {
+  it.each(['눈 때문에 차 도착이 30분 늦어졌어요. 오늘 투어는 어떻게 되나요?', '비 때문에 기사님이 30분 늦으신대요. 오늘 투어 어떻게 하죠?', '비가 와서 차 도착이 늦어요. 투어 하나요?', '빙판길이라 기사님이 늦어요. 투어 하나요?', '눈이 쌓여서 기사님이 30분 늦는대요. 오늘 투어는 어떻게 되나요?', '비가 세차게 와서 기사님이 30분 늦으신대요. 오늘 투어 하나요?'])('snow, rain and ice too: %s', async question => {
     expect((await ask(question, 'none', { status: 'handoff', lang: 'ko' })).korean).toContain('이 규칙으로 정하지 않으니');
   });
-  it.each(['열차 도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '기차 도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '막차 도착이 늦어요. 오늘 투어 참석이 어려워요.'])('the train of the guest is not our car: %s', async question => {
+  it.each(['열차 도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '기차 도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '막차 도착이 늦어요. 오늘 투어 참석이 어려워요.', '열차가 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '열차도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.'])('the train of the guest is not our car: %s', async question => {
     const { korean } = await ask(question, 'none', { status: 'handoff', lang: 'ko' });
     expect(korean).not.toContain('기사 연락처');
     expect(korean).toContain('이 규칙으로 정하지 않으니');
+  });
+  it.each(['공항 픽업 환불금이 아직 들어오지 않았어요. 상담원 연결해 주세요.', '공항 픽업 확인 메일이 오지 않았어요. 상담원 연결해 주세요.', '차량 예약 문자가 아직 오지 않았어요. 상담원 연결해 주세요.'])('money or a mail that has not come is no driver: %s', async question => {
+    const answer = await ask(question, 'none', { status: 'handoff' });
+    expect(answer.reason).toBe('person');
+    expect(answer.korean).not.toContain('기사 연락처');
   });
   it('an answer that names our team tells our team, also when the model heard a greeting', async () => {
     const answer = await ask('예약일을 옮길 수 있나요?', 'none', { status: 'hello', lang: 'ko' });
@@ -205,6 +210,11 @@ describe('four small gaps of the PC check (2026-12-27, night)', () => {
   it('"HUMAN" and the Korean name of a place, in two messages: a Japanese guest still reads Japanese', async () => {
     const answer = await decideAnswer({ question: 'HUMAN\n명동역', wantsPerson: true, personal: false, lastLanguage: 'ja', earlier: [], earlierForAi: [] } as never, { short: true } as never);
     expect(answer).toMatchObject({ language: 'ja', pause: true });
+    for (const [question, words] of [['HUMAN\n다쳤어요', '119'], ['HUMAN\n땅콩알레르기예요', '식당에 직접 확인'], ['HUMAN\n기사님이 안 와요', '기사 연락처']]) { // whoever writes a sentence in Korean reads Korean
+      const own = await decideAnswer({ question, wantsPerson: true, personal: false, lastLanguage: 'en', earlier: [], earlierForAi: [] } as never, { short: true } as never);
+      expect(own.language, question).toBe('ko');
+      expect(own.reply).toContain(words);
+    }
   });
   const person = (question: string, lastLanguage: string) => decideAnswer({ question, personal: false, lastLanguage, earlier: [], earlierForAi: [] } as never, { short: true } as never);
   it.each([
