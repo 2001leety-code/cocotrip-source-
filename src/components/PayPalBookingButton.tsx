@@ -16,6 +16,7 @@ import { authFetch } from '@/lib/authFetch';
 import { formatPrice } from '@/lib/exchange-rate';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { charterOptionsBody } from '@/lib/charterExtras';
+import { EXTRA_CHARGES } from '@/data/charterPricing';
 import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { sharedTourRejectText } from '@/lib/sharedTour';
 import { OVER_CAPACITY_CODE, overCapacityText } from '@/lib/passengerCap.js';
@@ -1065,6 +1066,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           ...(destKey ? { destKey } : {}),
           ...(tripType ? { tripType } : {}),
           ...(vehicle ? { vehicle } : {}),
+          nightFrom: EXTRA_CHARGES.nightFrom, // 이 화면이 밤 할증을 세는 시각 — 서버 시각과 다르면 새로고침을 안내한다
           tourCards: TOUR_CARD_SET, // 2026-12-24: 지금 투어 카드 판 — 없으면 서버가 옛 화면으로 보고 새로고침을 안내한다
           // FEATURE_CHARTER_WAYPOINTS: 경유지 좌표 — 백엔드가 동일 좌표로 TMAP km 재조회해 청구(P311).
           ...(routeCoords ? { routeCoords } : {}),

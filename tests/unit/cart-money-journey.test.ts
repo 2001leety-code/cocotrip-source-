@@ -60,7 +60,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 it('charter cart: two pickup times on the same day survive create → capture → replay', async () => {
-  const items = ['18:00', '18:30'].map((pickupTime, i) => ({
+  const items = ['21:00', '21:30'].map((pickupTime, i) => ({
     id: `demo-${i}`,
     displayName: 'Test vehicle',
     priceKRW: 177200,
@@ -74,15 +74,15 @@ it('charter cart: two pickup times on the same day survive create → capture �
   const created = await call(createCartOrder, { items });
   expect(created.status).toBe(200);
   const snapshot = state.db.__get('cart_orders/' + ORDER);
-  expect(snapshot.lines[0].booking.pickupTime).toBe('18:00');
-  expect(snapshot.lines[1].booking.pickupTime).toBe('18:30');
+  expect(snapshot.lines[0].booking.pickupTime).toBe('21:00');
+  expect(snapshot.lines[1].booking.pickupTime).toBe('21:30');
   expect(snapshot.lines[0].amountKRW).toBe(177200);
   expect(snapshot.lines[1].amountKRW).toBe(177200);
   expect(snapshot.usdAmount).toBe('262.00');
 
   const captured = await call(captureCartOrder, { orderID: ORDER });
   expect(captured.status).toBe(200);
-  const check = () => ['18:00', '18:30'].forEach((t, i) => {
+  const check = () => ['21:00', '21:30'].forEach((t, i) => {
     const doc = state.db.__get('bookings/' + ORDER + '__L' + i);
     expect(doc.pickupTime).toBe(t);
     expect('tourTime' in doc).toBe(false);
