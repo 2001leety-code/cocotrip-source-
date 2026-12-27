@@ -115,6 +115,13 @@ export const SHORT_DEADLINE = {
   ja: '開始まで24時間以上あるツアーや車のご予約は、開始の24時間前（韓国時間）までにキャンセルされますと全額返金いたします。ご予約はマイページ、または予約確認メールの予約管理リンクからご覧いただけます。',
   zh: '距离开始还有24小时以上的行程或用车预订，在开始前24小时（韩国时间）之前取消，可全额退款。预订可在我的页面或预订确认邮件中的预订管理链接查看。',
 };
+/** One sentence of the same, for a brief answer to somebody who waits for a person and names no booking and no reason. */
+export const STILL_FREE = {
+  ko: '저희 투어나 차량 예약이 있으시면 시작 24시간 전(한국 시각)까지는 취소하셔도 전액 환불됩니다.',
+  en: 'If you have a tour or vehicle booking with us, you can cancel it for a full refund until 24 hours before the start (Korea time).',
+  ja: '当社のツアーや車のご予約がある場合は、開始の24時間前（韓国時間）までのキャンセルで全額返金いたします。',
+  zh: '如果您已有我们的行程或用车预订，在开始前24小时（韩国时间）之前取消可全额退款。',
+};
 // Every cancellation, change and refund gets the same reply, whatever the reason and whatever the model picked: the hand-over, then
 // WRONG_PAYMENT, the rule CXL-1 (24 hours, and the cases our team decides) and where the guest sees the booking. Nothing here reads
 // what the money was for: the reply answers "is it free to cancel?" and "I was charged twice" at once, each with its own sentence.
@@ -339,10 +346,10 @@ function withoutPromises(blocks, lang) {
 
 // undelivered = what the guest sees instead when the message did not reach the team: the WhatsApp line, then
 // only what needs nobody. Empty when the reply says nothing about our team, so it stays as it is.
-function answerFrom(parts, language, escalate, note = '', entries = [], gap = false, deadline = true) {
+function answerFrom(parts, language, escalate, note = '', entries = [], gap = false, deadline = WHILE_WAITING) {
   // Everybody who waits for a person reads the deadline, whatever the reply is made of.
   const team = escalate || parts.some(block => LANGUAGES.some(lang => TEAM[lang].test(block[lang])));
-  const blocks = team && deadline && !parts.some(block => block === OWN_CANCEL || block.id === 'CXL-1') ? [...parts, parts.includes(ON_THE_SPOT_REST) ? SHORT_DEADLINE : WHILE_WAITING] : parts;
+  const blocks = team && deadline && !parts.some(block => block === OWN_CANCEL || block.id === 'CXL-1') ? [...parts, parts.includes(ON_THE_SPOT_REST) ? SHORT_DEADLINE : deadline] : parts;
   const write = lang => blocks.map(block => block[lang]).join('\n\n');
   // CONTACT names 119 and 112, so it stands above everything but INFO-6 itself: above every booking link too.
   const first = blocks[0] === EMERGENCY_BLOCK ? 1 : 0;
@@ -414,7 +421,7 @@ export function chatFailureReply(language, customerText = '', earlier = [], brie
   let entries;
   try { entries = loadChatEntries(); } catch { return answerFrom([...(maybeUnwell(customerText, said(earlier)) ? [EMERGENCY_BLOCK] : []), HANDOFF_REPLY], lang, true, note); }
   // What can be told without the AI is the same as when its answer cannot be read.
-  return { ...composeChatReply({ raw: '', entries, customerText, earlier }), ...(String(customerText || '').trim() ? {} : answerFrom([HANDOFF_REPLY], lang, true, note, [], false, !brief)), escalate: true, note };
+  return { ...composeChatReply({ raw: '', entries, customerText, earlier }), ...(String(customerText || '').trim() ? {} : answerFrom([HANDOFF_REPLY], lang, true, note, [], false, brief ? STILL_FREE : WHILE_WAITING)), escalate: true, note };
 }
 
 /**
@@ -461,10 +468,12 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
   if (known && dietary && !kept.includes(FOOD_ENTRY) && byId.has(FOOD_ENTRY)) kept.push(FOOD_ENTRY);
   const quote = answers && !danger && (ids.includes(QUOTE_ENTRY) || kept.some(id => sellsOnline(byId.get(id))));
-  // brief = only what was asked (WhatsApp, 2026-12-27). An entry with the booking page in it needs no second one, unless a price was asked. The free
-  // cancellation while somebody waits is for a guest who has a booking or a reason to cancel: every word of either keeps it.
+  // brief = only what was asked (WhatsApp, 2026-12-27). An entry with the booking page in it needs no second one, unless a price was asked. Everybody
+  // who waits for a person still reads until when a cancellation is free, in one sentence; the whole rule with its exceptions where a booking or a
+  // reason shows. Only a question that the manual answers in full, with our team told besides (NEEDS_STAFF), goes without.
   const quoted = quote && !(brief && !ids.includes(QUOTE_ENTRY) && !PRICE.test(text) && kept.some(id => /cocotripkr\.com\//.test(byId.get(id).en)));
-  const deadline = !brief || danger || urgent || here || back || [...said(earlier), text].some(one => OWN_BOOKING.test(one) || MAY_NOT_COME.test(one));
+  const deadline = !brief || danger || urgent || here || back || [...said(earlier), text].some(one => OWN_BOOKING.test(one) || MAY_NOT_COME.test(one)) ? WHILE_WAITING
+    : !kept.length || choice?.status !== 'answer' ? STILL_FREE : null;
 
   const blocks = [
     // The hand-over goes first when a booking page follows: 119 and 112 stand above every link, also for a word no list knows.

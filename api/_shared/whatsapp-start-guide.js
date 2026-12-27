@@ -81,7 +81,7 @@ export const GUIDE = {
 const languageOfSender = sender => (/^(?:82|KR\.)/.test(sender) ? 'ko' : /^(?:81|JP\.)/.test(sender) ? 'ja' : /^(?:86|852|853|886|(?:CN|HK|MO|TW)\.)/.test(sender) ? 'zh' : 'en');
 
 // "担当者" alone has no kana, so it would pass for Chinese.
-const wordsFor = (sender, question) => GUIDE[(/^[^\p{L}]*(?:担当者|有人)[^\p{L}]*$/u.test(question || '') ? 'ja' : question && customerLanguage(question)) || languageOfSender(sender)] || GUIDE.en;
+const wordsFor = (sender, question) => GUIDE[(/^[^\p{L}]*担当者[^\p{L}]*$/u.test(question || '') ? 'ja' : question && customerLanguage(question)) || languageOfSender(sender)] || GUIDE.en;
 const soundsUrgent = question => Boolean(question.trim()) && (inTrouble(question) || soundsHurt(question) || mayWaitForTheDriver(question));
 /** Of several messages the one that asks for something: somebody hurt or in trouble, another urgent one, a request for a person, else the longest text. */
 const oneOf = messages => {

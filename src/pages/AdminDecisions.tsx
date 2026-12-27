@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import type { User } from 'firebase/auth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ShortDecisions } from '@/components/short/ShortDecisions';
+import { surgeName } from '../../api/_shared/error-surge-names.js';
 import { askServer, type Did } from '@/lib/didIt';
 import { useShortView } from '@/lib/shortView';
 
@@ -39,6 +40,9 @@ const TYPE_LABEL: Record<string, string> = {
   ops: '운영',
   general: '일반',
 };
+
+/** 짧게 보기에서만: 코드용 오류 이름을 쉬운 말로. */
+const plainSurge = (item: DecisionItem): DecisionItem => (item.type === 'error-surge' ? { ...item, title: surgeName(item.title), summary: `하루에 여러 번 났어요. ${/(\d+)회/.exec(item.summary)?.[1] ? `그날 ${/(\d+)회/.exec(item.summary)?.[1]}번` : ''}`.trim() } : item);
 
 async function fetchDecisions(user: User): Promise<DecisionItem[]> {
   const idToken = await user.getIdToken();
@@ -216,7 +220,7 @@ export default function AdminDecisions() {
       if (did.ok) setItems((prev) => (prev || []).filter((it) => it.id !== item.id));
       return did;
     };
-    return <ShortDecisions items={items ? others : null} drafts={drafts} words={TYPE_LABEL} loading={loading} error={error} onReload={() => { void reload(); }} onCheck={reload} todos={todos} onDecide={decide} />;
+    return <ShortDecisions items={items ? others.map(plainSurge) : null} drafts={drafts} words={TYPE_LABEL} loading={loading} error={error} onReload={() => { void reload(); }} onCheck={reload} todos={todos} onDecide={decide} />;
   }
 
   return (

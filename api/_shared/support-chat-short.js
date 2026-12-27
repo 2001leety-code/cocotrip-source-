@@ -57,9 +57,9 @@ const FROM_TO = Object.keys(PLACE).flatMap(area => (area === 'busan' ? [['ICN', 
 
 // What may stand beside it. Every other word makes the message more than this one question.
 const PLEASE = "\\b(?:hi|hello|hey|please|thanks?|thank you|there|good (?:morning|afternoon|evening))\\b|안녕하세요|혹시|감사합니다|こんにちは|すみません|ありがとうございます|你好|您好|请问|請問|谢谢|謝謝";
-const HOW_MUCH = new RegExp("\\b(?:how much|what(?:'s| is)?|whats|price|cost|fare|rate)\\b|얼마(?:예요|인가요|에요|입니까|나 하나요|죠)?|가격|요금|いくら(?:ですか|でしょうか)?|料金|値段|多少钱|多少錢|价格|價格|费用|費用", 'iu');
+const HOW_MUCH = new RegExp("\\b(?:how much|price|cost|fare|rate)\\b|얼마(?:예요|인가요|에요|입니까|나 하나요|죠)?|가격|요금|いくら(?:ですか|でしょうか)?|料金|値段|多少钱|多少錢|价格|價格|费用|費用", 'iu');
 const PRICE_WORDS = new RegExp(`${PLEASE}|${HOW_MUCH.source}`
-  + "|\\b(?:is|it|does|do|would|will|be|the|a|an|for|of|you|charge|private|airport|transfer|pick-?up|van|car|ride|one[- ]way|get)\\b"
+  + "|\\b(?:is|it|does|do|would|will|be|the|a|an|for|of|you|charge|what(?:'s)?|whats|private|airport (?:transfer|pick-?up)|transfer|pick-?up|van|car|ride|one[- ]way|get)\\b"
   + '|공항 ?(?:픽업|이동)|픽업|편도|차량|[은는이가요]|인가요|궁금합니다|알려 ?주세요|空港送迎|送迎|片道|の|は|です|ですか|を教えてください|接机|接機|单程|單程|包车|包車|的|是|要|呢|吗', 'giu');
 const RULE = new RegExp("\\b(?:cancell?ation|refund|cancell?ation and refund)s? (?:policy|policies|rules?|terms)\\b|(?:취소|환불|취소 ?(?:및|와|·|\\/)? ?환불) ?(?:규정|정책|규칙)|(?:キャンセル|返金)(?:ポリシー|規定|ルール)|(?:取消|退款|取消和退款)(?:政策|规则|規則|规定|規定)", 'giu');
 const RULE_WORDS = new RegExp(`${PLEASE}|\\b(?:what(?:'s| is| are)?|whats|your|the|tell me|about|can you|could you|explain|do you have|a|and|how does|work|i|want to|know)\\b|어떻게 ?(?:되나요|돼요|되죠)|알려 ?주세요|궁금(?:합니다|해요)|[이은을가]|뭐예요|무엇인가요|を?教えてください|について|は|を|何ですか|どうなって(?:いますか|ますか)|ですか|是什么|是什麼|是怎样的|怎么样|的|你们|您们|貴社|の`, 'giu');
@@ -81,7 +81,7 @@ function routePrice(text) {
   return price ? [price, BOOK_CHARTER] : null;
 }
 
-/** @returns {Array<{ en: string, ko: string, ja: string, zh: string }>|null} the whole short answer, or null = this message keeps the long one */
+/** @returns {Array<{ en: string, ko: string, ja: string, zh: string }>|null} the whole short answer, or null = this message keeps the long one. Only CANCEL_SHORT speaks of our team. */
 export function plainAnswer(question) {
   const text = String(question || '').normalize('NFKC').replace(/[\u2018\u2019\u0060]/g, "'").trim();
   // Two lines are two messages, and two question marks two questions.

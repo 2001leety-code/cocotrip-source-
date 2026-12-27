@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decideAnswer } from '../../api/_shared/auto-reply-center.js';
 import { loadInquiryPricingSpec } from '../../api/_shared/inquiry-quote.js';
 import { CANCEL_SHORT, plainAnswer } from '../../api/_shared/support-chat-short.js';
-import { loadChatEntries, WHILE_WAITING } from '../../api/_shared/support-chat.js';
+import { loadChatEntries, STILL_FREE, WHILE_WAITING } from '../../api/_shared/support-chat.js';
 import { HELD_PRICES } from '../../api/_shared/support-manual-prices.js';
 import { buildWhatsAppDraftFacts } from '../../api/_shared/whatsapp-draft-facts.js';
 
@@ -26,6 +26,7 @@ describe('the only two short answers', () => {
     expect(answer.reply).toContain(`${loadInquiryPricingSpec().extra_charges.night_surcharge_percent}%`);
     expect(answer.korean).toContain(won(key));
     expect(answer.reply.length).toBeLessThan(420);
+    expect(answer.undelivered).toBe('');
     expect(answer).toMatchObject({ escalate: true, reason: 'quote' });
   });
   it.each(["What's your cancellation policy?", '취소 규정이 어떻게 되나요?', 'キャンセルポリシーを教えてください', '取消政策是什么？'])('what the rule is: %s', question => {
@@ -39,7 +40,7 @@ describe('the only two short answers', () => {
     'How much from Incheon airport to Seoul?', 'How much from Myeongdong to Incheon airport?', 'How much is it from Incheon airport to Itaewon?', 'How much from Incheon airport to Myeongdong for 9 people?',
     'How much from Incheon Airport to Yongsan for 4 people 5 people', 'How much from Incheon airport to Myeongdong at 2am?', 'How much from Gimpo airport to Myeongdong?', 'How much from Incheon airport to Sokcho?',
     'How much from Jeju airport to Jeju city?', 'How much from Incheon airport to Myeongdong round trip?', 'How much from Incheon airport to Myeongdong and Gangnam?', 'How much is a taxi from Incheon airport to Myeongdong?',
-    'How much from Incheon airport to Myeongdong with 8 bags', 'How much is the airport pickup?', 'How much from Incheon airport to Myeongdong per person?', 'How much from Incheon airport to Busan Haeundae',
+    'How much from Incheon airport to Myeongdong with 8 bags', 'How much is the airport pickup?', 'What car for 4 people from ICN to Hongdae?', 'How much from Incheon Airport to Busan Airport?', 'How much from Incheon airport to Myeongdong per person?', 'How much from Incheon airport to Busan Haeundae',
     'How much from Incheon airport to Myeongdong? My son is missing', 'How much from Incheon airport to Myeongdong\nand to Sokcho?', '인천공항에서 명동까지 버스 얼마예요?', '인천공항에서 강남역까지 얼마예요?', '仁川空港から明洞まで21時でいくら',
     'What is your cancellation policy if my flight is cancelled', "What's your cancellation policy? My mom is ill", "what's your cancellation policy? if I cancel 2 days before do I get the full refund", 'Can I cancel?', 'Refund policy for tax free shopping', '환불해 주세요', '',
   ])('one word more and the long answer stays: %s', question => { expect(plainAnswer(question)).toBeNull(); });
@@ -54,13 +55,19 @@ describe('the only two short answers', () => {
 });
 
 describe('every other answer keeps its words, without what nobody asked for', () => {
-  it('the cancellation deadline is for a guest who may have a booking or may not come', async () => {
+  it.each([['내일 투어에 못 갑니다', 'ko'], ['내일 투어 참석이 어려울 것 같아요', 'ko'], ["I can't attend tomorrow's tour.", 'en'], ['明日のツアーに参加できません', 'ja'], ['明天不能参加了', 'zh'], ['Something came up', 'en']] as const)(
+    'whoever waits for a person reads until when a cancellation is free, whatever the words: %s', async (question, lang) => {
+      const { reply } = await ask(question, 'none', { status: 'handoff', lang });
+      expect(reply.includes(STILL_FREE[lang]) || reply.includes(WHILE_WAITING[lang]), reply).toBe(true);
+    });
+  it('the whole rule with its exceptions is for a guest who may have a booking or may not come, one sentence for the rest', async () => {
     const none = await ask('Is there a guide who speaks Thai?', 'none', { status: 'handoff' });
     expect(none.reply).not.toContain(WHILE_WAITING.en);
+    expect(none.reply).toContain(STILL_FREE.en);
     expect(none.reply).toMatch(/119.*112/);
     expect(none.escalate).toBe(true);
     for (const question of ['I booked a tour. Is there a guide who speaks Thai?', 'We may be late, is there a guide who speaks Thai?', 'Can our driver speak Thai?', 'There is a typhoon, is there a guide?']) {
-      expect((await ask(question, 'none', { status: 'handoff' })).reply, question).toContain('24 hours');
+      expect((await ask(question, 'none', { status: 'handoff' })).reply, question).toContain(WHILE_WAITING.en);
     }
     expect((await ask('And in Thai?', 'none', { status: 'handoff', earlier: ['I booked a tour'] })).reply).toContain(WHILE_WAITING.en);
     expect((await ask('Is there a guide who speaks Thai?', 'none', { status: 'handoff', short: false })).reply).toContain(WHILE_WAITING.en);

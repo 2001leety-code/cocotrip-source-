@@ -13,7 +13,7 @@ import {
 import { AUTO_INTRO, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
 import { whatsappAutoReplyWatch } from '../../api/_crons/inquiry-response-sweep.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from '../../api/_shared/external-inbox-reply-workflow.js';
-import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, ON_THE_SPOT_REST, SHOP_TAX, SHORT_DEADLINE, WHILE_WAITING, WRONG_CHARGE } from '../../api/_shared/support-chat.js';
+import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, ON_THE_SPOT_REST, SHOP_TAX, SHORT_DEADLINE, STILL_FREE, WHILE_WAITING, WRONG_CHARGE } from '../../api/_shared/support-chat.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { RUNTIME_FLAG_KEYS } from '../../api/_shared/runtime-flags.js';
 import { sessionDocId, SESSION_DURATION_MS } from '../../api/_shared/whatsapp-support-sessions.js';
@@ -658,7 +658,7 @@ describe('what a person must decide', () => {
   it('when the alert did not go out, the guest is not told that the team will answer', async () => {
     const context = setup({ model: pick('handoff', 'en', 'none'), alertOk: false });
     await context.ask('Can you give me a discount?');
-    expect(context.sent[0].text).toBe(`${chatFailureReply('en').undelivered.split('\n\n')[0]}\n\n${AUTO_INTRO.en}`);
+    expect(context.sent[0].text).toBe(`${chatFailureReply('en').undelivered.split('\n\n')[0]}\n\n${STILL_FREE.en}\n\n${AUTO_INTRO.en}`);
     expect(context.sent[0].text).not.toContain('Our team will check');
     expect(context.rows()[0].textKo).toContain(chatFailureReply('ko').undelivered.split('\n\n')[0]);
     // The team hears it later, once, and the guest's reply stays as it is.
@@ -874,7 +874,7 @@ describe('what a person must decide', () => {
     const context = setup();
     await context.ask('HUMAN');
     expect(context.deps.createModel).not.toHaveBeenCalled();
-    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.en}\n\n${AUTO_INTRO.en}`);
+    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.en}\n\n${STILL_FREE.en}\n\n${AUTO_INTRO.en}`);
     expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.person);
     await context.ask('Is there WiFi in the van?');
     expect(context.sent).toHaveLength(1);
@@ -891,7 +891,7 @@ describe('what a person must decide', () => {
   it('answers in the language of the request, also when it is one word', async () => {
     const context = setup();
     await context.ask('担当者');
-    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.ja}\n\n${AUTO_INTRO.ja}`);
+    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.ja}\n\n${STILL_FREE.ja}\n\n${AUTO_INTRO.ja}`);
   });
   it('a photo or a voice message: asks for words and tells the operator', async () => {
     const context = setup();

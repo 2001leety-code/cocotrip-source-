@@ -186,6 +186,10 @@ describe('who hears what', () => {
       expect(buildStartGuide({ sender: { en: '1', ko: '82', ja: '81', zh: '86' }[lang], text }).text).toContain(GUIDE[lang].person);
       expect(GUIDE[lang].person).toMatch(/10:00/);
     }
+    // The guide's own words ("사람과 말하려면"), as guests write them back.
+    for (const text of ['사람과 말하고 싶어요', '담당자와 말씀 나누고 싶어요', '사람이랑 말할 수 있나요?']) expect(buildStartGuide({ sender: '82', text }).text, text).toContain(GUIDE.ko.person);
+    for (const text of ['가이드가 영어로 말하나요?', '기사님께 말하면 되나요?', '세 사람과 말하고 싶은 개']) expect(buildStartGuide({ sender: '82', text }).text, text).not.toContain(GUIDE.ko.person);
+    expect(buildStartGuide({ sender: '86', text: '有人？' }).text).toContain(GUIDE.zh.person);
     const chat = setup();
     await chat.say('HUMAN');
     expect(chat.alerts).toEqual([]);

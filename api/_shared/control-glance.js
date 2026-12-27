@@ -12,16 +12,18 @@
  * 응답에 손님 이름·메일·전화번호를 넣지 않는다. 시험 예약은 세지 않고 몇 건을 뺐는지만 말한다.
  */
 import { aggregateAdminSales } from './adminSalesAggregate.js';
-import { kstDayStartMs, toMillis } from './adminAiOpsAggregate.js';
+import { isStuckRetry, kstDayStartMs, toMillis } from './adminAiOpsAggregate.js';
 import { isAdminBypassBooking } from './admin-bypass-detector.js';
 import { isKnownTestBooking } from './booking-test-flags.js';
 import { cronHealth } from './cron-heartbeat.js';
 import { DISPATCH_ANSWER_MS, dispatchState } from './dispatch-state.js';
+import { surgeName } from './error-surge-names.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KST_MS = 9 * 60 * 60 * 1000;
 const RETRY_LIMIT = 5; // api/_crons/*-retry-sweep.js MAX_ATTEMPTS
 const RETRY_NAMES = { processor_retry: '예약 뒤처리', email_retry: '손님 메일', planner_retry: 'AI 일정' };
+const RETRY_ROWS = { processor_retry: 'pending_processor_retries', email_retry: 'pending_email_retries', planner_retry: 'pending_ai_planner_retries' };
 const CLOSED = new Set(['canceled', 'cancelled', 'refunded', 'rejected', 'failed']);
 
 export const DECIDE_KINDS = Object.freeze(['driver', 'refund', 'money', 'answer', 'quote']);
@@ -136,6 +138,8 @@ export function buildGlance({ nowMs, workItems, reservations, summary, docs, fai
 
   const out = { decide: [], troubles: [], retrying: [], notices: [] };
   let tests = 0;
+  let stuckTests = 0;
+  const surges = [];
   for (const item of workItems) {
     const data = raw.get(item.workItemId) || {};
     if (item.type === 'reservation' && isTestRow(item.sourceRecordId, data)) { tests += 1; continue; }
@@ -153,11 +157,16 @@ export function buildGlance({ nowMs, workItems, reservations, summary, docs, fai
       });
     } else if (place === 'retrying') {
       if (item.type !== 'automation') continue; // 같은 일이 아래 자동 처리 한 줄로 이미 나온다
-      const source = { processor_retry: 'pending_processor_retries', email_retry: 'pending_email_retries', planner_retry: 'pending_ai_planner_retries' }[item.sourceSystem];
+      const source = RETRY_ROWS[item.sourceSystem];
       const tries = rows(source).filter((row) => row.data.status === 'pending').map((row) => Number(row.data.attempts) || 0);
       out.retrying.push({ ...base, label: RETRY_NAMES[item.sourceSystem] || item.title, count: tries.length, tried: Math.min(RETRY_LIMIT, Math.max(0, ...tries)), limit: RETRY_LIMIT });
     } else if (place === 'trouble') {
+      // 시험 예약에서 멈춘 것뿐이면 못 끝낸 일이 아니다. 하나라도 진짜이거나 모르면 그대로 알린다.
+      const stuck = item.type === 'automation' ? rows(RETRY_ROWS[item.sourceSystem]).filter((row) => isStuckRetry(row.data, nowMs)) : [];
+      if (stuck.length && stuck.every((row) => isTestRow(row.id, row.data))) { stuckTests += stuck.length; continue; }
       out.troubles.push({ ...base, label: item.type === 'automation' ? RETRY_NAMES[item.sourceSystem] || '자동 처리' : text(data.title) || '예약 뒤처리', detail: item.type === 'automation' ? '여러 번 해 봤지만 안 됐어요. 눌러서 확인해 주세요.' : text(data.summary).slice(0, 120), count: 1 });
+    } else if (item.type === 'decision' && text(data.type) === 'error-surge') {
+      surges.push({ ...base, name: surgeName(data.title), at: toMillis(data.createdAtMs || data.createdAt) });
     } else if (item.type === 'decision') {
       out.notices.push({ ...base, label: text(data.title) || '알림', detail: text(data.summary).slice(0, 120) });
     }
@@ -169,6 +178,13 @@ export function buildGlance({ nowMs, workItems, reservations, summary, docs, fai
 
   const oldClaims = workItems.filter((item) => item.sourceSystem === 'pending_free_claims').length;
   if (oldClaims) out.notices.push({ id: 'old-claims', link: '/admin/claims?tab=claims', label: `예전 무료 플랜 신청 ${oldClaims}건`, detail: '새 신청은 받지 않아요. 답하지 않아도 됩니다.', ageHours: 0 });
+  if (surges.length) {
+    const names = [...new Set(surges.map((item) => item.name))];
+    const lastMs = Math.max(...surges.map((item) => item.at));
+    const last = lastMs > 0 ? new Date(lastMs + KST_MS) : null;
+    out.notices.push({ id: 'error-surge', link: surges[0].link, label: `같은 오류가 하루에 여러 번 난 것 ${surges.length}가지`, detail: `${last ? `마지막은 ${last.getUTCMonth() + 1}월 ${last.getUTCDate()}일. ` : ''}${names.join(', ')}`, ageHours: Math.min(...surges.map((item) => item.ageHours)) });
+  }
+  if (stuckTests) out.notices.push({ id: 'stuck-tests', link: '/admin/reconciliation', label: `시험 예약에서 멈춘 뒤처리 ${stuckTests}건은 빼고 세었어요`, detail: '', ageHours: 0 });
   if (tests) out.notices.push({ id: 'tests', link: '/admin/all-bookings', label: `시험 예약 ${tests}건은 빼고 세었어요`, detail: '', ageHours: 0 });
 
   const cron = cronHealth(failed.has('cron_heartbeats') ? null : rows('cron_heartbeats'), { enabled: heartbeatOn, nowMs });

@@ -184,9 +184,9 @@ export function stateLine(data: GlanceData): { tone: StateTone; text: string } {
   if (data.unread.length) return { tone: 'warn', text: `못 읽은 자료가 ${data.unread.length}가지 있어요. 빠진 것이 있을 수 있어요` };
   const stopped = data.troubles.length + data.cron.troubles.length;
   if (stopped) return { tone: 'warn', text: `사이트가 못 끝낸 일이 ${stopped}개 있어요` };
+  if (data.retrying.length) return { tone: 'work', text: `사이트가 다시 해 보는 일이 ${data.retrying.length}가지 있어요` };
   if (data.cron.status === 'unknown') return { tone: 'quiet', text: '자동 작업이 잘 도는지 아직 확인하지 못했어요' };
   if (data.cron.status === 'off') return { tone: 'quiet', text: '자동 작업 기록은 아직 켜지 않았어요' };
-  if (data.retrying.length) return { tone: 'work', text: `사이트가 다시 해 보는 일이 ${data.retrying.length}가지 있어요` };
   return { tone: 'ok', text: '나머지는 사이트가 알아서 하고 있어요' };
 }
 

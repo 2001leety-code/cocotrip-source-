@@ -133,6 +133,29 @@ describe('buildGlance', () => {
     expect(glance.notices.map((line: { label: string }) => line.label)).toEqual(['시험 예약 1건은 빼고 세었어요']);
   });
 
+  it('시험 예약에서만 멈춘 뒤처리는 못 끝낸 일이 아니고, 진짜가 하나라도 섞이면 알린다', () => {
+    const item = work({ type: 'automation', sourceSystem: 'processor_retry', sourceRecordId: 'q', status: 'attention' });
+    const test1 = { id: 'A__L0', data: { status: 'manual-intervention', createdAt: '2026-06-02T00:00:00Z' } };
+    const test2 = { id: 'ADMIN-BYPASS-1', data: { status: 'permanent-failure' } };
+    const real = { id: 'B', data: { status: 'manual-intervention', createdAt: '2026-12-20T00:00:00Z' } };
+    const unknown = { id: 'C', data: { status: 'manual-intervention' } };
+    const of = (list: unknown[]) => build({ workItems: [item], docs: { pending_processor_retries: list } });
+    expect(of([test1, test2]).troubles).toHaveLength(0);
+    expect(of([test1, test2]).notices.map((line: { label: string }) => line.label)).toEqual(['시험 예약에서 멈춘 뒤처리 2건은 빼고 세었어요']);
+    expect(of([test1, real]).troubles).toHaveLength(1);
+    expect(of([test1, unknown]).troubles).toHaveLength(1);
+    expect(of([]).troubles).toHaveLength(1);
+  });
+
+  it('여러 번 난 오류는 한 줄로 모으고 코드용 이름을 보이지 않는다', () => {
+    const card = (id: string, key: string, at: string) => ({ id, data: { type: 'error-surge', title: `에러 폭증 — ${key}`, summary: `${key} 5회 (임계 4)`, createdAtMs: Date.parse(at) } });
+    const rowsOf = [card('1', 'push-vapid-auth-failed', '2026-09-14T00:00:00Z'), card('2', 'pdf-capture-cutoff:critical:unknown', '2026-08-10T00:00:00Z'), card('3', 'brand-new-key', '2026-12-11T23:45:00Z')];
+    const glance = build({ workItems: rowsOf.map((row) => work({ type: 'decision', sourceSystem: 'decision_queue', sourceRecordId: row.id })), docs: { decision_queue: rowsOf } });
+    expect(glance.notices).toHaveLength(1);
+    expect(glance.notices[0].label).toBe('같은 오류가 하루에 여러 번 난 것 3가지');
+    expect(glance.notices[0].detail).toBe('마지막은 12월 12일. 폰 알림을 못 보냄, 손님 플랜 PDF 가 잘림, 이름을 모르는 오류');
+  });
+
   it('예전 무료 신청은 여러 건이어도 알아 둘 일 한 줄', () => {
     const claim = (id: string) => work({ type: 'inquiry', sourceSystem: 'pending_free_claims', sourceRecordId: id });
     const glance = build({ workItems: [claim('1'), claim('2')] });
@@ -214,6 +237,10 @@ describe("'사이트가 알아서' 는 사실일 때만", () => {
     const state = stateLine(glance(over));
     expect(state.tone).toBe(tone);
     expect(state.text).not.toContain('알아서');
+  });
+  it.each(['off', 'unknown'] as const)('자동 작업 기록이 %s 이어도, 다시 하는 중인 일은 눌러서 볼 수 있게 먼저 말한다', (status) => {
+    const state = stateLine(glance({ cron: { ...cron, status }, retrying: [{ ...line, count: 1, tried: 1, limit: 5 }] }));
+    expect(state).toEqual({ tone: 'work', text: '사이트가 다시 해 보는 일이 1가지 있어요' });
   });
 });
 
