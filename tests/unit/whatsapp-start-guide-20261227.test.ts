@@ -181,6 +181,24 @@ describe('who hears what', () => {
     }
     expect(GUIDE.ko.hello).toContain('CocoTrip AI 상담이에요');
   });
+  it('HUMAN before the tap: the guide says what the tap does, and after it a person is called', async () => {
+    for (const [text, lang] of [['HUMAN', 'en'], ['담당자', 'ko'], ['担当者', 'ja'], ['人工', 'zh']] as const) {
+      expect(buildStartGuide({ sender: { en: '1', ko: '82', ja: '81', zh: '86' }[lang], text }).text).toContain(GUIDE[lang].person);
+      expect(GUIDE[lang].person).toMatch(/10:00/);
+    }
+    const chat = setup();
+    await chat.say('HUMAN');
+    expect(chat.alerts).toEqual([]);
+    await chat.tap(chat.guides[0].button.id);
+    expect(chat.alerts).toHaveLength(1);
+    expect(chat.alerts[0]).toContain('사람과 이야기하고 싶어');
+  });
+  it('somebody hurt goes into the button before somebody who looks for the driver', async () => {
+    const chat = setup();
+    await chat.post({ type: 'text', text: { body: 'Where is our driver? We are at the hotel lobby' } }, { type: 'text', text: { body: 'My husband fell and is bleeding' } });
+    expect(chat.guides).toHaveLength(1);
+    expect(chat.guides[0].button.id).toBe(startButton('My husband fell and is bleeding').id);
+  });
   it('stays silent for STOP, a reaction, an excluded contact and an open chat', async () => {
     const chat = setup();
     await chat.say('STOP');

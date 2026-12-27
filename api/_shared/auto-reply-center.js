@@ -77,9 +77,9 @@ export const WANTS_PERSON = new RegExp([
 
 /** "Are you a bot?", "Am I talking to a real person?": a question about who answers, and no request for a person. */
 const ASKS_IF_AI = new RegExp([
-  "\\b(?:are|r) (?:you|u)(?: (?:an?|the|real|really|just|actually|even|guys))* (?:bots?|chatbots?|robots?|ai|a\\.i\\.|machines?|humans?|person|people|automated|real)(?! (?:guide|driver))\\b|\\bis (?:this|it|that)(?: (?:an?|the|real|really|just|actually))* (?:bot|chatbot|robot|ai|a\\.i\\.|machine|human|person|automated|automatic)(?! (?:guide|driver))\\b",
+  "\\b(?:are|r) (?:you|u)(?: (?:an?|the|real|really|just|actually|even|guys))* (?:bots?|chatbots?|robots?|ai|a\\.i\\.|machines?|humans?|person|people|automated|real)(?! (?:guide|driver))\\b(?: or (?:an? )?(?:real |actual |live )?(?:bot|robot|ai|machine|human|person)\\b)?|\\bis (?:this|it|that)(?: (?:an?|the|real|really|just|actually))* (?:bot|chatbot|robot|ai|a\\.i\\.|machine|human|person|automated|automatic)(?! (?:guide|driver))\\b(?: or (?:an? )?(?:real |actual |live )?(?:bot|robot|ai|machine|human|person)\\b)?",
   "\\bam i (?:really |actually )?(?:talking|speaking|chatting|texting|writing)(?: here)? (?:to|with) (?:an? |the )?(?:real |live |actual )?(?:bot|chatbot|robot|ai|machine|human|person|someone real)\\b(?: or (?:an? )?(?:real )?(?:bot|robot|ai|machine|human|person)\\b)?|\\b(?:bot|robot|ai|machine) or (?:an? )?(?:real )?(?:human|person)\\b|\\b(?:human|person) or (?:an? )?(?:bot|robot|ai|machine)\\b",
-  '(?:^|[.!?~\\n]) ?(?:(?:안녕하세요|혹시|지금|여기|이거|이건|거기|그쪽|저기요?|답(?:하|해)[가-힣 ]{0,6}(?:분|게|건|거)[은는이]?)[.!~, ]*)*(?:진짜 |실제 )?(?:봇|로봇|ai|에이아이|챗봇|기계|사람|자동 ?답장)(?:이세요|이에요|예요|이신가요|인가요|이야|야|입니까|이 ?맞[가-힣]*|맞[가-힣]*)',
+  '(?:^|[.!?~\\n]) ?(?:(?:안녕하세요|혹시|지금|여기|이거|이건|거기|그쪽|저기요?|답(?:하|해)[가-힣 ]{0,6}(?:분|게|건|거)[은는이]?)[.!~, ]*)*(?:진짜 |실제 )?(?:봇|로봇|ai|에이아이|챗봇|기계|사람|자동 ?답장)(?:이세요|이에요|예요|이신가요|인가요|이야|야|입니까| ?(?:이 ?|게 ?)?맞(?:나요|으신가요|으세요|으시죠|죠|습니까|아요(?= ?[?？])|아(?= ?[?？])))',
   '(?:AI|ボット|ロボット|人間|自動(?:返信|応答)|(?<![\\d何一二三四五六七八九十])人)(?:さん)?(?:です|でしょう|なの|の方です)か?',
   '(?:你|您|这|這)(?:们|們)?(?:是不是|是)(?:一个|一個|个|個)?(?:真人|人工|机器人|機器人|AI|人)(?:客服)?(?:吗|嗎|(?:还是|還是)(?:真人|人工|机器人|機器人|AI|人)|(?=[?？]))',
 ].join('|'), 'giu');
@@ -237,7 +237,8 @@ const handover = language => {
  */
 export async function decideAnswer(turn, input) {
   const rest = withoutAskingWho(turn.question);
-  if (rest === turn.question) return answerQuestion(turn, input);
+  // Somebody hurt or in trouble comes before the question who answers, whatever else the words may be.
+  if (rest === turn.question || soundsHurt(turn.question, turn.earlier) || inTrouble(turn.question)) return answerQuestion(turn, input);
   // Whoever asks gets the truth first, and then the answer to the rest of the message.
   const more = turn.nonText || turn.wantsPerson || turn.today || /\p{L}|\p{N}/u.test(rest.replace(ONLY_A_GREETING, ' ')) ? await answerQuestion({ ...turn, question: rest.trim() || turn.question }, input) : null;
   const own = customerLanguage(turn.question);
