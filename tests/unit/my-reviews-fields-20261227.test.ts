@@ -27,6 +27,7 @@ describe('후기 응답에 담기는 칸', () => {
     const res = await call(action);
     expect(res.status).toBe(200);
     expect(Object.keys(JSON.parse(res.body).data.reviews[0]).sort()).toEqual(keys);
+    expect(JSON.parse(res.body).data.reviews[0]).toMatchObject({ id: 'r1', targetId: 'fake-plan', photos: ['p1'], createdAt: 1000 });
     for (const hidden of ['fake-reader', 'fake reason', 'fake-owner@example.com', 'Fake Driver', 'fake-booking']) expect(res.body).not.toContain(hidden);
   });
 });
