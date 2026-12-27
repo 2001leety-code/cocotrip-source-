@@ -20,6 +20,7 @@ import { ShortDecisions } from '@/components/short/ShortDecisions';
 import { ShortMonth } from '@/components/short/ShortMonth';
 import { ShortMenu } from '@/components/short/ShortMenu';
 import { regionName } from '@/lib/regionName';
+import { forgetReplyKorean } from '@/lib/replyKorean';
 import type { PlanDetail } from '@/pages/AdminPlans';
 import type { ReportedReview } from '@/pages/AdminReviews';
 
@@ -292,6 +293,19 @@ describe('후기, 번역, 결정할 일', () => {
     press('숨기기');
     await stamped('숨김');
     expect(onDecide.mock.calls).toEqual([[review, 'hide']]);
+  });
+  it('한국어로 먼저 보기가 켜져 있어도, 처리방침에 없는 후기 글은 번역 AI 로 보내지 않는다', async () => {
+    const calls: Array<string | undefined> = [];
+    forgetReplyKorean();
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => { calls.push(init?.method); return new Response(JSON.stringify({ ok: true, data: { enabled: true, korean: ['번역'] } }), { status: 200 }); }));
+    try {
+      show(<ShortReviewGate reviews={[{ ...review, id: 'r8' }]} loading={false} error={null} filter="reported" onFilter={() => undefined} onReload={() => undefined} onCheck={async () => true} onDecide={yes} token={async () => 't'} />);
+      fireEvent.click(screen.getByRole('button', { name: /Bad words/ }));
+      await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+      await new Promise((done) => setTimeout(done, 300));
+      expect(calls).not.toContain('POST');
+      expect(sheet().textContent).toContain('Bad words');
+    } finally { vi.unstubAllGlobals(); forgetReplyKorean(); }
   });
   it('숨기기를 누르면 그 단추가 "적는 중"이 되고, 그대로 두기는 제 이름으로 남는다', async () => {
     let end: (did: { ok: boolean }) => void = () => undefined;

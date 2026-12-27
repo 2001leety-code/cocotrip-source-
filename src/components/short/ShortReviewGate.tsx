@@ -19,8 +19,11 @@ const EMPTY: Record<Filter, string> = { reported: '신고된 후기가 없어요
 const WHY: Record<string, string> = { spam: '광고 같음', offensive: '기분 나쁜 말', inappropriate: '맞지 않는 글', fake: '가짜 같음', other: '그 밖' };
 const about = (review: ReportedReview) => (review.targetType === 'plan' ? 'AI 플랜' : review.targetType === 'driver' ? '기사님' : productName(review.targetId));
 
+/** 처리방침의 '번역' 목록에 후기는 아직 없다(문의, 상담, 커뮤니티 글만 있다). 새 처리방침에 적혀 사이트에 올라간 뒤에 true 로 바꾼다. */
+const REVIEWS_IN_POLICY: boolean = false;
+
 function Words({ text, token }: { text: string; token: TokenSource | null }) {
-  const on = useReplyKoreanEnabled(token);
+  const on = useReplyKoreanEnabled(token) && REVIEWS_IN_POLICY;
   const texts = useMemo(() => [text], [text]);
   const { of, retry } = useKorean(texts, on ? token : null);
   return on ? <KoreanFirst text={text} meaning={of(text)} onRetry={retry} className="cs-say whitespace-pre-wrap break-words" /> : <p className="cs-say whitespace-pre-wrap break-words">{text}</p>;
