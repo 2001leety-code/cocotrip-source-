@@ -331,6 +331,8 @@ function withoutPromises(blocks, lang) {
     // Our rule goes, with its exceptions that a person decides. The one line that is true for everybody stays: the deadline.
     if (block.id === 'CXL-1') return [OWN_CANCEL[lang]];
     if (block === GIVE_BACK) return [block[lang].split('\n').filter(line => !TEAM[lang].test(line)).join('\n')];
+    // Nobody was told, so the driver is the one who can still help: that sentence stays. The rest of the block speaks of our team.
+    if (block === ON_THE_SPOT_REST) return [DRIVER_IF_WAITING[lang]];
     return KEEP_SAFETY.has(block.id) ? [sentences(block[lang]).filter(part => !TEAM[lang].test(part)).join('').trim()] : [];
   });
 }

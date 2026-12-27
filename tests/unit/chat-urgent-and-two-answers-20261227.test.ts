@@ -42,6 +42,13 @@ describe('a fire, a missing person or a threat in the chat of the site', () => {
     }
   });
 
+  it.each([["We can't find our driver", 'en'], ['기사님이 안 보여요', 'ko'], ['ドライバーさんが見つかりません', 'ja'], ['找不到司机', 'zh']] as const)('tells that guest to contact the driver also when nobody of our team could be told: %s', (question, lang) => {
+    const { undelivered } = chat(question, `status=handoff | lang=${lang} | money=no | entries=none`);
+    expect(undelivered).toContain(DRIVER_IF_WAITING[lang]);
+    expect(undelivered).toMatch(/119/);
+    expect(undelivered).not.toContain(ON_THE_SPOT_REST[lang]);
+  });
+
   it('is no question that the manual lacks', () => {
     expect(chat('my son is missing', picks[2]).gap).toBe(false);
     expect(chat('Do you have a tour to Jeonju?', picks[2]).gap).toBe(true);
