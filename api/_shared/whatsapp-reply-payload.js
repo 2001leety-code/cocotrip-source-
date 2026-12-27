@@ -32,6 +32,18 @@ export function buildWhatsAppReplyPayload({ recipient, providerMessageId, text }
     context: { message_id: providerMessageId }, type: 'text', text: { preview_url: false, body: text } };
 }
 
+/** The fixed guide of whatsapp-start-guide.js, with its one start button, or the short line after a START. Syntax only, as above. */
+export function buildWhatsAppGuidePayload({ recipient, providerMessageId, text, button, footer } = {}) {
+  const payload = buildWhatsAppReplyPayload({ recipient, providerMessageId, text });
+  if (!button) return payload;
+  // Meta's limits: body 1,024, footer 60, title 20, id 256 characters.
+  if (text.length > 1024 || typeof footer !== 'string' || !footer || footer.length > 60 || typeof button.title !== 'string' || !button.title
+    || button.title.length > 20 || typeof button.id !== 'string' || !button.id || button.id.length > 256) throw new Error('REPLY_CONTENT_INVALID');
+  const { text: _text, ...rest } = payload;
+  return { ...rest, type: 'interactive', interactive: { type: 'button', body: { text }, footer: { text: footer },
+    action: { buttons: [{ type: 'reply', reply: { id: button.id, title: button.title } }] } } };
+}
+
 /** A matched Graph API response proves acceptance, NOT delivery to the customer's phone. */
 export function normalizeWhatsAppSendReceipt({ httpStatus, data, expectedRecipient } = {}) {
   const unknown = () => ({ status: 'outcome_unknown' });

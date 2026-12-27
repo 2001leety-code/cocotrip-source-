@@ -1,6 +1,6 @@
 import { readWhatsAppInboxConfig } from './whatsapp-inbox.js';
 import { prepareApprovedExternalInboxReply } from './external-inbox-reply-policy.js';
-import { buildWhatsAppReplyPayload, normalizeWhatsAppSendReceipt } from './whatsapp-reply-payload.js';
+import { buildWhatsAppGuidePayload, buildWhatsAppReplyPayload, normalizeWhatsAppSendReceipt } from './whatsapp-reply-payload.js';
 
 const PREFIX = 'WHATSAPP_REPLY_';
 const GRAPH_VERSION = 'v26.0';
@@ -54,6 +54,32 @@ async function logRefusal(response) {
   console.warn(`[WA_REPLY] provider refused http=${response.status} code=${digits(error?.code)} subcode=${digits(error?.error_subcode)}`);
 }
 
+async function post({ env, fetchImpl, accountId, body, signal, recipient }) {
+  const response = await fetchImpl(`https://graph.facebook.com/${GRAPH_VERSION}/${accountId}/messages`, {
+    method: 'POST', headers: { Authorization: `Bearer ${value(env, 'ACCESS_TOKEN')}`, 'Content-Type': 'application/json' },
+    body, signal, redirect: 'error', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
+  });
+  if (!response.ok) { await logRefusal(response); return unknown(); }
+  return normalizeWhatsAppSendReceipt({ httpStatus: response.status, data: await limitedJson(response), expectedRecipient: recipient });
+}
+
+/**
+ * The fixed guide to a guest whose consultation is not open (whatsapp-start-guide.js). There is no stored message and no session to check it
+ * against, so only that file may call this, with its own words, for a message that has just come in with Meta's signature. One try.
+ */
+export function createWhatsAppGuideSender({ env = process.env, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
+  return async guide => {
+    let attempted = false;
+    try {
+      const config = readWhatsAppReplyConfig(env, readWhatsAppInboxConfig(env, now()));
+      if (!config.dispatchEnabled) return notAttempted();
+      const body = JSON.stringify(buildWhatsAppGuidePayload(guide));
+      attempted = true;
+      return await post({ env, fetchImpl, accountId: config.accountId, body, signal: AbortSignal.timeout(8000), recipient: guide.recipient });
+    } catch { return attempted ? unknown() : notAttempted(); }
+  };
+}
+
 /** Only the durable, authenticated human-approval workflow may invoke this adapter. */
 export function createWhatsAppReplySender({ env = process.env, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
   return async ({ envelope, text, attemptId, authorizationExpiresAtMs, signal } = {}) => {
@@ -83,13 +109,7 @@ export function createWhatsAppReplySender({ env = process.env, fetchImpl = globa
       timer = setTimeout(onAbort, Math.min(8000, authorizationExpiresAtMs - at));
       // No configurable hostname, redirect, template, attachment, automatic retry or client-supplied recipient.
       attempted = true;
-      const response = await fetchImpl(`https://graph.facebook.com/${GRAPH_VERSION}/${config.accountId}/messages`, {
-        method: 'POST', headers: { Authorization: `Bearer ${value(env, 'ACCESS_TOKEN')}`, 'Content-Type': 'application/json' },
-        body, signal: controller.signal, redirect: 'error', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
-      });
-      if (!response.ok) { await logRefusal(response); return unknown(); }
-      return normalizeWhatsAppSendReceipt({ httpStatus: response.status, data: await limitedJson(response),
-        expectedRecipient: envelope.recipient });
+      return await post({ env, fetchImpl, accountId: config.accountId, body, signal: controller.signal, recipient: envelope.recipient });
     } catch { return attempted ? unknown() : notAttempted(); }
     finally { clearTimeout(timer); signal?.removeEventListener?.('abort', onAbort); }
   };

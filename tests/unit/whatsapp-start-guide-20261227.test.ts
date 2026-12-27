@@ -1,0 +1,249 @@
+/**
+ * A guest who just writes (operator's own first try, 2026-12-27 14:14, got no answer): a fixed guide with one start button goes out at once,
+ * nothing is stored, and one tap brings the answer without typing the question again. Fake data only: no Meta, no model.
+ */
+import { createHmac } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeFirestore } from '../helpers/fake-firestore.js';
+import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
+import { AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
+import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
+import { buildWhatsAppGuidePayload } from '../../api/_shared/whatsapp-reply-payload.js';
+import { createWhatsAppGuideSender } from '../../api/_shared/whatsapp-reply-sender.js';
+import { BUTTON_ID_MAX, readStartButton, startButton } from '../../api/_shared/whatsapp-start-button.js';
+import { buildStartGuide, buildStartGuideAlert, GUIDE, GUIDE_ALERT } from '../../api/_shared/whatsapp-start-guide.js';
+import { sessionDocId, SESSION_DURATION_MS } from '../../api/_shared/whatsapp-support-sessions.js';
+
+const NOW = AUTO_REPLY_OPEN_MS + 5 * 3_600_000;
+const SECRET = 'synthetic-app-secret-only';
+const ENV: Record<string, string> = {
+  VERCEL_ENV: 'production', WHATSAPP_INBOX_ENABLED: 'true', WHATSAPP_INBOX_WABA_ID: '111', WHATSAPP_INBOX_PHONE_NUMBER_ID: '222',
+  WHATSAPP_INBOX_APP_SECRET: SECRET, WHATSAPP_INBOX_VERIFY_TOKEN: 'synthetic-verify-token-only',
+  WHATSAPP_INBOX_CAPTURE_START_AT: '2026-12-20T00:00:00Z', WHATSAPP_INBOX_RETENTION_DAYS: '30', WHATSAPP_INBOX_PRIVACY_MODE: 'explicit_sessions_v1',
+  WHATSAPP_REPLY_ENABLED: 'true', WHATSAPP_REPLY_SEND_ENABLED: 'true', WHATSAPP_REPLY_ACCESS_TOKEN: 'synthetic-token-only-123456',
+};
+const QUESTION = 'How much is airport pickup?';
+type Guide = { recipient: string; providerMessageId: string; text: string; button?: { id: string; title: string }; footer?: string };
+type Part = Record<string, unknown>;
+let FROM = '821055550000';
+
+function setup({ flag = true, seed = {}, result = { status: 'provider_accepted' } as unknown, notifyOk = true } = {}) {
+  let clock = NOW;
+  const db = createFakeFirestore({ 'admin_config/runtime_flags': { whatsapp_auto_reply_enabled: flag }, ...seed });
+  const alerts: string[] = [];
+  const guides: Guide[] = [];
+  const replies: string[] = [];
+  const prompts: string[] = [];
+  const handler = createWhatsAppInboxHandler({ getEnv: () => ENV, now: () => clock, loadDb: async () => db,
+    notify: async (text: string) => { alerts.push(text); return { ok: notifyOk }; },
+    autoReplyDeps: { wait: async () => {}, recordUsage: () => {},
+      sendGuide: async (guide: Guide) => { guides.push(guide); if (result instanceof Error) throw result; return result; },
+      send: async ({ text }: { text: string }) => { replies.push(text); return { status: 'provider_accepted', providerMessageId: 'wamid.out' }; },
+      createModel: async () => ({ modelId: 'fake', generateContent: async (input: string) => { prompts.push(input);
+        return { response: { candidates: [{ finishReason: 'STOP' }], text: () => 'CHECK | status=answer | lang=en | money=no | entries=CAR-8' } }; } }) } });
+  let sequence = 0;
+  const post = async (...parts: Part[]) => {
+    clock += 2000;
+    const messages = parts.map(part => ({ id: `wamid.${FROM}.${(sequence += 1)}`, from: FROM, timestamp: String((clock - 1000) / 1000), ...part }));
+    const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '111', changes: [{ field: 'messages', value: {
+      messaging_product: 'whatsapp', metadata: { phone_number_id: '222' }, messages } }] }] });
+    const response = await handler(new Request('https://example.invalid/api/whatsapp-inbox-webhook', { method: 'POST', body: raw,
+      headers: { 'x-hub-signature-256': `sha256=${createHmac('sha256', SECRET).update(raw).digest('hex')}` } }));
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  const say = (body: string, extra: Part = {}) => post({ type: 'text', text: { body }, ...extra });
+  const tap = (id: string, extra: Part = {}) => post({ type: 'interactive', interactive: { type: 'button_reply', button_reply: { id, title: 'x' } }, ...extra });
+  const dump = () => db.__dump() as Record<string, Record<string, unknown>>;
+  const stored = () => Object.entries(dump()).filter(([path]) => path.startsWith('external_inbox_messages/')).map(([, data]) => data);
+  return { alerts, guides, replies, prompts, post, say, tap, dump, stored, advance: (ms: number) => { clock += ms; }, now: () => clock };
+}
+beforeEach(() => {
+  FROM = String(Number(FROM) + 1);
+  vi.stubGlobal('fetch', vi.fn(() => { throw new Error('NETWORK_FORBIDDEN'); }));
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe('a first message without the start words', () => {
+  it('gets one guide with one button at once; no AI reads it, nothing of it is stored, and the operator is left alone', async () => {
+    const chat = setup();
+    expect(await chat.say(QUESTION)).toMatchObject({ created: 0, ignored: 1 });
+    expect(chat.guides).toHaveLength(1);
+    expect(chat.guides[0]).toMatchObject({ recipient: FROM, button: { title: GUIDE.en.answer } });
+    expect(chat.guides[0].text).toContain(GUIDE.en.carried);
+    expect(chat.guides[0].text).toContain('https://cocotripkr.com/privacy');
+    expect(chat.prompts).toEqual([]);
+    expect(chat.alerts).toEqual([]);
+    const kept = JSON.stringify(chat.dump());
+    for (const secret of [QUESTION, FROM, 'wamid', chat.guides[0].button!.id]) expect(kept).not.toContain(secret);
+  });
+  it('is answered after one tap, without typing the question again', async () => {
+    const chat = setup();
+    await chat.say(QUESTION);
+    expect(await chat.tap(chat.guides[0].button!.id)).toMatchObject({ created: 1 });
+    expect(chat.stored()).toMatchObject([{ text: QUESTION, kind: 'text', sender: FROM }]);
+    expect(chat.replies).toHaveLength(1);
+    expect(chat.prompts.join()).toContain(QUESTION);
+    expect(chat.guides).toHaveLength(1);
+    expect(chat.dump()[`whatsapp_inbox_sessions/${sessionDocId('222', FROM)}`]).toMatchObject({ status: 'active' });
+    // The chat is open now: the next words are answered as in any other chat.
+    await chat.say('And at night?');
+    expect(chat.replies).toHaveLength(2);
+  });
+  it('is stored and answered once when Meta delivers the same tap twice', async () => {
+    const chat = setup();
+    await chat.say(QUESTION);
+    const id = `wamid.${FROM}.tap`;
+    const timestamp = String((chat.now() + 1000) / 1000);
+    await chat.tap(chat.guides[0].button!.id, { id, timestamp });
+    expect(await chat.tap(chat.guides[0].button!.id, { id, timestamp })).toMatchObject({ created: 0, duplicate: 1 });
+    expect(chat.replies).toHaveLength(1);
+    expect(chat.guides).toHaveLength(1);
+  });
+  it('works the same when the guest comes back after 24 hours', async () => {
+    const chat = setup();
+    await chat.say(QUESTION);
+    await chat.tap(chat.guides[0].button!.id);
+    chat.advance(SESSION_DURATION_MS + 60_000);
+    await chat.say('Is the van heated?');
+    expect(chat.guides).toHaveLength(2);
+    expect(await chat.tap(chat.guides[1].button!.id)).toMatchObject({ created: 1 });
+    expect(chat.stored().map(row => row.text)).toEqual([QUESTION, 'Is the van heated?']);
+    expect(chat.replies).toHaveLength(2);
+  });
+  it('answers each of two taps when the guest sent a greeting and then the question', async () => {
+    const chat = setup();
+    await chat.say('Hi');
+    await chat.say(QUESTION);
+    expect(chat.guides).toHaveLength(2);
+    await chat.tap(chat.guides[1].button!.id);
+    await chat.tap(chat.guides[0].button!.id);
+    expect(chat.stored().map(row => row.text).sort()).toEqual(['Hi', QUESTION].sort());
+  });
+  it('puts several messages of one delivery into one button', async () => {
+    const chat = setup();
+    await chat.post({ type: 'text', text: { body: 'Hi' } }, { type: 'text', text: { body: QUESTION } });
+    expect(chat.guides).toHaveLength(1);
+    expect(readStartButton({ type: 'interactive', interactive: { type: 'button_reply', button_reply: chat.guides[0].button } })).toEqual({ text: `Hi\n${QUESTION}` });
+  });
+  it('asks for the words once more when a photo or a very long text cannot travel in the button', async () => {
+    const long = Array.from({ length: 300 }, (_, i) => String.fromCharCode(0xac00 + ((i * 7919) % 11000))).join('');
+    for (const part of [{ type: 'image', image: { id: 'x' } }, { type: 'text', text: { body: long } }]) {
+      const chat = setup();
+      await chat.post(part);
+      expect(chat.guides[0].text).toContain(GUIDE.ko.again);
+      expect(chat.guides[0].button!.title).toBe(GUIDE.ko.start);
+      expect(await chat.tap(chat.guides[0].button!.id)).toMatchObject({ created: 0 });
+      // The tap opened the chat, and the guest hears that it is their turn.
+      expect(chat.guides).toHaveLength(2);
+      expect(chat.guides[1]).toMatchObject({ text: GUIDE.ko.started });
+      expect(chat.guides[1].button).toBeUndefined();
+      await chat.say('질문이요');
+      expect(chat.replies).toHaveLength(1);
+      FROM = String(Number(FROM) + 1);
+    }
+  });
+  it('hears that the chat is open after the typed or prefilled START as well', async () => {
+    const chat = setup();
+    await chat.say('COCOTRIP SUPPORT START');
+    expect(chat.guides).toMatchObject([{ text: GUIDE.ko.started }]);
+    await chat.say(QUESTION);
+    expect(chat.replies).toHaveLength(1);
+    expect(chat.guides).toHaveLength(1);
+  });
+});
+
+describe('who hears what', () => {
+  it('stays silent for STOP, a reaction, an excluded contact and an open chat', async () => {
+    const chat = setup();
+    await chat.say('STOP');
+    await chat.post({ type: 'reaction', reaction: { emoji: '👍' } });
+    expect(chat.guides).toEqual([]);
+    FROM = String(Number(FROM) + 1);
+    const blocked = setup({ seed: { [`whatsapp_inbox_sessions/${sessionDocId('222', FROM)}`]: { policyVersion: 1, accountId: '222', sender: FROM, status: 'blocked',
+      startedAtMs: 0, expiresAtMs: 0, updatedAtMs: NOW, closedAtMs: NOW, lastStartMessageId: '' } } });
+    await blocked.say('private chat');
+    await blocked.tap(startButton('private chat').id);
+    expect(blocked.guides).toEqual([]);
+    expect(blocked.alerts).toEqual([]);
+    expect(blocked.stored()).toEqual([]);
+  });
+  it('sends nothing while the switch is off, and reports the count as before', async () => {
+    const chat = setup({ flag: false });
+    await chat.say(QUESTION);
+    expect(chat.guides).toEqual([]);
+    expect(chat.alerts.join()).toContain('받지 못한 글');
+  });
+  it('tells the operator what to do when it looks urgent, and the guest whom to call', async () => {
+    for (const text of ['My daughter fell and is bleeding', 'There is a fire in the van', 'I am at the airport and my driver is not here']) {
+      const chat = setup();
+      await chat.say(text);
+      expect(chat.guides[0].text).toContain('119 or 112 first');
+      expect(chat.alerts, text).toEqual([buildStartGuideAlert('urgent')]);
+      expect(chat.alerts.join()).not.toContain(text);
+      FROM = String(Number(FROM) + 1);
+    }
+  });
+  it.each([['is refused', { status: 'outcome_unknown' }], ['throws', new Error('x')], ['was never tried', { status: 'failed_pre_send' }]])('alerts each guest whose guide %s', async (_label, result) => {
+    const chat = setup({ result });
+    await chat.say(QUESTION);
+    FROM = String(Number(FROM) + 1);
+    await chat.say(QUESTION); // another guest right after: not held back
+    expect(chat.alerts).toEqual([buildStartGuideAlert('unsent'), buildStartGuideAlert('unsent')]);
+  });
+  it('does not talk to another machine for ever, and stops at the day limit with an alert', async () => {
+    const chat = setup();
+    for (let i = 0; i < 8; i += 1) await chat.say(`auto ${i}`);
+    expect(chat.guides).toHaveLength(4);
+    expect(chat.alerts).toEqual([]);
+    FROM = String(Number(FROM) + 1);
+    const day = new Date(NOW + 9 * 3_600_000).toISOString().slice(0, 10);
+    const full = setup({ seed: { [`whatsapp_auto_reply_counters/start-day-${day}`]: { count: 60 } } });
+    await full.say(QUESTION);
+    expect(full.guides).toEqual([]);
+    expect(full.alerts).toEqual([buildStartGuideAlert('unsent')]);
+  });
+  it('keeps the alerts whole on Discord', () => {
+    for (const kind of Object.keys(GUIDE_ALERT)) {
+      const copy = discordSafeText(`<b>[운영자 알림 · WhatsApp 새 문의]</b>\n${buildStartGuideAlert(kind)}`).replaceAll('글:', '글');
+      for (const line of buildStartGuideAlert(kind).split('\n')) expect(copy).toContain(line);
+    }
+  });
+});
+
+describe('the button', () => {
+  const tapOf = (id: string) => readStartButton({ type: 'interactive', interactive: { type: 'button_reply', button_reply: { id } } });
+  it.each([QUESTION, '안녕하세요, 12월 30일 오후 3시에 인천공항에서 명동 호텔까지 어른 4명, 짐 5개인데 픽업 가능한가요? 가격도 알려 주세요.',
+    '1月3日に仁川空港から明洞まで大人2名と子ども1名でお願いしたいのですが、料金はいくらですか？', '你好，请问从仁川机场到明洞的接机多少钱？我们有四个人和五件行李。',
+    'We land at Incheon on Jan 3 at 11 pm with 4 adults, 2 kids and 7 suitcases. Can you pick us up and take us to a hotel in Myeongdong, and is there an extra charge at night? Thank you so much!', '👋 hi\nhow much?'])(
+    'brings the question back whole: %s', text => {
+      const { id, carried } = startButton(text);
+      expect(carried).toBe(true);
+      expect(id.length).toBeLessThanOrEqual(BUTTON_ID_MAX);
+      expect(tapOf(id)).toEqual({ text });
+    });
+  it('ignores other buttons, and opens a chat without a question for a broken or forged one', () => {
+    expect(tapOf('change-button')).toBeNull();
+    expect(readStartButton({ type: 'text', text: { body: startButton('x').id } })).toBeNull();
+    for (const id of ['ct-start.0', 'ct-start.b.AAAA', 'ct-start.u.____', `ct-start.u.${Buffer.from('STOP').toString('base64url')}`, 'ct-start.z.QQ']) expect(tapOf(id)).toEqual({ text: '' });
+    expect(tapOf(`ct-start.u.${'Q'.repeat(300)}`)).toBeNull();
+  });
+  it('fits every limit of Meta in every language', () => {
+    for (const [text, sender] of [['Help, there is a fire', '14155550000'], ['불이 났어요 도와주세요', '821000000000'], ['火事です。助けて', '819000000000'], ['着火了，救命', '8613000000000'], ['', '819000000000'], ['', 'TW.123']]) {
+      const guide = buildStartGuide({ sender, text });
+      expect(guide.urgent, text).toBe(Boolean(text));
+      const payload = buildWhatsAppGuidePayload({ recipient: sender, providerMessageId: 'wamid.x', ...guide });
+      expect(payload).toMatchObject({ type: 'interactive', context: { message_id: 'wamid.x' }, interactive: { type: 'button', action: { buttons: [{ type: 'reply', reply: { id: guide.button.id } }] } } });
+      expect(payload).not.toHaveProperty('text');
+    }
+  });
+  it('goes to Meta once, and only while sending is on', async () => {
+    const guide = { recipient: '821000000000', providerMessageId: 'wamid.x', ...buildStartGuide({ sender: '821000000000', text: QUESTION }) };
+    const fetchImpl = vi.fn(async () => Response.json({ messaging_product: 'whatsapp', contacts: [{ input: '821000000000', wa_id: '821000000000' }], messages: [{ id: 'wamid.y' }] }));
+    expect(await createWhatsAppGuideSender({ env: ENV, fetchImpl: fetchImpl as never, now: () => NOW })(guide)).toMatchObject({ status: 'provider_accepted' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await createWhatsAppGuideSender({ env: { ...ENV, WHATSAPP_REPLY_SEND_ENABLED: 'false' }, fetchImpl: fetchImpl as never, now: () => NOW })(guide)).toEqual({ status: 'failed_pre_send', preSendVerified: true });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});

@@ -48,6 +48,9 @@ export function supportCommand(kind, text) {
   return 'message';
 }
 
+/** A tap on our own start button (whatsapp-start-button.js) is a START as well. It can carry the guest's question. */
+export const messageCommand = message => (message.start === true ? 'start' : supportCommand(message.kind, message.text));
+
 /** No reads/writes. A malformed existing session must be rejected by the caller, never reset. */
 export function transitionSupportSession(current, message, { nowMs }) {
   const result = { session: current, changed: false, allowMessage: false };
@@ -55,7 +58,7 @@ export function transitionSupportSession(current, message, { nowMs }) {
   if (!safeTime(nowMs) || !nowMs || !safeTime(sourceAtMs) || !sourceAtMs || sourceAtMs > nowMs
     || !validSupportAccount(accountId) || !validSupportSender(sender) || !validSupportMessageId(providerMessageId)) return result;
   if (current && (current.updatedAtMs > nowMs || !validateSupportSession(current, { accountId, sender, sessionId: sessionDocId(accountId, sender) }))) return result;
-  const command = supportCommand(message.kind, message.text);
+  const command = messageCommand(message);
   if (current && current.status === 'blocked') return result;
   if (command === 'stop') {
     // Receive-time barrier blocks delayed/duplicate STARTs, including STARTs ignored while active.
@@ -64,14 +67,20 @@ export function transitionSupportSession(current, message, { nowMs }) {
       startedAtMs: 0, expiresAtMs: 0, lastStartMessageId: '' };
     return { session: { ...closed, status: 'closed', updatedAtMs: nowMs, closedAtMs: nowMs }, changed: true, allowMessage: false };
   }
-  if (command === 'start') {
+  // Tapped while the chat is open already: only the question in the button counts.
+  const open = Boolean(current && current.status === 'active' && sourceAtMs < current.expiresAtMs);
+  const carries = message.start === true && Boolean(message.text);
+  if (command === 'start' && !(open && carries)) {
+    const startId = message.start === true ? `button:${providerMessageId}` : providerMessageId;
+    // The question in the button is sent in the same moment as the consent, so the chat starts one millisecond before it.
+    const startedAtMs = message.start === true ? sourceAtMs - 1 : sourceAtMs;
     if (nowMs - sourceAtMs > START_FRESHNESS_MS || (current && (sourceAtMs <= current.closedAtMs
-      || providerMessageId === current.lastStartMessageId || (current.status === 'active' && sourceAtMs < current.expiresAtMs)))) return result;
-    const session = { policyVersion: 1, accountId, sender, status: 'active', startedAtMs: sourceAtMs,
-      expiresAtMs: sourceAtMs + SESSION_DURATION_MS, updatedAtMs: nowMs,
-      closedAtMs: current ? current.closedAtMs : 0, lastStartMessageId: providerMessageId };
+      || startId === current.lastStartMessageId || open))) return result;
+    const session = { policyVersion: 1, accountId, sender, status: 'active', startedAtMs,
+      expiresAtMs: startedAtMs + SESSION_DURATION_MS, updatedAtMs: nowMs,
+      closedAtMs: current ? current.closedAtMs : 0, lastStartMessageId: startId };
     if (!validateSupportSession(session, { accountId, sender, sessionId: sessionDocId(accountId, sender) })) return result;
-    return { session, changed: true, allowMessage: false };
+    return { session, changed: true, allowMessage: carries };
   }
   // Meta timestamps have second precision: equality cannot prove text followed consent.
   result.allowMessage = Boolean(current && current.status === 'active' && sourceAtMs > current.startedAtMs

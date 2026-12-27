@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { sessionDocId, supportCommand, transitionSupportSession, validateSupportSession,
+import { messageCommand, sessionDocId, transitionSupportSession, validateSupportSession,
   validSupportAccount, validSupportMessageId, validSupportSender, START_FRESHNESS_MS, WHATSAPP_SESSIONS_COLLECTION } from './whatsapp-support-sessions.js';
 import { INBOX_CASES_COLLECTION, INBOX_CLOSED_RETENTION_DAYS, inboxCaseId, nextInboxCaseOnMessage } from './external-inbox-retention.js';
 
@@ -100,6 +100,8 @@ export async function writeExternalInboxMessage({ db, message, nowMs, now, reten
 /**
  * Session reads and receipt/control writes share one transaction; no private unknown record is prepared.
  * stats.unstarted = how many ordinary messages were dropped because no consultation was open. A count only: no text, number or id.
+ * stats.unstartedMessages = [] asks for those messages and stats.startedMessages = [] for the STARTs that opened a consultation and carried no
+ * question, both as they came in and in memory only: whatsapp-start-guide.js answers them in the same request.
  * stats.createdMessages = [] asks for the rows this call stored ({ docId, data }), for the automatic reply in the same request.
  */
 export async function writeExternalInboxMessages({ db, messages, nowMs, now = Date.now, retentionDays, captureStartAtMs, stats = {} }) {
@@ -116,7 +118,7 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
   const unique = [...new Map(messages.map(message => [message.providerMessageId, message])).values()];
   // A close anywhere in this received batch is committed before any ordinary message/start.
   // This deliberately discards ambiguous same-batch text instead of briefly reopening a closed chat.
-  unique.sort((a, b) => Number(supportCommand(b.kind, b.text) === 'stop') - Number(supportCommand(a.kind, a.text) === 'stop')
+  unique.sort((a, b) => Number(messageCommand(b) === 'stop') - Number(messageCommand(a) === 'stop')
     || a.sourceAtMs - b.sourceAtMs);
   const stateRef = db.collection(EXTERNAL_INBOX_STATE_COLLECTION).doc('whatsapp');
   const counts = { created: 0, duplicate: messages.length - unique.length, ignored: 0 };
@@ -136,8 +138,9 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
         && !validateSupportSession(snapshots[position].data(), { accountId, sender: senders.get(id), sessionId: id })));
       const changed = new Set();
       const allowed = [];
+      const unstarted = [];
+      const started = [];
       let ignored = 0;
-      let unstarted = 0;
       const checkedAtMs = now();
       if (!Number.isSafeInteger(checkedAtMs) || checkedAtMs < nowMs) throw invalid('INBOX_CLOCK_INVALID');
       for (const message of chunk) {
@@ -151,17 +154,19 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
         if (alias) {
           // The guest wrote earlier under the user ID: an exclusion there still holds, and STOP ends that consultation too.
           if (corrupt.has(aliasId) || alias.status === 'blocked') { ignored++; continue; }
-          if (supportCommand(message.kind, message.text) === 'stop') {
+          if (messageCommand(message) === 'stop') {
             const linked = transitionSupportSession(alias, { ...message, sender: message.aliasSender }, { nowMs: checkedAtMs });
             if (linked.changed) { sessions.set(aliasId, linked.session); changed.add(aliasId); }
           }
         }
         const next = transitionSupportSession(current, message, { nowMs: checkedAtMs });
         if (next.changed) { sessions.set(sessionId, next.session); changed.add(sessionId); }
-        if (!next.allowMessage || current.startedAtMs < captureStartAtMs) {
+        if (next.changed && !next.allowMessage && messageCommand(message) === 'start') started.push(message);
+        if (!next.allowMessage || next.session.startedAtMs < captureStartAtMs) {
           ignored++;
           // An excluded personal contact stays silent; START/STOP themselves are not missed questions.
-          if (supportCommand(message.kind, message.text) === 'message' && !NOT_A_QUESTION.has(message.kind) && current?.status !== 'blocked') unstarted++;
+          if ((messageCommand(message) === 'message' ? !NOT_A_QUESTION.has(message.kind) : message.start === true && message.text && !next.changed)
+            && current?.status !== 'blocked') unstarted.push(message);
           continue;
         }
         allowed.push(prepareExternalInboxMessage({ ...message, whatsappPolicyVersion: 1, whatsappSessionId: sessionId }, { nowMs: checkedAtMs, retentionDays }));
@@ -183,10 +188,12 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
           && (!changed.has(item.data.whatsappSessionId) || commitAtMs - session.startedAtMs <= START_FRESHNESS_MS);
       });
       ignored += fresh.length - eligibleFresh.length;
+      const opened = new Set();
       for (const id of changed) {
         const session = sessions.get(id);
         if (session.status === 'active' && (commitAtMs >= session.expiresAtMs || commitAtMs - session.startedAtMs > START_FRESHNESS_MS)) continue;
         transaction.set(db.collection(WHATSAPP_SESSIONS_COLLECTION).doc(id), session);
+        opened.add(id);
       }
       const nextCases = new Map();
       const committedFresh = [];
@@ -206,12 +213,15 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
           lastSuccessAtMs: Math.max(commitAtMs, previousReceived), lastReceivedAtMs: Math.max(commitAtMs, previousReceived),
           lastErrorCode: '', captureStartAtMs, retentionDays }, { merge: true });
       }
-      return { created: eligibleFresh.length, duplicate: allowed.length - fresh.length, ignored, unstarted, rows: committedFresh };
+      return { created: eligibleFresh.length, duplicate: allowed.length - fresh.length, ignored, rows: committedFresh, unstarted,
+        started: started.filter(message => opened.has(sessionDocId(accountId, message.sender)) && sessions.get(sessionDocId(accountId, message.sender)).status === 'active') };
     });
     counts.created += result.created;
     counts.duplicate += result.duplicate;
     counts.ignored += result.ignored;
-    stats.unstarted += result.unstarted;
+    stats.unstarted += result.unstarted.length;
+    if (Array.isArray(stats.unstartedMessages)) stats.unstartedMessages.push(...result.unstarted);
+    if (Array.isArray(stats.startedMessages)) stats.startedMessages.push(...result.started);
     if (Array.isArray(stats.createdMessages)) stats.createdMessages.push(...result.rows);
   }
   return counts;
