@@ -181,13 +181,30 @@ describe('four small gaps of the PC check (2026-12-27, night)', () => {
     expect(reply).toContain(WHILE_WAITING[lang]);
     expect(reason).toBe('now');
   });
+  it.each(['눈 때문에 차 도착이 30분 늦어졌어요. 오늘 투어는 어떻게 되나요?', '비 때문에 기사님이 30분 늦으신대요. 오늘 투어 어떻게 하죠?', '비가 와서 차 도착이 늦어요. 투어 하나요?', '빙판길이라 기사님이 늦어요. 투어 하나요?'])('snow, rain and ice too: %s', async question => {
+    expect((await ask(question, 'none', { status: 'handoff', lang: 'ko' })).korean).toContain('이 규칙으로 정하지 않으니');
+  });
+  it.each(['열차 도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '기차 도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '막차 도착이 늦어요. 오늘 투어 참석이 어려워요.'])('the train of the guest is not our car: %s', async question => {
+    const { korean } = await ask(question, 'none', { status: 'handoff', lang: 'ko' });
+    expect(korean).not.toContain('기사 연락처');
+    expect(korean).toContain('이 규칙으로 정하지 않으니');
+  });
+  it('an answer that names our team tells our team, also when the model heard a greeting', async () => {
+    const answer = await ask('예약일을 옮길 수 있나요?', 'none', { status: 'hello', lang: 'ko' });
+    expect(answer.reply).toBe(DATE_SHORT.ko);
+    expect(answer).toMatchObject({ escalate: true, reason: 'change' });
+  });
   it('a late driver alone keeps the short line', async () => {
     expect((await ask('기사님이 아직 안 오셨어요', 'none', { status: 'handoff', lang: 'ko' })).reply).not.toContain(WHILE_WAITING.ko);
   });
-  it('"차 도착 안 했어요" rings as something for now, also beside a request for a person', async () => {
-    const answer = await ask('차 도착 안 했어요. 상담원 연결해 주세요', 'none', { status: 'handoff' });
+  it.each(['차 도착 안 했어요. 상담원 연결해 주세요', '기사님이 아직 오지 않았어요. 상담원 연결해 주세요', '기사님이 안 오고 계세요. 상담원 연결해 주세요'])('a driver who has not come rings as something for now, also beside a request for a person: %s', async question => {
+    const answer = await ask(question, 'none', { status: 'handoff' });
     expect(answer).toMatchObject({ reason: 'now', everyTime: true, pause: true });
     expect(answer.reply).toContain('기사 연락처');
+  });
+  it('"HUMAN" and the Korean name of a place, in two messages: a Japanese guest still reads Japanese', async () => {
+    const answer = await decideAnswer({ question: 'HUMAN\n명동역', wantsPerson: true, personal: false, lastLanguage: 'ja', earlier: [], earlierForAi: [] } as never, { short: true } as never);
+    expect(answer).toMatchObject({ language: 'ja', pause: true });
   });
   const person = (question: string, lastLanguage: string) => decideAnswer({ question, personal: false, lastLanguage, earlier: [], earlierForAi: [] } as never, { short: true } as never);
   it.each([

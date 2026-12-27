@@ -412,7 +412,7 @@ const PRICE = /how much|pric|\bcosts?\b|\brates?\b|\bfares?\b|\bfees?\b|quot|che
 const OWN_BOOKING = /\bbooked\b|\b(?:my|our|the|this) (?:booking|reservation|order|tour|trip|van|driver|pick-?up)\b|\bpaid\b|confirm|예약(?:했|한|된|을 ?했|번호|이 ?되|확인)|결제(?:했|한)|확정|予約(?:し(?:た|まし|て)|済|番号|でき|確認)|支払(?:い済|った|いまし)|(?:已|我).{0,6}(?:预订|預訂|预约|預約|订|訂|付)|[订訂付预約约].{0,2}了|确认|確認/iu;
 const MAY_NOT_COME = /cancel|refund|\bdelay|\blate\b|\bmiss|postpone|resched|can ?not (?:come|make|go|join)|can'?t (?:come|make|go|join)|won'?t|unable|not able|\bill\b|sick|weather|\brain|snow|typhoon|storm|strike|취소|환불|연기|미루|늦|지연|연착|결항|못 ?가|못 ?갈|날씨|비가|비 ?오|눈이|태풍|파업|아파|아프|キャンセル|返金|延期|遅|欠航|行けな|行けま|天気|天候|雨|雪が|大雪|台風|体調|取消|退款|延期|改期|晚点|晚點|延误|延誤|去不了|来不了|來不了|天气|天氣|下雨|下雪|雪下|台风|颱風|生病/iu;
 // The reasons that a person decides, beside a driver who is late. A hit only puts the longer rule in the place of the shorter one.
-const NOT_THEIR_FAULT = /weather|\brain|snow|typhoon|storm|flood|\bstrike|날씨|비가|비 ?오|폭우|호우|눈이|폭설|태풍|파업|天気|天候|雨|雪|台風|ストライキ|天气|天氣|台风|颱風|罢工|罷工/iu;
+const NOT_THEIR_FAULT = /weather|\brain|snow|typhoon|storm|flood|\bstrike|\bic[ey]\b|\bfog|\bwind|cancell?ed|날씨|(?<![가-힣])(?:눈|비)(?:가|이|는|은|도|만|에)?(?= ?(?:때문|탓|와|왔|오|온|올|내|많|너무|계속|쏟|그치|길|[,.]))|눈길|빗길|폭우|호우|장마|폭설|빙판|결빙|한파|안개|강풍|태풍|파업|결항|통제|天気|天候|雨|雪|霧|強風|凍結|台風|欠航|ストライキ|ストで|天气|天氣|雾|霧|大风|大風|结冰|結冰|台风|颱風|取消|罢工|罷工/iu;
 const MONEY_OR_SHOP = /refund|money|\bpa(?:y|id)|charg|\bcards?\b|deposit|twice|double|\btax|\bvat\b|shop|purchase|bought|receipt|환불|돌려|돈|결제|카드|두 ?번|중복|세금|면세|쇼핑|영수증|返金|払|決済|カード|二重|税|買|領収|退|钱|錢|付款|支付|扣|卡|税|稅|买|買|收据|收據/iu;
 
 /** The AI itself failed: hand the whole message over. */
