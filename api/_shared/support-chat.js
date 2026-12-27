@@ -390,10 +390,10 @@ export const soundsHurt = (value, earlier = []) => maybeUnwell(value, earlier.fi
  * FOOD-2 is part of the hand-over on purpose, not an answer to the question: it says that our team checks the food together with the guest and that we cannot
  * promise that a restaurant is certified or suitable. No other entry, no price and no menu goes to such a message, and our team is always told.
  */
-export function personalMatterReply({ customerText, earlier = [], brief = false }) {
+export function personalMatterReply({ customerText, earlier = [], brief = false, maybeWaiting = false }) {
   const text = String(customerText || '');
   const ids = /wheel ?chair|휠체어|車椅子|車いす|轮椅|輪椅/i.test(text) ? 'CAR-6' : 'none';
-  return composeChatReply({ raw: `CHECK | status=partial | lang=${customerLanguage(text.slice(0, 4000))} | money=no | entries=${ids}`, entries: loadChatEntries(), customerText: text, earlier, brief });
+  return composeChatReply({ raw: `CHECK | status=partial | lang=${customerLanguage(text.slice(0, 4000))} | money=no | entries=${ids}`, entries: loadChatEntries(), customerText: text, earlier, brief, maybeWaiting });
 }
 
 /** The customer's former messages: the page sends them, so anything that is not text is dropped. */

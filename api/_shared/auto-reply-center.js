@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { isOnAndNotStopped } from './runtime-flags.js';
 import { customerLanguage, finishedModelText } from './support-manual-draft.js';
 import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, parseChatChoice, personalMatterReply, soundsHurt } from './support-chat.js';
-import { CANCEL_SHORT, plainAnswer } from './support-chat-short.js';
+import { NAMES_OUR_TEAM, plainAnswer } from './support-chat-short.js';
 import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 
 /** One record for every channel. The name is from the days when only WhatsApp had a bot; the document id is the inbox message id, which no two channels share. */
@@ -71,7 +71,7 @@ export const WANTS_PERSON = new RegExp([
   '^\\s*(?:(?:a |real )?(?:human|agent|person|staff|operator)(?:[ ,]*please)?|please[ ,]*(?:human|agent|staff|operator))[^\\p{L}\\p{N}]*$',
   '\\b(?:talk|speak|chat|connect(?: me)?|transfer(?: me)?|get me|contact) (?:to|with|through to) (?:an? |the |your |some)?(?:real |live |actual )?(?:human|person|someone|somebody|agent|staff|operator|representative|team member|one)\\b',
   '\\b(?:need|want|get|give|prefer|like) (?:me )?(?:to (?:talk|speak) (?:to|with) )?(?:an? |the )?(?:human|agent|operator|representative|staff member)\\b(?! (?:guide|driver))|\\b(?:real|live|actual) (?:human|person|agent)\\b|\\bhuman (?:agent|help|support|please)\\b|not (?:a |an )?(?:bot|robot|ai)\\b',
-  '^\\s*(?:담당자|상담원|상담사|직원|사람)(?:님|분)?(?:요|이요)?[^\\p{L}\\p{N}]*$|(?:담당자|상담원|상담사|직원|(?<![\\d몇한두세네섯곱덟홉열] ?)사람)(?:님|분)?(?:이랑|랑|하고|과|와) ?말할 수|(?:담당자|상담원|상담사|직원)(?:님|분)?(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로)? ?.{0,8}(?:연결|바꿔|불러|통화|얘기|이야기|말씀 ?나|말하고 ?싶|대화|상담|부탁|계신|계시|계세)|(?<![\\d몇한두세네섯곱덟홉열] ?)사람(?:(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로) ?.{0,8}| ?(?:좀 ?)?)(?:연결|바꿔|불러|통화|얘기|이야기|말씀 ?나|말하고 ?싶|대화|상담|부탁)|(?:봇|로봇|ai|에이아이) ?말고',
+  '^\\s*(?:담당자|상담원|상담사|직원|사람)(?:님|분)?(?:요|이요)?[^\\p{L}\\p{N}]*$|(?:담당자|상담원|상담사|직원|(?<![\\d몇한두세네섯곱덟홉열] ?)사람)(?:님|분)?(?:이랑|랑|하고|과|와) ?(?:직접 ?)?말할(?: ?수|래|게)|(?:담당자|상담원|상담사|직원)(?:님|분)?(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로)? ?.{0,8}(?:연결|바꿔|불러|통화|얘기|이야기|말씀 ?나|말하고 ?싶|대화|상담|부탁|계신|계시|계세)|(?<![\\d몇한두세네섯곱덟홉열] ?)사람(?:(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로) ?.{0,8}| ?(?:좀 ?)?)(?:연결|바꿔|불러|통화|얘기|이야기|말씀 ?나|말하고 ?싶|대화|상담|부탁)|(?:봇|로봇|ai|에이아이) ?말고',
   '^\\s*(?:担当者|オペレーター|スタッフ|人間|有人)[^\\p{L}\\p{N}]*$|(?:担当者|オペレーター|スタッフ|人間|人)(?:と|に|へ)(?:直接)?(?:話|つな|繋|代わ|替わ|かわ|連絡|相談)|ボットではなく|AIではなく',
   '^\\s*(?:人工|人工客服|客服|真人)[^\\p{L}\\p{N}]*$|(?:转|轉|找|要|联系|聯繫|接)(?:一下)?(?:人工|真人|客服)|(?:和|跟|与)(?:真人|客服|工作人员|工作人員)|(?:不要|不想).{0,4}(?:机器人|機器人)',
 ].join('|'), 'iu');
@@ -135,9 +135,9 @@ const ON_THE_SPOT = new RegExp([
   "\\b(?:we|i)(?:'re|'m| are| am) (?:now |already |still |all )?(?:here|at|outside|waiting|standing|lost|late|running (?:\\d{1,3} ?min\\w* )?late|in the|on the way)\\b|\\bstill waiting\\b|^[^\\p{L}\\p{N}]*(?:(?:ok(?:ay)?|thanks?|thank you|thx)[ ,.!]+){1,3}(?:and )?(?:(?:we|i)(?:'re|'m| are| am) )?(?:still |just )?waiting\\b|\\bwaiting (?:for (?:the|our|my) (?:driver|van|car)|outside|here|in the)\\b",
   "\\bwhere(?:'s| is| are) (?:the|our|my|your) (?:driver|van|car|guide)|\\b(?:is|has) (?:the|our|my) (?:driver|van|car) (?:here|there|arrived|coming|on)|(?:can ?not|can'?t|could ?n[o']?t|do ?n[o']?t) (?:find|see|reach) (?:him|her|them|you|(?:the|our|my|any) (?:driver|van|car|guide|exit|gate|pick|meeting))|\\b(?:no|not a) (?:van|driver|car) (?:here|there|yet)\\b|(?:driver|van|car) (?:is ?n[o']?t|is not|has ?n[o']?t|has not|did ?n[o']?t) (?:here|there|come|arrived|show|answer|pick)|\\bnobody (?:is |has )?(?:here|there|came|come)|\\bwhere (?:are|r) (?:you|u)\\b(?! (?:located|based|from))|\\bwhere is (?:he|she)\\b|\\bstill no (?:driver|van|car)|\\bno sign of\\b|\\b(?:no ?one is|he(?:'s| is) not|she(?:'s| is) not) here\\b|\\bready to go\\b|\\bjust got (?:here|there)\\b|(?:do ?n'?t|do not|can'?t|cannot) see (?:any ?(?:one|body|driver|van|car)|him|her)\\b|\\b(?:driver|van|car|pick ?up)(?: (?:is )?not here| late)\\b|^[^\\p{L}\\p{N}]*(?:(?:the |our |my )?driver|waiting)[^\\p{L}\\p{N}]*$|(?:missed|left without)|\\bis (?:he|she) (?:here|coming)|\\d{1,3} ?min(?:ute)?s? (?:late|later)\\b|(?<!\\b(?:if|when) (?:the |our |my )?)(?:driver|van|car|guide|pick ?up|flight|plane|train) (?:is|was|has been|got) (?:late|delayed)",
   "\\b(?:want|need|like|can|could|may) (?:we |i |to |us )*(?:keep|extend|stay)\\b.{0,30}\\b(?:hours?|longer|later|time)\\b|\\bextend (?:the|our|my) (?:tour|van|time|booking|charter|car|hours)\\b",
-  '전화를? ?안 ?받|아무도 ?(?:없|안)|(?:기사님?|차|버스)(?:은|는|이|가)? ?언제 ?(?:오|와|도착)|(?:분|시간) ?(?:정도 ?|쯤 ?)?(?:늦|지연)|지연됐|연착|놓쳤|도착했|기다리고 ?있|기다리는 ?중|안 ?보(?:여|이|입)|(?<!(?:가격|요금|홈페이지|사이트|링크|메뉴)[^.\\n]{0,14})못 ?찾|안 ?(?:왔|와|오[셨시세네는])|(?:왔|오셨|도착하셨|계신|계세)(?:나요|어요|는지|가요|죠)|어디(?:세요|쯤|신가|계)|안 ?계[세시]|차가 ?없|(?:로비|호텔 ?앞|공항|출구|정문|입구)(?:에|앞에)? ?(?:있어요|있습니다|나왔|왔)|(?:기사님?|가이드님?|차량?|버스)(?:은|는|이|가)? ?어디(?!서|에서)|연장 ?(?:하|되|할|해|이 ?되|가능)|더 ?(?:쓰|타|이용하)고 ?싶',
-  'まだ来|来ない|(?:ドライバー|運転手|ガイド|迎え|車)(?:さん)?(?:の車)?は ?(?:どこ|いつ来|まだ)|(?:分|時間)(?:ほど|くらい|ぐらい)?(?:遅れ(?!たら|る場合|た場合)|遅延)|(?:ロビー|ホテル|空港|出口|到着口)(?:の前)?にいます|誰もい|乗り遅れ|電話に出(?:ない|ませ|てくれ)|到着(?=[^\\p{L}\\p{N}]*$)|着きました|着いた|着いて(?:い)?ます|到着しました|到着して(?:い)?ます|まだですか|(?:車|ドライバー|運転手|迎え)(?:さん)?[がはも] ?いませ|待って(?:い)?(?:ます|る(?!間))|(?<!(?:料金|価格|値段|サイト|ページ|リンク)[^。\\n]{0,10})見(?:つか|当た)(?:ら|り)|見えな|来(?:て(?:い)?な|ませ)|今どこ|どこにい|延長(?:でき|し|をお)',
-  '^[^\\p{L}\\p{N}]*到了[^\\p{L}\\p{N}]*$|[司师師].{0,2}(?:呢|到哪)|[司师師].{0,2}(?:什么时候|什麼時候)(?:到|来|來)|(?:电话|電話)(?:打不通|没人接|沒人接|不接)|(?:迟到|遲到|晚到)|[晚迟遲].{0,3}(?:分钟|分鐘|小时|小時)|晚点了|晚點了|延误了|延誤了|[你您]们?(?:們)?在哪|没有人|沒有人|没人来|沒人來|错过了|錯過了|刚到|剛到|刚下|剛下|[司师師]机?(?:傅)?.{0,3}(?:到了|在哪|在哪里|在哪裡|来了|來了)|(?:我们|我們|我)(?:已经|已經)?(?:在(?!.{0,8}(?:预|預|网|網|考|想|计|計))|到了)|正在等|在等|等了|找不到|看不到|没看到|沒看到|没来|沒來|没到|沒到|还没到|還沒到|(?:延长|延長|加)(?:\\d|两|兩|一|几|幾)?个?(?:小时|小時|时间|時間)',
+  '전화를? ?안 ?받|아무도 ?(?:없|안)|(?:기사님?|차|버스)(?:은|는|이|가)? ?언제 ?(?:오|와|도착)|(?:분|시간) ?(?:정도 ?|쯤 ?)?(?:늦|지연)|지연됐|연착|놓쳤|도착했|기다리고 ?있|기다리는 ?중|도착(?:하지|을|이)? ?(?:않|못 ?[했하]|안 ?[했하])|안 ?도착|안 ?보(?:여|이|입)|(?<!(?:가격|요금|홈페이지|사이트|링크|메뉴)[^.\\n]{0,14})못 ?찾|안 ?(?:왔|와|오[셨시세네는])|(?:왔|오셨|도착하셨|계신|계세)(?:나요|어요|는지|가요|죠)|어디(?:세요|쯤|신가|계)|안 ?계[세시]|차가 ?없|(?:로비|호텔 ?앞|공항|출구|정문|입구)(?:에|앞에)? ?(?:있어요|있습니다|나왔|왔)|(?:기사님?|가이드님?|차량?|버스)(?:은|는|이|가)? ?어디(?!서|에서)|연장 ?(?:하|되|할|해|이 ?되|가능)|더 ?(?:쓰|타|이용하)고 ?싶',
+  'まだ来|来ない|(?:ドライバー|運転手|ガイド|迎え|車)(?:さん)?(?:の車)?は ?(?:どこ|いつ来|まだ)|(?:分|時間)(?:ほど|くらい|ぐらい)?(?:遅れ(?!たら|る場合|た場合)|遅延)|(?:ロビー|ホテル|空港|出口|到着口)(?:の前)?にいます|誰もい|乗り遅れ|電話に出(?:ない|ませ|てくれ)|到着(?=[^\\p{L}\\p{N}]*$)|着きました|着いた|着いて(?:い)?ます|到着して(?:い)?(?:ない|ませ)|到着しました|到着して(?:い)?ます|まだですか|(?:車|ドライバー|運転手|迎え)(?:さん)?[がはも] ?いませ|待って(?:い)?(?:ます|る(?!間))|(?<!(?:料金|価格|値段|サイト|ページ|リンク)[^。\\n]{0,10})見(?:つか|当た)(?:ら|り)|見えな|来(?:て(?:い)?な|ませ)|今どこ|どこにい|延長(?:でき|し|をお)',
+  '^[^\\p{L}\\p{N}]*到了[^\\p{L}\\p{N}]*$|[司师師].{0,2}(?:呢|到哪)|[司师師].{0,2}(?:什么时候|什麼時候)(?:到|来|來)|(?:电话|電話)(?:打不通|没人接|沒人接|不接)|(?:迟到|遲到|晚到)|[晚迟遲].{0,3}(?:分钟|分鐘|小时|小時)|晚点了|晚點了|延误了|延誤了|[你您]们?(?:們)?在哪|没有人|沒有人|没人来|沒人來|错过了|錯過了|刚到|剛到|刚下|剛下|[司师師]机?(?:傅)?.{0,3}(?:到了|在哪|在哪里|在哪裡|来了|來了)|(?:我们|我們|我)(?:已经|已經)?(?:在(?!.{0,8}(?:预|預|网|網|考|想|计|計))|到了)|正在等|在等|等了|找不到|看不到|没看到|沒看到|没来|沒來|没到|沒到|没有(?:来|到)|沒有(?:來|到)|还没到|還沒到|(?:延长|延長|加)(?:\\d|两|兩|一|几|幾)?个?(?:小时|小時|时间|時間)',
 ].join('|'), 'imu');
 // A sentence can come in two messages, so it is read across the line break as well.
 const onTheSpot = text => ON_THE_SPOT.test(plain(`${text || ''}\n${joined(text)}`));
@@ -153,7 +153,7 @@ const IN_TROUBLE = new RegExp([
 export const inTrouble = text => IN_TROUBLE.test(plain(`${text || ''}\n${joined(text)}`));
 export const isOnTheDay = text => TODAY.test(plain(text)) || onTheSpot(text) || inTrouble(text);
 // Names the driver, the van or the place where they meet. Few words and no wording: beside a hand-over or a mere greeting that is enough to ring.
-const DRIVER_OR_PLACE = /\b(?:driver|van|minivan|car|bus|guide|pick(?:ed|ing)?[- ]?up|lobby|exit|gate|arrivals?)\b|기사|가이드|차량|차[가는를도]|버스|픽업|로비|출구|ドライバー|運転手|ガイド|車|バス|迎え|ロビー|出口|司机|司機|师傅|師傅|导游|導遊|车|車|接机|接機|大堂|大厅|大廳/iu;
+const DRIVER_OR_PLACE = /\b(?:driver|van|minivan|car|bus|guide|pick(?:ed|ing)?[- ]?up|lobby|exit|gate|arrivals?)\b|기사|가이드|차량|차[가는를도]|차(?= ?(?:안 ?(?:오|와|왔|보)|아직|언제))|버스|픽업|로비|출구|ドライバー|運転手|ガイド|車|バス|迎え|ロビー|出口|司机|司機|师傅|師傅|导游|導遊|车|車|接机|接機|大堂|大厅|大廳/iu;
 export const namesDriverOrPlace = text => DRIVER_OR_PLACE.test(plain(text));
 // For the wording only (ON_THE_SPOT_REST). A late flight, another day or a plan: that guest reads the usual hand-over with the whole cancellation rule.
 const NOT_YET = /\bbook|\bplan|예약|일정|플래너|予約|预订|預訂|预约|預約|安排|\btomorrow\b|\bday after\b|\bnext (?:day|week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\bflights?\b|\bplane\b|\btrain\b|\bferry\b|\bmiss(?:ed)?\b|make it|내일|모레|다음 ?(?:주|달|날)|[월화수목금토일]요일|비행기|항공|연착|결항|기차|ktx|놓쳤|못 ?(?:가|갈|갑|타|탈)|明日|明後日|あさって|来週|翌日|曜日|飛行機|フライト|便|電車|列車|乗り遅れ|行けな|明天|后天|後天|下周|下週|周[一二三四五六日]|星期|飞机|飛機|航班|火车|火車|高铁|高鐵|错过|錯過|去不了|赶不上|趕不上/iu;
@@ -169,7 +169,7 @@ async function askManual({ question, personal, earlier, earlierForAi, today = fa
   try {
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn. The same for any other
     // message that no AI may read, and for the whole consultation once the guest has told about an illness, a diet or a belief: a person answers.
-    if (personal || namesCare(question) || keepFromAi(question)) return { ...personalMatterReply({ customerText: question, earlier, brief: short }), personal: true, gap: false };
+    if (personal || namesCare(question) || keepFromAi(question)) return { ...personalMatterReply({ customerText: question, earlier, brief: short, maybeWaiting: mayWaitForTheDriver(question) }), personal: true, gap: false };
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
     const safe = earlierForAi.filter(text => !keepFromAi(text));
     const past = (keepFromAi([...safe, question].join('\n')) ? [] : safe).map(text => ({ role: 'user', text: withoutContacts(text) }));
@@ -193,11 +193,11 @@ async function askManual({ question, personal, earlier, earlierForAi, today = fa
     }
     // A channel takes 4,000 characters or less. The model puts the most important entry first, so the last one goes and staff is told.
     while (answer.reply.length > MAX_REPLY && answer.entries.length > 1) answer = again('partial', answer.entries.slice(0, -1));
-    // The two plain questions of support-chat-short.js, and only as the first and whole message of a consultation. Who is told stays as it is.
+    // The plain questions of support-chat-short.js, and only as the first and whole message of a consultation. Who is told stays as it is.
     const plainOne = short && !nonText && !onTheDay && !earlier.length && plainAnswer(question);
     if (plainOne) answer = { ...answer, ...Object.fromEntries([['reply', answer.language], ['korean', 'ko']].map(([name, lang]) => [name, plainOne.map(block => block[lang]).join('\n\n')])),
       // A price needs nobody, so it goes out as it is although our team could not be told.
-      ...(plainOne.includes(CANCEL_SHORT) ? {} : { undelivered: '', undeliveredKorean: '' }) };
+      ...(plainOne.some(block => NAMES_OUR_TEAM.includes(block)) ? {} : { undelivered: '', undeliveredKorean: '' }) };
     return { ...answer, onTheDay, everyTime: onTheDay || aboutTheDriver || namesDriverOrPlace(question) };
   } catch (error) {
     // The code only: an SDK error can quote the request, which holds the customer's text.
@@ -258,12 +258,16 @@ export async function decideAnswer(turn, input) {
 async function answerQuestion(turn, input) {
   if (turn.wantsPerson || wantsPerson(turn.question)) {
     // No model: the hand-over, with 119 and 112 or the cancellation rule on top when the words call for them.
-    const base = composeChatReply({ raw: '', entries: [], customerText: turn.question, earlier: input.short ? turn.earlier : [], brief: Boolean(input.short) });
+    // An allergy or a driver who has not come keeps its own words, although a person is asked for as well. They are added to the usual hand-over and take
+    // nothing from it: "In the lobby, but the typhoon ..." still reads that the weather is decided by a person.
+    const waiting = Boolean(input.short) && mayWaitForTheDriver(turn.question);
+    const base = input.short && namesCare(turn.question) ? personalMatterReply({ customerText: turn.question, earlier: turn.earlier, brief: true, maybeWaiting: waiting })
+      : composeChatReply({ raw: '', entries: [], customerText: turn.question, earlier: input.short ? turn.earlier : [], maybeWaiting: waiting, brief: Boolean(input.short) });
     const short = turn.question.trim().split(/\s+/).length < 3;
-    const language = /担当者|オペレーター|スタッフ|有人/.test(turn.question) ? 'ja' : short && turn.lastLanguage ? turn.lastLanguage : base.language;
+    const language = /担当者|オペレーター|スタッフ|^[^\p{L}]*有人[^\p{L}]*$/u.test(turn.question) ? 'ja' : short && turn.lastLanguage ? turn.lastLanguage : base.language;
     const answer = language === base.language ? base : { ...base, ...handover(language, Boolean(input.short)) };
     return { ...answer, language, // A missing child or a threat rings as "look at it first", although a person is asked for as well.
-      reason: soundsHurt(turn.question, turn.earlier) ? 'danger' : inTrouble(turn.question) ? 'now' : 'person', escalate: true, pause: true };
+      reason: soundsHurt(turn.question, turn.earlier) ? 'danger' : inTrouble(turn.question) || waiting ? 'now' : 'person', escalate: true, pause: true, ...(waiting ? { everyTime: true } : {}) };
   }
   if (!turn.question) {
     return { reply: TEXT_ONLY[turn.lastLanguage || 'en'], korean: TEXT_ONLY.ko, undelivered: '', language: turn.lastLanguage || 'en', entries: [],
