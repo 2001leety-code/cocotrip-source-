@@ -215,6 +215,10 @@ describe("'사이트가 알아서' 는 사실일 때만", () => {
     expect(state.tone).toBe(tone);
     expect(state.text).not.toContain('알아서');
   });
+  it.each(['off', 'unknown'] as const)('자동 작업 기록이 %s 이어도, 다시 하는 중인 일은 눌러서 볼 수 있게 먼저 말한다', (status) => {
+    const state = stateLine(glance({ cron: { ...cron, status }, retrying: [{ ...line, count: 1, tried: 1, limit: 5 }] }));
+    expect(state).toEqual({ tone: 'work', text: '사이트가 다시 해 보는 일이 1가지 있어요' });
+  });
 });
 
 describe('정할 것 한 줄의 글', () => {
