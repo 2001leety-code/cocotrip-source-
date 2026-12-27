@@ -170,4 +170,17 @@ describe('들어올 수 있는 기기', () => {
     expect(await screen.findByText('비상 번호를 만들었어요')).toBeTruthy();
     expect(sent.at(-1)).toMatchObject({ op: 'confirm-codes', code: '123456789012' });
   });
+
+  it('글자를 크게 써도 창은 제목부터 보이고, 치는 칸이 있으면 그 칸을 건드리지 않는다', async () => {
+    // 폰 크롬처럼 첫 단추(닫기)를 보여 주려고 맨 아래로 내려간 채 뜨는 모양을 흉내 낸다.
+    const original = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function open() { this.setAttribute('open', ''); this.scrollTop = 300; };
+    try {
+      const { ReadSheet } = await import('@/components/glance/Sheet');
+      const read = render(<ReadSheet title="읽는 창" onClose={() => {}}><p>4821 0573</p></ReadSheet>);
+      expect(read.container.querySelector('dialog')!.scrollTop).toBe(0);
+      const typing = render(<ReadSheet title="치는 창" onClose={() => {}}><input aria-label="번호" /></ReadSheet>);
+      expect(typing.container.querySelector('dialog')!.scrollTop).toBe(300);
+    } finally { HTMLDialogElement.prototype.showModal = original; }
+  });
 });
