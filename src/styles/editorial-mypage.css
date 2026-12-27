@@ -519,7 +519,8 @@
 /* Itinerary alerts: the row is one switch, the word next to it says on or off. */
 
 .mypage-editorial-alert { padding-block: 12px; cursor: pointer; }
-.mypage-editorial-alert:disabled { cursor: default; }
+.mypage-editorial-alert[aria-disabled='true'] { cursor: default; }
+.mypage-editorial-alert:focus-visible { outline-offset: -3px; }
 .mypage-editorial-alert-hint { display: block; margin-top: 2px; color: var(--ec-text-muted); font-size: 13px; font-weight: 400; line-height: 1.4; }
 .mypage-editorial-alert-state { flex-shrink: 0; font-size: 14px; }
 .mypage-editorial-alert-track {

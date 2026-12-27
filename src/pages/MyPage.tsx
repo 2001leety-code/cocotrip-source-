@@ -614,10 +614,10 @@ export default function MyPage() {
                     );
                   });
                 })()}
-                {/* 사장님 계정에는 두지 않는다: 같은 폰 주소로 컨트롤 알림도 받아, 여기서 끄면 그것까지 꺼진다. */}
+                {/* 사장님 계정에는 두지 않는다: 컨트롤 알림이 같은 기록을 써서, 여기서 끄면 그것까지 꺼진다. */}
                 {fixture
-                  ? <GuestAlertRow language={languageKey} on={fixtureAlerts} onToggle={() => setFixtureAlerts(!fixtureAlerts)} />
-                  : !isAdminEmail(user?.email) && <GuestAlertSwitch language={languageKey} />}
+                  ? <GuestAlertRow language={languageKey} on={fixtureAlerts} onTurnOff={() => setFixtureAlerts(false)} />
+                  : user?.uid && !isAdminEmail(user.email) && <GuestAlertSwitch key={user.uid} uid={user.uid} language={languageKey} />}
               </div>
             </div>
           </div>
