@@ -6,6 +6,7 @@ import {
   getConfiguredVapidPublicKey,
   getPushSubscriptionApplicationServerKeyBytes,
   isSameVapidPublicKey,
+  phoneName,
   toArrayBuffer,
 } from '@/lib/pushSubscriptionKey';
 
@@ -13,9 +14,6 @@ type PushState = 'unsupported' | 'denied' | 'default' | 'granted';
 
 /** 알림 기록을 읽고 쓰는 도구. 첫 화면을 무겁게 하지 않게 쓸 때 받는다. */
 const records = () => import('@/lib/pushRecord');
-
-/** 이 폰의 이름: 알림 주소의 끝 32자. */
-const phoneName = (sub: PushSubscription) => btoa(sub.toJSON().endpoint || '').slice(-32);
 
 function initialPushState(): PushState {
   if (typeof window === 'undefined') return 'default';

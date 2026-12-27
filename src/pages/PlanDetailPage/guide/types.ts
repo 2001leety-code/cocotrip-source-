@@ -65,12 +65,29 @@ export interface GuideStep {
   minutes: number | null;
 }
 
+/** 지도에 그릴 길 한 조각. 좌표는 [경도, 위도]. path 를 모르면 null(화면이 거리 자료로 찾거나 곧은 점선으로 잇는다). */
+export interface GuideWay {
+  kind: 'walk' | 'subway' | 'bus';
+  line: string | null;
+  color: string | null;
+  from: string | null;
+  to: string | null;
+  exit: string | null;
+  path: [number, number][] | null;
+  start: [number, number] | null;
+  end: [number, number] | null;
+}
+
 export interface GuideLeg {
   mode: GuideMode;
   minutes: number | null;
   /** 짐작한 시간이면 true — 화면에 "약"을 붙인다. */
   estimated: boolean;
   steps: GuideStep[];
+  /** 떠나는 곳(앞 장소나 숙소). 모르면 없음 = 지도를 그리지 않는다. */
+  start?: [number, number];
+  /** 지도에 그릴 길. steps 와 달리 줄이지 않는다. */
+  ways?: GuideWay[];
   /** 걷기는 네이버가 먼저, 지하철·버스는 구글이 먼저. 좌표를 모르면 null. */
   naverUrl: string | null;
   googleUrl: string | null;
