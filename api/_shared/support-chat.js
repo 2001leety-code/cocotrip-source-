@@ -416,7 +416,7 @@ export function chatFailureReply(language, customerText = '', earlier = []) {
  *   korean = the same reply in Korean for the operator; note = why it was handed over; entries = the ids the model picked;
  *   gap = the manual did not answer all of it (listed for the operator: manual-gaps.js)
  */
-export function composeChatReply({ raw, entries, customerText, earlier = [], onTheSpot = false, maybeWaiting = false }) {
+export function composeChatReply({ raw, entries, customerText, earlier = [], onTheSpot = false, maybeWaiting = false, maybeUrgent = false }) {
   const text = String(customerText || '');
   const choice = parseChatChoice(raw);
   const language = choice && LANGUAGES.includes(choice.lang) ? choice.lang : customerLanguage(text.slice(0, 4000));
@@ -438,8 +438,9 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const back = asksBack(text) && !tax;
   const dietary = DIETARY.test(text);
   const givenMoney = namesGivenMoney(text, choice);
-  if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !back && !tax && !dietary && !givenMoney) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
+  if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !back && !tax && !dietary && !givenMoney && !maybeUrgent) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
 
+  const urgent = maybeUrgent && !danger;
   const answers = known && ['answer', 'partial'].includes(choice.status);
   const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && tax) && !(id === LOST_ENTRY && back) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
   const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
@@ -455,7 +456,8 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const blocks = [
     // The hand-over goes first when a booking page follows: 119 and 112 stand above every link, also for a word no list knows.
     ...(danger ? [EMERGENCY_BLOCK] : []),
-    ...(changes || back || (quote && !danger) ? [HANDOFF_REPLY] : []),
+    // Words of a fire, a missing child or a threat, and the model heard no emergency: 119 and 112 stand first and staff is called. No answer is taken away.
+    ...(changes || back || (quote && !danger) || urgent ? [HANDOFF_REPLY] : []),
     ...(back ? [GIVE_BACK, ...(changes ? [] : [OWN_CANCEL])] : []),
     ...(changes ? [...(tax ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : []), ...changeAnswer().slice(1).filter(block => !(tax && block === NOT_SHOP_TAX))] : []),
     ...(tax && !changes ? [byId.get(TAX_ENTRY), NOT_BOOKING, WRONG_CHARGE, OWN_CANCEL] : []),
@@ -465,17 +467,17 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY))
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefundOrChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
-  if (whole) blocks.push(waiting && !danger ? ON_THE_SPOT_REST : HANDOFF_REPLY);
+  if (whole && !urgent) blocks.push(waiting && !danger ? ON_THE_SPOT_REST : HANDOFF_REPLY);
   if (givenMoney && !tax && !changes && !back) blocks.push(...(TAX_WORDS.test(text) ? [SHOP_TAX, WRONG_CHARGE, OWN_CANCEL] : [WRONG_CHARGE, OWN_CANCEL, SHOP_TAX]));
-  if (!whole && partial && !quote && !changes && !back) blocks.push(waiting && !danger ? ON_THE_SPOT_REST : CHAT_REST);
+  if (!whole && partial && !quote && !changes && !back && !urgent) blocks.push(waiting && !danger ? ON_THE_SPOT_REST : CHAT_REST);
   // "We are at the hotel since 8:50 and there is no van": Claude picked INFO-6 for it (2026-12-27), and the guest read nothing about the driver.
   if (danger && !unwell && here) blocks.push(DRIVER_IF_SAFE);
   // The same under every other hand-over. The sentence begins with "if", so it is also true for a guest who only plans.
   const handOver = blocks.findIndex(block => block === HANDOFF_REPLY || block === CHAT_REST);
   if (!danger && here && handOver !== -1) blocks.splice(handOver + 1, 0, DRIVER_IF_WAITING);
-  const staff = whole || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
+  const staff = whole || urgent || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
-  const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음'
+  const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음' : urgent ? '급한 일일 수 있음(불·실종·위협)'
     : changes ? '취소·변경·환불 문의' : quote ? '가격·예약 문의' : whole ? '매뉴얼에 답이 없음' : '담당자 확인이 필요한 답';
   // A gap = the manual had no answer for all or a part of it. Emergencies, changes, "give it back" and prices have their own fixed answer.
   const gap = !danger && !changes && !back && !quote && known && (whole || choice.status === 'partial');
