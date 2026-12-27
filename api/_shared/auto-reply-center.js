@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { isOnAndNotStopped } from './runtime-flags.js';
 import { customerLanguage, finishedModelText } from './support-manual-draft.js';
 import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, parseChatChoice, personalMatterReply, soundsHurt } from './support-chat.js';
-import { plainAnswer } from './support-chat-short.js';
+import { CANCEL_SHORT, plainAnswer } from './support-chat-short.js';
 import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 
 /** One record for every channel. The name is from the days when only WhatsApp had a bot; the document id is the inbox message id, which no two channels share. */
@@ -195,7 +195,9 @@ async function askManual({ question, personal, earlier, earlierForAi, today = fa
     while (answer.reply.length > MAX_REPLY && answer.entries.length > 1) answer = again('partial', answer.entries.slice(0, -1));
     // The two plain questions of support-chat-short.js, and only as the first and whole message of a consultation. Who is told stays as it is.
     const plainOne = short && !nonText && !onTheDay && !earlier.length && plainAnswer(question);
-    if (plainOne) answer = { ...answer, ...Object.fromEntries([['reply', answer.language], ['korean', 'ko']].map(([name, lang]) => [name, plainOne.map(block => block[lang]).join('\n\n')])) };
+    if (plainOne) answer = { ...answer, ...Object.fromEntries([['reply', answer.language], ['korean', 'ko']].map(([name, lang]) => [name, plainOne.map(block => block[lang]).join('\n\n')])),
+      // A price needs nobody, so it goes out as it is although our team could not be told.
+      ...(plainOne.includes(CANCEL_SHORT) ? {} : { undelivered: '', undeliveredKorean: '' }) };
     return { ...answer, onTheDay, everyTime: onTheDay || aboutTheDriver || namesDriverOrPlace(question) };
   } catch (error) {
     // The code only: an SDK error can quote the request, which holds the customer's text.
