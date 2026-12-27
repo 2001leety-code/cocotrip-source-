@@ -21,6 +21,7 @@ import { passCopy, type PassCopy } from './allInOnePassCopy';
 import '@/lib/creamFonts';
 import '@/styles/cream-page.css';
 import '@/styles/all-in-one-pass.css';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 /** 우리 차(public/page-heads/ASSET-SOURCES.md). 코스 사진은 직접 찍은 것이 생기면 넣는다. */
 const HEAD_PHOTO: HeadPhoto = {
@@ -38,7 +39,7 @@ const EXAMPLE = passQuote(PASS_PRICING.exampleGuests, PASS_PRICING.vanSuitcases)
 const fill = (text: string, values: Record<string, string | number>) =>
   Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, String(value)), text);
 const usd = (amount: number) => `$${amount.toLocaleString('en-US')}`;
-const whatsapp = (text: string) => `https://wa.me/821087140611?text=${encodeURIComponent(text)}`;
+const whatsapp = (text: string) => `${WHATSAPP_URL}?text=${encodeURIComponent(text)}`;
 
 function Stepper({ id, label, value, min, max, onChange, copy }: {
   id: string; label: string; value: number; min: number; max: number; onChange: (next: number) => void; copy: PassCopy;

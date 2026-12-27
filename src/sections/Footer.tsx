@@ -5,6 +5,7 @@ import { CookieSettings } from '@/components/CookieSettings';
 import type { Translations } from '@/i18n';
 import { RESPONSIVE_BRAND_MARK } from '@/lib/responsiveBrandMark';
 import { isHomeChromePath } from '@/lib/customerNight';
+import { PHONE_DISPLAY, PHONE_URL, WHATSAPP_URL } from '@/lib/contact';
 
 /**
  * Common shell footer — Korea Editorial Concierge (2026-08-10).
@@ -95,11 +96,11 @@ export function Footer({ t }: FooterProps) {
             <p className="ec-eyebrow">{f.cs}</p>
             <hr className="ec-rule mt-3 mb-4" />
             <a
-              href="tel:+821087140611"
+              href={PHONE_URL}
               className="ec-figure inline-flex min-h-[44px] items-center gap-2 text-[24px] text-ec-ink transition-colors duration-ec-base ease-ec-standard hover:text-ec-brand"
             >
               <Phone className="w-5 h-5" aria-hidden />
-              {f.phone}
+              {PHONE_DISPLAY}
             </a>
             <p className="ec-body-sm mt-2">{f.hours}</p>
             <p className="mt-4 flex items-center gap-2 text-[13px] text-ec-ink-2">
@@ -107,7 +108,7 @@ export function Footer({ t }: FooterProps) {
               <span>{f.payment}</span>
             </p>
             <a
-              href="https://wa.me/821087140611"
+              href={WHATSAPP_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="ec-btn ec-btn-secondary ec-btn-sm min-h-[44px] mt-5"

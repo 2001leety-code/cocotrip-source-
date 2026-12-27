@@ -10,6 +10,26 @@
 
 // 런타임 토글 가능한 백엔드 플래그 (label/desc/default). 신규 플래그는 여기 등록 + 백엔드 read 연결.
 export const RUNTIME_FLAG_KEYS = {
+  community_report_autohide_enabled: {
+    label: '신고된 글 먼저 숨기기',
+    desc: '켜면 커뮤니티에서 신고된 글과 댓글을 바로 숨깁니다. 지우지 않으며 관리 › 커뮤니티에서 되돌릴 수 있습니다. 한 번 두기로 하신 글은 다시 신고돼도 그대로 두고, 저절로 숨기는 것은 하루 10건까지입니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
+  reply_korean_enabled: {
+    label: '답장을 한국어로 먼저 보기',
+    desc: '켜면 메일·왓츠앱·채팅·문의 답장 화면에서 손님께 나갈 글의 한국어 전체 뜻이 먼저 크게 보이고, 외국어 글은 접혀 있습니다. 한국어로 고치면 AI가 외국어로 바꾼 뒤 그 글을 다시 한국어로 옮겨 보여 줍니다. 저장하거나 보내지는 않습니다. AI 호출이 글마다 한두 번 늘고 하루 상한이 따로 있습니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
+  control_glance_enabled: {
+    label: '새 첫 화면 (정할 것부터)',
+    desc: '켜면 관리 앱을 열 때 "정할 것부터" 화면이 먼저 나옵니다. 지금 화면은 없어지지 않고 "자세히 보기"로 들어갑니다. 끄면 다음에 열 때부터 지금 화면으로 돌아갑니다.',
+    default: false,
+  },
+  cron_heartbeat_enabled: {
+    label: '자동 작업 기록',
+    desc: '켜면 정해진 시각에 도는 작업이 끝날 때마다 "언제 돌았고 잘 끝났는지"를 작업마다 한 줄씩 적습니다(손님 정보는 적지 않음). 관리 첫 화면이 이 기록을 보고 "사이트가 알아서 하고 있어요"라고 말합니다. 꺼져 있으면 아무것도 적지 않고, 작업은 지금과 똑같이 돕니다.',
+    default: false,
+  },
   dispatch_app_enabled: {
     label: '배차 바로가기 (기사님 구글 로그인과 알림)',
     desc: '켜면 초대한 구글 계정의 기사님이 /driver 에 로그인해 배차 알림을 받고, 번호를 적지 않고 수락합니다. 끄면 화면과 알림이 멈추고, 카카오톡 링크는 켜고 끄는 것과 상관없이 그대로입니다. 켜기 전에 처리방침에 기사님 계정과 알림 항목을 넣어야 합니다. 읽기 실패 시 꺼짐.',
@@ -30,6 +50,11 @@ export const RUNTIME_FLAG_KEYS = {
     desc: '켜면 /food-map 화면이 열리고 누구나 맛보기 집을 봅니다. 확인한 집이 40곳을 넘으면 AI 플래너 구매 화면에 "지도 포함" 안내가 붙습니다(가격·결제는 그대로). 확인한 지 45일이 넘은 집은 저절로 숨습니다. 읽기 실패 시 꺼짐.',
     default: false,
   },
+  plan_day_guide_enabled: {
+    label: '손님 플랜 새 화면 (하루 안내)',
+    desc: '켜면 저장된 플랜이 한 화면씩 넘기는 새 하루 안내로 열리고, 지금의 긴 화면(PDF, 편집)으로 가는 링크가 함께 있습니다. 끄면 손님께는 지금 화면 그대로입니다. 꺼져 있어도 운영자 계정으로 로그인한 본인에게는 새 화면이 열립니다. 켜고 끈 것은 2분 안에 반영되고, 이미 열어 둔 화면은 새로 열어야 바뀝니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
   inquiry_auto_ack_enabled: {
     label: '문의 자동 접수확인',
     desc: '켜면 로그인에서 이메일 소유가 확인되고 서버 검증·시간창·일일상한을 모두 통과한 새 문의에만 접수 확인 메일을 보냅니다. 최종 견적 답변은 계속 사람 승인입니다.',
@@ -39,7 +64,7 @@ export const RUNTIME_FLAG_KEYS = {
   //    손님·기사님께 나가거나 운영 기록을 바꾸므로 읽을 때는 getFailClosedRuntimeFlag 를 쓴다(읽기 실패 = 꺼짐).
   guest_day_before_enabled: {
     label: '하루 전 안내 메일',
-    desc: '켜면 기사님이 수락한 예약의 손님께, 떠나기 전날 저녁 6시에 기사님 이름과 연락처, 만날 곳을 메일로 한 번 보냅니다. 그 뒤 기사님이나 픽업이 바뀌면 고친 메일을 다시 보냅니다(세 번까지). 기사님 전화번호가 등록되어 있지 않으면 보내지 않고 운영자에게 알립니다.',
+    desc: '켜면 기사님이 수락한 예약의 손님께, 떠나기 전날 저녁 6시에 기사님 이름과 연락처, 만날 곳을 메일로 한 번 보냅니다. 그 뒤 기사님이나 픽업이 바뀌면 고친 메일을 다시 보냅니다(세 번까지). 기사님 전화번호를 모르면 보내지 않고 운영자에게 알립니다. 카카오톡 링크로 수락하는 기사님께는 번호를 손님께 알린다는 말을 보여 드리고, 수락하신 번호를 운행 다음 날까지만 둡니다. 켜기 전에 처리방침에 그 말을 넣고 기사님들께 먼저 말씀드려야 합니다.',
     default: false,
   },
   inquiry_ack_all_guests_enabled: {
@@ -90,6 +115,26 @@ export const RUNTIME_FLAG_KEYS = {
   whatsapp_auto_reply_enabled: {
     label: 'WhatsApp 자동 답장',
     desc: '켜면 WhatsApp 상담에서 답이 매뉴얼에 있는 질문에 봇이 바로 답합니다. 가격·예약, 취소·환불, 답이 없는 질문은 봇이 안내만 하고 운영자에게 알립니다. 2026-12-27 0시(한국) 뒤에 시작한 상담에만 답하고, 손님이 사람을 찾거나 운영자가 답장하면 그 상담에서는 멈춥니다. 끄면 새 글부터 바로 멈춥니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
+  email_auto_reply_enabled: {
+    label: '메일 자동 답장',
+    desc: '켜면 회사 메일(cocotripkr@gmail.com)로 처음 온 손님 메일 가운데, 매뉴얼에 답이 모두 있는 질문에만 봇이 5분쯤 안에 답합니다. 견적·예약, 취소·환불, 건강, 회사 주소에서 온 메일, 광고와 자동 메일, 이어진 대화, 조금이라도 애매한 것에는 답하지 않고 지금처럼 알림만 갑니다. 한 대화에 한 번만 답합니다. 처리방침에 메일 자동 답장이 들어가고 시행일이 되기 전에는 켜도 답하지 않습니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
+  inquiry_auto_answer_enabled: {
+    label: '견적 문의 자동 답',
+    desc: '켜면 로그인하고 버스나 맞춤 투어를 문의한 손님의 글에 매뉴얼로 답할 수 있는 질문이 있을 때, 접수 메일 한 통 안에 그 답을 함께 넣습니다. 메일을 따로 더 보내지 않습니다. 로그인하지 않은 손님께는 주소가 맞는지 알 수 없어 접수 확인만 보냅니다. 값과 일정, 취소·환불, 건강 이야기는 넣지 않고 사람이 답합니다. 접수 메일이 켜져 있어야 하고, 처리방침에 들어가 시행되기 전에는 켜도 넣지 않습니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
+  instagram_auto_reply_enabled: {
+    label: '인스타그램 쪽지 자동 답장',
+    desc: '켜면 인스타그램(cocotripkr) 쪽지 가운데 매뉴얼에 답이 모두 있는 질문과 인사에 봇이 바로 답합니다. 견적·예약, 취소·환불, 건강, 사진, 조금이라도 애매한 것은 답하지 않고 알림만 갑니다. 담당자가 인스타그램 앱에서 답하면 그 대화에서는 24시간 동안 멈춥니다. 인스타그램 연결과 처리방침 시행 전에는 켜도 답하지 않습니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
+  auto_reply_paused: {
+    label: '자동 답장 모두 멈추기',
+    desc: '켜면 WhatsApp, 메일, 인스타그램, 견적 문의의 자동 답장이 한꺼번에 멈춥니다(각 스위치는 그대로 둡니다). 새 글은 알림만 오고 사람이 답합니다. 홈페이지 채팅은 이 스위치와 상관없습니다.',
     default: false,
   },
   transfer_margin_guard_enabled: {
@@ -150,6 +195,22 @@ export async function getFailClosedRuntimeFlag(adminDb, key) {
     return data[key] === true;
   } catch (err) {
     console.warn('[runtime-flags] 외부 자동화 플래그 read 실패 → OFF:', err.message);
+    return false;
+  }
+}
+
+/**
+ * 켜는 스위치와 멈추는 스위치를 문서 하나에서 한 번에 읽는다(무캐시). 멈추는 스위치를 따로 읽어 뒤집으면, 못 읽었을 때 "안 멈춤"이 된다.
+ * 읽지 못했거나, 켜는 쪽이 true 가 아니거나, 멈추는 쪽이 꺼짐(false 또는 없음)이 아니면 모두 닫힘.
+ */
+export async function isOnAndNotStopped(adminDb, key, stopKey) {
+  if (!adminDb || RUNTIME_FLAG_KEYS[key]?.default !== false || !RUNTIME_FLAG_KEYS[stopKey]) return false;
+  try {
+    const snap = await adminDb.collection(COLLECTION).doc(DOC_ID).get();
+    const data = snap?.exists ? snap.data() || {} : {};
+    return data[key] === true && (data[stopKey] === undefined || data[stopKey] === false);
+  } catch {
+    console.warn('[runtime-flags] 외부 자동화 플래그 read 실패 → OFF');
     return false;
   }
 }

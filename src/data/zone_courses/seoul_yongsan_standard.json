@@ -2,47 +2,38 @@
   "id": "SEOUL_DAY_YONGSAN_STANDARD",
   "city": "seoul",
   "zone": "Yongsan",
-  "theme": "K-pop + 외국인 거리",
+  "theme": "용산역 쇼핑몰 + 외국인 거리",
   "theme_i18n": {
-    "ko": "K-pop + 외국인 거리",
-    "en": "K-pop + International District",
-    "ja": "K-pop + 国際的な街",
-    "zh": "K-pop + 国际街区"
+    "ko": "용산역 쇼핑몰 + 외국인 거리",
+    "en": "Yongsan Mall + International District",
+    "ja": "龍山のモール + 国際的な街",
+    "zh": "龙山购物中心 + 国际街区"
   },
   "intensity": "standard",
   "duration_min": 450,
   "stops": [
     {
       "order": 1,
-      "category": "culture",
-      "name": "HYBE Insight",
+      "category": "shopping",
+      "name": "아이파크몰 용산점",
       "name_i18n": {
-        "ko": "HYBE Insight",
-        "en": "HYBE Insight",
-        "ja": "HYBE Insight",
-        "zh": "HYBE Insight"
+        "ko": "아이파크몰 용산점",
+        "en": "I'Park Mall Yongsan",
+        "ja": "アイパークモール龍山店",
+        "zh": "I'Park Mall 龙山店"
       },
-      "address": "서울특별시 용산구 한강대로 42 HYBE",
+      "address": "서울특별시 용산구 한강대로23길 55",
       "stay_min": 90,
-      "entry_fee_krw": 22000,
-      "entry_fee": {
-        "adult": 22000,
-        "child": 16000,
-        "senior": 22000,
-        "toddler": 0,
-        "free_with": [],
-        "reservation_required_for_group": true,
-        "notes": "사전 예약 필수. 만 7세 이상 입장."
-      },
-      "reservation_required": true,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
       "tips_i18n": {
-        "ko": "HYBE 본사 전시관 — BTS / 세븐틴 / 르세라핌. 사전 예약 필수.",
-        "en": "HYBE HQ exhibition — BTS / SEVENTEEN / LE SSERAFIM. Advance booking required.",
-        "ja": "HYBE 本社展示館 — BTS / SEVENTEEN / LE SSERAFIM。事前予約必須。",
-        "zh": "HYBE 总部展览馆 — BTS / SEVENTEEN / LE SSERAFIM。需提前预约。"
+        "ko": "용산역과 바로 이어진 큰 쇼핑몰. 패션·생활 매장, 서점, 영화관이 함께 있어요. 10:30에 문을 열어요.",
+        "en": "A large mall joined to Yongsan Station, with fashion and lifestyle shops, a bookstore and a cinema. Opens at 10:30.",
+        "ja": "龍山駅直結の大型ショッピングモール。ファッション・生活雑貨、書店、映画館があります。10:30開店。",
+        "zh": "与龙山站直接相连的大型购物中心，有时尚与生活店铺、书店和电影院。10:30开门。"
       },
-      "lat": 37.5245526,
-      "lng": 126.96419,
+      "lat": 37.52887,
+      "lng": 126.96582,
       "start_time_offset_min": 0
     },
     {
@@ -167,19 +158,19 @@
     "1->2": {
       "from_order": 1,
       "to_order": 2,
+      "mode": "mixed",
+      "duration_min": 25,
+      "distance_m": 3000,
       "cost_krw": 1500,
-      "duration_min": 24,
-      "fetched_at": "2026-05-27",
+      "source": "mock",
+      "fetched_at": "2026-12-25",
+      "notes": "stop 1 교체 — 실측 전",
       "base": {
         "mode": "mixed",
-        "duration_min": 24,
-        "distance_m": 5190,
+        "duration_min": 25,
+        "distance_m": 3000,
         "cost_krw": 1500
-      },
-      "distance_m": 5190,
-      "source": "odsay_api",
-      "naver_route_url": "https://map.naver.com/p/directions/126.96419,37.5245526,HYBE%20Insight,,/126.995038,37.532523,%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C%20%EC%9A%A9%EC%82%B0%EA%B5%AC%20%EC%9D%B4%ED%83%9C%EC%9B%90%EB%8F%99,,/-/transit",
-      "mode": "mixed"
+      }
     },
     "2->3": {
       "from_order": 2,
@@ -234,7 +225,7 @@
     }
   },
   "best_for": [
-    "k_pop_fan",
+    "shopper",
     "foreigner_friendly",
     "foodie"
   ],
@@ -249,7 +240,7 @@
   "source": "cocotrip_curated",
   "verified_at": "2026-05-21",
   "verified_by": "operator",
-  "last_review_date": "2026-05-21",
+  "last_review_date": "2026-12-25",
   "block_type": "city_day",
-  "notes": "Yongsan/Itaewon — halal/vegan 풍부. HYBE 인접. ODsay/Naver API key 없을 시 mock transit, 운영자 재실행 의무. | NCP_CLIENT_ID/SECRET not set — lat/lng will be 0 placeholders. Re-run in prod env. | ODSAY_API_KEY not set — transit_matrix entries will use mock data. Re-run in prod env."
+  "notes": "Yongsan/Itaewon — halal/vegan 풍부. HYBE Insight 는 2023년 1월 문을 닫아 아이파크몰로 바꿈(2026-12-25). ODsay/Naver API key 없을 시 mock transit, 운영자 재실행 의무. | NCP_CLIENT_ID/SECRET not set — lat/lng will be 0 placeholders. Re-run in prod env. | ODSAY_API_KEY not set — transit_matrix entries will use mock data. Re-run in prod env."
 }

@@ -37,6 +37,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { settleAlert } from './_shared/after-response.js';
+import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { settleWillFollow } from './_shared/payment-settle.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
 import { notify } from './_shared/notify.js';
@@ -778,19 +779,10 @@ export default async function handler(req, res) {
       const pending = pendingSnap.data();
 
       // amount sanity — PriceUSD 와 ±1% (또는 env 설정값) 매칭.
-      //
-      // PR #431 (Audit Y-H6 — 2026-05-14): default rate 1380 → 1430.
-      // 1380 was the launch-era estimate; the current policy_krw_per_usd
-      // (src/data/pricing_spec.json) is 1430. Stale 1380 produced a ~3.5 %
-      // expected-USD undershoot, so legitimate refund webhooks were being
-      // logged as `amount_mismatch` and routed to the operator queue.
-      // Pulls from the same env var precedence as capturePaypalOrder.js
-      // (PR #425): KRW_USD_RATE > VITE_USD_KRW_RATE > 1430 default.
+      // 달러 금액이 저장되지 않은 요청만 가격표 환율로 셈한다 (2026-12-26: 손으로 적은 1430 과 env 값 대신 —
+      //   손님이 본 달러 값이 가격표 환율로 만들어지므로, 다른 환율로 셈하면 제대로 낸 돈이 amount_mismatch 가 된다).
       const tolerance = parseFloat(process.env.PAYPAL_WEBHOOK_TOLERANCE || '0.01');
-      const fallbackUsdToKrw = Number(process.env.KRW_USD_RATE)
-        || Number(process.env.VITE_USD_KRW_RATE)
-        || 1430;
-      const expectedUSD = parseFloat(pending.priceUSD || (Number(pending.priceKRW || 0) / fallbackUsdToKrw));
+      const expectedUSD = parseFloat(pending.priceUSD || (Number(pending.priceKRW || 0) / USD_TO_KRW));
       if (expectedUSD > 0 && Math.abs(amountUSD - expectedUSD) / expectedUSD > tolerance) {
         await logWebhookEvent({
           db: adminDb, environment: verifiedEnvironment, eventId, eventType,
@@ -971,13 +963,10 @@ export default async function handler(req, res) {
       }
 
       // 🔴 2026-07-29 (#4): 표시용 KRW 환산은 **원결제 당시 환율**로 한다.
-      //   이전에는 지금 시점의 env 환율(없으면 1430)로 환산했다. 결제 환율과 다르면
+      //   이전에는 지금 시점의 env 환율로 환산했다. 결제 환율과 다르면
       //   같은 금액이 다른 KRW 로 찍히고, 아래 부분/전액 판정까지 뒤집혔다.
-      //   capturedExchangeRate 가 없는 레거시 문서만 env/기본값으로 폴백한다.
-      const usdToKrw = capturedRate
-        || Number(process.env.KRW_USD_RATE)
-        || Number(process.env.VITE_USD_KRW_RATE)
-        || 1430;
+      //   capturedExchangeRate 가 없는 레거시 문서만 가격표 환율로 셈한다.
+      const usdToKrw = capturedRate || USD_TO_KRW;
       const refundedKRW = Math.round(refundedUSD * usdToKrw);
       // 🔴 2026-07-29 (원자화): 판정·누적·두 저장소 갱신·이벤트 완료 기록을
       //   **하나의 transaction** 으로 묶는다. 자세한 이유는 _shared/refund-ledger.js 머리말.

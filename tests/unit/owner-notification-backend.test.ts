@@ -503,6 +503,24 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     expect(f.send).toHaveBeenCalledTimes(1);
   });
 
+  it.each([['nobody has answered it', 'handed', true, 1], ['the bot answered it', 'sent', false, 0]] as const)('Instagram message, %s: the whole sweep rings %s', async (_, botStatus, needsStaff, rings) => {
+    const f = fixture();
+    Object.assign(f.env, { INSTAGRAM_INBOX_ENABLED: 'true', INSTAGRAM_INBOX_ACCOUNT_ID: '17841400000000001', INSTAGRAM_INBOX_APP_SECRET: 'fake-secret',
+      INSTAGRAM_INBOX_VERIFY_TOKEN: 'fake-token', INSTAGRAM_INBOX_CAPTURE_START_AT: '2026-09-06T00:00:00.000Z', INSTAGRAM_INBOX_RETENTION_DAYS: '30' });
+    await f.run();
+    const data = { channel: 'instagram', accountId: '17841400000000001', providerMessageId: 'fake-mid', providerThreadId: '900000000000001',
+      sourceAtMs: EPOCH + 1000, receivedAtMs: EPOCH + 1000, retentionPolicyVersion: 2, expiresAtMs: 0, expiresAt: null, sender: PRIVATE, subject: '', text: PRIVATE };
+    const caseId = inboxCaseId(data);
+    const id = ownerHash('external-inbox.v1', data.channel, data.accountId, data.providerMessageId);
+    f.records.set(`external_inbox_messages/${id}`, { ...data, caseId });
+    f.records.set(`external_inbox_cases/${caseId}`, nextInboxCaseOnMessage(null, data, EPOCH + 1000));
+    f.records.set(`whatsapp_auto_replies/${id}`, { status: botStatus, needsStaff });
+    f.setNow(EPOCH + 300_000);
+    expect(await f.run()).toMatchObject({ ok: true, accepted: rings });
+    expect(f.send).toHaveBeenCalledTimes(rings);
+    expect(JSON.stringify(f.ledger())).not.toContain(PRIVATE);
+  });
+
   it('queues only the configured secondary work inbox and never treats the primary account as interchangeable', async () => {
     const f = fixture();
     Object.assign(f.env, {

@@ -6,7 +6,7 @@
  * Korea Editorial Concierge (2026-08-10): paper card, hairline, solid CTA.
  * Consent logic below is untouched — it is the legal boundary, not styling.
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Cookie, X } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { readConsent, setConsent } from '@/lib/consent';
@@ -29,6 +29,17 @@ export default function CookieBanner() {
     }
   }, []);
 
+  // 손님 플랜의 하루 안내는 이 안내가 떠 있는 동안 그 아래에서 시작한다(guide.css). 동의와는 관계없다.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = box.current;
+    if (!visible || !node || typeof ResizeObserver === 'undefined') return;
+    const page = document.documentElement;
+    const watch = new ResizeObserver(() => page.style.setProperty('--cookie-notice-height', `${Math.ceil(node.getBoundingClientRect().height)}px`));
+    watch.observe(node);
+    return () => { watch.disconnect(); page.style.removeProperty('--cookie-notice-height'); };
+  }, [visible]);
+
   // 🔴 2026-07-30: 저장은 lib/consent.ts 를 거친다. 여기서 localStorage 를 직접 쓰면
   //   "배너는 저장했는데 분석 도구는 그 값을 안 본다" 는 지금 문제가 그대로 남는다.
   //   setConsent 가 같은 탭에도 알려서, 수락하는 순간 GA4·PostHog 가 켜진다.
@@ -48,6 +59,7 @@ export default function CookieBanner() {
 
   return (
     <div
+      ref={box}
       className="ec-root ec-no-print fixed bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 z-[10001] p-3 sm:p-4"
       role="region"
       aria-label={cb?.title || 'Cookie notice'}

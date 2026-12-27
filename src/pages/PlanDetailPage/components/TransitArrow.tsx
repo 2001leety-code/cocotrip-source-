@@ -9,6 +9,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import type { TransitFromPrev, TransitStepDetail } from '@/types/plan';
 import { getPlanDetailDict } from '../types';
 import {
+  DEV_INSTRUCTION_RE,
   buildTransitDirectionsLinks,
   isPublicTransitMethod,
   methodLabel,
@@ -234,8 +235,6 @@ function WalkStep({ step, trKeys }: { step: TransitStepDetail; trKeys: Record<st
  * 넣던 버그를 고쳤지만, **이미 저장된 플랜에는 그 문자열이 그대로 남아 있다.**
  * Firestore 를 일괄 수정하는 대신 표시 단에서 거른다 — 되돌리기 쉽고 데이터는 안 건드린다.
  */
-const DEV_INSTRUCTION_RE = /(DB cached|zone_courses)/i;
-
 function customerInstruction(transit: Record<string, unknown>): string {
   const raw = String(transit.instruction_en || transit.instruction || '');
   if (!raw) return '';

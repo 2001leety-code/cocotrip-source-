@@ -298,7 +298,8 @@ describe('bounded source reads and honest partial failure', () => {
   it('loads only the explicitly named detail and rechecks ownership before returning text', async () => {
     const record = prepared(); const f = fakeDb({ [`external_inbox_messages/${record.docId}`]: record.data });
     expect(await loadExternalInboxDetail({ db: f.db, id: record.docId, configs: configs(), nowMs: NOW })).toMatchObject({ text: PRIVATE });
-    expect(f.docReads).toEqual([`external_inbox_messages/${record.docId}`]); expect(f.queries).toEqual([]);
+    // The mail itself, and what the bot answered to it, by the same id.
+    expect(f.docReads).toEqual(['external_inbox_messages', 'whatsapp_auto_replies', 'external_inbox_translations'].map(name => `${name}/${record.docId}`)); expect(f.queries).toEqual([]);
     expect(await loadExternalInboxDetail({ db: f.db, id: 'a'.repeat(64), configs: configs(), nowMs: NOW })).toBeNull();
   });
   it('does not convert detail timeout into missing content success', async () => {

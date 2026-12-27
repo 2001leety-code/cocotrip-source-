@@ -17,6 +17,7 @@ import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import { planPax } from '@/lib/planArrivalTime';
 import { getPlanDetailDict, type PlanDay, type PlanDocument } from '../../types';
 import { CharterInquireModal } from './CharterInquireModal';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 interface CharterBannerProps {
   days: PlanDay[];
@@ -100,7 +101,7 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
   const tourLabel = pricing ? pricing.en || pricing.ko || detection.tourType || 'private charter' : 'private charter';
   const planId = getPlanIdFromUrl();
   const waUrl = pricing
-    ? `https://wa.me/821087140611?text=${encodeURIComponent(buildWhatsappPrefill({ planId, tourLabel, pricing, days, plan }))}`
+    ? `${WHATSAPP_URL}?text=${encodeURIComponent(buildWhatsappPrefill({ planId, tourLabel, pricing, days, plan }))}`
     : '';
   const chooseUrl = `/charter?from=planDetail&service=day_tour&pax=${pax}`;
 

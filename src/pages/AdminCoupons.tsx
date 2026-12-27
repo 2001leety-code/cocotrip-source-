@@ -8,6 +8,9 @@ import { useState } from 'react';
 import { CheckCircle, AlertCircle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortCoupon, type SentCoupon } from '@/components/short/ShortCoupon';
+import { askServer, type Did } from '@/lib/didIt';
+import { useShortView } from '@/lib/shortView';
 
 type CouponType = 'percent' | 'fixed';
 
@@ -41,7 +44,12 @@ const PRESETS: Array<{
   { key: 'fixed-50',   label: '₩50,000 OFF', type: 'fixed', value: 50000, currency: 'KRW', color: 'border-pink-500/40 bg-pink-500/10 text-pink-200' },
 ];
 
+/** 짧은 화면의 이름. 할인율과 금액은 위의 PRESETS 그대로 쓴다. */
+const nameOf = (preset: Pick<IssuedCoupon, 'type' | 'value'>) => (preset.type === 'percent' ? `${preset.value}% 할인` : `₩${preset.value.toLocaleString('ko-KR')} 할인`);
+const KINDS = PRESETS.map((preset) => ({ key: preset.key, name: nameOf(preset) }));
+
 function AdminCoupons() {
+  const short = useShortView();
   const { user } = useAuth();
   const [target, setTarget] = useState('');  // email or uid
   const [presetKey, setPresetKey] = useState<string>('percent-5');
@@ -103,6 +111,19 @@ function AdminCoupons() {
       setSubmitting(false);
     }
   }
+
+  const send = async (to: string, key: string, days: number): Promise<Did & { coupon?: SentCoupon }> => {
+    const preset = PRESETS.find((p) => p.key === key);
+    if (!preset) return { ok: false, error: '쿠폰 종류를 다시 골라 주세요.' };
+    if (!user) return { ok: false, error: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
+    const did = await askServer(() => user.getIdToken(), '/api/admin-issue-coupon', 'POST', { type: preset.type, value: preset.value, expiryDays: days, ...(preset.type === 'fixed' ? { currency: preset.currency || 'USD' } : {}), ...(to.includes('@') ? { targetEmail: to } : { targetUid: to }) }, { proof: (json) => json.ok === true && typeof (json.data as IssuedCoupon | undefined)?.couponId === 'string' });
+    if (!did.ok) return did;
+    const data = did.json?.data as IssuedCoupon;
+    setIssued((prev) => [data, ...prev].slice(0, 10));
+    return { ok: true, coupon: { couponId: data.couponId, name: nameOf(data), targetEmail: data.targetEmail, expiresAt: data.expiresAt } };
+  };
+
+  if (short) return <ShortCoupon kinds={KINDS} sent={issued.map((c) => ({ couponId: c.couponId, name: nameOf(c), targetEmail: c.targetEmail, expiresAt: c.expiresAt }))} onSend={send} />;
 
   return (
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">

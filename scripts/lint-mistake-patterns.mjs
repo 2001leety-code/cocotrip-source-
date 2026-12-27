@@ -4924,8 +4924,8 @@ function P118_prePushHookContent({ changed: _changed }) {
 
 /**
  * P55_webhookExchangeRate — 메모리 P55 (PR #431, Audit Y-H6).
- * api/paypal-webhook.js 가 KRW/USD 환율을 1380 로 하드코딩하면 fail.
- * pricing_spec.json policy_krw_per_usd (현재 1430) 와 drift → amount_mismatch
+ * api/paypal-webhook.js 가 KRW/USD 환율을 손으로 적으면(1380, 1430) fail.
+ * 가격표 pricing_spec.json 의 환율과 drift → amount_mismatch
  * false positive + 환불 KRW 잘못 계산.
  */
 function P55_webhookExchangeRate({ changed }) {
@@ -4933,16 +4933,16 @@ function P55_webhookExchangeRate({ changed }) {
   if (!isModified(FILE, changed)) return { skipped: true };
   const content = getChangedFileContent(FILE);
   if (!content) return { skipped: true };
-  // 코드 라인에서 1380 검색 (주석은 제외).
+  // 코드 라인에서 옛 환율 숫자 검색 (주석은 제외).
   const codeLines = content.split('\n').filter((l) => {
     const t = l.trim();
     return !t.startsWith('//') && !t.startsWith('*') && !t.startsWith('/*');
   });
-  if (codeLines.some((l) => /\b1380\b/.test(l))) {
+  if (codeLines.some((l) => /\b(?:1380|1430)\b/.test(l))) {
     fail(
       'P55_webhookExchangeRate',
-      `${FILE}: stale 1380 hardcoded rate — should use Number(env.KRW_USD_RATE) || Number(env.VITE_USD_KRW_RATE) || 1430`,
-      'PR #431 (Y-H6) — capturePaypalOrder 와 동일한 env precedence + 1430 default 유지.',
+      `${FILE}: hand-typed exchange rate — use USD_TO_KRW from _shared/exchange-rate.js (price book)`,
+      'PR #431 (Y-H6) + 2026-12-26 — 환율은 가격표 한곳에서만 읽는다.',
     );
   }
   return null;
@@ -5842,9 +5842,9 @@ function P77_triggerDownstreamSilentPaths({ changed }) {
       if (!/key:\s*['"]booking-confirm-downstream-throw['"]/.test(content)) {
         violations.push(`${CONFIRM}: 'booking-confirm-downstream-throw' alert 누락 — outer try/catch silent`);
       }
-      // Drive-by P55 — no bare /1380 remaining in this file
-      if (/\/\s*1380(?![0-9])/.test(content)) {
-        violations.push(`${CONFIRM}: stale 1380 KRW/USD literal — use Number(env.KRW_USD_RATE) || Number(env.VITE_USD_KRW_RATE) || 1430 (P55)`);
+      // Drive-by P55 — no hand-typed rate in this file
+      if (/\b(?:1380|1430)\b/.test(content)) {
+        violations.push(`${CONFIRM}: hand-typed KRW/USD rate — use USD_TO_KRW from exchange-rate.js (P55)`);
       }
     }
   }

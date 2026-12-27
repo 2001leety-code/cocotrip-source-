@@ -35,6 +35,7 @@ import { useCharterPlanPerk } from '@/hooks/useCharterPlanPerk';
 import { CHARTER_PLAN_PERK_CODE_PREFIX, CHARTER_PLAN_PERK_MAX_DAYS, CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy } from '../../../../api/_shared/charter-plan-perk-policy.js';
 import { isGuestAnonEnabled } from '@/lib/guestReader';
 import { AI_PLANNER_FULL_USD, AI_PLANNER_ORIGINAL_USD, AI_PLANNER_REFERENCE_KRW, formatAiPlannerUsd, formatAiPlannerApproxKrw, fillPrice } from '@/lib/aiPlannerPrice';
+import { WHATSAPP_URL } from '@/lib/contact';
 // P317 (2026-05-30): lazy-load phone sign-in modal (firebase phone auth) —
 // keep it out of the PlannerPage chunk; loads only when the user opens it.
 const PhoneSignInModal = lazy(() =>
@@ -504,7 +505,7 @@ export function PurchaseSection({
                     className="ec-btn ec-btn-secondary min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
                     {p.aiCouponRecheck}
                   </button>
-                  <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer"
+                  <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer"
                     className="ec-btn ec-btn-quiet min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
                     {p.aiCouponSupport}
                   </a>
@@ -571,7 +572,7 @@ export function PurchaseSection({
           <div className="ec-error-note" role="alert">
             <span>
               {planError}{' '}
-              <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+              <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
                 {p.contactWhatsApp || 'Contact us on WhatsApp'}
               </a>
             </span>

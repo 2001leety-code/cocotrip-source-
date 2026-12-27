@@ -31,6 +31,7 @@ import {
   useDeviceMotionState,
   useToursBackgroundPreference,
 } from '@/lib/toursBackgroundMotion';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 /**
  * Common shell header — Korea Editorial Concierge (2026-08-10).
@@ -512,7 +513,7 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
             {/* CTA: 1:1 Inquiry (desktop) */}
             {!isMobile && (
               <a
-                href="https://wa.me/821087140611"
+                href={WHATSAPP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="ec-btn ec-btn-secondary ec-btn-sm min-h-[44px] min-w-[44px] hidden md:inline-flex"
@@ -725,7 +726,7 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
               <p className="ec-eyebrow mb-3">{t.nav.support || 'Support'}</p>
               <hr className="ec-rule mb-1" />
               <a
-                href="https://wa.me/821087140611"
+                href={WHATSAPP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-3 min-h-[52px] py-3 border-b border-ec-line text-ec-ink-2"

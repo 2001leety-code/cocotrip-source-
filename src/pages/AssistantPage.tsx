@@ -23,6 +23,7 @@ import '@/styles/editorial-assistant.css';
 import '@/lib/creamFonts';
 import '@/styles/cream-page.css';
 import '@/styles/cream-browse.css';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 // 2026-08-18 퍼널 감사 1번: 로그인 벽 제거 — 'signed-out' 전면 게이트 픽스처를
 // 'guest-gated'(무료 3문답 소진 → 컴포저 자리 로그인 카드)로 교체.
@@ -357,7 +358,7 @@ export default function AssistantPage() {
                 ))}
               </div>
               <a
-                href="https://wa.me/821087140611"
+                href={WHATSAPP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="assistant-editorial-whatsapp"

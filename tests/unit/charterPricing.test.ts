@@ -1270,12 +1270,11 @@ describe('B-AI4 — inferred departure airport reaches departure guide', () => {
 });
 
 // ─────────────────────────────────────────────────────────
-// B-CHT20/21/22/23: 고정 환산환율 1350 + applyRatePolicy live-rate floor 1450
+// B-CHT20/21/22: 고정 환산환율 1350 (관리자 화면의 실제 환율은 exchange-rate-policy.test.ts)
 // ─────────────────────────────────────────────────────────
 
 import pricingSpecRaw from '../../src/data/pricing_spec.json';
 import { CALCULATOR_KRW_PER_USD } from '../../src/lib/calculator';
-import { applyRatePolicy } from '../../api/_exchange-rate.js';
 
 const POLICY_RATE = (pricingSpecRaw as { policy_krw_per_usd?: number }).policy_krw_per_usd || 1350;
 const CHARTER_FIX = (pricingSpecRaw as { charter_usd_fix_rate?: number }).charter_usd_fix_rate || 1350;
@@ -1312,40 +1311,4 @@ describe('B-CHT22 — daily_tour_prices priceUSD = round(priceKRW / 1350)', () =
       expect(entry.priceUSD).toBeLessThanOrEqual(expectedUSD + 1);
     });
   }
-});
-
-describe('B-CHT23 — applyRatePolicy floor 1450 정책 (운영자 결정 2026-05-13)', () => {
-  it('live rate 1430 (< floor) → 1450 (floor 적용)', () => {
-    expect(applyRatePolicy(1430)).toBe(1450);
-  });
-
-  it('live rate 1400 (< floor) → 1450 (floor 적용)', () => {
-    expect(applyRatePolicy(1400)).toBe(1450);
-  });
-
-  it('live rate 1450 (=floor) → 1450 (경계, 그대로)', () => {
-    expect(applyRatePolicy(1450)).toBe(1450);
-  });
-
-  it('live rate 1492.50 (실시세 5/13) → 1492.50 (그대로, floor 미적용)', () => {
-    expect(applyRatePolicy(1492.50)).toBe(1492.50);
-  });
-
-  it('live rate 1600 (KRW 약세 spike) → 1600 (그대로, 위로 cap 없음)', () => {
-    expect(applyRatePolicy(1600)).toBe(1600);
-  });
-
-  it('live rate 1999 (sanity 경계 -1) → 1999 (그대로)', () => {
-    expect(applyRatePolicy(1999)).toBe(1999);
-  });
-
-  it('live rate 2500 (비정상 spike, > sanity 2000) → 1450 (FALLBACK)', () => {
-    expect(applyRatePolicy(2500)).toBe(1450);
-  });
-
-  it('live rate 0 / NaN / 음수 → 1450 (FALLBACK)', () => {
-    expect(applyRatePolicy(0)).toBe(1450);
-    expect(applyRatePolicy(NaN)).toBe(1450);
-    expect(applyRatePolicy(-100)).toBe(1450);
-  });
 });

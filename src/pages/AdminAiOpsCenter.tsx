@@ -17,6 +17,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { useLanguage } from '@/hooks/useLanguage';
 import type { Language } from '@/i18n';
 import { adminAiOpsCopy } from '@/lib/adminAiOpsCopy';
+import { setGlanceHome } from '@/lib/controlHome';
 import { readOpsCache, writeOpsCache } from '@/lib/adminOpsCache';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
@@ -28,6 +29,7 @@ import { AdminRecordedAiUsage, type RecordedAiUsage } from '@/components/AdminRe
 import { AdminExternalInbox } from '@/components/AdminExternalInbox';
 import type { CompanyEmailReplyTransport } from '@/components/AdminCompanyEmailReply';
 import { AdminWebchatInbox } from '@/components/AdminWebchatInbox';
+import { AdminBotTryout } from '@/components/AdminBotTryout';
 import { AdminManualGaps } from '@/components/AdminManualGaps';
 import { OwnerRecentAlerts } from '@/components/OwnerRecentAlerts';
 import { AdminOperationalChecks } from '@/components/AdminOperationalChecks';
@@ -118,6 +120,8 @@ export interface OpsCenterData {
   channelResponseReadiness?: ChannelResponseReadiness;
   ownerDispatchReadiness?: OwnerDispatchReadinessSnapshot;
   generatedAt: string;
+  /** 새 첫 화면 스위치(control_glance_enabled). 다음에 앱을 열 때부터 그 화면이 먼저 나온다. */
+  glanceHome?: boolean;
   recordedAiUsage?: RecordedAiUsage;
   summary: OpsSummary;
   workItems: WorkItem[];
@@ -757,6 +761,7 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
       if (isMountedRef.current) {
         setData(payload.data);
         writeOpsCache(user.uid, payload.data);
+        setGlanceHome(payload.data.glanceHome === true);
         setLastFetchedAt(Date.parse(payload.data.generatedAt));
       }
     } catch (loadError) {
@@ -913,6 +918,7 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
           <AdminExternalInbox language={language} previewMode={!serverMode} previewData={previewExternalInbox} refreshKey={lastFetchedAt} retentionAction={previewExternalInboxRetentionAction} companyEmailReplyTransport={previewCompanyEmailReplyTransport} whatsappReplyTransport={previewWhatsAppReplyTransport} openId={opened.get('inbox') || ''} />
           <AdminWebchatInbox language={language} previewMode={!serverMode} previewData={previewWebchat} previewDetails={previewWebchatDetails} openId={opened.get('chat') || ''} />
           <AdminManualGaps language={language} previewMode={!serverMode} />
+          <AdminBotTryout language={language} previewMode={!serverMode} />
         </div>
 
         <details id="ops-system" className={`${SECTION_CLASS} mt-2 !pt-1`}>

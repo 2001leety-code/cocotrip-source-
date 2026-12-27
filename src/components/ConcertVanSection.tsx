@@ -21,6 +21,7 @@ import { PayConsentNote } from '@/components/booking/PayConsentNote';
 import type { ConcertVanPayState } from '@/components/PayPalBookingButton';
 import type { Language } from '@/i18n';
 import '@/styles/concert-van.css';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 const PayPalBookingButton = lazy(() => import('@/components/PayPalBookingButton').then(({ PayPalBookingButton }) => ({ default: PayPalBookingButton })));
 
@@ -207,7 +208,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   }
 
   const whatsapp = (
-    <a className="cv-link" href={`https://wa.me/821087140611?text=${encodeURIComponent(c.whatsappText)}`} target="_blank" rel="noopener noreferrer">{c.whatsapp}</a>
+    <a className="cv-link" href={`${WHATSAPP_URL}?text=${encodeURIComponent(c.whatsappText)}`} target="_blank" rel="noopener noreferrer">{c.whatsapp}</a>
   );
 
   return (

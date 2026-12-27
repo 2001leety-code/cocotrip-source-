@@ -24,7 +24,7 @@ vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('../../api/_shared/notify.js', () => ({ notify: vi.fn(async () => ({ ok: true, delivery: 'sent' })) }));
 vi.mock('../../api/_send-email.js', () => ({ sendEmail: (args: any) => sendEmailSpy(args) }));
 vi.mock('../../api/_shared/manual-payment-emails.js', () => ({
-  buildManualPaymentEmail: (_kind: string, b: any) => ({ subject: 's', html: String(b?.refundReason || ''), text: '' }),
+  buildManualPaymentEmail: (_kind: string, b: any) => ({ subject: 's', html: String(b?.refundReason || ''), text: `usd=${b?.refundedUSD} krw=${b?.refundedKRW}` }),
 }));
 vi.mock('../../api/_shared/booking-confirm.js', () => ({ confirmBookingAsPaid: vi.fn(async () => ({ ok: true, bookingId: 'b1' })) }));
 vi.mock('../../api/_shared/cors.js', () => ({ buildAdminJsonCors: () => ({}) }));
@@ -163,6 +163,7 @@ describe('refund-booking — success', () => {
     expect(releaseSpy).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(sendEmailSpy).toHaveBeenCalledTimes(1));
     expect((sendEmailSpy.mock.calls[0][0] as any).to).toBe('cust@x.com');
+    expect((sendEmailSpy.mock.calls[0][0] as any).text).toBe('usd=100 krw=135000');
   });
 
   it('member booking without a stored mail → the member (verified address only), never the payer', async () => {

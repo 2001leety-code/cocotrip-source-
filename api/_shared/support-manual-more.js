@@ -4,8 +4,10 @@
  *
  * - checked = 근거를 읽은 날. recheck = 다시 읽을 날(바뀔 수 있는 사실에만). until = 이 날이 지나면 저절로 빠져서 사람에게 넘어간다.
  * - 정부·관광공사·시설의 사실은 그 기관의 안내에서 확인한 것만 적는다. 우리 상품의 사실은 이미 사이트에 있는 것만 적는다.
- * - 아직 정하지 않은 일(짐을 차에 두기, 비 오는 날, 다른 곳에 내리기, 아이의 나이트투어 등)은 약속하지 않는다.
+ * - 아직 정하지 않은 일(다른 곳에 내리기, 아이의 나이트투어 등)은 약속하지 않는다.
  */
+import { MANUAL_WIDE } from './support-manual-wide.js';
+
 const DAY = '2026-12-25';
 const more = (id, topic, q, ko, en, ja, zh, src, dates = {}) => ({ id, topic, q, ko, en, ja, zh, src, checked: DAY, ...dates });
 
@@ -320,6 +322,8 @@ export const MANUAL_MORE = [
     'Nソウルタワーの展望台は、改装工事のため2027年1月から3月まで休業します。南山とタワー下の広場は利用できます。',
     'N首尔塔观景台因翻修于2027年1月至3月关闭。南山和塔下广场照常开放。',
     ['src/data/tours.ts', 'nseoultower.co.kr'], { until: '2027-03-31' }),
+  // 2026-12-26 에 더한 답
+  ...MANUAL_WIDE,
 ];
 
 /** 근거를 다시 읽을 날이 지난 답. 관리 화면과 주간 점검이 쓴다. @param {string} day YYYY-MM-DD (한국 날짜) */

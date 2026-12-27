@@ -16,7 +16,7 @@ const notifyLong = vi.hoisted(() => vi.fn(async (_category: string, _msg: string
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => state.db }));
 vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperatorLong: notifyLong, notifyOperator: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn(async () => undefined) }));
-vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: async () => 1450 }));
+vi.mock('../../api/_exchange-rate.js', () => ({ getBooksRate: async () => ({ krwPerUsd: 1450, source: 'test', fetchedAt: new Date() }) }));
 vi.mock('../../api/onboarding-coupons.js', () => ({ isOnboardingPromoOpen: () => true }));
 
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');

@@ -23,7 +23,7 @@ const STAT_LABELS = [
   '날짜', '시간', '인원', '일수', 'pax', '대상일', '답할 수 있는 마감',
   '금액', '결제 금액', '결제', '예상', '원화 환산', '환불액', '이번 환불', '누적 환불', '사용', '받은 금액', '들어온 돈', '환불할 금액', '직전',
   '대상', '발송', '발송 성공', '이미 발송됨', '스킵', '수신거부 스킵', '이미 전환', '오류', '건수', '오늘 발송',
-  'WhatsApp 새 상담 글', 'WhatsApp 답이 필요한 글', 'WhatsApp 받지 못한 글', 'WhatsApp 사용자 이름으로 온 글', 'D-0', 'D-1', 'D-2', 'D-3',
+  'WhatsApp 새 상담 글', 'WhatsApp 답이 필요한 글', '메일 답이 필요한 글', '인스타그램 답이 필요한 글', 'WhatsApp 받지 못한 글', 'WhatsApp 사용자 이름으로 온 글', 'D-0', 'D-1', 'D-2', 'D-3',
   '수동 환불 대상', '미답변 CS 티켓', '미응답 plan 신고', '가입 쿠폰 0건 회원', 'booking-processor 처리 누락',
   '오래된 미처리', '환불 요청 미처리', '미답변 차터 문의',
   '무료 Quick', '유료 Full', '채팅', 'Gemini 총 호출', 'AI 플래너 매출', '전환율', '이번주', '회원',
@@ -57,9 +57,10 @@ export const FIXED_LINES = new Set([
   '상담 중이 아닐 때 왔거나 시작 글과 동시에 온 글입니다.',
   '전화번호가 없어 받을 수 없는 글입니다.',
   '저장하지 않아서 내용을 볼 수 없고 답장할 수 없습니다.',
-  // whatsapp-auto-reply.js AUTO_ALERT_REASONS (글자 그대로. whatsapp-auto-reply.test.ts 가 잠금)
+  // auto-reply-center.js AUTO_ALERT_REASONS (글자 그대로. whatsapp-auto-reply.test.ts 가 잠금)
   '손님이 사람과 이야기하고 싶어 합니다. 이 상담에는 봇이 더 답하지 않습니다.',
   '손님이 아프거나 다쳤을 수 있습니다. 먼저 봐 주세요.',
+  '오늘 일이나 지금 일을 묻는 글입니다. 먼저 봐 주세요.',
   '취소·변경·환불 문의입니다. 봇은 규칙만 안내했습니다.',
   '가격이나 예약 문의입니다. 봇은 예약 화면을 안내했습니다.',
   '봇의 안내에 답이 없는 질문입니다.',
@@ -74,7 +75,7 @@ export const FIXED_LINES = new Set([
 // 상품 이름은 관리자가 손으로 쓴 것일 수 있다("○○님 투어") → 아는 상품만. 목록에 없으면 줄이 빠진다.
 const PRODUCT_CODE = /^(?:ai_planner|charter|tour|planner|cart|코코트립 서비스)(?:[_-][a-z0-9_-]+)?$/;
 const PRODUCT_KEYS = [
-  'ai_planner_full', 'charter_custom_estimate', 'charter_multiday', 'charter_transfer', 'tour_hourly', 'cart',
+  'ai_planner_full', 'charter_custom_estimate', 'charter_multiday', 'charter_transfer', 'tour_hourly', 'tour_seoul_night', 'cart',
   'kpop_shuttle_oneway', 'kpop_shuttle_roundtrip', 'concert_van_return', 'concert_van_roundtrip', 'charter_seoul_city', 'charter_seoul_suburb', 'charter_dmz',
   'charter_gangwon', 'charter_ski', 'charter_gyeongju', 'charter_busan', 'charter_nami_chuncheon', 'charter_seoraksan', 'charter_gyeongju_busan', 'charter_suwon', 'charter_winter_snow', 'charter_danyang', 'charter_chuncheon', 'charter_sokcho',
   'charter_gangneung', 'charter_yongpyong', 'charter_high1', 'charter_vivaldi', 'charter_gyeongju_seoul', 'charter_jeonju', 'combo_airport_seoul', 'combo_airport_nami',
@@ -105,7 +106,7 @@ function isStat(value) {
   // 날짜·시각을 뺀 나머지에 전화번호만 한 숫자가 남으면 버린다.
   const rest = value.replace(/20\d\d[-./]\s?\d{1,2}[-./]\s?\d{1,2}/g, '|').replace(/\d{1,2}:\d{2}(?::\d{2})?/g, '|');
   if (maskContact(rest) !== rest) return false;
-  // "010 / 8714 / 0611" 처럼 쪼개 쓴 번호: 금액·단위가 붙은 수를 빼고도 숫자가 7개 이상이면 버린다.
+  // "010 / 1234 / 5678" 처럼 쪼개 쓴 번호: 금액·단위가 붙은 수를 빼고도 숫자가 7개 이상이면 버린다.
   const loose = rest.replace(/[$₩]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[$₩][1-9]\d{0,8}(?![\d])|(?<![\d.])(?:0|[1-9]\d*)\.\d{1,3}(?![\d.])|\d+\s?(?:USD|KRW|ms|건|명|회|개|원|일|시간|분|%)/g, '|');
   return loose.replace(/\D/g, '').length < 7;
 }

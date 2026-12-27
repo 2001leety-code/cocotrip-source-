@@ -3,6 +3,7 @@
  *
  * cancelBooking.js / modifyBooking.js 에서 재사용. 간단한 문자열 조립 함수만 제공.
  */
+import { REFUND_DAYS } from '../src/lib/refundDays.js';
 
 function airportPlainLine(airport) {
   if (!airport || typeof airport !== 'object') return '';
@@ -40,7 +41,7 @@ export function modifyTelegramMsg({ bookingRef, userEmail, summary, airport }) {
 
 export function cancelEmailHtml({ bookingRef, productType, tourDate, paxCount, refundUSD, refundPercent, lang = 'en' }) {
   const title = lang === 'ko' ? '예약이 취소되었습니다' : 'Booking Canceled';
-  const subtitle = lang === 'ko' ? '환불이 진행 중입니다 (7~10영업일 소요).' : 'Refund is in progress (7-10 business days).';
+  const subtitle = lang === 'ko' ? `환불이 진행 중입니다 (${REFUND_DAYS.min}~${REFUND_DAYS.max}영업일 소요).` : `Refund is in progress (${REFUND_DAYS.min}-${REFUND_DAYS.max} business days).`;
   const labels = lang === 'ko'
     ? { no: '예약번호', product: '상품', date: '투어일', pax: '인원', refundLabel: '환불 금액', note: '환불은 결제 시 사용하신 PayPal 계정으로 처리됩니다.' }
     : { no: 'Booking Ref', product: 'Product', date: 'Tour Date', pax: 'Pax', refundLabel: 'Refund', note: 'Refund issued to the PayPal account used at checkout.' };

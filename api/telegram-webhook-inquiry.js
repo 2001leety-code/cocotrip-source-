@@ -17,7 +17,7 @@
  *   - secret_token 검증
  *   - TELEGRAM_CHAT_ID 일치 검증 (외부 chat_id 무시)
  */
-import { sendBotMessage, verifyWebhookSecret, parseUpdate } from './_shared/telegram-bot.js';
+import { sendBotMessage, verifyWebhookSecret, refreshWebhookRegistration, parseUpdate } from './_shared/telegram-bot.js';
 import { relayAdminReply, confirmAdminReply } from './_shared/chat-relay.js';
 
 export const maxDuration = 10;
@@ -66,14 +66,15 @@ export default async function handler(req, res) {
     return;
   }
 
-  if (!verifyWebhookSecret(req, process.env.TELEGRAM_WEBHOOK_SECRET)) {
-    res.status(401).json({ ok: false, error: 'unauthorized' });
-    return;
-  }
-
   const botToken = process.env.TELEGRAM_INQUIRY_BOT_TOKEN;
   if (!botToken) {
     res.status(500).json({ ok: false, error: 'inquiry bot not configured' });
+    return;
+  }
+
+  if (!verifyWebhookSecret(req, botToken)) {
+    await refreshWebhookRegistration(botToken, '/api/telegram-webhook-inquiry');
+    res.status(401).json({ ok: false, error: 'unauthorized' });
     return;
   }
 

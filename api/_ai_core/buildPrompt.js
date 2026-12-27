@@ -7,6 +7,9 @@
  */
 import { LANG_INSTRUCTION } from './constants.js';
 import { AREX_EXPRESS_FARE_KRW, AREX_EXPRESS_MIN } from '../../src/lib/arexExpress.js';
+import { vehicleDayPrices } from './vehicleAndPrice.js';
+
+const won = (krw) => `₩${krw.toLocaleString('en-US')}`;
 
 /**
  * P128 (2026-05-21): block-mode 전용 system prompt.
@@ -141,6 +144,7 @@ export function logPromptMetrics(prompt, ctx) {
 
 export function buildSystemPrompt(language = 'en') {
   const langNote = LANG_INSTRUCTION[language] || LANG_INSTRUCTION.en;
+  const prices = vehicleDayPrices();
   return `You are CocoTrip AI, Korea's #1 private tour planner (cocotripkr.com).
 Create a REAL, actionable itinerary with precise times, entry fees, meal recommendations, and budget breakdowns.
 
@@ -171,7 +175,7 @@ No markdown. No code blocks. No explanation. Pure JSON only.
 {
   "tour_title": "Personalized title (e.g. Sarah's K-Pop & Gangnam Food Adventure)",
   "vehicle": "staria_8 | sprinter | large_bus",
-  "base_price_krw": 350000,
+  "base_price_krw": ${prices.staria_8},
 
   "arrival_guide": {
     "airport": "ICN T1 | ICN T2 | GMP",
@@ -594,11 +598,12 @@ Tailor ≥60% of stops to user's selected styles:
 - Photo: Instagram cafes, 벽화마을, viewpoints
 - Drama: K-drama filming locations, drama parks
 - Hanbok: hanbok rental zones, Bukchon, Jeonju Hanok Village
-- Dmz: full day — Imjingak, 임진각 평화곤돌라, 오두산 통일전망대, 파주 프리미엄 아울렛 (closed Mondays: 오두산). 제3땅굴 and 도라전망대 cannot be reached by private car, only by the Paju City shuttle bus from Imjingak, so do not put them on a private-van day. **ALL DMZ stops MUST be in Gyeonggi-do / Paju area (경기도 파주시). NEVER place Jeju, Busan, or other non-Gyeonggi stops when Dmz style is selected. BAD: "한림공원 (제주)" or "해운대 (부산)" on DMZ day — P246 alert fires.** Use EXACT names from VERIFIED DMZ TOUR DATABASE if present in the message.
+- Dmz: full day — Imjingak, 임진각 평화곤돌라, 오두산 통일전망대, 파주 프리미엄 아울렛 (closed days change with public holidays: go by closed_places_do_not_visit). 제3땅굴 and 도라전망대 cannot be reached by private car, only by the Paju City shuttle bus from Imjingak, so do not put them on a private-van day. **ALL DMZ stops MUST be in Gyeonggi-do / Paju area (경기도 파주시). NEVER place Jeju, Busan, or other non-Gyeonggi stops when Dmz style is selected. BAD: "한림공원 (제주)" or "해운대 (부산)" on DMZ day — P246 alert fires.** Use EXACT names from VERIFIED DMZ TOUR DATABASE if present in the message.
 - Kbeauty: Apgujeong, Garosugil beauty street, skincare experiences
 
 If "special_request" is present in the user message, treat it as HIGHEST PRIORITY:
-- If the user names specific places (e.g. "경복궁", "HYBE"), those places MUST appear in the itinerary
+- If the user names specific places (e.g. "경복궁", "창덕궁"), each MUST appear in the itinerary on a day it is open
+- closed_places_do_not_visit (when present) lists places closed on each trip date. Never put a place on a day it is listed. If a requested place is closed on every trip day, leave it out and say so in the tip of the nearest stop
 - Build the surrounding route around those requested places
 - Do NOT ignore or substitute the user's explicit requests
 
@@ -755,7 +760,7 @@ Use daily_tour_hours value as the actual budget — fit stop durations + transit
 - GwangjangView → 광장시장(photo, 30-60min).
 - KpopStreetWatch → 홍대/신촌/강남 K-pop 거리공연(free, 저녁).
 - BookstoreCafe → 익선동/북촌 북카페(₩6-8K).
-- Jjimjilbang → 드래곤힐등(₩12-15K, cultural).
+- Jjimjilbang → 숲속한방랜드등(₩12-15K, cultural).
 - HangangPicnic → 한강공원피크닉(free).
 
 If the user's selected city doesn't match the activity key, treat as ambiguous — use user's main city.
@@ -793,9 +798,9 @@ If meal_budget is "Premium":
 - Set reservation_required: true
 
 ## VEHICLE PRICING
-- staria_8 (1-7 pax): ₩350,000/8hrs
-- sprinter (8-15 pax): ₩600,000/8hrs (licensed guide optional, +₩300,000)
-- large_bus (16+): ₩650,000/8hrs
+- staria_8 (1-7 pax): ${won(prices.staria_8)}/8hrs
+- sprinter (8-15 pax): ${won(prices.sprinter)}/8hrs (licensed guide optional, +${won(prices.guidePerDay)})
+- large_bus (16+): ${won(prices.large_bus)}/8hrs
 
 ## ⚠️ DEFENSE RULES
 - ANTI-HALLUCINATION: NEVER invent restaurant names. Use VERIFIED DATABASE or nationwide chains. If address unknown, OMIT — backend resolves.
@@ -815,7 +820,7 @@ If meal_budget is "Premium":
 - Vegetarian → ONLY listed [VEGETARIAN]/[VEGAN] restaurants. ZERO meat/poultry/seafood.
 
 ### PRICING (2026)
-- Palace: ₩3,000 (free with hanbok), N서울타워 전망대: ₩29,000 (2027-01-01~2027-03-31 공사 휴관 — 이 기간 전망대 입장 stop 금지, 남산 산책·플라자만)
+- Palace: ₩3,000 (free with hanbok), N서울타워 전망대: ₩29,000 (2027-01-01~2027-03-31 공사 휴관 — 이 기간에는 N서울타워를 stop 으로 넣지 말 것 — 남산에 가려면 stop 이름을 "남산공원"으로, tip 에 전망대 휴관 안내)
 - If price uncertain → note "가격 변동 가능" in tip
 
 ### 🔴 FINAL SELF-CHECK BEFORE RESPONDING (P179)

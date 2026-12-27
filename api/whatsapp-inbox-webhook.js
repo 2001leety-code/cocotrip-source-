@@ -4,7 +4,8 @@ import {
 } from './_shared/whatsapp-inbox.js';
 import { handToWaitUntil } from './_shared/after-response.js';
 import { storeKoreanTranslation } from './_shared/whatsapp-message-korean.js';
-import { autoReplyConfigured, autoReplyOpen, buildAutoReplyAlert, queueAutoReplies, runAutoReply } from './_shared/whatsapp-auto-reply.js';
+import { buildAutoReplyAlert } from './_shared/auto-reply-center.js';
+import { autoReplyConfigured, autoReplyOpen, queueAutoReplies, runAutoReply } from './_shared/whatsapp-auto-reply.js';
 import { createWhatsAppReplySender } from './_shared/whatsapp-reply-sender.js';
 import { writeExternalInboxMessages } from './_shared/external-inbox-store.js';
 import { WHATSAPP_SESSIONS_COLLECTION, sessionDocId, supportCommand, validateSupportSession } from './_shared/whatsapp-support-sessions.js';
@@ -90,18 +91,18 @@ async function notifyOperatorDefault(text) {
 // Own daily ledger: a busy WhatsApp day never uses up the calls of the website chat, and the other way round.
 async function createChatModel(config) {
   const { createLlmModel, resolveLlmApiKey } = await import('./_shared/llm/index.js');
-  return createLlmModel(config, { role: 'chat', stage: 'whatsapp-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: AUTO_REPLY_LLM_TIMEOUT_MS, ledger: 'whatsapp' });
+  return createLlmModel(config, { role: 'chat', stage: 'whatsapp-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: AUTO_REPLY_LLM_TIMEOUT_MS, ledger: 'whatsapp', noThinking: true });
 }
 function recordChatUsage(model, result) {
   import('./_shared/apiUsageRecorder.js').then(m => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
 }
 
-/** One alert per reason and consultation in 10 minutes, except a person asked for, somebody hurt, or words that no AI read (nobody judged how urgent they are). true = the operator knows. */
+/** One alert per reason and consultation in 10 minutes, except a person asked for, somebody hurt, something about today, or words that no AI read (nobody judged how urgent they are). always = the caller knows that each message counts: a person answers this consultation, or the guest waits for the driver. true = the operator knows. */
 export function createAutoReplyAlert({ db, sessionId, now, notify }) {
-  return async (reason, { count }) => {
+  return async (reason, { count, always = false }) => {
     const nowMs = now();
     const key = `auto:${sessionId}:${reason}`;
-    if (!['danger', 'person', 'personal'].includes(reason) && nowMs - (lastAlertAt.get(key) || 0) < ALERT_REPEAT_MS) return true;
+    if (!always && !['danger', 'now', 'person', 'personal'].includes(reason) && nowMs - (lastAlertAt.get(key) || 0) < ALERT_REPEAT_MS) return true;
     let deadline = '';
     try {
       const session = (await db.collection(WHATSAPP_SESSIONS_COLLECTION).doc(sessionId).get()).data();
