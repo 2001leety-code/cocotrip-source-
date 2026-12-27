@@ -26,6 +26,7 @@ import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.
 import { soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
+import { languageOfSender, onlyHuman } from './whatsapp-start-guide.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
 import { WHATSAPP_SESSIONS_COLLECTION, validateSupportSession } from './whatsapp-support-sessions.js';
 
@@ -182,7 +183,7 @@ async function claim(input) {
     return { stop: '', today, translatable, waiting: waiting.length, ids, personal,
       // Only a reply that surely arrived has told the guest. An unknown one may not have, so then it is said again.
       first: !turn.envelope.policy.whatsapp.session.lastStartMessageId.startsWith('button:') && !turn.mine.some(row => row.data.text && row.data.status === 'sent'),
-      lastLanguage: before.length ? before.at(-1).data.language : '',
+      lastLanguage: before.length ? before.at(-1).data.language : onlyHuman(asked) ? languageOfSender(turn.envelope.recipient) : '',
       question: asked, // "Hi" and "HUMAN" sent together come back from the start button as two lines of one text.
       wantsPerson: waiting.some(row => [texts.get(row.id) || '', ...(texts.get(row.id) || '').split('\n')].some(wantsPerson)),
       nonText: waiting.some(row => !texts.get(row.id).trim()),
@@ -228,7 +229,7 @@ async function answerTurn(turn, input) {
     await tell(soundsHurt(turn.question) ? 'danger' : turn.today ? 'now' : 'handed', !turn.full && (['PERSON_ASKED', 'STAFF_ACTIVE'].includes(turn.stop) || namesDriverOrPlace(turn.question)));
     return { code: turn.stop };
   }
-  const answer = await decideAnswer(turn, input);
+  const answer = await decideAnswer(turn, { ...input, short: true });
   const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
   // The promise "our team will answer" goes out only after the team has really been told.
   // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called. So does anything about today or about where the driver is.
