@@ -706,6 +706,38 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       if (there) arrived(false);
       if (digits && leg.minutes !== null && seen !== leg.minutes) { seen = leg.minutes; digits.textContent = String(seen); }
     };
+    /**
+     * 타는 곳의 자리를 모르는 길. 아는 것은 떠난 곳과 갈 곳뿐이다.
+     * 떠날 곳 가까이 왔다가(또는 켠 뒤로) 걸어서는 못 올 만큼 멀어지면 탄 것이고, 다 오면 마지막 할 일이다. 그 사이는 손님이 눌러서 본다.
+     * 떠날 곳으로 돌아오거나 갈 곳을 지나쳐 가면 되돌리고, 손님이 다시 고른 것은 그대로 둔다.
+     */
+    let closest = Infinity;
+    let left = false;
+    let phase = 0;
+    let before = 0;
+    const blind = (fix: Fix) => {
+      const start = leg.steps[0];
+      const error = fix.error || 0;
+      const gone = metres(fix.at, given[0].path[0]);
+      const reach = (start.minutes || 0) * WALK_M;
+      closest = Math.min(closest, gone);
+      if (start.kind !== 'walk') left = false;
+      else if (left) left = gone > reach + error;
+      else left = gone > reach + AWAY_M + error && gone - closest > AWAY_M + error;
+      const last = tasks.length - 1;
+      const was = phase;
+      // 다 온 뒤 둘레를 조금 걷는 것은 지나친 것이 아니다.
+      phase = there || (was === 2 && metres(fix.at, goalAt) <= AWAY_M + error) ? 2 : left ? 1 : 0;
+      if (phase !== was) {
+        peeked = -Infinity;
+        if (phase === 2) before = task;
+        else if (was === 2 && task === last) doing(before);
+        if (phase === 0 && was === 1 && task === 1) doing(0);
+      }
+      if (peeked > -Infinity) return;
+      if (phase === 2) doing(last);
+      else if (phase === 1 && task === 0) doing(1);
+    };
     /** fresh 가 아니면 길을 다시 그린 뒤 전의 자리를 한 번 더 놓는 것이다. 할 일은 넘기지 않는다. */
     const onFix = (fix: Fix, fresh = true) => {
       lastFix = fix;
@@ -743,12 +775,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
         haptic('success');
         void tween(0.5, (u) => map.plant(1 + 0.18 * Math.sin(u * Math.PI)), EASE.line);
       } else if (there && near > thereM * (thereM < THERE_M ? 1.6 : 2)) arrived(false);
-      // 타는 곳의 자리를 몰라도, 걸어서는 못 올 만큼 멀어졌으면 이미 탄 것이고 다 왔으면 마지막 할 일이다. 그 사이는 손님이 눌러서 본다.
-      if (!placed && tasks.length > 1 && !fix.weak && !held && performance.now() - peeked > PEEK_MS) {
-        const first = leg.steps[0];
-        if (there) doing(tasks.length - 1);
-        else if (task === 0 && first.kind === 'walk' && metres(fix.at, given[0].path[0]) > (first.minutes || 0) * WALK_M + AWAY_M + (fix.error || 0)) doing(1);
-      }
+      if (!placed && tasks.length > 1 && !fix.weak) blind(fix);
     };
     const off = () => { stopWatch?.(); stopWatch = null; lastFix = null; track.lost(); noDot(); asking(words.showMe); };
     const watch = () => {

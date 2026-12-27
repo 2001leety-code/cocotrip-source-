@@ -230,14 +230,18 @@ describe('화면 안 지도', () => {
     expect(plate()).toContain('1/3');
     clock.mockRestore();
   });
-  it('타는 곳의 자리를 모르는 길도, 걸어서 못 올 만큼 가면 타는 안내로, 다 오면 마지막 안내로 넘어간다', async () => {
+  /** 역의 자리를 모르는 길: 걷기 2분, 지하철, 걷기. 떠나는 곳은 (5, 5), 갈 곳은 (12, 12). */
+  const blindWay = async () => {
     const guide = trip();
     guide.days[0].legs[1].ways = [walk, { ...way, path: null, start: null, end: null }, walk];
     view = mountGuide(root, { guide, who: 'u-me', at: { screen: 'board', day: 0, stop: 0 }, maps: maps(), onFullPlan: vi.fn() });
     await tick();
     await go(); await go(); await go();
-    const plate = () => $('.pg-map-now')!.textContent || '';
     $('.pg-map-ask')!.click();
+    return () => $('.pg-map-now')!.textContent || '';
+  };
+  it('타는 곳의 자리를 모르는 길도, 걸어서 못 올 만큼 가면 타는 안내로, 다 오면 마지막 안내로 넘어간다', async () => {
+    const plate = await blindWay();
     fix(5.5, 5.5); fix(6.5, 6.5); // 걸어서 2분인 역까지
     expect(plate()).toContain('1/3');
     fix(9, 9, true); // 흐린 위치로는 넘기지 않는다
@@ -247,6 +251,50 @@ describe('화면 안 지도', () => {
     fix(11.9, 11.9);
     expect(plate()).toContain('3/3');
     expect($('.pg-go')!.textContent).toContain(words.near);
+  });
+  it('자리를 모르는 길: 멀리서 위치를 켠 손님은 아직 안 떠났을 수 있다. 떠난 곳에 왔다가 멀어질 때만 넘긴다', async () => {
+    const plate = await blindWay();
+    fix(8, 8); fix(7.8, 7.8); // 산책하던 곳에서 켰다
+    expect(plate()).toContain('1/3');
+    fix(6.5, 6.5); fix(5, 5);
+    expect(plate()).toContain('1/3');
+    fix(8, 8);
+    expect(plate()).toContain('2/3');
+    fix(5, 5); // 숙소로 돌아왔다
+    expect(plate()).toContain('1/3');
+  });
+  it('자리를 모르는 길: 열차 안에서 처음 켜도 더 멀어지면 타는 안내로 넘어간다', async () => {
+    const plate = await blindWay();
+    fix(8, 8);
+    expect(plate()).toContain('1/3');
+    fix(10, 10);
+    expect(plate()).toContain('2/3');
+  });
+  it('자리를 모르는 길: 열차가 갈 곳 옆을 지나쳐 가면 타는 안내로 되돌린다', async () => {
+    const plate = await blindWay();
+    fix(5, 5); fix(9, 9); fix(12, 12);
+    expect(plate()).toContain('3/3');
+    fix(13, 13); // 둘레를 조금 걷는 것은 지나친 것이 아니다
+    expect(plate()).toContain('3/3');
+    fix(14, 14);
+    expect(plate()).toContain('2/3');
+    expect($('.pg-go')!.textContent).not.toContain(words.near);
+    fix(12, 12);
+    expect(plate()).toContain('3/3');
+  });
+  it('자리를 모르는 길: 손님이 다시 고른 안내는 다음 일이 생길 때까지 그대로 둔다', async () => {
+    const plate = await blindWay();
+    const clock = vi.spyOn(performance, 'now'); let time = performance.now();
+    const later = () => { time += 9000; clock.mockReturnValue(time); fix(9, 9); };
+    fix(5, 5); fix(9, 9);
+    expect(plate()).toContain('2/3');
+    $('.pg-map-now')!.click(); $('.pg-map-now')!.click();
+    expect(plate()).toContain('1/3');
+    later(); later(); later();
+    expect(plate()).toContain('1/3');
+    fix(12, 12);
+    expect(plate()).toContain('3/3');
+    clock.mockRestore();
   });
   it('길을 다시 그린 것은 새 위치로 세지 않고, 다른 앱에 다녀오면 전의 자리를 잊는다', async () => {
     let found: () => void = () => {};
