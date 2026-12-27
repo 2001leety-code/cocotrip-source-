@@ -32,7 +32,7 @@ describe('문마다', () => {
     const outside = [...app.matchAll(/path="(\/admin[^"]*)"\s*element=\{(.{0,80})/gs)].filter((found) => !found[2].includes('<AdminRoute')).map((found) => found[1]);
     expect(outside.filter((path) => !path.startsWith('/admin/preview-'))).toEqual([]);
     expect(text('src/components/AdminRoute.tsx')).toMatch(/<OwnerGuard user=\{user\}>[\s\S]*\{children\}[\s\S]*<AdminBottomNav \/>[\s\S]*<\/OwnerGuard>/);
-    expect(app).toContain('<GuardIfOwner><MoodPortal /></GuardIfOwner>');
+    expect(text('src/pages/MoodPortal.tsx')).toContain('<GuardIfOwner><Portal /></GuardIfOwner>');
   });
   it('데이터베이스와 사진 규칙의 운영자 문은 하나이고 잠금을 본다', () => {
     const store = text('firestore.rules');

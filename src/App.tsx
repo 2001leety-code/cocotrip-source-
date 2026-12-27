@@ -87,7 +87,6 @@ const CommunityPostPage = lazy(() => import('@/pages/CommunityPage').then(m => (
 const CommunityComposePage = lazy(() => import('@/pages/CommunityPage').then(m => ({ default: m.CommunityComposePage })));
 const CommunityModerationPage = lazy(() => import('@/pages/CommunityPage').then(m => ({ default: m.CommunityModerationPage })));
 import { AdminRoute } from '@/components/AdminRoute';
-import { GuardIfOwner } from '@/components/OwnerGuard';
 const CharterNewPage = lazy(page('/charter', () => import('@/pages/CharterNewPage')));
 const MyPage = lazy(() => import('@/pages/MyPage'));
 import { EcRouteFallback } from '@/components/ui/states';
@@ -746,7 +745,7 @@ function AnimatedRoutes() {
             path="/mood"
             element={
               <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
-                <GuardIfOwner><MoodPortal /></GuardIfOwner>
+                <MoodPortal />
               </Suspense>
             }
           />
