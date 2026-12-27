@@ -143,6 +143,18 @@ describe('화면 안 지도', () => {
     fix(0, 0);
     expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
   });
+  it('백 미터 남짓한 길에서 오차 안에 떠난 곳이 아직 들어 있으면 다 왔다고 하지 않는다', async () => {
+    const near = trip();
+    near.days[0].places[0] = place('a', 1.2, 0);
+    view = mountGuide(root, { guide: near, who: 'u-me', at: { screen: 'board', day: 0, stop: 0 }, maps: maps(), onFullPlan: vi.fn() });
+    await tick();
+    await go();
+    $('.pg-map-ask')!.click();
+    onFix!({ at: at(0.7, 0), weak: false, error: 63 });
+    expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
+    onFix!({ at: at(1.1, 0), weak: false, error: 20 });
+    expect($('.pg-go-label')!.textContent).toBe(words.near);
+  });
   it('수첩을 넘기다 둘째 손가락이 닿아도 단추가 멈추지 않는다', async () => {
     const two = trip();
     two.days.push({ ...two.days[0], index: 1, title: 'Day two', label: 'Day 2' });
@@ -237,14 +249,23 @@ describe('화면 안 지도', () => {
     fix(12, 12);
     expect($('.pg-map-ask')!.textContent).toBe(words.hideMe);
   });
-  it('어림으로 이은 끝 토막에서는 남은 분을 더 줄이지 않고, 지도 앱을 보라고 한다', async () => {
-    await mount('en', { better: async (steps) => steps.map((step) => ({ ...step, rough: false, path: [at(0, 0), at(3, 3), at(5, 5)], loose: [false, true] })) });
+  it('어림으로 이은 짧은 끝 토막에서는 남은 분을 더 줄이지 않는다', async () => {
+    await mount('en', { better: async (steps) => steps.map((step) => ({ ...step, rough: false, path: [at(0, 0), at(4.7, 4.7), at(5, 5)], loose: [false, true] })) });
     await go();
     $('.pg-map-ask')!.click();
     fix(2.6, 2.6);
     expect($('.pg-board')!.textContent).toMatch(/5\s*min/);
-    fix(4.2, 4.2);
+    fix(4.85, 4.85);
     expect($('.pg-board')!.textContent).toMatch(/5\s*min/);
+    onNone!('denied');
+    expect(root.textContent).toContain(words.follow);
+  });
+  it('모르는 토막이 길면 얼마나 돌아갈지 몰라서 플랜의 분을 그대로 둔다', async () => {
+    await mount('en', { better: async (steps) => steps.map((step) => ({ ...step, rough: false, path: [at(0, 0), at(3, 3), at(5, 5)], loose: [false, true] })) });
+    await go();
+    $('.pg-map-ask')!.click();
+    fix(2.6, 2.6);
+    expect($('.pg-board')!.textContent).toMatch(/10\s*min/);
     onNone!('denied');
     expect(root.textContent).toContain(words.dotted);
   });
@@ -323,10 +344,15 @@ describe('지도에 그리는 선', () => {
     expect(seen[seen.length - 1]).toBe(2);
     expect(seen.slice(seen.indexOf(2)).every((k) => k === 2)).toBe(true); // 한 번 걷기로 넘어가면 지하철로 되돌아가지 않는다
     expect(seen.length - 1 - seen.lastIndexOf(1)).toBeGreaterThan(20); // 역에서 100m 안에 넘어간다
-    // 지하에서 위치가 한 번도 안 온 때: 역에서 나오면 바로 걷기로 넘어간다.
-    const dark = trackSteps();
-    for (const [x, y] of [[-2, 0], [0, 0], [0.02, 9.8], [0.02, 9.6]]) dark.see(map.locate(at(x, y)), parts, true);
-    expect(dark.now).toBe(2);
+    const after = (...way: [number, number][]) => { const t = trackSteps(); for (const [x, y] of way) t.see(map.locate(at(x, y)), parts, true); return t.now; };
+    // 열차 안에서 위치를 처음 켜면 아직 지하철이고, 역에 닿을 때까지 그대로다.
+    expect(after([0, 7.5], [0, 8])).toBe(1);
+    expect(after([0, 7.5], [0, 8], [0, 8.5], [0, 9], [0, 9.5], [0, 10])).toBe(1);
+    // 지하에서 위치가 한 번도 안 왔거나 내리기 전에 끊겼어도, 역에서 나와 걸으면 걷기로 넘어간다.
+    expect(after([-2, 0], [0, 0], [0.02, 9.8], [0.02, 9.5], [0.02, 9.2], [0.02, 9])).toBe(2);
+    expect(after([-2, 0], [0, 0], [0, 3], [0, 4], [0, 5], [0, 8.7], [0.02, 8.5], [0.02, 8.2], [0.02, 8], [0.02, 7.8])).toBe(2);
+    // 걷다가 잠깐 역 쪽으로 되돌아가도 지하철로 돌아가지 않는다.
+    expect(after([0, 5], [0, 6], [0, 7], [0, 10], [0.02, 9.5], [0.02, 9.2], [0.02, 9], [0.02, 9.3], [0.02, 9.6], [0.02, 9.7])).toBe(2);
     map.reroute([{ kind: 'walk', path: [at(0, 0), at(0, 10)] }]); map.draw(1);
     strokes.length = 0;
     map.me({ p: 0.5, at: at(2, 5), off: true }); map.snap();

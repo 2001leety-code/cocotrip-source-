@@ -38,6 +38,8 @@ export function watchPlace(onFix: (fix: Fix) => void, onNone: (why: NoFix) => vo
     const had = light; light = null;
     void had?.release().catch(() => undefined);
   };
+  /** 다른 앱에 다녀왔다. 폰이 기억해 둔 떠나기 전 자리 말고 새로 잰 자리부터 쓴다. */
+  let back = false;
   const run = () => {
     if (closed || id !== null) return;
     const mine = geo.watchPosition((pos) => {
@@ -53,11 +55,11 @@ export function watchPlace(onFix: (fix: Fix) => void, onNone: (why: NoFix) => vo
       if (error.code === 1) { wanted = false; stop(); onNone('denied'); }
       else if (last) onFix({ at: last, weak: true });
       else onNone('waiting');
-    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20_000 });
+    }, { enableHighAccuracy: true, maximumAge: back ? 0 : 5000, timeout: 20_000 });
     id = mine;
   };
   // 폰을 잠그거나 다른 앱으로 가면 그 자리에서 멈추고, 돌아오면 다시 읽는다.
-  const leave = () => { if (id === null) return; pause(); last = null; onNone('away'); };
+  const leave = () => { if (id === null) return; pause(); last = null; back = true; onNone('away'); };
   const onSight = () => { if (document.visibilityState === 'hidden') leave(); else run(); };
   const stop = () => {
     closed = true;

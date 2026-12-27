@@ -69,6 +69,8 @@ export interface LegMap {
   destroy: () => void;
 }
 
+/** 길을 모르는 토막의 점: 둥근 점과 빈칸. */
+const DOTS = [0.1, 13];
 export function createLegMap({ base, parts: given, others: rest, goalAt, you, goal }: LegMapOptions): LegMap {
   const node = make(null, { cls: 'pg-mapwin', attrs: { 'aria-hidden': 'true' } });
   node.appendChild(base.node);
@@ -118,8 +120,10 @@ export function createLegMap({ base, parts: given, others: rest, goalAt, you, go
     const u = b.d > a.d ? (want - a.d) / (b.d - a.d) : 1;
     return { x: mix(a.x, b.x, u), y: mix(a.y, b.y, u), part: b.part, i };
   };
+  /** 한 조각의 끝. 역에서 되돌아 걷는 길 때문에 내리기도 전에 지도가 뒤집히지 않게, 갈 쪽은 이 조각 안에서만 본다. */
+  const lastOf = (part: number) => line.filter((q) => q.part === part).pop();
   /** 앞으로 갈 쪽. 조금 앞을 보아 모퉁이에서 휙 돌지 않는다. */
-  const headingAt = (p: number, look: number) => { const a = spotAt(p); const b = spotAt(p + look / total); const c = p + look / total > 1 ? spotAt(1 - look / total) : a; return Math.atan2(b.x - c.x, -(b.y - c.y)); };
+  const headingAt = (p: number, look: number) => { const a = spotAt(p); const ahead = spotAt(p + look / total); const b = ahead.part === a.part ? ahead : lastOf(a.part) || ahead; const c = p + look / total > 1 ? spotAt(1 - look / total) : a; return Math.atan2(b.x - c.x, -(b.y - c.y)); };
   const start = line[0];
   const end = put(goalAt);
   const others = rest.map((o) => ({ ...put(o.at), done: o.done }));
@@ -186,8 +190,9 @@ export function createLegMap({ base, parts: given, others: rest, goalAt, you, go
     const pts = line.map((q) => ({ ...project(c, q), d: q.d, part: q.part }));
     const reach = drawn * total;
     const gone = here && !here.off ? here.p * total : -1; // 길을 모르거나 벗어났으면 온 길을 지어내지 않는다
-    const run = (from: number, to: number, width: number, color: (part: number) => string, dash: number[] = []) => {
+    const run = (from: number, to: number, width: number, color: (part: number) => string, dash: number[] = [], skip = 0) => {
       pen.setLineDash(dash);
+      pen.lineDashOffset = skip;
       let at = -1;
       const flush = (stop: number) => {
         if (at < 0 || stop - at < 1) { at = stop; return; }
@@ -222,13 +227,13 @@ export function createLegMap({ base, parts: given, others: rest, goalAt, you, go
       const from = Math.max(first > 0 ? line[first - 1].d : 0, gone);
       const to = Math.min(reach, next < 0 ? total : line[next - 1].d);
       if (piece.kind === 'car' || piece.rough || !piece.loose) { run(from, to, 8.5, () => tint(k), piece.kind === 'car' || piece.rough ? [15, 13] : []); return; }
-      // 어림으로 이은 처음과 끝은 점선, 그 사이만 실선.
+      // 어림으로 이은 처음과 끝은 점, 그 사이만 실선. 담 하나 건너의 짧은 토막도 끊어져 보이게 빈칸부터 그린다.
       const sure = line.filter((q) => q.part === k && !q.guess);
       const a = piece.loose[0] && sure.length ? Math.max(0, line[line.indexOf(sure[0]) - 1].d) : from;
       const b = piece.loose[1] && sure.length ? sure[sure.length - 1].d : to;
-      if (piece.loose[0]) run(from, Math.min(a, to), 8.5, () => tint(k), [15, 13]);
+      if (piece.loose[0]) run(from, Math.min(a, to), 8.5, () => tint(k), DOTS);
       run(Math.max(from, a), Math.min(to, b), 8.5, () => tint(k));
-      if (piece.loose[1]) run(Math.max(from, b), to, 8.5, () => tint(k), [15, 13]);
+      if (piece.loose[1]) run(Math.max(from, b), to, 8.5, () => tint(k), DOTS, -13);
     });
     pen.setLineDash([]);
     // 갈아타는 곳
@@ -297,19 +302,18 @@ export function createLegMap({ base, parts: given, others: rest, goalAt, you, go
       const q = put(at);
       return parts.map((_, k) => {
         let best = { gap: Infinity, d: 0, guess: false };
-        let first = -1; let last = 0;
+        let first = -1;
         for (let i = 0; i < line.length; i += 1) {
           const b = line[i];
           if (b.part !== k) continue;
           const a = line[i - 1] || b;
           if (first < 0) first = a.d;
-          last = b.d;
           const dx = b.x - a.x; const dy = b.y - a.y; const size = dx * dx + dy * dy;
           const u = size ? Math.min(1, Math.max(0, ((q.x - a.x) * dx + (q.y - a.y) * dy) / size)) : 0;
           const gap = Math.hypot(q.x - a.x - dx * u, q.y - a.y - dy * u);
           if (gap < best.gap) best = { gap, d: mix(a.d, b.d, u), guess: b.guess };
         }
-        return { p: total ? best.d / total : 1, part: k, gap: best.gap * metre, into: (best.d - first) * metre, left: (last - best.d) * metre, guess: best.guess };
+        return { p: total ? best.d / total : 1, part: k, gap: best.gap * metre, into: (best.d - first) * metre, guess: best.guess };
       });
     },
     snap() { cam = aim(); paint(); },

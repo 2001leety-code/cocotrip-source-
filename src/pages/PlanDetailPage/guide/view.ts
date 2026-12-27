@@ -686,7 +686,9 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
     let stopWatch: (() => void) | null = null;
     /** 위치 단추 하나로 켜고 끈다. */
     const asking = (word: string) => { askWord.textContent = word; ask.classList.toggle('pg-map-busy', word === words.looking); ask.classList.toggle('pg-map-on', word === words.hideMe); };
-    const lineWords = () => (steps.some(({ rough, loose, path }) => rough || (loose && ((loose[0] && metres(path[0], path[1]) > 60) || (loose[1] && metres(path[path.length - 2], path[path.length - 1]) > 60)))) ? words.dotted : words.follow);
+    /** 진짜 길을 모르는 토막이 길다. 얼마나 돌아가야 하는지 알 수 없다. */
+    const unsure = ({ rough, loose, path }: LegStep) => Boolean(rough || (loose && ((loose[0] && metres(path[0], path[1]) > 60) || (loose[1] && metres(path[path.length - 2], path[path.length - 1]) > 60))));
+    const lineWords = () => (steps.some(unsure) ? words.dotted : words.follow);
     const label = go.querySelector('.pg-go-label');
     /** 다 왔을 때만 단추의 말이 바뀐다. 다시 멀어지면 처음 말로 돌아간다. */
     const arrived = (yes: boolean) => {
@@ -724,21 +726,22 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       }
       if (digits && leg.minutes !== null) {
         // 남은 분은 처음부터 끝까지 한 가지로 가는, 진짜로 아는 길 위에 있을 때만 센다. 지하철은 거리로 시간을 알 수 없고, 길에서 벗어나면 모른다.
-        const steady = steps.length === 1 && !step.rough && (step.kind === 'walk' || step.kind === 'car');
+        const steady = steps.length === 1 && !unsure(step) && (step.kind === 'walk' || step.kind === 'car');
         // 어림으로 이은 토막에서는 세던 분을 그대로 둔다. 문이 어디인지 모르기 때문이다.
         if (!onWay || (!fix.weak && !on.guess)) {
           const left = steady && onWay ? Math.max(1, Math.ceil(leg.minutes * (1 - on.p))) : leg.minutes;
           if (left !== seen) { seen = left; digits.textContent = String(left); }
         }
       }
+      // 오차 안에 떠난 곳이 아직 들어 있으면 떠나지 않은 것일 수 있다.
       const near = metres(fix.at, goalAt);
-      if (!there && !fix.weak && (fix.error || 0) <= (thereM < THERE_M ? thereM : SURE_M) && near < thereM) {
+      if (!there && !fix.weak && (fix.error || 0) <= (thereM < THERE_M ? thereM : SURE_M) && near < thereM && metres(fix.at, given[0].path[0]) > (fix.error || 0)) {
         arrived(true);
         haptic('success');
         void tween(0.5, (u) => map.plant(1 + 0.18 * Math.sin(u * Math.PI)), EASE.line);
       } else if (there && near > thereM * (thereM < THERE_M ? 1.6 : 2)) arrived(false);
     };
-    const off = () => { stopWatch?.(); stopWatch = null; lastFix = null; noDot(); asking(words.showMe); };
+    const off = () => { stopWatch?.(); stopWatch = null; lastFix = null; track.lost(); noDot(); asking(words.showMe); };
     const watch = () => {
       stopWatch?.();
       asking(words.looking);
