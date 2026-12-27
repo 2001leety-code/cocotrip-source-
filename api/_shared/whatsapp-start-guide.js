@@ -101,6 +101,15 @@ function mayGuideGuest(key, nowMs) {
   return true;
 }
 
+// Meta delivers the same message again when it did not hear our answer in time: one guide is enough. The ids stay in this memory only.
+const guided = new Set();
+function guidedBefore(messages) {
+  const fresh = messages.filter(message => !guided.has(message.providerMessageId));
+  for (const message of fresh) guided.add(message.providerMessageId);
+  while (guided.size > 500) guided.delete(guided.values().next().value);
+  return !fresh.length;
+}
+
 /** Counts one more message, unless the day or the month is full. The month is the bot's own: Meta delivers 1,000 free messages a month. */
 async function takeOne(db, nowMs) {
   const [day, month] = counterIds('whatsapp', nowMs);
@@ -132,9 +141,13 @@ export async function sendStartGuides({ db, unstarted, started, now, send, notif
   const one = async (sender, messages) => {
     const nowMs = now();
     const last = messages.at(-1);
-    if (!mayGuideGuest(sessionDocId(last.accountId, sender), nowMs)) return;
+    if (guidedBefore(messages)) return;
     // One delivery can hold several messages of one guest: one button for all of them.
     const guide = buildStartGuide({ sender, text: messages.map(message => (message.kind === 'text' ? message.text : '')).filter(Boolean).join('\n') });
+    // Whoever ended the chat in the same moment wants no answer. And the fifth message in ten minutes may be a machine's. But nothing urgent is held back
+    // by either of them: the operator hears of it, and the guest reads whom to call.
+    const mayGuide = mayGuideGuest(sessionDocId(last.accountId, sender), nowMs);
+    if (!guide.urgent && (!mayGuide || messages.every(message => message.ended === true))) return;
     const allowed = nowMs - last.sourceAtMs <= FRESH_MS && await takeOne(db, nowMs).catch(() => false);
     const status = allowed ? await attempt(() => send({ recipient: sender, providerMessageId: last.providerMessageId, ...guide })) : 'failed';
     console.log(`[WA_START] guide=${status} carried=${guide.carried} urgent=${guide.urgent}`);

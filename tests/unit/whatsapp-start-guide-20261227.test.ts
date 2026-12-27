@@ -192,6 +192,47 @@ describe('who hears what', () => {
     await chat.say(QUESTION); // another guest right after: not held back
     expect(chat.alerts).toEqual([buildStartGuideAlert('unsent'), buildStartGuideAlert('unsent')]);
   });
+  it('an urgent message is heard although the guest has just written four times without a tap', async () => {
+    const chat = setup();
+    for (const text of ['Hi', 'Hello?', 'Anyone?', 'Hello']) await chat.say(text);
+    expect(chat.alerts).toEqual([]);
+    await chat.say('I lost my son, he is gone');
+    expect(chat.guides).toHaveLength(5);
+    expect(chat.guides[4].text).toContain('119 or 112 first');
+    expect(chat.alerts).toEqual([buildStartGuideAlert('urgent')]);
+  });
+  it('and although the day is full: no guide, but the operator hears of it', async () => {
+    const day = new Date(NOW + 9 * 3_600_000).toISOString().slice(0, 10);
+    const chat = setup({ seed: { [`whatsapp_auto_reply_counters/start-day-${day}`]: { count: 60 } } });
+    await chat.say('There is a fire in the van');
+    expect(chat.guides).toEqual([]);
+    expect(chat.alerts).toEqual([buildStartGuideAlert('urgentUnsent')]);
+  });
+  it('one message that Meta delivers twice gets one guide', async () => {
+    const chat = setup();
+    const again = { id: `wamid.${FROM}.same`, timestamp: String((chat.now() + 1000) / 1000) };
+    await chat.say(QUESTION, again);
+    await chat.say(QUESTION, again);
+    expect(chat.guides).toHaveLength(1);
+  });
+  it('words and STOP in one delivery: the guest has ended it, so no guide, unless it is urgent', async () => {
+    for (const [text, guides] of [[QUESTION, 0], ['There is a fire in the van', 1]] as const) {
+      const chat = setup();
+      const timestamp = String((chat.now() + 1000) / 1000);
+      await chat.post({ type: 'text', text: { body: text }, timestamp }, { type: 'text', text: { body: 'STOP' }, timestamp });
+      expect(chat.guides, text).toHaveLength(guides);
+      expect(chat.stored()).toEqual([]);
+      FROM = String(Number(FROM) + 1);
+    }
+  });
+  it('"Hi" and "HUMAN" in one delivery: after the tap a person is asked for, and no AI reads it', async () => {
+    const chat = setup();
+    await chat.post({ type: 'text', text: { body: 'Hi' } }, { type: 'text', text: { body: 'HUMAN' } });
+    await chat.tap(chat.guides[0].button!.id);
+    expect(chat.prompts).toEqual([]);
+    expect(chat.alerts).toHaveLength(1);
+    expect(chat.alerts[0]).toContain('사람과 이야기하고 싶어 합니다');
+  });
   it('does not talk to another machine for ever, and stops at the day limit with an alert', async () => {
     const chat = setup();
     for (let i = 0; i < 8; i += 1) await chat.say(`auto ${i}`);
