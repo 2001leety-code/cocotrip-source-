@@ -249,13 +249,14 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(_err('Invalid coins amount', 'INVALID_AMOUNT')));
       }
 
+      const ownerClosed = Boolean(couponId) && await controlClosedFor(req);
       const result = await db.runTransaction(async (tx) => {
         const userSnap = await tx.get(userRef);
         if (!userSnap.exists) throw new Error('User not found');
 
         // batch 9 fix (B9-3): 어드민 본인은 쿠폰 isUsed 마킹 skip — 같은 쿠폰 무제한 재사용.
         // tripCoins 차감은 그대로 (쿠폰만 무제한, 포인트는 정상 차감).
-        const isAdmin = isAdminUser(userSnap);
+        const isAdmin = isAdminUser(userSnap) && !ownerClosed;
 
         const currentCoins = userSnap.data().tripCoins || 0;
         if (currentCoins < coins) throw new Error('Insufficient Trip Coins');

@@ -45,7 +45,7 @@ export const config = { runtime: 'nodejs' };
 
 const CORS_METHODS = 'POST, OPTIONS';
 
-async function handleCorrectionPreview({ body, email, res, headers }) {
+async function handleCorrectionPreview({ req, body, email, res, headers }) {
   const bookingId = String(body.bookingId || '').trim();
   const expectedRevision = Number(body.expectedRevision);
   const reason = String(body.reason || '').trim();
@@ -257,7 +257,7 @@ export default async function handler(req, res) {
     return res.end(JSON.stringify({ ok: false, error: 'INVALID_PREVIEW_MODE' }));
   }
   if (mode === 'correction') {
-    return handleCorrectionPreview({ body, email, res, headers: JSON_HEADERS });
+    return handleCorrectionPreview({ req, body, email, res, headers: JSON_HEADERS });
   }
 
   const bookingId = String(body.bookingId || '').trim();

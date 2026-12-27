@@ -27,6 +27,7 @@ const CHALLENGE_MS = 5 * MINUTE;
 const PAIR_MS = 10 * MINUTE;
 const PENDING_CODES_MS = 30 * MINUTE;
 const TRIES = 5;
+const MISS_ALERT_MS = 60 * 60_000;
 const LONGEST_SETUP_MS = 24 * 60 * MINUTE;
 const CODE_COUNT = 8;
 const MAX_DEVICES = 10;
@@ -152,6 +153,20 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
     return fail(403, 'NOT_ALLOWED');
   }
 
+  /**
+   * 틀린 비상 번호를 센다. 막지는 않는다(남이 일부러 틀려 태윤 님을 못 들어오게 할 수 있다).
+   * 진짜 번호와 다른 문서에 적어, 누가 계속 틀려도 맞는 번호를 치는 일이 밀리지 않는다. 다섯 번이 되면 알리고, 그 뒤로는 한 시간에 한 번만 알린다.
+   */
+  async function countMiss() {
+    return db.runTransaction(async (tx) => {
+      const row = (await tx.get(lock('misses'))).data() || { count: 0, toldAt: 0 };
+      const count = row.count + 1;
+      const say = count >= TRIES && now() - row.toldAt >= MISS_ALERT_MS;
+      tx.set(lock('misses'), say ? { count: 0, toldAt: now() } : { ...row, count });
+      return say ? count : 0;
+    }).catch(() => 0);
+  }
+
   return {
     async status(owner) {
       if (!controlLockEnabled(env)) return { enabled: false };
@@ -230,7 +245,9 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
       const credentialId = String(response?.id || '');
       if (!CREDENTIAL_ID.test(credentialId)) fail(400, 'NOT_VERIFIED');
       const saved = (await device(credentialId).get()).data();
-      if (!saved || saved.uid !== owner.uid) fail(403, 'UNKNOWN_DEVICE');
+      // 로그인 번호(uid)는 견주지 않는다. 구글 계정이 새면 남이 로그인 번호를 새로 만들게 할 수 있어, 그때 등록한 기기가 모두 못 쓰게 된다.
+      // 운영자 본인인지는 admin-keys.js 가, 그 기기인지는 서명이 증명한다.
+      if (!saved) fail(403, 'UNKNOWN_DEVICE');
       const result = await verifyAuthenticationResponse({
         response, expectedChallenge: asked.challenge, expectedOrigin: rp.origins, expectedRPID: rp.id, requireUserVerification: true,
         credential: { id: credentialId, publicKey: new Uint8Array(Buffer.from(saved.publicKey, 'base64url')), counter: saved.counter, transports: saved.transports },
@@ -296,7 +313,7 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
         const row = snap.data();
         if (!snap.exists || now() - row.at > PENDING_CODES_MS) return 'MAKE_AGAIN';
         if (!typed || !row.codes.some((item) => sameHash(item.hash, hashCode(typed, row.salt)))) return 'WRONG_CODE';
-        tx.set(lock('recovery'), { salt: row.salt, codes: row.codes, wrong: 0, at: now() });
+        tx.set(lock('recovery'), { salt: row.salt, codes: row.codes, at: now() });
         tx.delete(lock('recovery-new'));
         return '';
       });
@@ -309,20 +326,20 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
       const got = await db.runTransaction(async (tx) => {
         const snap = await tx.get(lock('recovery'));
         const row = snap.data();
-        if (!snap.exists) return { error: 'NO_CODES', wrong: 0 };
+        if (!snap.exists) return { error: 'NO_CODES' };
         const hash = typed && hashCode(typed, row.salt);
         const index = hash ? row.codes.findIndex((item) => !item.usedAt && sameHash(item.hash, hash)) : -1;
         if (index < 0) {
-          tx.set(lock('recovery'), { ...row, wrong: row.wrong + 1 });
-          return { error: 'WRONG_CODE', wrong: row.wrong + 1 };
+          return { error: 'WRONG_CODE', counted: true };
         }
         const plan = await planSession(tx, owner);
         const codes = row.codes.map((item, at) => (at === index ? { ...item, usedAt: now() } : item));
-        tx.set(lock('recovery'), { ...row, codes, wrong: 0 });
+        tx.set(lock('recovery'), { ...row, codes });
         return { plan, row: writeSession(tx, plan, owner, 'recovery'), left: codes.filter((item) => !item.usedAt).length };
       });
       if (got.error) {
-        if (got.wrong > 0 && got.wrong % TRIES === 0) await tell(`🚨 누가 Control의 비상 번호를 ${got.wrong}번 틀렸어요.\n직접 하신 것이 아니면 구글 비밀번호를 바꿔 주세요.`);
+        const misses = got.counted ? await countMiss() : 0;
+        if (misses) await tell(`🚨 누가 Control의 비상 번호를 ${misses}번 틀렸어요.\n직접 하신 것이 아니면 구글 비밀번호를 바꿔 주세요.`);
         fail(400, got.error);
       }
       await tell(`🚨 비상 번호로 Control을 열었어요. 남은 번호는 ${got.left}개예요.\n직접 하신 것이 아니면 구글 비밀번호를 바꾸고, 전체 메뉴의 "들어올 수 있는 기기"를 확인해 주세요.`);

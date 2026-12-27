@@ -126,6 +126,14 @@ describe('본인 확인', () => {
     expect((await w.check(phone)).ok).toBe(false);
     expect(await w.keys.touch(phone)).toMatchObject({ open: false });
   });
+  it('이메일로 문을 여는 곳에서도 운영자 본인에게만 걸리고, 시험 계정은 그대로다', async () => {
+    const w = world();
+    const { phone } = await w.ready();
+    const closed = (decoded: object) => controlClosedFor({ headers: { authorization: 'Bearer t' } }, { env: { ...w.env, ADMIN_EMAIL: 'owner@example.com' }, loadDb: () => w.db, now: () => w.at, verify: async () => decoded } as never);
+    expect(await closed({ uid: 'me', email: 'owner@example.com' })).toBe(true);
+    expect(await closed({ ...phone, email: 'Owner@example.com' })).toBe(false);
+    expect(await closed({ uid: 'tester', email: 'tester@example.com' })).toBe(false);
+  });
   it('켜져 있는데 못 읽으면 막는다', async () => {
     const w = world();
     expect(await checkControlLock({ uid: 'me' }, { env: w.env, loadDb: () => null } as never)).toMatchObject({ ok: false, status: 503 });
@@ -183,12 +191,24 @@ describe('지문이 안 될 때', () => {
     await w.register(mine, new SoftKey());
     expect(await code(w.keys.remove(mine, { deviceId: key.id }))).toBe('ok');
   });
-  it('여러 번 틀려도 진짜 번호는 막히지 않는다. 대신 다섯 번마다 알린다', async () => {
+  it('구글 계정이 새서 로그인 번호가 바뀌어도 등록한 기기로 그대로 들어온다', async () => {
+    const w = world();
+    const { key, phone } = await w.ready();
+    const reborn = await w.unlock({ uid: 'new-me' }, key);
+    expect(reborn.ctl).not.toBe(phone.ctl);
+    expect((await w.check(reborn)).ok).toBe(true);
+    expect((await w.check({ uid: 'new-me', ctl: phone.ctl })).ok).toBe(false);
+  });
+  it('여러 번 틀려도 진짜 번호는 막히지 않는다. 알림은 한 시간에 한 번만', async () => {
     const w = world();
     const { codes } = await w.ready();
     w.told.length = 0;
     for (let i = 0; i < 12; i += 1) expect(await code(w.keys.useCode({ uid: 'me' }, { code: `99999999${String(i).padStart(4, '0')}` }))).toBe('WRONG_CODE');
+    expect(w.told).toHaveLength(1);
+    w.at += 60 * 60_000;
+    await code(w.keys.useCode({ uid: 'me' }, { code: '888888888888' }));
     expect(w.told).toHaveLength(2);
+    expect(w.told[1]).toContain('8번');
     expect(await code(w.keys.useCode({ uid: 'me' }, { code: codes[1] }))).toBe('ok');
   });
   it('비상 번호와 새 기기 번호는 그대로 저장하지 않고, 알림에도 적지 않는다', async () => {

@@ -39,14 +39,17 @@ export function ControlLock({ user }: { user: User }) {
       } catch { /* 못 물었으면 지금 모습 그대로. 잠긴 화면은 잠긴 채로 있다 */ }
     };
     const keepOpen = () => {
-      if (!lockIsOn() || isControlClosed() || document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible') return;
+      if (!knownWithin(Infinity)) { void check(); return; } // 처음에 못 물었으면 다시 묻는다
+      if (!lockIsOn() || isControlClosed()) return;
       touchControl(user).then((answer) => { if (live && !answer.open) closeControl(); }, () => { /* 한 번 놓쳐도 서버에는 여유가 있다 */ });
     };
     const turned = () => {
       if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
       const away = hiddenAt ? Date.now() - hiddenAt : 0;
       hiddenAt = 0;
-      if (!lockIsOn() || isControlClosed()) return;
+      if (isControlClosed()) return;
+      if (!lockIsOn()) { void check(); return; } // 다른 기기에서 켰을 수 있다
       if (away > AWAY_MS) { closeControl(); closeOnServer(user).catch(() => { /* 서버는 12분이면 스스로 닫는다 */ }); } else keepOpen();
     };
     void check();
