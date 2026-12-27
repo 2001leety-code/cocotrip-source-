@@ -44,14 +44,14 @@ describe('the only short answers', () => {
     expect(answer.reply).toContain(from); expect(answer.reply).toContain(last); // the night hours come from the price table
     expect(answer).toMatchObject({ escalate: true, reason: 'quote', undelivered: '' });
   });
-  it.each(['Can I change the date of my tour for free?', 'How do I change the date of my booking?', '날짜를 무료로 바꿀 수 있나요?', '日程変更は可能ですか？', '可以免费改日期吗？'])('whether a date can be changed: %s', async question => {
+  it.each(['Can I change the date of my tour for free?', 'How do I change the date of my booking?', '날짜를 무료로 바꿀 수 있나요?', '날짜 변경은 무료인가요?', 'Is it free to change the date?', '日程変更は可能ですか？', '日程変更は無料ですか', '可以免费改日期吗？', '改日期免费吗'])('whether a date can be changed: %s', async question => {
     expect(plainAnswer(question)).toEqual([DATE_SHORT]);
     // Our team is told as before, and when that fails the guest is not told that somebody checks.
     const answer = await ask(question, 'CHG-1');
     expect(answer).toMatchObject({ escalate: true, reason: 'change' });
     expect(answer.undelivered).not.toBe('');
   });
-  it.each(['When will I get my refund?', 'How long does a refund take?', '환불금 언제 받나요?', '返金はいつですか？', '退款多久到账？'])('when a refund arrives: %s', async question => {
+  it.each(['When will I get my refund?', 'How long does a refund take?', '환불금 언제 받나요?', '환불금은 언제 받아요?', '환불 얼마나 걸리나요?', '返金はいつですか？', '退款多久到账？'])('when a refund arrives: %s', async question => {
     expect(plainAnswer(question)).toEqual([REFUND_SHORT]);
     expect((await ask(question, 'none', { status: 'handoff' })).escalate).toBe(true);
   });
@@ -66,6 +66,7 @@ describe('the only short answers', () => {
     '환불금은 얼마나 받을 수 있나요?', '환불 얼마나 되나요?', '可以退款吗，多久能收到？', '退款能退多少', 'How much refund will I get?', 'When can I get a refund?', '환불 언제까지 되나요?', '返金はいくらですか',
     '투어 날짜를 무료로 예약할 수 있나요?', 'Can I change my day tour to a charter?', 'Can I change my tour?', 'Can I book the tour date for free?', 'Is there a fee to change the date?', '날짜 변경 수수료 있나요?',
     '서울 → 인천공항 얼마예요?', '서울 인천공항 얼마예요?', 'Seoul - Incheon airport price?', 'How much is airport pickup from Seoul?', 'How much is airport transfer to Incheon airport?', 'ソウルから仁川空港までいくらですか', '首尔 仁川机场 多少钱', '공항 픽업 언제 와요?',
+    '仁川空港からソウルまでの車を教えてください', '空港送迎サービスを教えてください', '공항 픽업 알려주세요', '机场接送多少人',
     'How much is airport pickup for 9 people?', 'How much is the airport pickup and the DMZ tour?', 'Can I change the date of my concert van?', 'Can I change the date because of the typhoon?', 'I want to change the date to January 5', 'Can I change the date and add 2 people?',
     'I was charged twice, when will I get my refund?', 'When will I get my tax refund?', '환불 언제 되나요 안 들어왔어요',
   ])('and one word more keeps the long answer here too: %s', question => { expect(plainAnswer(question)).toBeNull(); });
@@ -146,6 +147,11 @@ describe('a person is asked for together with something that has its own words',
   it.each([
     ['기사님이 안 와요. 담당자랑 말할래요', '기사 연락처', 'now'], ['The driver is not here, I want to talk to a person', 'contact the driver directly', 'now'],
     ['저는 땅콩 알레르기가 있어요. 담당자랑 말하고 싶어요', '식당에 직접 확인', 'person'], ['I have a peanut allergy, can I talk to a person?', 'confirm directly with the restaurant', 'person'],
+    ['차 안 오는데요. 상담원 연결해 주세요', '기사 연락처', 'now'], ['기사님이 아직 도착하지 않았어요. 상담원 불러 주세요', '기사 연락처', 'now'],
+    ['로비에 있어요. 땅콩 알레르기가 있는데 상담원 연결해 주세요', '식당에 직접 확인', 'now'],
+    ['로비에 있어요. 태풍 때문에 오늘 참석이 어려워요. 상담원 연결해 주세요', '이 규칙으로 정하지 않으니', 'now'], // the weather stays a person's decision
+    ['我们中有人对花生过敏，请转人工', '请直接向餐厅确认', 'person'], // 有人 = "somebody" here, not the Japanese word for a person at the desk
+    ['차 안에 와이파이 있어요? 상담원 연결', '담당자가 직접 확인', 'person'],
   ])('%s', async (question, words, reason) => {
     const answer = await ask(question, 'none', { status: 'handoff' });
     expect(answer.reply).toContain(words);
