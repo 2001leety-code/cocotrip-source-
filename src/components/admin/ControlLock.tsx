@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import { ChevronLeft, ChevronRight, FileText, Fingerprint, MonitorSmartphone, TriangleAlert } from 'lucide-react';
 import { GoButton } from '@/components/glance/Feel';
+import { useBackCloses } from '@/hooks/useBackCloses';
 import { closeControl, freeControl, idleFor, isControlClosed, keyIsHere, knowLock, knownWithin, lockIsOn, noteTouch, onControlLock, openedHere, rememberLock, setKeysReady } from '@/lib/controlLockState';
 import { closeOnServer, keyTroubleText, openWithCode, readKeyStatus, registerThisDevice, touchControl, unlockWithKey } from '@/lib/controlKeys';
 import { feelPresses } from '@/lib/pressFeel';
@@ -95,6 +96,8 @@ export function LockScreen({ user, onOpened }: { user: User; onOpened?: () => vo
   }, [here, open]);
 
   const go = (next: Way) => { setWay(next); setTyped(''); setTrouble(''); };
+  // 번호를 치는 화면에서 폰의 뒤로 단추는 앱 밖이 아니라 잠금 첫 화면으로 간다.
+  useBackCloses(way !== 'key', () => go('key'));
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void run(() => (way === 'code' ? openWithCode(user, typed) : registerThisDevice(user, typed.replace(/\D/g, ''))));
@@ -126,7 +129,7 @@ export function LockScreen({ user, onOpened }: { user: User; onOpened?: () => vo
           <form onSubmit={submit} className="ck-form">
             <button type="button" className="ck-back" onClick={() => go('key')}><ChevronLeft aria-hidden="true" />뒤로</button>
             <h1>{way === 'code' ? '비상 번호' : '새 기기 번호'}</h1>
-            <p>{way === 'code' ? '종이에 적어 둔 숫자 12개를 쳐 주세요.\n쓰면 바로 텔레그램으로 알려 드려요.' : '이미 들어온 기기의 "들어올 수 있는 기기"에서\n"새 기기 더하기"를 누르면 숫자 8개가 나와요.'}</p>
+            <p>{way === 'code' ? '종이에 적어 둔 숫자 12개를 쳐 주세요.\n쓰면 바로 알림이 가요.' : '이미 들어온 기기의 "들어올 수 있는 기기"에서\n"새 기기 더하기"를 누르면 숫자 8개가 나와요.'}</p>
             <input value={typed} onChange={(event) => setTyped(event.target.value.replace(/[^\d\s-]/g, '').slice(0, 20))} inputMode="numeric" autoComplete="off" autoFocus
               aria-label={way === 'code' ? '비상 번호 12자리' : '새 기기 번호 8자리'} aria-invalid={Boolean(trouble)} placeholder={way === 'code' ? '0000 0000 0000' : '0000 0000'} />
             <p className="ck-count" aria-live="polite">{count}/{length}</p>

@@ -134,6 +134,20 @@ describe('잠금 화면', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('번호가 맞지 않아요');
     expect(sent.at(-1)).toMatchObject({ op: 'use-code' });
   });
+  it('비상 번호를 치다가 폰의 뒤로 단추를 누르면 잠금 첫 화면으로 돌아간다', async () => {
+    localStorage.setItem('cocotrip.controlLock', '1');
+    answers.status = { body: { enabled: true, on: true, open: false } };
+    await guard();
+    const wait = () => act(() => new Promise<void>((done) => { setTimeout(done, 40); }));
+    fireEvent.click(await screen.findByRole('button', { name: /비상 번호 쓰기/ }));
+    await wait();
+    const at = window.location.href;
+    window.history.back();
+    await wait();
+    expect(screen.queryByLabelText('비상 번호 12자리')).toBeNull();
+    expect(screen.getByRole('button', { name: /비상 번호 쓰기/ })).toBeTruthy();
+    expect(window.location.href).toBe(at);
+  });
 });
 
 describe('들어올 수 있는 기기', () => {
@@ -168,6 +182,7 @@ describe('들어올 수 있는 기기', () => {
     fireEvent.change(screen.getByLabelText('적은 비상 번호 하나'), { target: { value: '1234 5678 9012' } });
     fireEvent.click(screen.getByRole('button', { name: '확인' }));
     expect(await screen.findByText('비상 번호를 만들었어요')).toBeTruthy();
+    expect(screen.queryByText(/전에 적은 번호/)).toBeNull();
     expect(sent.at(-1)).toMatchObject({ op: 'confirm-codes', code: '123456789012' });
   });
 

@@ -15,7 +15,7 @@ import '@/styles/control-lock.css';
 
 const when = (ms: number) => new Date(ms).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const spaced = (code: string) => code.replace(/(\d{4})(?=\d)/g, '$1 ');
-type Open = { kind: 'pair'; code: string } | { kind: 'codes'; codes: string[] } | { kind: 'device'; device: KeyDevice } | { kind: 'on' } | { kind: 'off' } | { kind: 'number' } | null;
+type Open = { kind: 'pair'; code: string } | { kind: 'codes'; codes: string[]; again: boolean } | { kind: 'device'; device: KeyDevice } | { kind: 'on' } | { kind: 'off' } | { kind: 'number' } | null;
 
 export default function AdminKeys() {
   const { user } = useAuth();
@@ -39,7 +39,7 @@ export default function AdminKeys() {
   if (!user) return null;
 
   const pair = () => act('pair', async () => { const { code } = await provenOp<{ code: string }>(user, { op: 'pair' }); setOpen({ kind: 'pair', code }); });
-  const makeCodes = () => act('codes', async () => { const { codes } = await provenOp<{ codes: string[] }>(user, { op: 'make-codes' }); setOpen({ kind: 'codes', codes }); });
+  const makeCodes = () => act('codes', async () => { const again = Boolean(status?.codesLeft); const made = await provenOp<{ codes: string[] }>(user, { op: 'make-codes' }); setOpen({ kind: 'codes', codes: made.codes, again }); });
   const flip = (on: boolean) => act(on ? 'on' : 'off', async () => {
     await provenOp(user, { op: on ? 'turn-on' : 'turn-off' });
     knowLock(on);
@@ -64,7 +64,7 @@ export default function AdminKeys() {
         <Step icon={<Monitor />} name="2. 다른 기기" note="잃어버렸을 때 쓸 열쇠" />
         <Step icon={<FileText />} name="3. 비상 번호" note="종이에 적어 집에 두세요" />
       </ul>
-      <p className="ck-note">폰에 다른 분 지문이 있으면 먼저 지워 주세요. 그 지문으로도 열려요.</p>
+      <p className="ck-note">이 폰에 있는 다른 지문이나 화면 잠금 번호로도 열려요. 다른 분 지문이 있으면 먼저 지워 주세요.</p>
       {alert}
       <GoButton className="ck-go" busy={busy === 'first'} busyText="지문을 기다려요" disabled={!status.setup} onClick={() => act('first', () => registerThisDevice(user))}>지문으로 등록</GoButton>
     </>
@@ -116,7 +116,7 @@ export default function AdminKeys() {
         <ol className="ck-how"><li>새 기기에서 cocotripkr.com/admin 을 열고 구글로 로그인해요.</li><li>{status?.on ? '"받은 번호 넣기"를 누르고 이 번호를 쳐요.' : '전체 메뉴의 "들어올 수 있는 기기"에서 "이 기기를 새로 등록"을 누르고 이 번호를 쳐요.'}</li><li>새 기기의 지문이나 화면 잠금을 대요.</li></ol>
       </ReadSheet>}
       {open?.kind === 'number' && <NumberSheet busy={busy === 'number'} trouble={trouble} onClose={() => setOpen(null)} onSubmit={(code) => act('number', () => registerThisDevice(user, code))} />}
-      {open?.kind === 'codes' && <CodesSheet codes={open.codes} onClose={() => { setOpen(null); void load(); }} onConfirm={async (code) => { await provenOp(user, { op: 'confirm-codes', code }); }} />}
+      {open?.kind === 'codes' && <CodesSheet codes={open.codes} again={open.again} onClose={() => { setOpen(null); void load(); }} onConfirm={async (code) => { await provenOp(user, { op: 'confirm-codes', code }); }} />}
       {open?.kind === 'device' && <ReadSheet title={open.device.name} onClose={() => setOpen(null)}>
         <dl className="cs-facts">
           <div><dt>등록한 날</dt><dd>{when(open.device.createdAt)}</dd></div>
@@ -160,7 +160,7 @@ function NumberSheet({ busy, trouble, onSubmit, onClose }: { busy: boolean; trou
 }
 
 /** 번호는 이때 한 번만 보인다. 하나를 다시 쳐 봐야 끝난다(적지 않고 닫는 일을 막는다). */
-function CodesSheet({ codes, onConfirm, onClose }: { codes: string[]; onConfirm: (code: string) => Promise<void>; onClose: () => void }) {
+function CodesSheet({ codes, again, onConfirm, onClose }: { codes: string[]; again: boolean; onConfirm: (code: string) => Promise<void>; onClose: () => void }) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState('');
@@ -170,7 +170,7 @@ function CodesSheet({ codes, onConfirm, onClose }: { codes: string[]; onConfirm:
     setBusy(true); setTrouble('');
     try { await onConfirm(typed.replace(/\D/g, '')); setStep('done'); } catch (error) { setTrouble(keyTroubleText(error)); } finally { setBusy(false); }
   };
-  if (step === 'done') return <ReadSheet title="비상 번호를 만들었어요" onClose={onClose}><p className="ck-note"><Check className="inline h-4 w-4" aria-hidden="true" /> 종이는 폰과 다른 곳에 두세요. 전에 적은 번호는 이제 안 돼요.</p></ReadSheet>;
+  if (step === 'done') return <ReadSheet title="비상 번호를 만들었어요" onClose={onClose}><p className="ck-note"><Check className="inline h-4 w-4" aria-hidden="true" /> 종이는 폰과 다른 곳에 두세요.{again && ' 전에 적은 번호는 이제 안 돼요.'}</p></ReadSheet>;
   return (
     <ReadSheet title={step === 'write' ? '종이에 적어 주세요' : '적은 번호 하나를 쳐 보세요'} note={step === 'write' ? '지금 한 번만 보여요. 사진으로 찍지 마세요.' : '맞게 적었는지 보려는 거예요. 이 번호는 그대로 쓸 수 있어요.'} onClose={onClose}>
       {step === 'write' ? (
