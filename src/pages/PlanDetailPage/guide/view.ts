@@ -32,7 +32,7 @@ const FAR_M = 5000;
 const PEEK_MS = 8000;
 /** 이 안이면 다 왔다. 바로 옆으로 가는 길에서는 떠난 곳까지의 반(처음부터 "다 왔어요"가 되지 않게). */
 const THERE_M = 50;
-/** 위치의 오차가 이보다 크면 다 왔는지 모른다. */
+/** 위치의 오차가 이보다 크면 다 왔는지 모른다. 바로 옆으로 가는 길에서는 더 또렷해야 한다. */
 const SURE_M = 65;
 /** 진짜 길을 이만큼(초) 기다리고, 늦으면 곧은 점선부터 그린다. */
 const ROUTE_WAIT_S = 2.5;
@@ -676,7 +676,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
     // ── 손님의 자리 ──
     let seen = -1;
     let there = false;
-    let lastPart = -1;
+    let lastPart = 0;
     let maybe = -1;
     let toldSlow = false;
     let toldFar = false;
@@ -684,7 +684,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
     let stopWatch: (() => void) | null = null;
     /** 위치 단추 하나로 켜고 끈다. */
     const asking = (word: string) => { askWord.textContent = word; ask.classList.toggle('pg-map-busy', word === words.looking); ask.classList.toggle('pg-map-on', word === words.hideMe); };
-    const lineWords = () => (steps.some((step) => step.rough && step.kind === 'walk') ? words.dotted : words.follow);
+    const lineWords = () => (steps.some(({ rough, loose, path }) => rough || (loose && ((loose[0] && metres(path[0], path[1]) > 60) || (loose[1] && metres(path[path.length - 2], path[path.length - 1]) > 60)))) ? words.dotted : words.follow);
     const label = go.querySelector('.pg-go-label');
     /** 다 왔을 때만 단추의 말이 바뀐다. 다시 멀어지면 처음 말로 돌아간다. */
     const arrived = (yes: boolean) => {
@@ -699,7 +699,8 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       if (there) arrived(false);
       if (digits && leg.minutes !== null && seen !== leg.minutes) { seen = leg.minutes; digits.textContent = String(seen); }
     };
-    const onFix = (fix: Fix) => {
+    /** fresh 가 아니면 길을 다시 그린 뒤 전의 자리를 한 번 더 놓는 것이다. 할 일은 넘기지 않는다. */
+    const onFix = (fix: Fix, fresh = true) => {
       lastFix = fix;
       asking(words.hideMe);
       const on = map.locate(fix.at, lastPart);
@@ -713,41 +714,47 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       const onWay = on.gap <= (step.kind === 'walk' && !step.rough ? OFF_WALK_M : OFF_RIDE_M);
       // 진짜 길을 모르는 곳(점선)에서는 점을 길 위로 옮기지 않고 있는 자리 그대로 놓는다.
       map.me({ p: on.p, at: fix.at, off: !onWay || on.guess }, fix.weak);
-      if (placed && onWay && !fix.weak) {
+      if (!onWay || fix.weak) maybe = -1;
+      else if (placed && fresh) {
         // 지하에서 튄 위치 하나로 "내려서 걸어요"가 되지 않게, 두 번 잇달아 같은 조각일 때만 넘어간다.
-        if (on.part !== lastPart && (lastPart < 0 || maybe === on.part)) { lastPart = on.part; doing(on.part); }
+        if (on.part !== lastPart && maybe === on.part) { lastPart = on.part; doing(on.part); }
         else if (on.part === lastPart && task !== lastPart && performance.now() - peeked > PEEK_MS) doing(lastPart);
         maybe = on.part;
       }
       if (digits && leg.minutes !== null) {
         // 남은 분은 처음부터 끝까지 한 가지로 가는, 진짜로 아는 길 위에 있을 때만 센다. 지하철은 거리로 시간을 알 수 없고, 길에서 벗어나면 모른다.
         const steady = steps.length === 1 && !step.rough && (step.kind === 'walk' || step.kind === 'car');
-        if (!fix.weak || !onWay) {
+        // 어림으로 이은 토막에서는 세던 분을 그대로 둔다. 문이 어디인지 모르기 때문이다.
+        if (!onWay || (!fix.weak && !on.guess)) {
           const left = steady && onWay ? Math.max(1, Math.ceil(leg.minutes * (1 - on.p))) : leg.minutes;
           if (left !== seen) { seen = left; digits.textContent = String(left); }
         }
       }
       const near = metres(fix.at, goalAt);
-      if (!there && !fix.weak && (fix.error || 0) <= SURE_M && near < thereM) {
+      if (!there && !fix.weak && (fix.error || 0) <= (thereM < THERE_M ? thereM : SURE_M) && near < thereM) {
         arrived(true);
         haptic('success');
         void tween(0.5, (u) => map.plant(1 + 0.18 * Math.sin(u * Math.PI)), EASE.line);
-      } else if (there && near > thereM * 2) arrived(false);
+      } else if (there && near > thereM * (thereM < THERE_M ? 1.6 : 2)) arrived(false);
     };
     const off = () => { stopWatch?.(); stopWatch = null; lastFix = null; noDot(); asking(words.showMe); };
     const watch = () => {
       stopWatch?.();
       asking(words.looking);
+      let over = false;
       stopWatch = maps!.watch(onFix, (why) => {
+        if (why === 'away') { lastFix = null; maybe = -1; noDot(); asking(words.looking); return; }
         if (why === 'waiting') { if (!toldSlow) { toldSlow = true; tell(words.slow); } return; }
+        over = true;
         off();
         tell([why === 'denied' ? words.denied : words.unable, lineWords()].join(guide.lang === 'ja' || guide.lang === 'zh' ? '' : ' '));
       });
+      if (over) stopWatch = null;
     };
     ask.onclick = () => {
       if (gone || !landed) return;
       haptic('tap');
-      if (stopWatch && lastFix) { maps!.forget(); off(); } else watch();
+      if (stopWatch) { maps!.forget(); off(); } else watch();
     };
     let gone = false;
     const quit = () => { gone = true; stopWatch?.(); stopWatch = null; };
@@ -775,7 +782,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       if (gone || better === steps) return;
       steps = better;
       map.reroute(better);
-      if (lastFix) onFix(lastFix);
+      if (lastFix) onFix(lastFix, false);
     }).catch(() => undefined);
     await Promise.all([clear(), tween(0.62, (u) => card.set(mixRect(from, hung(0), u)), EASE.inOut), rise(go, BEAT / 2).then(() => { go.dataset.up = '1'; })]);
     await Promise.all([
@@ -1301,8 +1308,8 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
     }
     listen(stage, 'pointerdown', (raw) => {
       const ev = raw as PointerEvent;
-      slipped = false;
       if (!ev.isPrimary) return; // 둘째 손가락은 못 본 척한다
+      slipped = false;
       if (hand?.done) lift(ev, true);
       if (busy || closeSheet || spot.screen === 'way') { hand = null; return; }
       hand = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, move: null, done: null, vx: 0, vy: 0, lx: ev.clientX, ly: ev.clientY, t: performance.now(), dead: false };

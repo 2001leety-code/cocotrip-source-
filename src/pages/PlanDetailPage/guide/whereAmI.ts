@@ -2,7 +2,8 @@
 import type { LngLat } from '@/lib/maps/streetWay';
 
 export interface Fix { at: LngLat; /** 오차(m)가 크거나 한동안 새 자리가 오지 않았다. */ weak: boolean; /** 오차(m). */ error?: number }
-export type NoFix = 'denied' | 'waiting' | 'unable';
+/** away: 폰을 잠그거나 다른 앱으로 갔다. 그동안 움직였을 수 있으니 전의 자리는 잊는다. */
+export type NoFix = 'denied' | 'waiting' | 'unable' | 'away';
 
 /** 이보다 오래 새 자리가 없으면 지하로 들어갔거나 끊긴 것으로 본다. */
 const QUIET_MS = 20_000;
@@ -56,17 +57,18 @@ export function watchPlace(onFix: (fix: Fix) => void, onNone: (why: NoFix) => vo
     id = mine;
   };
   // 폰을 잠그거나 다른 앱으로 가면 그 자리에서 멈추고, 돌아오면 다시 읽는다.
-  const onSight = () => { if (document.visibilityState === 'hidden') pause(); else run(); };
+  const leave = () => { if (id === null) return; pause(); last = null; onNone('away'); };
+  const onSight = () => { if (document.visibilityState === 'hidden') leave(); else run(); };
   const stop = () => {
     closed = true;
     pause();
     document.removeEventListener('visibilitychange', onSight);
-    window.removeEventListener('pagehide', pause);
+    window.removeEventListener('pagehide', leave);
     window.removeEventListener('pageshow', onSight);
   };
   document.addEventListener('visibilitychange', onSight);
-  window.addEventListener('pagehide', pause);
+  window.addEventListener('pagehide', leave);
   window.addEventListener('pageshow', onSight);
-  run();
+  onSight();
   return stop;
 }

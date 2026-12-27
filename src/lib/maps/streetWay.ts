@@ -69,6 +69,8 @@ class Reader {
     } while (byte > 127);
     return out;
   }
+  /** 작은 음수는 열 칸짜리 큰 수로 적혀 온다. 그때는 첫 칸만으로 되돌린다. */
+  whole(): number { const from = this.at; const n = this.int(); return this.at - from === 10 ? (this.bytes[from] & 127) - 128 : n; }
   part(): Uint8Array { const n = this.int(); const out = this.bytes.subarray(this.at, this.at + n); this.at += n; return out; }
   skip(type: number) { if (type === 0) this.int(); else if (type === 2) { const n = this.int(); this.at += n; } else this.at += type === 5 ? 4 : 8; }
 }
@@ -78,12 +80,12 @@ function each(bytes: Uint8Array, take: (field: number, r: Reader) => boolean) {
   while (r.more()) { const tag = r.int(); if (!take(Math.floor(tag / 8), r)) r.skip(tag % 8); }
 }
 const signed = (n: number) => (n % 2 ? -(n + 1) / 2 : n / 2);
-/** 값 하나를 글자로. 숫자 가운데 음수는 아주 큰 수로 적혀 오므로 되돌린다. */
+/** 값 하나를 글자로. */
 function valueOf(bytes: Uint8Array, text: TextDecoder): string {
   let v = '';
   each(bytes, (g, w) => {
     if (g === 1) v = text.decode(w.part());
-    else if (g === 4 || g === 5) { const n = w.int(); v = String(n >= 2 ** 63 ? -1 : n); }
+    else if (g === 4 || g === 5) v = String(w.whole());
     else if (g === 6) v = String(signed(w.int()));
     else if (g === 7) v = w.int() ? '1' : '0';
     else return false;
@@ -159,7 +161,7 @@ const COST: Record<WayBy, Record<string, number>> = {
 };
 const CELL_M = 4.4; // 이 안의 두 점은 같은 자리로 본다(조각 끝에서 끊긴 길을 잇는다)
 const REACH_M = 300; // 길에서 이보다 먼 곳은 잇지 않는다
-const LOOSE_M = 25; // 길에서 이보다 먼 곳은 어림으로 이은 것이라고 알린다(큰길의 폭 정도)
+const LOOSE_M = 8; // 길에서 이보다 먼 곳은 곧은 선으로 잇고, 어림이라고 알린다
 const MAX_NODES = 400_000; // 느린 폰이 멈추지 않게
 
 /** 길을 이어 놓은 그물. 점 번호로만 다룬다. 높이가 다른 길의 점은 자리가 같아도 다른 점이다. */
@@ -174,7 +176,7 @@ class Net {
   private lines = 0;
   /** 지도에 적힌 점 그대로의 자리(약 0.5m). 육교의 끝과 보도가 정말 만나는 곳을 찾는다. */
   private readonly corners = new Map<string, number[]>();
-  private readonly ends: { id: number; line: number; corner: string }[] = [];
+  private readonly ends: { id: number; line: number; corner: string; level: number }[] = [];
   private readonly lngCell: number;
   private readonly latCell: number;
   private readonly cell: number;
@@ -221,7 +223,7 @@ class Net {
       }
       tail = this.corner(b, last);
     }
-    if (level !== 0) this.ends.push({ id: first, line: me, corner: head }, { id: last, line: me, corner: tail });
+    this.ends.push({ id: first, line: me, corner: head, level }, { id: last, line: me, corner: tail, level });
   }
   /** 바로 옆 칸에 있는데 이어지지 않은 점을 잇는다(칸 경계에 걸린 네거리). */
   stitch() {
@@ -234,23 +236,24 @@ class Net {
         if (gap < this.cell * 1.8) this.link(id, other, gap);
       }
     }
-    // 육교와 굴은 끝에서만 땅의 길과 만난다. 지도에 같은 점이 있으면 그곳, 없으면 다리가 더 이어지지 않을 때만 바로 옆의 길.
+    // 높이가 다른 길은 한 길이 거기서 끝날 때만 만난다(육교의 끝, 육교로 오르는 계단의 끝). 같은 높이로 이어지는 길은 위아래로 스쳐 갈 뿐이다.
     for (const end of this.ends) {
-      const same = (this.corners.get(end.corner) || []).filter((id) => this.level[id] !== this.level[end.id]);
-      if (same.length) { same.forEach((id) => this.link(end.id, id, 1)); continue; }
       let goesOn = this.owner[end.id] === -1;
       let near = -1; let gap = this.cell * 1.8;
-      for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dx = -1; dx <= 1 && !goesOn; dx += 1) {
         for (let dy = -1; dy <= 1; dy += 1) {
-          const beside = this.ids.get(this.key(this.at[end.id], this.level[end.id], dx, dy));
+          const beside = this.ids.get(this.key(this.at[end.id], end.level, dx, dy));
           if (beside !== undefined && this.owner[beside] !== end.line) goesOn = true;
-          const ground = this.ids.get(this.key(this.at[end.id], 0, dx, dy));
+          const ground = end.level === 0 ? undefined : this.ids.get(this.key(this.at[end.id], 0, dx, dy));
           if (ground === undefined) continue;
           const d = metres(this.at[end.id], this.at[ground]);
           if (d < gap) { gap = d; near = ground; }
         }
       }
-      if (!goesOn && near >= 0) this.link(end.id, near, gap);
+      if (goesOn) continue;
+      const same = (this.corners.get(end.corner) || []).filter((id) => this.level[id] !== end.level);
+      if (same.length) same.forEach((id) => this.link(end.id, id, 1));
+      else if (near >= 0) this.link(end.id, near, gap);
     }
   }
   /** 거꾸로 가는 그물(어디에서 이 점으로 올 수 있는지). */
@@ -395,8 +398,8 @@ export async function findWay(streets: Street[], from: LngLat, to: LngLat, by: W
   // 어림으로 이은 토막이 반을 넘으면 길을 찾은 것이 아니다. 차가 네 배를 돌아가면 엉뚱한 차선에서 떠난 것이다.
   if (start.gap + goal.gap > Math.max(60, straight / 2)) return null;
   if (by === 'car' && line.reduce((sum, p, i) => sum + (i ? metres(line[i - 1], p) : 0), 0) > Math.max(2000, straight * 4)) return null;
-  if (start.gap > 8) line.unshift(from);
-  if (goal.gap > 8) line.push(to);
+  if (start.gap > LOOSE_M) line.unshift(from);
+  if (goal.gap > LOOSE_M) line.push(to);
   return { path: line, loose: [start.gap > LOOSE_M, goal.gap > LOOSE_M] };
 }
 

@@ -184,7 +184,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     offline: "No internet. You can still see today's plan.",
     map: {
       you: 'Me', showMe: 'Show me', looking: 'Looking...', apps: 'Map apps', bigger: 'Bigger map', smaller: 'Smaller map', near: "You're here! Tap", walkTo: (name) => `Walk to ${name}`, ridingMap: 'Where are we?',
-      denied: 'Your location is off.', unable: "This phone can't show where you are.", follow: 'Just follow the line.', dotted: 'The dotted line only shows the way to face. Use a map app for the streets.', hideMe: 'Hide me', slow: 'Still looking for you. It works better outside.',
+      denied: 'Your location is off.', unable: "This phone can't show where you are.", follow: 'Just follow the line.', dotted: 'The dotted line only shows the way to face. Use a map app for the streets.', hideMe: 'Stop showing me', slow: 'Still looking for you. It works better outside.',
       far: "You're not near here yet. Your dot will show when you get closer.",
     },
     photoFailed: 'That photo did not open. Try another one.',
@@ -354,7 +354,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     offline: 'インターネットがありません。今日の予定は見られます。',
     map: {
       you: 'わたし', showMe: '今いる場所', looking: 'さがし中', apps: '地図アプリ', bigger: '地図を大きく', smaller: '地図を小さく', near: '着いたよ！押してね', walkTo: (name) => `${name}まで歩く`, ridingMap: '今どのあたり？',
-      denied: '位置情報がオフです。', unable: 'このスマホでは今いる場所を表示できません。', follow: '線のとおりに進んでね。', dotted: '点線はだいたいの方向です。くわしい道は地図アプリで見てね。', hideMe: '場所を消す', slow: 'まださがしています。建物の外のほうがうまくいきます。',
+      denied: '位置情報がオフです。', unable: 'このスマホでは今いる場所を表示できません。', follow: '線のとおりに進んでね。', dotted: '点線はだいたいの方向です。くわしい道は地図アプリで見てね。', hideMe: '位置表示を止める', slow: 'まださがしています。建物の外のほうがうまくいきます。',
       far: 'まだ遠くにいます。近づくと点が出ます。',
     },
     photoFailed: 'その写真は開けませんでした。別の写真を選んでね。',

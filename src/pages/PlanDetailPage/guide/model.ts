@@ -521,12 +521,21 @@ function spotOf(place: GuidePlace, cityKo: string): MapSpot | null {
   return { lat: place.lat, lng: place.lng, name, query: plain ? name : `${cityKo} ${name}` };
 }
 
+/** 이 날의 도시. 날에 적혀 있지 않으면 여행의 도시가 하나일 때 그것. */
+function cityOfDay(day: Raw, input: Raw): string {
+  const regions = list(input.regions).filter((r) => typeof r === 'string');
+  return plainText(day.city) || (regions.length === 1 ? plainText(regions[0]) : '') || (regions.length ? '' : plainText(input.area));
+}
+export function guideCities(plan: PlanDocument): string[] {
+  const input = raw(raw(plan).input);
+  return list(raw(raw(plan).itinerary).days).map((day) => cityOfDay(raw(day), input));
+}
+
 function buildDay(value: unknown, index: number, plan: { input: Raw; itinerary: Raw; date: string | null; lang: GuideLang }): GuideDay {
   const { input, lang } = plan;
   const day = raw(value);
   const date = isoDate(day.date) || plan.date;
-  const regions = list(input.regions).filter((r) => typeof r === 'string');
-  const cityToken = plainText(day.city) || (regions.length === 1 ? plainText(regions[0]) : '') || (regions.length ? '' : plainText(input.area));
+  const cityToken = cityOfDay(day, input);
   const cityKo = cityKeyOf(cityToken) ? cityName(cityToken, 'ko') : HANGUL.test(cityToken) ? cityToken : '';
 
   // 하루 앞뒤의 숙소 칸은 장소가 아니다(나가고 돌아오는 표시).

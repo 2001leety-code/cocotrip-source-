@@ -20,6 +20,9 @@ const STEP_M = 40;
 const plain = { line: null, from: null, to: null, exit: null };
 const byOf = (kind: MapPart['kind']): WayBy | null => (kind === 'walk' ? 'walk' : kind === 'car' ? 'car' : null);
 
+/** 저장된 길의 처음과 끝이 두 곳과 떨어져 있으면 그 사이는 어림이다. */
+const joined = (from: LngLat, path: LngLat[], to: LngLat): Pick<MapPart, 'path' | 'loose'> => ({ path: [from, ...path, to], loose: [metres(from, path[0]) > 8, metres(path[path.length - 1], to) > 8] });
+
 /** 앞 장소를 건너뛰어 플랜의 길이 맞지 않으면 mode 가 'none'(택시와 기사님 차는 그대로)인 leg 로 부른다. 지도를 그릴 수 없으면 null. */
 export function legSteps(start: LngLat | null, place: GuidePlace, leg: GuideLeg): LegStep[] | null {
   if (!start || place.lat === null || place.lng === null) return null;
@@ -33,7 +36,7 @@ export function legSteps(start: LngLat | null, place: GuidePlace, leg: GuideLeg)
   const ways = leg.ways || [];
   if (mode === 'walk') {
     const paths = ways.map((way) => way.path);
-    return paths.length > 0 && paths.every((path) => path !== null) ? [{ ...plain, kind: 'walk', path: [start, ...paths.flat() as LngLat[], end] }] : [rough('walk', start, end)];
+    return paths.length > 0 && paths.every((path) => path !== null) ? [{ ...plain, kind: 'walk', ...joined(start, paths.flat() as LngLat[], end) }] : [rough('walk', start, end)];
   }
   if (mode !== 'transit') return null;
   const rides = ways.filter((way) => way.kind !== 'walk');
@@ -46,7 +49,7 @@ export function legSteps(start: LngLat | null, place: GuidePlace, leg: GuideLeg)
   let at = start;
   const walk = (saved: GuideWay | undefined, to: LngLat) => {
     if (metres(at, to) < STEP_M) return;
-    steps.push(saved && saved.path ? { ...plain, kind: 'walk', path: [at, ...saved.path, to] } : rough('walk', at, to));
+    steps.push(saved && saved.path ? { ...plain, kind: 'walk', ...joined(at, saved.path, to) } : rough('walk', at, to));
   };
   ways.forEach((way, i) => {
     if (way.kind === 'walk') return;

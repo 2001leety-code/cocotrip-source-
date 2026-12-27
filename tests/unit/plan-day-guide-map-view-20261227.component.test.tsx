@@ -135,8 +135,12 @@ describe('화면 안 지도', () => {
     expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
     onFix!({ at: at(0.35, 0), weak: false, error: 100 });
     expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
-    onFix!({ at: at(0.35, 0), weak: false, error: 20 });
+    onFix!({ at: at(0.2, 0), weak: false, error: 20 }); // 떠난 곳에 서 있는데 폰이 18m 앞을 알려 준 것
+    expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
+    onFix!({ at: at(0.35, 0), weak: false, error: 10 });
     expect($('.pg-go-label')!.textContent).toBe(words.near);
+    fix(0, 0);
+    expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
   });
   it('수첩을 넘기다 둘째 손가락이 닿아도 단추가 멈추지 않는다', async () => {
     const two = trip();
@@ -195,7 +199,7 @@ describe('화면 안 지도', () => {
     expect(plate()).toContain('2/3');
     expect(plate()).toMatch(/Anguk . Jongno/);
     $('.pg-map-ask')!.click();
-    fix(8, 8);
+    fix(8, 8); fix(8.1, 8.1);
     expect(plate()).toContain('2/3');
     fix(11.5, 11.5, true); fix(11.5, 11.5, true); // 지하에서 튄 흐린 위치
     expect(plate()).toContain('2/3');
@@ -204,6 +208,36 @@ describe('화면 안 지도', () => {
     fix(11.6, 11.6);
     expect(plate()).toContain('3/3');
     expect(plate()).toContain('Place b');
+  });
+  it('길을 다시 그린 것은 새 위치로 세지 않고, 다른 앱에 다녀오면 전의 자리를 잊는다', async () => {
+    let found: () => void = () => {};
+    await mount('en', { better: (steps) => new Promise((done) => { found = () => done(steps.map((step) => ({ ...step, rough: false }))); }) });
+    await go(); found(); await go(); await go();
+    const plate = () => $('.pg-map-now')!.textContent || '';
+    $('.pg-map-ask')!.click();
+    fix(11.5, 11.5);
+    found(); await tick(2);
+    expect(plate()).toContain('1/3');
+    fix(11.6, 11.6);
+    expect(plate()).toContain('3/3');
+    fix(12, 12);
+    expect($('.pg-go-label')!.textContent).toBe(words.near);
+    onNone!('away');
+    expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
+    expect($('.pg-map-ask')!.textContent).toBe(words.looking);
+    fix(12, 12);
+    expect($('.pg-map-ask')!.textContent).toBe(words.hideMe);
+  });
+  it('어림으로 이은 끝 토막에서는 남은 분을 더 줄이지 않고, 지도 앱을 보라고 한다', async () => {
+    await mount('en', { better: async (steps) => steps.map((step) => ({ ...step, rough: false, path: [at(0, 0), at(3, 3), at(5, 5)], loose: [false, true] })) });
+    await go();
+    $('.pg-map-ask')!.click();
+    fix(2.6, 2.6);
+    expect($('.pg-board')!.textContent).toMatch(/5\s*min/);
+    fix(4.2, 4.2);
+    expect($('.pg-board')!.textContent).toMatch(/5\s*min/);
+    onNone!('denied');
+    expect(root.textContent).toContain(words.dotted);
   });
   it('택시는 종이가 먼저이고, 단추를 누르면 화면 안 지도가 열린다. 지도 앱은 그 안에 있다', async () => {
     await mount();
@@ -266,6 +300,11 @@ describe('지도에 그리는 선', () => {
     expect(red[0].long / red[1].long).toBeCloseTo(4, 0);
     expect(map.locate(at(0, 9)).guess).toBe(true);
     expect(map.locate(at(0, 5)).guess).toBe(false);
+    // 역에서 내려 지나온 노선 옆 인도로 되돌아 걸을 때: 갈아타는 자리를 벗어나면 걷는 조각이다.
+    map.reroute([{ kind: 'subway', path: [at(0, 0), at(0, 10)] }, { kind: 'walk', path: [at(0.1, 10), at(0.1, 7)] }]);
+    expect(map.locate(at(0.1, 9.9), 0).part).toBe(0);
+    expect(map.locate(at(0.1, 9), 0).part).toBe(1);
+    map.reroute([{ kind: 'walk', path: [at(0, 0), at(0, 10)] }]); map.draw(1);
     strokes.length = 0;
     map.me({ p: 0.5, at: at(2, 5), off: true }); map.snap();
     expect(strokes.some((q) => q.color === '#1c6b57')).toBe(false);

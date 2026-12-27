@@ -98,6 +98,8 @@ describe('가장 짧은 길', () => {
     const yard = street('path', at(3.4, 3.5), at(3.6, 3.5));
     expect((await findWay([...grid, yard], at(0, 0), at(3.5, 3.5), 'walk'))!.loose).toEqual([false, true]);
     expect((await findWay(grid, at(0, 0), at(4, 4), 'walk'))!.loose).toEqual([false, false]);
+    const cut = (await findWay([street('minor', at(0, 0), at(1, 0)), street('minor', at(1.2, 0), at(2, 0))], at(0, 0), at(1.2, 0), 'walk'))!;
+    expect(cut.loose).toEqual([false, true]); // 담 하나(약 18m)도 길이 아니다
     expect(await findWay([street('minor', at(0, 0), at(1, 0)), street('minor', at(3, 0), at(4, 0))], at(0, 0), at(3.2, 0), 'walk')).toBeNull();
   });
   it('육교 한가운데서 아래 길로 내려가지 않고, 끝에서만 만난다', async () => {
@@ -114,6 +116,14 @@ describe('가장 짧은 길', () => {
     const under = street('minor', at(3, -3), at(3, 3));
     expect(await findWay([left, right, under, street('minor', at(6, 0), at(7, 0))], at(0, 0), at(3, 3), 'walk')).toBeNull();
     expect(long((await findWay([left, right, under, street('minor', at(6, 0), at(7, 0))], at(0, 0), at(7, 0), 'walk'))!.path)).toBeLessThan(7 * 88.5 + 20);
+  });
+  it('육교가 나뉜 곳에 아래 길의 점이 있어도 이어지지 않고, 계단이 끝나는 곳에서는 만난다', async () => {
+    const bridge: Street = { cls: 'path', tunnel: false, level: 1, lines: [[at(0, 0), at(3, 0)], [at(3, 0), at(6, 0)]] };
+    const under = street('minor', at(3, -3), at(3, 0), at(3, 3));
+    expect(await findWay([bridge, under, street('minor', at(6, 0), at(7, 0))], at(0, 0), at(3, 3), 'walk')).toBeNull();
+    const whole: Street = { cls: 'path', tunnel: false, level: 1, lines: [[at(0, 0), at(3, 0), at(6, 0)]] };
+    const stairs = street('path', at(3, 0), at(4, -1));
+    expect(long((await findWay([whole, stairs], at(0, 0), at(4, -1), 'walk'))!.path)).toBeLessThan(3 * 88.5 + 145 + 20);
   });
   it('차는 일방통행을 거꾸로 가지 않고, 걷는 사람은 간다', async () => {
     const one: Street = { cls: 'primary', tunnel: false, oneway: 1, lines: [[at(6, 0), at(0, 0)]] };
@@ -267,14 +277,15 @@ describe('손님의 위치', () => {
   });
   it('폰을 잠그거나 다른 앱으로 가면 멈추고, 돌아오면 다시 읽는다', () => {
     const shown = vi.spyOn(document, 'visibilityState', 'get');
-    const fixes: Fix[] = [];
-    const stop = watchPlace((f) => fixes.push(f), () => {});
+    const fixes: Fix[] = []; const none = vi.fn();
+    const stop = watchPlace((f) => fixes.push(f), none);
     ok(pos());
     const old = ok;
     shown.mockReturnValue('hidden'); document.dispatchEvent(new Event('visibilitychange'));
     expect(clearWatch).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(60_000);
     expect(fixes).toHaveLength(1);
+    expect(none).toHaveBeenCalledWith('away');
     shown.mockReturnValue('visible'); document.dispatchEvent(new Event('visibilitychange'));
     expect(ok).not.toBe(old);
     ok(pos());

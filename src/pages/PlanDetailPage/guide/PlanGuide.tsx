@@ -6,11 +6,11 @@ import type { PlanDocument } from '../types';
 import { GUIDE_COPY } from './copy';
 import { betterSteps } from './legParts';
 import { createMapBase, loadPaperMap } from './mapBase';
-import { buildGuidePlan, pickStartDay } from './model';
+import { buildGuidePlan, guideCities, pickStartDay } from './model';
 import { guidePhotoFor } from './photos';
 import { koreaToday } from './store';
 import { mountGuide, type GuideMaps, type GuideSpot } from './view';
-import type { GuideLang, GuidePlan } from './types';
+import type { GuideLang, GuidePlace, GuidePlan } from './types';
 import { forgetPlace, wantsPlace, watchPlace } from './whereAmI';
 import './guide.css';
 
@@ -51,10 +51,14 @@ function loadFonts(lang: string): Promise<unknown> {
   return Promise.race([ready, wait]);
 }
 
-function withPhotos(guide: GuidePlan, cities: (string | null)[]): GuidePlan {
+/** 식당 이름이 관광지와 똑같을 때가 있다("경복궁" 고깃집). 먹는 곳에는 시장과 거리와 동네 사진만 붙인다. */
+const FOOD_AREA = /(시장|거리|골목|마을|길|타운|동|뮤지엄)$/;
+const photoFor = (p: GuidePlace, city: string | undefined, lang: GuideLang) => ((p.kind === 'eat' || p.kind === 'cafe') && !FOOD_AREA.test(p.nameKo.replace(/\s*\(.*\)$/, '')) ? null : guidePhotoFor(p.nameKo, city || null, lang));
+
+function withPhotos(guide: GuidePlan, cities: string[]): GuidePlan {
   return {
     ...guide,
-    days: guide.days.map((day, i) => ({ ...day, places: day.places.map((p) => ({ ...p, photo: guidePhotoFor(p.nameKo, cities[i], guide.lang) })) })),
+    days: guide.days.map((day, i) => ({ ...day, places: day.places.map((p) => ({ ...p, photo: photoFor(p, cities[i], guide.lang) })) })),
   };
 }
 
@@ -82,8 +86,7 @@ export default function PlanGuide({ plan, planId, language, who, onFullPlan }: P
   const guide = useMemo(() => {
     try {
       const built = buildGuidePlan(plan, { planId, lang: language as GuideLang });
-      const days = (plan.itinerary?.days || []) as { city?: unknown }[];
-      return withPhotos(built, built.days.map((_, i) => (typeof days[i]?.city === 'string' ? (days[i].city as string) : null)));
+      return withPhotos(built, guideCities(plan));
     } catch { return null; } // 바꾸다 멈추면 지금까지의 화면으로
   }, [plan, planId, language]);
   // 같은 내용이 다시 오면(저장소가 같은 플랜을 또 보내는 일이 잦다) 화면을 새로 그리지 않는다.
