@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Copy, Loader2, Mail, RefreshCw, Send } from 'lucide-react';
 import { KoreanLine, KoreanReply } from '@/components/admin/KoreanReply';
 import { ShortAnswer } from '@/components/short/ShortAnswer';
-import { dropJob, endJob, freeJob, recall, remember, runJob, useJob } from '@/lib/jobs';
+import { dropJob, endJob, freeJob, onRemember, recall, remember, runJob, useJob } from '@/lib/jobs';
 
 export interface InquiryResponseWorkflow {
   draftStatus?: string | null;
@@ -77,6 +77,7 @@ const ACK_LABELS: Record<string, string> = {
   manual_required: '자동 접수: 운영자 확인 필요',
   cancelled: '자동 접수: 취소됨',
 };
+const GUESS = '써 둔 글이에요. 손님께 실제로 보낸 글과 다를 수 있어요.';
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9D86FF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0b14]';
 
 function formatWhen(value?: number | null) {
@@ -107,9 +108,7 @@ function resultMessage(code: string) {
 }
 
 function visibleResponse(workflow?: InquiryResponseWorkflow | null) {
-  const approved = workflow?.reviewStatus === 'approved'
-    && Boolean(workflow.approvedSubject)
-    && Boolean(workflow.approvedBody);
+  const approved = isApproved(workflow);
   return {
     subject: approved ? workflow?.approvedSubject || '' : workflow?.draftSubject || '',
     body: approved ? workflow?.approvedBody || '' : workflow?.draftBody || '',
@@ -137,8 +136,10 @@ const versionOf = (workflow?: InquiryResponseWorkflow | null) => [
 /** 고치던 글. 어느 초안의 어떤 글에서 고친 것인지 함께 적는다. */
 interface Edit { base: string; subject: string; body: string }
 const baseOf = (workflow?: InquiryResponseWorkflow | null) => { const text = visibleResponse(workflow); return JSON.stringify([revisionOf(workflow), text.subject, text.body]); };
-/** 보냈거나 보내는 중이면 손님께 간 글은 서버에 있는 글이다. 여기서 고치던 글을 그 자리에 보이지 않는다. */
-const canEdit = (workflow?: InquiryResponseWorkflow | null) => !['sent', 'sending', 'retryable', 'outcome_unknown'].includes(workflow?.deliveryStatus || '');
+/** 손님께 갔거나 갈 수 있는 글. 보내기를 누를 때 요청에 담은 그대로 적어 둔다. outside = 밖에서 답했다고 적을 때 화면에 있던 글이라, 실제로 보낸 글과 다를 수 있다. */
+interface Out { revision: number; subject: string; body: string; outside?: boolean }
+const LOCKED = ['sent', 'sending', 'retryable', 'outcome_unknown'];
+const isApproved = (workflow?: InquiryResponseWorkflow | null) => Boolean(workflow && workflow.reviewStatus === 'approved' && workflow.approvedSubject && workflow.approvedBody);
 
 export default function InquiryResponsePanel(props: Props) {
   const { inquiryId } = props;
@@ -151,22 +152,26 @@ export default function InquiryResponsePanel(props: Props) {
     setView({ inquiryId, listed, held: next, turn: view.inquiryId !== inquiryId || view.held !== next ? view.turn + 1 : view.turn });
   }
   useEffect(() => { noteNewest(inquiryId, props.workflow); }, [inquiryId, props.workflow]);
+  // 이미 사라진 칸이나 닫은 창의 늦은 답이라도, 지금 칸보다 새 초안을 알려 주면 그것으로 다시 그린다. 목록이 그대로여도 그렇다.
+  useEffect(() => onRemember(`reply:${inquiryId}`, () => {
+    const known = recall<InquiryResponseWorkflow>(`reply:${inquiryId}`);
+    setView((now) => (known && now.inquiryId === inquiryId && revisionOf(known) > Number(now.held.split(':')[0]) ? { ...now, held: versionOf(known), turn: now.turn + 1 } : now));
+  }), [inquiryId]);
   // 보내면 서버 기록이 바뀌어 아래 칸이 새로 그려진다. 방금 보냈다는 것은 그보다 위에서 기억한다.
   const [justSent, setJustSent] = useState(false);
   return <InquiryResponsePanelState key={`${inquiryId}:${view.turn}`} {...props} workflow={shown} job={`reply:${inquiryId}`} justSent={justSent} onSent={() => setJustSent(true)}
-    onHeld={(workflow) => { noteNewest(inquiryId, workflow); setView((now) => {
-      if (now.inquiryId !== inquiryId) return now;
-      if (now.turn === view.turn) return { ...now, held: versionOf(workflow) };
-      // 이미 사라진 칸의 늦은 답이다. 지금 칸보다 새 초안이면 그것으로 다시 그리고, 아니면 지금 칸을 그대로 둔다.
-      return revisionOf(workflow) > Number(now.held.split(':')[0]) ? { ...now, held: versionOf(workflow), turn: now.turn + 1 } : now;
-    }); }} />;
+    onHeld={(workflow) => { // 지금 칸이 받은 답이면 칸은 그대로 두고 적기만 한다. 사라진 칸의 답은 위에서 듣는다.
+      setView((now) => (now.inquiryId === inquiryId && now.turn === view.turn ? { ...now, held: versionOf(workflow) } : now));
+      noteNewest(inquiryId, workflow);
+    }} />;
 }
 
 function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, autoAnswer, getIdToken, devActionHandler, short, job, justSent, onSent, onHeld }: Props & { /** 이 문의에 보내는 일의 이름표. 초안 번호를 넣지 않는다: 목록이 뒤늦게 바뀌어도 풀리면 안 된다 */ job: string; justSent: boolean; onSent: () => void; /** 서버가 준 기록으로 칸을 바꿨다 */ onHeld: (workflow: InquiryResponseWorkflow) => void }) {
+  const outKey = `sent:${inquiryId}`;
   const subjectId = useId();
   const bodyId = useId();
   // 고치던 글은 칸이 새로 그려지거나 창을 닫았다 열어도 남는다. 다른 초안이 되면 버린다.
-  const [initialResponse] = useState(() => { const base = visibleResponse(workflow); const edit = recall<Edit | null>(`edit:${inquiryId}`); return edit && canEdit(workflow) && edit.base === baseOf(workflow) ? edit : base; });
+  const [initialResponse] = useState(() => { const base = visibleResponse(workflow); const edit = recall<Edit | null>(`edit:${inquiryId}`); return edit && edit.base === baseOf(workflow) ? edit : base; });
   // 부르는 쪽이 그릴 때마다 새 함수를 줘도 한 번만 묻게 한다.
   const tokenRef = useRef(getIdToken);
   useEffect(() => { tokenRef.current = getIdToken; }, [getIdToken]);
@@ -182,21 +187,14 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
   const [writing, setWriting] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error' | 'warn'; text: string } | null>(null);
 
-  useEffect(() => {
-    if (!canEdit(currentWorkflow)) return;
-    const base = baseOf(currentWorkflow);
-    const text = visibleResponse(currentWorkflow);
-    if (subject !== text.subject || body !== text.body) remember(`edit:${inquiryId}`, { base, subject, body } satisfies Edit);
-    else if (recall<Edit | null>(`edit:${inquiryId}`)?.base === base) remember(`edit:${inquiryId}`, null); // 처음 글로 되돌렸다
-  }, [inquiryId, currentWorkflow, subject, body]);
-
   function applyResultWorkflow(result: InquiryResponseActionResult) {
     if (result.workflow) {
       onHeld(result.workflow);
-      const nextResponse = visibleResponse(result.workflow);
+      const had = visibleResponse(currentWorkflow);
+      const next = visibleResponse(result.workflow);
       setCurrentWorkflow(result.workflow);
-      setSubject(nextResponse.subject);
-      setBody(nextResponse.body);
+      // 같은 초안을 고쳐 둔 것이 있으면 서버의 원문으로 덮지 않는다. 새 초안이거나 고친 것이 없을 때만 바꾼다.
+      if (revisionOf(result.workflow) !== revisionOf(currentWorkflow) || (subject === had.subject && body === had.body)) { setSubject(next.subject); setBody(next.body); }
       return;
     }
     const deliveryByCode: Record<string, string> = {
@@ -212,7 +210,8 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     };
     const deliveryStatus = deliveryByCode[result.code || ''];
     if (deliveryStatus) {
-      setCurrentWorkflow(previous => ({ ...(previous || {}), deliveryStatus }));
+      // 글 없이 결과만 왔다. 이번에 보낸 글이 따로 적혀 있으면 앞서 승인한 글을 보낸 글로 보이지 않게 한다.
+      setCurrentWorkflow(previous => ({ ...(previous || {}), deliveryStatus, ...(recall<Out | null>(outKey) ? { reviewStatus: null } : {}) }));
     }
   }
 
@@ -265,14 +264,18 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     return data;
   }
 
-  /** 두 번 나가지 않게 장부에 적고 보낸다. 분명히 안 된 것은 그대로 던진다. */
-  async function sendOnce(payload: Record<string, unknown>): Promise<InquiryResponseActionResult> {
+  /** 두 번 나가지 않게 장부에 적고 보낸다. 분명히 안 된 것은 그대로 던진다. text = 이번에 나가는 글 */
+  async function sendOnce(payload: Record<string, unknown>, text: { subject: string; body: string }): Promise<InquiryResponseActionResult> {
     let result: InquiryResponseActionResult = { ok: false, code: 'SEND_IN_PROGRESS' };
     let failure: unknown = null;
     if (left === 'done') dropJob(job); // 앞 답장은 끝났고, 이것은 그 뒤에 새로 쓴 초안이다
     await runJob(job, async () => {
       // 서버가 "모른다, 보내는 중이다"라고 답한 것도 연결이 끊긴 것과 같다. 목록이 옛것인 채로 다시 열어도 잠겨 있어야 한다.
-      const read = (code?: string) => (code === 'OUTCOME_UNKNOWN' || code === 'SEND_IN_PROGRESS' ? { ok: false, unsure: true } : { ok: code === 'SENT' || code === 'ALREADY_SENT', last: true });
+      const read = (code?: string) => {
+        if (!['SENT', 'OUTCOME_UNKNOWN', 'RETRY_SCHEDULED'].includes(code || '')) remember(outKey, null); // 이 글은 나가지 않았다. 이미 보냈거나 보내는 중이라면 그것은 다른 글이다
+        return code === 'OUTCOME_UNKNOWN' || code === 'SEND_IN_PROGRESS' ? { ok: false, unsure: true } : { ok: code === 'SENT' || code === 'ALREADY_SENT', last: true };
+      };
+      remember(outKey, { revision: revisionOf(currentWorkflow), subject: text.subject, body: text.body } satisfies Out);
       try { result = await callMail(payload); return read(result.code); } catch (error) { failure = error; return read((error as { code?: string })?.code); }
     }, false, currentWorkflow?.draftRevision || 0);
     if (failure) throw failure;
@@ -307,7 +310,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
         expectedDraftRevision: currentWorkflow.draftRevision,
         subject,
         body,
-      });
+      }, { subject, body });
       const code = result.code || 'OUTCOME_UNKNOWN';
       if (code === 'SENT' || code === 'ALREADY_SENT') onSent();
       applyResultWorkflow(result);
@@ -324,7 +327,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     setBusy('retry');
     setNotice(null);
     try {
-      const result = await sendOnce({ action: 'retry' });
+      const result = await sendOnce({ action: 'retry' }, visibleResponse(currentWorkflow));
       applyResultWorkflow(result);
       setNotice({ kind: result.code === 'OUTCOME_UNKNOWN' ? 'warn' : 'ok', text: resultMessage(result.code || 'OUTCOME_UNKNOWN') });
     } catch (error) {
@@ -345,7 +348,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
       const result = await callAction({ action: 'resolve-outcome', resolution });
       // 답이 깨져 있으면 적혔는지 모른다. 잠금을 그대로 두고 다시 확인하게 한다.
       if (result.code !== (resolution === 'sent' ? 'SENT_CONFIRMED' : 'NOT_SENT_CONFIRMED')) throw new Error('확인한 것이 적혔는지 답을 못 받았습니다. 다시 눌러 주세요.');
-      if (resolution === 'sent') endJob(job, result.workflow?.draftRevision || currentWorkflow?.draftRevision); else dropJob(job);
+      if (resolution === 'sent') endJob(job, result.workflow?.draftRevision || currentWorkflow?.draftRevision); else { dropJob(job); remember(outKey, null); }
       applyResultWorkflow(result);
       setNotice({ kind: 'ok', text: resultMessage(result.code || '') });
     } catch (error) {
@@ -360,10 +363,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
       } else if (code === 'NOT_OUTCOME_UNKNOWN' && resolution === 'not_sent') {
         // 서버에는 보낸 기록이 없다 = 요청이 닿지 않았다. 충분히 기다렸고 보낸편지함에도 없으면 다시 보낼 수 있게 푼다. 적은 글은 그대로 둔다.
         const free = freeJob(job, Date.now());
-        const had = visibleResponse(currentWorkflow);
-        const untouched = subject === had.subject && body === had.body;
-        if (free && real && (untouched || revisionOf(real) > revisionOf(currentWorkflow))) applyResultWorkflow({ workflow: real });
-        else if (free) { const now = real || workflow || null; setCurrentWorkflow(now); if (now) onHeld(now); }
+        if (free) { remember(outKey, null); const now = real || workflow; applyResultWorkflow(now ? { workflow: now } : { code: 'NOT_SENT_CONFIRMED' }); }
         setNotice(free ? { kind: 'ok', text: '보내지 않은 것으로 확인했습니다. 내용을 확인한 뒤 다시 보낼 수 있습니다.' } : { kind: 'warn', text: '서버가 아직 보내는 중일 수 있습니다. 1분쯤 뒤에 다시 눌러 주세요.' });
       } else {
         // 이미 끝난 문의다. 옛 '모름' 표시가 끝났다는 표시를 가리지 않게 한다.
@@ -377,7 +377,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
 
   async function copyDraft() {
     try {
-      await navigator.clipboard.writeText([subject, body].filter(Boolean).join('\n\n'));
+      await navigator.clipboard.writeText([text.subject, text.body].filter(Boolean).join('\n\n'));
       setNotice({ kind: 'ok', text: '초안을 복사했습니다.' });
     } catch {
       setNotice({ kind: 'error', text: '클립보드에 복사하지 못했습니다.' });
@@ -389,6 +389,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     setBusy('manual');
     try {
       const result = await callAction({ action: 'mark-manual-sent' });
+      if (result.code === 'MANUAL_SENT_CONFIRMED') remember(outKey, { revision: revisionOf(result.workflow || currentWorkflow), subject, body, outside: true } satisfies Out);
       applyResultWorkflow(result);
       setNotice({ kind: 'ok', text: resultMessage(result.code || '') });
     } catch (error) {
@@ -408,13 +409,29 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
   // 앞 답장을 보낸 뒤에 새로 쓴 초안(번호가 더 큼)은 새 답장이다.
   const sentBefore = left === 'done' && (currentWorkflow?.draftRevision || 0) <= (sending?.keep || 0);
   const delivery = behind && left === 'unsure' ? 'outcome_unknown' : behind && left === 'going' ? 'sending' : behind && sentBefore ? 'sent' : told;
-  const hasDraft = Boolean(subject && body && currentWorkflow?.draftRevision);
+  const locked = LOCKED.includes(delivery);
+  // 손님께 갔거나 갈 수 있는 답장이면 그 글을 보인다: 서버가 적어 준 글, 없으면 요청에 담았던 글. 여기서 고치던 글은 보낼 수 있을 때만 보인다.
+  const recorded = locked ? recall<Out | null>(outKey) : null;
+  const out = recorded && recorded.revision >= revisionOf(currentWorkflow) ? recorded : null;
+  const byServer = LOCKED.includes(told) && !old && isApproved(currentWorkflow);
+  const text = !locked ? { subject, body } : byServer || !out ? visibleResponse(currentWorkflow) : out;
+  /** 보냈다는 기록만 있고 어떤 글이 갔는지는 모른다. */
+  const guess = delivery === 'sent' && !byServer && (!out || Boolean(out.outside));
+  /** 일을 시켜 둔 동안에는 글도 고칠 수 없다. 그 사이 고친 글은 나가지 않았는데 나간 것처럼 보인다. */
+  const frozen = locked || Boolean(busy);
+  useEffect(() => {
+    if (locked) return;
+    const base = baseOf(currentWorkflow);
+    const from = visibleResponse(currentWorkflow);
+    if (subject !== from.subject || body !== from.body) remember(`edit:${inquiryId}`, { base, subject, body } satisfies Edit);
+    else if (recall<Edit | null>(`edit:${inquiryId}`)?.base === base) remember(`edit:${inquiryId}`, null); // 처음 글로 되돌렸다
+  }, [inquiryId, currentWorkflow, subject, body, locked]);
+  const hasDraft = Boolean(text.subject && text.body && currentWorkflow?.draftRevision);
   /** 써 둔 초안이 있다. 글을 다 지우고 다시 쓰는 동안에도 칸은 남는다. */
   const written = Boolean(currentWorkflow?.draftRevision);
   const aiDraft = currentWorkflow?.draftSource === 'ai';
   // 이메일이 없는 수동 연락 문의도 AI 초안을 만들고 다듬어 복사할 수 있어야 한다.
   // 실제 상태 변경은 아래의 명시적 "답변 완료" 확인 버튼에서만 일어난다.
-  const locked = ['sent', 'sending', 'retryable', 'outcome_unknown'].includes(delivery);
   const canSendEmail = Boolean(email) && delivery === 'not_sent';
   const canMarkManual = delivery === 'manual_required'
     || (!email && !['sent', 'sending', 'outcome_unknown'].includes(delivery));
@@ -433,20 +450,21 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
 
   if (short) {
     return (
-      <ShortAnswer draftKey={baseOf(currentWorkflow)} target={email || '저장된 연락처'} delivery={delivery} state={SHORT_DELIVERY[delivery] || DELIVERY_LABELS[delivery] || delivery} busy={busy} writing={writing} locked={locked} hasDraft={written} justSent={justSent && delivery === 'sent'}
+      <ShortAnswer draftKey={JSON.stringify([revisionOf(currentWorkflow), text.subject, text.body])} target={email || '저장된 연락처'} delivery={delivery} state={SHORT_DELIVERY[delivery] || DELIVERY_LABELS[delivery] || delivery} busy={busy} writing={writing} locked={locked} hasDraft={written} justSent={justSent && delivery === 'sent'}
         canSend={canSendEmail && hasDraft} manualLabel={canMarkManual ? (email ? '밖에서 답했어요' : '전화나 왓츠앱으로 답했어요') : null} notice={notice}
         ack={ackWorkflow?.deliveryStatus ? { tone: ['outcome_unknown', 'manual_required'].includes(ackWorkflow.deliveryStatus) ? 'warn' : 'plain', title: ACK_LABELS[ackWorkflow.deliveryStatus] || `자동 접수: ${ackWorkflow.deliveryStatus}`, text: ackText, sent: sentAnswer } : null}
         retry={delivery === 'retryable' ? `메일을 보내기 전에 실패해 저절로 다시 보낼 거예요.${currentWorkflow?.nextDeliveryAttemptAtMs ? ` 다음: ${formatWhen(currentWorkflow.nextDeliveryAttemptAtMs)}` : ''}` : null}
         draftNote={currentWorkflow?.lastDraftErrorCode && currentWorkflow.draftSource !== 'ai' ? 'AI가 답하지 않아 정해 둔 글을 넣었어요. 손님 글에 맞는지 봐 주세요.' : null}
+        sentNote={guess ? GUESS : null}
         onBack={short.onBack} onGenerate={() => { void generate(); }} onCopy={() => { void copyDraft(); }} onSend={() => { void sendResponse(true); }} onManual={() => { void markManualSent(); }} onRetry={() => { void retry(); }} onResolve={(how) => { void resolveOutcome(how); }}
         letter={(
           <>
-            <KoreanReply value={body} onChange={setBody} onWriting={setWriting} language={currentWorkflow?.draftLanguage} disabled={locked || Boolean(busy)} token={koreanToken}>
+            <KoreanReply value={text.body} onChange={setBody} onWriting={setWriting} language={currentWorkflow?.draftLanguage} disabled={frozen} token={koreanToken}>
               <label htmlFor={subjectId} className="cs-tag block">메일 제목</label>
-              <input id={subjectId} value={subject} onChange={event => setSubject(event.target.value)} disabled={locked} className="cs-field-paper" />
-              <KoreanLine text={subject} token={koreanToken} />
+              <input id={subjectId} value={text.subject} onChange={event => setSubject(event.target.value)} disabled={frozen} className="cs-field-paper" />
+              <KoreanLine text={text.subject} token={koreanToken} />
               <label htmlFor={bodyId} className="cs-tag mt-3 block">손님께 나가는 글</label>
-              <textarea id={bodyId} value={body} onChange={event => setBody(event.target.value)} disabled={locked} rows={7} className="cs-field-paper" />
+              <textarea id={bodyId} value={text.body} onChange={event => setBody(event.target.value)} disabled={frozen} rows={7} className="cs-field-paper" />
             </KoreanReply>
           </>
         )} />
@@ -519,18 +537,20 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
         <div className="mt-4 space-y-3">
           <div>
             <label htmlFor={subjectId} className="mb-1.5 block text-xs font-bold text-white/60">이메일 제목</label>
-            <input id={subjectId} value={subject} onChange={event => setSubject(event.target.value)} disabled={locked}
+            <input id={subjectId} value={text.subject} onChange={event => setSubject(event.target.value)} disabled={frozen}
               className="min-h-[44px] w-full rounded-lg border border-white/10 bg-black/20 px-3 text-sm text-white outline-none focus:border-[#9D86FF] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
-            <KoreanLine text={subject} token={koreanToken} />
+            <KoreanLine text={text.subject} token={koreanToken} />
           </div>
-          <KoreanReply value={body} onChange={setBody} onWriting={setWriting} language={currentWorkflow?.draftLanguage} disabled={locked || Boolean(busy)} token={koreanToken}>
+          <KoreanReply value={text.body} onChange={setBody} onWriting={setWriting} language={currentWorkflow?.draftLanguage} disabled={frozen} token={koreanToken}>
             <label htmlFor={bodyId} className="mb-1.5 block text-xs font-bold text-white/60">고객에게 보낼 내용</label>
-            <textarea id={bodyId} value={body} onChange={event => setBody(event.target.value)} disabled={locked}
+            <textarea id={bodyId} value={text.body} onChange={event => setBody(event.target.value)} disabled={frozen}
               rows={7} className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-3 text-sm leading-6 text-white outline-none focus:border-[#9D86FF] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
           </KoreanReply>
 
+          {guess && <p className="text-xs leading-5 text-white/65">{GUESS}</p>}
+
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <button type="button" onClick={copyDraft} disabled={Boolean(busy) || writing || !(subject || body)}
+            <button type="button" onClick={copyDraft} disabled={Boolean(busy) || writing || !(text.subject || text.body)}
               className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.05] px-4 text-xs font-bold text-white/70 disabled:opacity-40 ${FOCUS_RING}`}>
               <Copy className="h-4 w-4" /> 초안 복사
             </button>

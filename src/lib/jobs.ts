@@ -69,8 +69,15 @@ export function endJob(key: string, keep?: number | null) {
 export function dropJob(key: string) { if (jobs.delete(key)) tell(); }
 
 const seen = new Map<string, unknown>();
+const seers = new Map<string, Set<() => void>>();
 /** 화면을 닫아도, 목록이 뒤로 가도 남아야 할 가장 새 기록. 앱을 닫으면 사라진다. */
-export const remember = (key: string, value: unknown) => { seen.set(key, value); };
+export const remember = (key: string, value: unknown) => { seen.set(key, value); for (const seer of [...(seers.get(key) || [])]) seer(); };
+/** 그 기록이 새로 적힐 때마다 부른다. 이미 닫은 창이 뒤늦게 받은 답도 지금 열린 창이 알게 한다. */
+export function onRemember(key: string, seer: () => void) {
+  const all = seers.get(key) || new Set<() => void>();
+  seers.set(key, all.add(seer));
+  return () => { all.delete(seer); if (!all.size && seers.get(key) === all) seers.delete(key); };
+}
 export const recall = <T>(key: string) => seen.get(key) as T | undefined;
 
 /** 시험에서만 쓴다. */

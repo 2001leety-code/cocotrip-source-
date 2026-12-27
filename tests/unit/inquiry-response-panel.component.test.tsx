@@ -450,6 +450,104 @@ describe('InquiryResponsePanel', () => {
     now.mockRestore();
   });
 
+  const card = (id: string, over: object = {}, props: object = {}) => <InquiryResponsePanel inquiryId={id} email="stored@example.com" workflow={{ ...workflow, draftRevision: 2, draftBody: '9시에 가요', ...over }} getIdToken={async () => 'admin-token'} {...props} />;
+  const typed = (body = '10시에 가요') => fireEvent.change(screen.getByDisplayValue('9시에 가요'), { target: { value: body } });
+
+  it('문의를 완전히 닫았다 다시 연 뒤에 온 늦은 답도, 새 초안이면 지금 창에 보인다', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    vi.mocked(fetch).mockImplementation((() => new Promise((next) => { answer = next; })) as never);
+    const view = render(card('reopened', { draftRevision: 1 }));
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    view.unmount();
+    render(card('reopened', { draftRevision: 1, deliveryStatus: 'sent' }));
+    expect(screen.getByText('답변 완료')).toBeInTheDocument();
+    answer(response(409, { ok: false, code: 'STALE_DRAFT', workflow: { ...workflow, draftRevision: 2, draftBody: '둘째 답장', deliveryStatus: 'not_sent' } }));
+    expect(await screen.findByDisplayValue('둘째 답장')).toBeInTheDocument();
+    expect(screen.queryByText('답변 완료')).toBeNull();
+    expect(screen.getByRole('button', { name: /고객 이메일 발송/ })).toBeEnabled();
+  });
+
+  it('메일로 못 보내는 문의라고 서버가 원문을 돌려줘도 고친 글이 남고, 닫았다 열어도 남는다', async () => {
+    const back = { ...workflow, draftRevision: 2, draftBody: '9시에 가요', deliveryStatus: 'manual_required' };
+    vi.mocked(fetch).mockImplementation((async () => response(422, { ok: false, code: 'MANUAL_REQUIRED', workflow: back })) as never);
+    const view = render(card('manual'));
+    typed();
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    expect(await screen.findByRole('button', { name: /외부 메일·직접 답변 완료/ })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('10시에 가요')).toBeInTheDocument();
+    view.unmount();
+    render(card('manual', back));
+    expect(screen.getByDisplayValue('10시에 가요')).toBeInTheDocument();
+  });
+
+  it('밖에서 답했다고 적어도 고친 글이 남고, 보낸 글과 다를 수 있다고 말한다', async () => {
+    vi.mocked(fetch).mockImplementation((async () => response(200, { ok: true, code: 'MANUAL_SENT_CONFIRMED', workflow: { ...workflow, draftRevision: 2, draftBody: '9시에 가요', deliveryStatus: 'sent' } })) as never);
+    const view = render(card('outside', { deliveryStatus: 'manual_required' }));
+    typed();
+    fireEvent.click(screen.getByRole('button', { name: /외부 메일·직접 답변 완료/ }));
+    expect(await screen.findByText('답변 완료')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('10시에 가요')).toBeDisabled();
+    expect(screen.getByText(/실제로 보낸 글과 다를 수 있어요/)).toBeInTheDocument();
+    view.unmount();
+    render(card('outside', { deliveryStatus: 'sent' }, { short: { onBack: () => undefined } }));
+    expect(screen.getByDisplayValue('10시에 가요')).toBeInTheDocument();
+    expect(screen.getByText(/실제로 보낸 글과 다를 수 있어요/)).toBeInTheDocument();
+  });
+
+  it('"안 갔다"고 정했을 때 서버가 같은 원문을 돌려줘도 고친 글이 남는다', async () => {
+    vi.mocked(fetch).mockImplementation((async () => { throw new TypeError('Failed to fetch'); }) as never);
+    render(card('nope'));
+    typed();
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    await screen.findByText('실제 발송 여부 확인 필요');
+    expect(screen.getByDisplayValue('10시에 가요')).toBeInTheDocument();
+    vi.mocked(fetch).mockImplementation((async () => response(200, { ok: true, code: 'NOT_SENT_CONFIRMED', workflow: { ...workflow, draftRevision: 2, draftBody: '9시에 가요', deliveryStatus: 'not_sent' } })) as never);
+    fireEvent.click(screen.getByRole('button', { name: '실제 발송 안 됨' }));
+    await screen.findByText(/실제 발송되지 않은 것으로 기록했습니다/);
+    expect(screen.getByDisplayValue('10시에 가요')).toBeEnabled();
+  });
+
+  it('보내는 동안에는 제목과 글을 고칠 수 없고, 결과만 와도 요청에 담은 글을 보낸 글로 보인다', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    vi.mocked(fetch).mockImplementation((() => new Promise((next) => { answer = next; })) as never);
+    const view = render(card('typing'));
+    typed();
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(screen.getByLabelText('이메일 제목')).toBeDisabled();
+    expect(screen.getByLabelText('고객에게 보낼 내용')).toBeDisabled();
+    answer(response(200, { ok: true, code: 'SENT' }));
+    expect(await screen.findByText('답변 완료')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('10시에 가요')).toBeInTheDocument();
+    expect(screen.queryByText(/다를 수 있어요/)).toBeNull();
+    // 목록이 아직 '안 보냄'인 채로 다시 열어도 같은 글이다
+    view.unmount();
+    render(card('typing'));
+    expect(screen.getByText('답변 완료')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('10시에 가요')).toBeDisabled();
+  });
+
+  it('앞서 승인한 글이 남아 있어도, 이번에 고쳐 보낸 글을 보인다', async () => {
+    vi.mocked(fetch).mockImplementation((async () => response(200, { ok: true, code: 'SENT' })) as never);
+    render(card('approved', { reviewStatus: 'approved', approvedRevision: 2, approvedSubject: '앞 제목', approvedBody: '9시에 가요' }));
+    typed();
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    expect(await screen.findByText('답변 완료')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('10시에 가요')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('9시에 가요')).toBeNull();
+  });
+
+  it('다른 기기에서 이미 보냈다면 여기서 고친 글을 보낸 글로 보이지 않는다', async () => {
+    vi.mocked(fetch).mockImplementation((async () => response(200, { ok: true, code: 'ALREADY_SENT' })) as never);
+    render(card('already'));
+    typed();
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    expect(await screen.findByText('답변 완료')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('10시에 가요')).toBeNull();
+    expect(screen.getByText(/실제로 보낸 글과 다를 수 있어요/)).toBeInTheDocument();
+  });
+
   it('글을 다 지워도 쓰는 칸이 남는다', () => {
     render(<InquiryResponsePanel inquiryId="blank" email="stored@example.com" workflow={{ ...workflow, draftRevision: 1, draftBody: '지울 글' }} getIdToken={async () => 'admin-token'} />);
     fireEvent.change(screen.getByDisplayValue('지울 글'), { target: { value: '' } });
