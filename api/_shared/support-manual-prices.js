@@ -58,6 +58,7 @@ const NIGHT = '{num:extra_charges.night_surcharge_percent}';
 
 /** @param {Array<{key: string, kind: 'tour'|'airport', amountKRW: number, amountUSD: number}>} rows */
 export function priceEntries(rows, spec, day = koreanDay()) {
+  const { night_surcharge_from: FROM, night_surcharge_last: LAST } = spec.extra_charges;
   return rows.flatMap(({ key, kind, amountKRW, amountUSD }) => {
     // 겨울 투어처럼 마지막 날이 있으면(예약 달력도 이 칸을 읽는다) 그 뒤에는 값을 말하지 않는다.
     const last = spec.course_tour_prices?.[key]?.last_date;
@@ -68,19 +69,19 @@ export function priceEntries(rows, spec, day = koreanDay()) {
     if (kind === 'tour') {
       const name = TOURS[key];
       return name ? [{ id,
-        en: `${name[0]}: ${won} (about ${usd}) per van for up to 7 guests. A larger vehicle, captain seats, extras or a pickup between 18:00 and 05:59 can raise the price.`,
-        ko: `${name[1]}: 차량 1대(최대 7명) ${won}(약 ${usd})입니다. 더 큰 차량, 캡틴시트, 추가 서비스를 고르시거나 18:00부터 05:59 사이에 타시면 요금이 올라갈 수 있습니다.`,
-        ja: `${name[2]}：車1台（最大7名）${won}（約${usd}）です。大きい車両、キャプテンシート、追加サービス、18:00から05:59までのご乗車では料金が上がることがあります。`,
-        zh: `${name[3]}：每辆车（最多7人）${won}（约${usd}）。更大的车型、航空座椅、附加服务或在18:00至05:59之间上车，价格可能会提高。` }] : [];
+        en: `${name[0]}: ${won} (about ${usd}) per van for up to 7 guests. A larger vehicle, captain seats, extras or a pickup between ${FROM} and ${LAST} can raise the price.`,
+        ko: `${name[1]}: 차량 1대(최대 7명) ${won}(약 ${usd})입니다. 더 큰 차량, 캡틴시트, 추가 서비스를 고르시거나 ${FROM}부터 ${LAST} 사이에 타시면 요금이 올라갈 수 있습니다.`,
+        ja: `${name[2]}：車1台（最大7名）${won}（約${usd}）です。大きい車両、キャプテンシート、追加サービス、${FROM}から${LAST}までのご乗車では料金が上がることがあります。`,
+        zh: `${name[3]}：每辆车（最多7人）${won}（约${usd}）。更大的车型、航空座椅、附加服务或在${FROM}至${LAST}之间上车，价格可能会提高。` }] : [];
     }
     const [airport, area] = AREAS[key] || [];
     if (!area) return [];
     const from = AIRPORTS[airport];
     const texts = {
-      en: `Airport transfer from ${from[0]} to ${area[0]}: starts at ${won} (about ${usd}) per van, one way. A pickup between 18:00 and 05:59 adds ${NIGHT}%. Captain seats, a larger vehicle or extras also change the price.`,
-      ko: `${from[1]}에서 ${area[1]}까지 공항 이동은 차량 1대 편도 ${won}(약 ${usd})부터입니다. 18:00부터 05:59 사이에 타시면 ${NIGHT}%가 더해지고, 캡틴시트, 더 큰 차량, 추가 서비스를 고르셔도 요금이 달라집니다.`,
-      ja: `${from[2]}から${area[2]}までの空港送迎は、車1台片道${won}（約${usd}）からです。18:00から05:59までのご乗車は${NIGHT}%加算され、キャプテンシート、大きい車両、追加サービスでも料金が変わります。`,
-      zh: `从${from[3]}到${area[3]}的机场接送，每辆车单程${won}（约${usd}）起。18:00至05:59之间上车加收${NIGHT}%，航空座椅、更大的车型或附加服务也会使价格变动。`,
+      en: `Airport transfer from ${from[0]} to ${area[0]}: starts at ${won} (about ${usd}) per van, one way. A pickup between ${FROM} and ${LAST} adds ${NIGHT}%. Captain seats, a larger vehicle or extras also change the price.`,
+      ko: `${from[1]}에서 ${area[1]}까지 공항 이동은 차량 1대 편도 ${won}(약 ${usd})부터입니다. ${FROM}부터 ${LAST} 사이에 타시면 ${NIGHT}%가 더해지고, 캡틴시트, 더 큰 차량, 추가 서비스를 고르셔도 요금이 달라집니다.`,
+      ja: `${from[2]}から${area[2]}までの空港送迎は、車1台片道${won}（約${usd}）からです。${FROM}から${LAST}までのご乗車は${NIGHT}%加算され、キャプテンシート、大きい車両、追加サービスでも料金が変わります。`,
+      zh: `从${from[3]}到${area[3]}的机场接送，每辆车单程${won}（约${usd}）起。${FROM}至${LAST}之间上车加收${NIGHT}%，航空座椅、更大的车型或附加服务也会使价格变动。`,
     };
     const filled = Object.entries(texts).map(([lang, text]) => [lang, fillManualText(text, spec)]);
     return filled.every(([, text]) => text) ? [{ id, ...Object.fromEntries(filled) }] : [];

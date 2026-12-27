@@ -21,10 +21,10 @@ export const CANCEL_SHORT = {
   zh: '行程和用车预订在开始前24小时或更早（韩国时间）取消，可全额退款；之后不予退款。您可以在“我的页面”或预订确认邮件中的链接取消。\n\n如果原因是天气、航班取消、罢工、灾害、生病等紧急情况、演出取消或改期、错误扣款，或我们方面的问题，则不按此规则决定。请在这里写明原因。工作人员会逐一判断。',
 };
 export const PRICE = {
-  en: 'Airport pickup from {airport} to {area} starts at {won} (about US${usd}) per van, one way, for up to 7 guests. A pickup between 18:00 and 05:59 costs {num:extra_charges.night_surcharge_percent}% more.',
-  ko: '{airport}에서 {area}까지 공항 픽업은 차량 1대(최대 7명) 편도 {won}(약 US${usd})부터입니다. 18:00부터 05:59 사이에 타시면 {num:extra_charges.night_surcharge_percent}%가 더해집니다.',
-  ja: '{airport}から{area}までの空港送迎は、車1台（最大7名）片道{won}（約US${usd}）からです。18:00から05:59までのご乗車は{num:extra_charges.night_surcharge_percent}%加算されます。',
-  zh: '从{airport}到{area}的机场接机，每辆车（最多7人）单程{won}（约US${usd}）起。18:00至05:59之间上车加收{num:extra_charges.night_surcharge_percent}%。',
+  en: 'Airport pickup from {airport} to {area} starts at {won} (about US${usd}) per van, one way, for up to 7 guests. A pickup between {time:extra_charges.night_surcharge_from} and {time:extra_charges.night_surcharge_last} costs {num:extra_charges.night_surcharge_percent}% more.',
+  ko: '{airport}에서 {area}까지 공항 픽업은 차량 1대(최대 7명) 편도 {won}(약 US${usd})부터입니다. {time:extra_charges.night_surcharge_from}부터 {time:extra_charges.night_surcharge_last} 사이에 타시면 {num:extra_charges.night_surcharge_percent}%가 더해집니다.',
+  ja: '{airport}から{area}までの空港送迎は、車1台（最大7名）片道{won}（約US${usd}）からです。{time:extra_charges.night_surcharge_from}から{time:extra_charges.night_surcharge_last}までのご乗車は{num:extra_charges.night_surcharge_percent}%加算されます。',
+  zh: '从{airport}到{area}的机场接机，每辆车（最多7人）单程{won}（约US${usd}）起。{time:extra_charges.night_surcharge_from}至{time:extra_charges.night_surcharge_last}之间上车加收{num:extra_charges.night_surcharge_percent}%。',
 };
 export const BOOK_CHARTER = {
   en: 'You can book it at cocotripkr.com/charter. How many people and bags do you have?',

@@ -23,7 +23,7 @@ import { BUS_INQUIRY_NOTE } from './vehicleInfo';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 import { getWizardI18n, paxWithUnit } from './wizard-i18n';
 import { useCutoffClock } from './useCutoffClock';
-import { charterAddonLabel, charterTripDays } from '@/lib/charterExtras';
+import { charterAddonLabel, charterTripDays, deriveNightFromPickup } from '@/lib/charterExtras';
 import { luggageAdvice, needsSprinterForLuggage } from '@/lib/luggageAdvice.js';
 import { sameFlight } from '@/lib/sameFlight';
 import { BookingInfoForm, type BookingFormData } from '@/components/booking/BookingInfoForm';
@@ -90,10 +90,9 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
   const isICN     = state.origin === 'ICN';
 
   // batch 9 fix (B9-1+B9-2): 픽업 시각은 Step 5 type="time" 직접 입력 (날짜 아래).
-  // 야간 할증 (18:00 이후 또는 06:00 이전) 자동 계산은 onChange 에서 처리.
+  // 야간 할증 자동 계산(deriveNightFromPickup)은 onChange 에서 처리.
   const pickup = state.pickupTime ?? state.startTime ?? '';
-  const hour = pickup ? Number(pickup.slice(0, 2)) : -1;
-  const isNight = hour >= 18 || (hour >= 0 && hour < 6);
+  const isNight = deriveNightFromPickup(pickup) === true;
 
   // ── 예약 마감 (2026-07-28) ────────────────────────────────────────────────
   // 상품군에 따라 마감이 다르다(전세차량 1h / 투어 8h). 같은 위저드 안에서도
@@ -316,9 +315,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
             value={pickup}
             onChange={e => {
               const t = e.target.value;
-              const h = t && /^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) : -1;
-              const night = h >= 18 || (h >= 0 && h < 6);
-              patch({ pickupTime: t, options: { ...state.options, night } });
+              patch({ pickupTime: t, options: { ...state.options, night: deriveNightFromPickup(t) === true } });
             }}
             placeholder="HH:mm"
             className={inputCls}
