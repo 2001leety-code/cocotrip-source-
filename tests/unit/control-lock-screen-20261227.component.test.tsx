@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // 잠긴 화면은 안의 자료를 그리지 않고, 지문이 안 되면 다른 길 둘이 늘 보인다.
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.stubGlobal('React', React);
+configure({ asyncUtilTimeout: 10_000 }); // 느린 컴퓨터에서는 잠금 화면 파일을 처음 읽는 데 1초가 넘는다
 vi.mock('@/lib/firebase-auth', () => ({ auth: {} }));
 const account = { email: 'owner@example.com', getIdToken: async () => 't' };
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: account, loading: false }) }));
