@@ -122,7 +122,8 @@ describe('one answer for every price and booking question', () => {
     const spec = JSON.parse(readFileSync('api/_pricing_spec.json', 'utf8'));
     // The same order as the tour page: a price of one tour, a course, then the shared list.
     const won = (key: string) => [spec.single_tour_prices[key], spec.course_tour_prices[key], spec.daily_tour_prices[key]].map((row) => (typeof row === 'object' ? row.priceKRW : row)).find((value) => value > 0);
-    const onSale = [...tours.slice(tours.indexOf('TOUR_TO_CHARTER_KEY')).matchAll(/^ {2}'tour-[a-z-]+':\s+'([a-z-]+)',/gm)].map((match) => match[1]);
+    const onSale = [...tours.slice(tours.indexOf('TOUR_TO_CHARTER_KEY')).matchAll(/^ {2}'tour-[a-z-]+':\s+'([a-z-]+)',/gm)].map((match) => match[1])
+      .filter((key) => spec.course_tour_prices[key]?.on_sale !== false); // a course that is not on sale yet has no price to tell
     expect([...CHAT_PRICE_TOURS].sort()).toEqual([...onSale].sort());
     expect(entries.filter((item) => item.id.startsWith('PRICE-')).map((item) => item.id).sort()).toEqual(CHAT_PRICE_TOURS.map((key) => `PRICE-${key.toUpperCase()}`).sort());
     for (const key of CHAT_PRICE_TOURS) {

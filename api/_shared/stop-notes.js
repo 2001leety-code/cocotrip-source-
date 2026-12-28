@@ -33,6 +33,7 @@ export const TOUR_STOPS = Object.freeze({
   'Gyeongju Day Tour from Busan': ['bulguksa', 'hwangridan', 'daereungwon', 'cheomseongdae', 'woljeonggyo', 'wolji'],
   'Suwon Hwaseong & Korean Folk Village Tour': ['korean-folk-village', 'suwon-hwaseong', 'starfield-suwon'],
   'Winter Snow Park & Starlight Garden Tour': ['snowy-land', 'morning-calm'],
+  'Majang Lake Bridge & North Korea View Tour': ['majang-lake', 'odusan-observatory', 'paju-outlet'],
   // 이제 안 판다. 그 전에 받은 예약을 위해 둔다.
   'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)': ['gyeongbokgung', 'bukchon', 'insadong', 'hahoe', 'bulguksa', 'seokguram', 'gamcheon', 'jagalchi', 'gwangalli'],
 });

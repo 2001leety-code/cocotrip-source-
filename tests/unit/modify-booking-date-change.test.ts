@@ -368,6 +368,7 @@ describe('a day the operator closed (tour_availability)', () => {
     const { TOURS } = await import('../../src/data/tours');
     const { TOUR_ID_BY_EN_TITLE } = await import('../../api/_shared/tour-closure.js');
     for (const [title, id] of Object.entries(TOUR_ID_BY_EN_TITLE)) {
+      if (id === 'tour-majang-lake') continue; // not on sale yet: majang-course-draft test holds its title
       expect(TOURS.find((t) => t.id === id)?.title.en).toBe(title);
     }
   });

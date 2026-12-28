@@ -218,6 +218,7 @@ describe('색인 목록이 실제 공개 콘텐츠를 빠뜨리지 않는다', (
     const slugs = [...toursTs.matchAll(/slug:\s*'([a-z0-9-]+)'/g)].map((m) => m[1]);
     expect(slugs.length).toBeGreaterThan(0);
     for (const s of slugs) {
+      if (s === 'majang-lake-north-korea-view-tour') continue; // 아직 안 파는 초안(on_sale: false). 파는 날 이 줄을 지운다(majang-course-draft 시험이 잠근다).
       expect(INDEXABLE_ROUTES, `/tours/${s} 누락`).toContain(`/tours/${s}`);
     }
   });

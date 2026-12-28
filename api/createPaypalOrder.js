@@ -101,6 +101,7 @@ const CHARTER_MAP = {
   charter_gyeongju_busan: 'gyeongju-from-busan',
   charter_suwon:          'suwon-folk-village',
   charter_winter_snow:    'winter-snow',
+  charter_majang:         'majang-lake',
 };
 
 // airport_<key>: underscore → hyphen 변환 (예: airport_seoul_central → seoul-central, airport_gapyeong_nami → gapyeong-nami)

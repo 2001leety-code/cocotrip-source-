@@ -54,7 +54,7 @@ const CLOSED_RULES = Object.freeze({
     yearly: ['01-01'],
     holidayPeriods: ['seollal', 'chuseok'],
     dates: ['2027-01-18', '2027-01-19', '2027-01-20'],
-    odusan: true,
+    odusan: true, // 월요일, 월요일 공휴일 다음 날
     note: {
       ko: { text: 'DMZ 파주 투어는 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일(2027년 1월 18~20일)과 3·6·9·12월 월요일에 쉽니다. 그 밖에 오두산이 쉬는 날(대부분의 월요일)에는 마장호수로 가는 길을 권합니다', pick: '. 다른 날을 골라 주세요' },
       en: { text: 'The DMZ & Paju tour does not run on weekday public holidays, January 1, over the Seollal and Chuseok holidays, on the gondola inspection days (January 18–20, 2027), or on Mondays in March, June, September and December. On other days when Odusan is closed (most Mondays), we offer Majang Lake instead', pick: '. Please pick another day' },
@@ -71,12 +71,35 @@ const CLOSED_RULES = Object.freeze({
       zh: '本行程不去第三隧道和都罗展望台，这两处私人车辆无法进入。乘坐和平缆车需携带身份证件（外国游客需带护照），车票不含在行程费用内，需现场另付（普通车厢往返：成人₩12,000，儿童₩10,000）。遇强风等天气，缆车可能停运',
     },
   },
+  majang: {
+    // 코스 = 마장호수 → 오두산 통일전망대 → 점심 → 파주 아울렛 (운영자 2026-12-28). 마장호수는 쉬는 날이 없다.
+    //   오두산: 월요일과 월요일 공휴일 다음 날 쉼(확인). 1월 1일·설·추석은 공식 안내에서 못 찾아 열지 않는다. 다른 평일 공휴일은 연다.
+    weekdays: [1],
+    weekdayPublicHolidays: false,
+    yearly: ['01-01'],
+    holidayPeriods: ['seollal', 'chuseok'],
+    dates: [],
+    odusan: true,
+    note: {
+      ko: { text: '이 투어는 오두산 통일전망대가 쉬는 월요일과 월요일 공휴일 다음 날, 1월 1일, 설과 추석 연휴에 쉽니다', pick: '. 다른 날을 골라 주세요' },
+      en: { text: 'This tour does not run on Mondays or the day after a Monday holiday, when Odusan Observatory is closed, on January 1, or over the Seollal and Chuseok holidays', pick: '. Please pick another day' },
+      ja: { text: 'このツアーは、烏頭山統一展望台が休みの月曜日と月曜が祝日の翌日、1月1日、ソルラルと秋夕の連休は休みです', pick: '。別の日をお選びください' },
+      zh: { text: '本行程在乌头山统一展望台休息的周一和周一假日的次日、1月1日、春节和中秋假期休息', pick: '，请选择其他日期' },
+    },
+    access: {
+      ko: '이 투어는 DMZ와 민통선 안에 들어가지 않습니다. 북한은 오두산 통일전망대에서 강 건너로 봅니다. 마장호수 출렁다리는 바람이 세거나 길이 얼면 닫힐 수 있습니다.',
+      en: 'This tour does not enter the DMZ or the Civilian Control Zone. You look across the river into North Korea from Odusan Observatory. The Majang Lake bridge can close in strong wind or ice.',
+      ja: 'このツアーはDMZと民間人統制区域には入りません。北朝鮮は烏頭山統一展望台から川越しに眺めます。馬場湖の吊り橋は強風や凍結で閉まることがあります。',
+      zh: '本行程不进入DMZ和民间人统制区，在乌头山统一展望台隔江眺望朝鲜。遇强风或结冰，马场湖吊桥可能关闭。',
+    },
+  },
 });
 
 /** 결제 코드 → 휴무 규칙. */
 const PRODUCT_CLOSED_RULE = Object.freeze({
   charter_dmz: 'dmz',
   combo_airport_dmz: 'dmz',
+  charter_majang: 'majang',
 });
 
 const normalized = (productType) => String(productType || '').toLowerCase().replace(/-/g, '_');

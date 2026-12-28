@@ -7,6 +7,7 @@
  *   daily_tour_prices 에 안 넣는 이유 = 차터 화면 목록·키워드 찾기가 그 칸을 모두 읽는다. priceUSD = round(priceKRW / 1350).
  *   last_date = 이 날까지만 받는다(KST, 그날 포함). 겨울 코스 = 스노위랜드 공식 온라인권 사용 기간 끝(폐장일은 공지 전, 12/23 확인).
  *   폐장일이 나오면 바꾼다.
+ *   on_sale: false = 아직 안 판다. 화면 목록(src/data/tours.ts TOURS)에서 빠지고 여기서 주문을 받지 않는다. 파는 날 이 칸만 지우고 사이트맵(public/sitemap.xml·seoRoutes)에 더한다.
  * 화면 = src/data/tour-availability.ts(마지막 날)와 예약 창 달력(운영자가 닫은 날)이 같은 자료를 읽는다.
  */
 import { isPastCutoff } from './booking-cutoff.js';
@@ -32,6 +33,7 @@ export function isAfterCourseSeason(spec, productType, date) {
 export async function checkCourseDate({ getDb, spec, productType, date, now, tx }) {
   const course = courseFor(spec, productType);
   if (!course) return { ok: true };
+  if (course.on_sale === false) return { ok: false, status: 400, code: 'BOOKING_CLOSED', error: 'This tour is not on sale yet.' };
   if (!isCalendarDate(date)) return { ok: false, status: 400, code: 'INVALID_DATE', error: 'A tour date (YYYY-MM-DD) is required' };
   if (isAfterCourseSeason(spec, productType, date)) {
     return { ok: false, status: 410, code: 'SEASON_ENDED', error: 'This seasonal tour does not run on the selected date' };
