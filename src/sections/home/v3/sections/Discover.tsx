@@ -110,7 +110,7 @@ export function Routes({ v3, lang }: Props) {
         <div>
           <p className="ec-eyebrow">{r.eyebrow}</p>
           <DecoTitle lines={r.titleLines} />
-          <span className="v3-routes__accent" aria-hidden="true">{r.accent}</span>
+          <span className="v3-routes__accent" aria-hidden="true" translate="no">{r.accent}</span>
         </div>
         <p className="v3-head__intro">{r.intro}</p>
       </div>

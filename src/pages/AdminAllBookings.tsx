@@ -365,7 +365,7 @@ export default function AdminAllBookings() {
 
   return (
     <div className={`min-h-screen bg-[#111318] text-slate-100 ${short ? 'cs' : ''}`}>
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
       <AdminPageHeader title="모든 예약" detail="코코트립과 MOOD" onRefresh={reload} refreshing={loading} />
 
       {short && (
@@ -429,6 +429,13 @@ export default function AdminAllBookings() {
         {partialErrors && (
           <div className="bg-amber-500/[0.08] border border-amber-500/25 rounded-xl px-3 py-2.5 text-[12px] text-amber-100/80">
             일부 자료를 불러오지 못했습니다: {Object.keys(partialErrors).join(', ')}
+          </div>
+        )}
+
+        {/* 알림이나 결정할 일에서 누른 예약이 목록(출처마다 최근 200건)에 없다. 말하지 않으면 맨 위의 다른 예약을 그것으로 안다. */}
+        {focusId && items && !error && !filtered.some(isFocused) && (
+          <div role="alert" className="rounded-xl border border-amber-500/25 bg-amber-500/[0.08] px-3 py-2.5 text-[13px] leading-5 text-amber-100">
+            누르신 예약 {focusId}을 목록에서 못 찾았습니다. 아래는 다른 예약입니다.
           </div>
         )}
 

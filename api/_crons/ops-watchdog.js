@@ -18,6 +18,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { enqueueDecision } from '../_shared/decisionQueue.js';
+import { decisionLink } from '../_shared/decision-card.js';
 import { kstYesterdayWindow } from '../_shared/morningBriefingAggregate.js';
 import { checkPaymentInvariants, checkStuckStreamingPlans, checkErrorSurge, checkTransitService } from '../_shared/opsWatchdogChecks.js';
 import { TRANSIT_SERVICES, CALLS_PER_PLAN, activeServiceKey } from '../_shared/transitServiceConfig.js';
@@ -41,7 +42,7 @@ function ymd(ms) {
 }
 
 /** finding → 의사결정 큐 카드 (멱등 dedupeKey). */
-function cardFor(f, dateLabel) {
+export function cardFor(f, dateLabel) {
   if (f.kind === 'plan-stuck') return { type: 'plan-stuck', title: `🚨 결제 후 plan 미생성 — ${f.ageMin}분+`, summary: esc(f.msg), dedupeKey: `plan-stuck-${f.planId}` };
   if (f.kind === 'overcharge') return { type: 'payment-audit', title: `결제 금액 초과 — ${esc(f.productType)}`, summary: esc(f.msg), dedupeKey: `overcharge-${f.orderID}` };
   if (f.kind === 'integrity') return { type: 'payment-audit', title: `결제액 이상 — ${esc(f.productType)}`, summary: esc(f.msg), dedupeKey: `integrity-${f.orderID}` };
@@ -94,7 +95,9 @@ async function opsWatchdogTask() {
   let enq = 0;
   const saved = new Set();
   for (const f of findings) {
-    const r = await enqueueDecision(db, { ...cardFor(f, dateLabel), link: '/admin/decisions' }).catch(() => ({ ok: false }));
+    const card = cardFor(f, dateLabel);
+    // 갈 곳은 그 예약이나 플랜. 카드를 보는 화면 자신을 적으면 눌러도 아무 일이 없다(2026-12-28).
+    const r = await enqueueDecision(db, { ...card, link: decisionLink(card) }).catch(() => ({ ok: false }));
     if (r && r.ok) saved.add(f);
     if (r && r.added) enq++;
   }

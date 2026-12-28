@@ -112,10 +112,12 @@ function AdminTranslations() {
   }, [user, search, filterLang, filterSource, reloadKey]);
 
   // ── 검색 적용 ─────────────────────────────────────────────────────────────
+  // 같은 이름으로 다시 찾으면 값이 그대로라 아무 일도 없었다. 그때는 목록을 새로 읽는다.
+  const find = useCallback((words: string) => { if (words === search) setReloadKey((k) => k + 1); else setSearch(words); }, [search]);
   const handleSearchSubmit = useCallback((e: React.FormEvent) => {
     e.preventDefault();
-    setSearch(searchInput.trim());
-  }, [searchInput]);
+    find(searchInput.trim());
+  }, [searchInput, find]);
 
   // ── 수정 모달 ────────────────────────────────────────────────────────────
   const handleEdit = useCallback((it: TranslationItem) => {
@@ -195,7 +197,7 @@ function AdminTranslations() {
       return did;
     };
     return (
-      <ShortTranslations items={items} total={total} limit={limit} loading={loading} error={error} lang={filterLang} onLang={setFilterLang} source={filterSource} onSource={setFilterSource} langs={LANG_LABEL} onSearch={setSearch} onReload={() => setReloadKey((k) => k + 1)}
+      <ShortTranslations items={items} total={total} limit={limit} loading={loading} error={error} lang={filterLang} onLang={setFilterLang} source={filterSource} onSource={setFilterSource} langs={LANG_LABEL} onSearch={find} onReload={() => setReloadKey((k) => k + 1)}
         onCheck={async (it) => {
           if (!user) return false;
           const res = await fetch(`/api/admin-translations?${new URLSearchParams({ lang: it.lang, search: it.originalText, limit: String(limit) }).toString()}`, { headers: { Authorization: `Bearer ${await user.getIdToken()}` } });

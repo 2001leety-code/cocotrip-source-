@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -21,6 +21,11 @@ export function AdminPageHeader({ title, detail, onRefresh, refreshing = false, 
   const navigate = useNavigate();
   const location = useLocation();
   const copy = adminNavCopy[useLanguage().language];
+  // 읽을 것이 이미 와 있으면 눈 깜짝할 새에 끝나 눌린 줄 모른다. 누르면 적어도 한 바퀴는 돈다.
+  const [turning, setTurning] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const refresh = () => { window.clearTimeout(timer.current); setTurning(true); timer.current = window.setTimeout(() => setTurning(false), 700); onRefresh?.(); };
   return (
     <header className="sticky top-0 z-20 border-b border-white/[0.08] bg-[#111318]">
       <div className="mx-auto flex min-h-[56px] w-full max-w-6xl items-center gap-1 px-1.5 py-1.5 sm:px-4">
@@ -36,8 +41,8 @@ export function AdminPageHeader({ title, detail, onRefresh, refreshing = false, 
         </div>
         {actions}
         {onRefresh && (
-          <button type="button" aria-label={copy.refresh} disabled={refreshing} onClick={onRefresh} className={ICON_BUTTON}>
-            <RefreshCw className={`h-[18px] w-[18px] ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+          <button type="button" aria-label={copy.refresh} disabled={refreshing} onClick={refresh} className={ICON_BUTTON}>
+            <RefreshCw className={`h-[18px] w-[18px] ${refreshing || turning ? 'animate-spin' : ''}`} aria-hidden="true" />
           </button>
         )}
       </div>

@@ -8,6 +8,7 @@ import { isKnownTestBooking } from '../../api/_shared/booking-test-flags.js';
 import { isClosedBooking } from '../../api/_shared/admin-cancelled.js';
 import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { AgainButton } from '@/components/admin/AgainButton';
 import { ShortWarn } from '@/components/short/ShortParts';
 import { ShortStats } from '@/components/short/ShortStats';
 import { useShortView } from '@/lib/shortView';
@@ -381,7 +382,7 @@ export default function AdminAnalytics() {
         {error && (
           <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 border-l-2 border-red-400 pl-3 text-sm leading-6 text-red-200">
             <span>예약을 읽지 못해 숫자를 보여 드리지 않습니다. {error}</span>
-            <button type="button" onClick={retry} className="min-h-[44px] rounded-lg border border-white/20 px-4 font-semibold text-white">다시 읽기</button>
+            <AgainButton onClick={retry} className="min-h-[44px] rounded-lg border border-white/20 px-4 font-semibold text-white" />
           </div>
         )}
 

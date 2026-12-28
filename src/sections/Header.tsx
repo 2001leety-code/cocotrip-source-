@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, lazy, Suspense, useSyncExternalStore, useI
 import { SUPPORT_HOURS_SHORT } from '@/lib/supportHours';
 import { customerThemeClass, isHomeChromePath } from '@/lib/customerNight';
 import { HOME_V3 } from '@/lib/homeV3Flag';
-import { Menu, X, MessageCircle, Globe, ChevronDown, ChevronRight, User, FileText, Headphones, Map, Package, LogOut, LogIn, Check, Search, ShieldCheck, Gift, Heart, Clock } from 'lucide-react';
+import { Menu, X, MessageCircle, Globe, ChevronDown, ChevronRight, User, FileText, Headphones, Map, Route, Package, LogOut, LogIn, Check, Search, ShieldCheck, Gift, Heart, Clock } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -639,7 +639,8 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
                   { to: '/mypage', icon: User, label: t.nav.myPage || 'My Page' },
                   { to: '/my-plans', icon: FileText, label: t.nav.myPlans || 'My Plans' },
                   { to: '/mypage?tab=bookings', icon: Package, label: t.nav.myBookings || 'My Bookings' },
-                  { to: '/mypage?tab=courses', icon: Map, label: t.nav.myCourses || 'My Courses' },
+                  { to: '/mypage?tab=courses', icon: Route, label: t.nav.myCourses || 'My Courses' },
+                  { to: '/map', icon: Map, label: t.nav.routeMap || 'Route map' },
                 ],
               },
               {
