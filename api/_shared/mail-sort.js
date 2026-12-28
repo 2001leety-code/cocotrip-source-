@@ -177,7 +177,7 @@ const CODE_MAIL = /(?:로그인|인증) ?(?:코드|번호)\D{0,6}\d{4,8}$|(?:log
 const AWAY = /^(?:automatic reply|auto(?:matic)?[- ]?(?:reply|response)|out of (?:the )?office|부재중 ?자동|자동 ?(?:회신|응답|답장))/i;
 
 /** 묻거나 부탁하는 말. 하나라도 있으면 사람이 쓴 메일을 조용히 하지 않는다. */
-const INQUIRY = /[?？ぁ-んァ-ヶ一-龥]|차량|기사|승합|(?:^|[^가-힣])밴(?:[^가-힣]|[을이은도으]|$)|버스|택시|대절|픽업|공항|투어|관광|여행|예약|견적|요금|가격|비용|얼마|취소|환불|변경|문의|일정|인원|손님|고객|단체|방문|도착|부탁|필요하|나요|까요|가요|습니까|주세요|주실|싶어요|싶습니다|\d+ ?명|\d{1,2}월 ?\d{1,2}일|\b(?:need|visit(?:ing)?|arriv\w*|stay(?:ing)?|guests?|clients?|hotel|vans?|cars?|vehicles?|bus(?:es)?|coach(?:es)?|drivers?|pick(?:ed)?[- ]?up|airport|transfers?|tours?|trips?|travel(?:l?ing)?|prices?|rates?|fares?|quot(?:e|es|ation|ing)|rfq|costs?|how much|book(?:ed|ing|ings)?|reserv(?:e|ed|ation|ations)|cancel\w*|refunds?|reschedul\w*|itinerary|pax|passengers?|people|delayed|late|lost)\b/i;
+const INQUIRY = /[?？ぁ-んァ-ヶ一-龥]|차량|기사|승합|(?:^|[^가-힣])밴(?:[^가-힣]|[을이은도으]|$)|버스|택시|대절|픽업|공항|투어|관광|여행|예약|견적|요금|가격|비용|얼마|취소|환불|변경|문의|일정|인원|손님|고객|단체|방문|도착|부탁|필요하|나요|까요|가요|습니까|주세요|주실|싶어요|싶습니다|\d+ ?명|\d{1,2}월 ?\d{1,2}일|\bplease\b(?! (?:do not|don['’]t|note|contact|visit|see|find|click|log))|\b(?:need|visit(?:ing)?|arriv\w*|stay(?:ing)?|guests?|clients?|hotel|vans?|cars?|vehicles?|bus(?:es)?|coach(?:es)?|drivers?|pick(?:ed)?[- ]?up|airport|transfers?|tours?|trips?|travel(?:l?ing)?|prices?|rates?|fares?|quot(?:e|es|ation|ing)|rfq|costs?|how much|book(?:ed|ing|ings)?|reserv(?:e|ed|ation|ations)|cancel\w*|refunds?|reschedul\w*|itinerary|pax|passengers?|people|delayed|late|lost)\b/i;
 /** 뉴스레터 틀로 온 메일에서도 손님일 수 있는 말. 여행 광고에도 흔한 낱말(tour, price)은 뺐다. */
 const ASKS = /\b(?:quot(?:e|ation)|rfq|how much|refund|itinerary)\b|\bcancel (?:my|our|the)\b|\b(?:my|our) (?:booking|reservation|trip|tour|flight|group)\b|\bpick(?:ed)? ?(?:me |us )?up (?:from|at|on)\b|견적|예약 ?(?:취소|변경|가능|문의|하고)|환불|얼마|차량 ?문의|予約|預訂|预订|见积|見積|取消|退款|报价/i;
 /** 우리에게 팔려는 글. 틀에 박힌 말만 넣고, 묻는 말(INQUIRY)이 하나도 없을 때만 미룬다. */
@@ -206,7 +206,7 @@ const lonelyDate = (text) => (text.match(new RegExp(`\\b(?:${MONTHS.map((m) => m
 function fromService(service, { address, subject, text, bulk, now }) {
   const { name } = service;
   const short = name.replace(/\(.+\)$/, '');
-  const open = service.site ? '그곳 사이트를 직접 열어' : `${short}${/[가-힣]$/.test(short) && (short.charCodeAt(short.length - 1) - 0xac00) % 28 ? '을' : '를'} 직접 열어`;
+  const open = service.site ? '그곳 사이트를 직접 열어' : `${short}${/[lmnt]$/.test(short) || (/[가-힣]$/.test(short) && (short.charCodeAt(short.length - 1) - 0xac00) % 28) ? '을' : '를'} 직접 열어`;
   if (service.shop && !BULK_SENDER.test(address)) { // Gmail 이 예약 메일을 프로모션으로 나눠도 읽는다
     const hit = SHOP_RULES.find(([re]) => re.test(subject));
     if (hit) {
