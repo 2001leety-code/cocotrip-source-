@@ -162,7 +162,7 @@ const OFFER_PARTS = [
   /^Hanbok: \d{1,3} pax$/, /^Slot: [\w-]+ @ \d{2}:\d{2}$/,
 ];
 // 요청 글이 아니라 다른 칸을 옮겨 적은 조각 — 말없이 뺀다. 그 밖의 모르는 조각은 손님(또는 운영자)이 적은 글로 본다.
-const COPIED_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Drop-off address|Stay|Flight|Slot|Terms agreed|Marketing|Child under 14|Guardian consent)\b|^✈|^Notes:$/;
+const COPIED_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Drop-off address|Stay|Flight|Slot|Terms agreed|Marketing|Child under 14|Guardian consent|Course on \d{4}-\d{2}-\d{2})\b|^✈|^Notes:$/;
 // 추가 선택은 우리가 파는 것만(투어 = 가격표, 차터 = src/lib/charterExtras.ts charterAddOnMemo) — 꼴만 보면 숫자(전화번호)도 지나간다.
 const CHARTER_ADDONS = ['licensed_guide', 'airport_picket', 'child_seat', 'none'];
 function isSoldAddOns(part) {

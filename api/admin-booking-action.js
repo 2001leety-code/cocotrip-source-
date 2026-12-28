@@ -698,7 +698,7 @@ async function handleResendManageLink({ res, JSON_HEADERS, adminDb, adminUid, ad
     const mail = buildManageLinkEmail({
       language: booking.language,
       bookingRef: booking.bookingRef || bookingRef,
-      label: customerServiceLabel({ productType: booking.productType, memo: booking.memo }, booking.language),
+      label: customerServiceLabel({ productType: booking.productType, memo: booking.memo, tourDate: booking.tourDate }, booking.language),
       tourDate: booking.tourDate,
       manageUrl: `${publicSiteOrigin()}/booking/manage#t=${minted.token}`,
     });

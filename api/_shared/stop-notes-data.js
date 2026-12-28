@@ -160,10 +160,19 @@ export const STOP_NOTES = Object.freeze({
   'odusan-observatory': {
     city: '파주', name: '오두산 통일전망대', aliases: ['오두산통일전망대', 'odusan unification observatory', 'odusan observatory', '烏頭山統一展望台', '乌头山统一展望台'], van: 'unknown',
     parking: '무료. 위 주차장이 좁아 주말이나 붐비는 날은 못 올라갈 수 있음',
-    closed: '월요일. 11~2월 09:00~16:30, 3~10월 09:00~17:00',
+    closed: '월요일(월요일이 공휴일이면 다음 날). 11~2월 09:00~16:30, 3~10월 09:00~17:00',
     limits: '문의 031-956-9600',
     ask: ['큰 차가 전망대 앞까지 올라가는지, 아래에 세우고 셔틀을 타는지: 전망대 사이트가 안 열려 못 봄. 가기 전에 전화', '손님 내려주는 자리'],
     src: ['https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=107341&menuSn=351', 'https://access.visitkorea.or.kr/ms/detail.do?cotId=47d2a0cb-359d-46fe-aa9e-3871dfc2b665'],
+  },
+  'majang-lake': {
+    city: '파주', name: '마장호수 출렁다리', aliases: ['마장호수', '마장호수출렁다리', 'majang lake', 'majang lake suspension bridge', 'majang reservoir suspension bridge', '馬場湖吊り橋', '马场湖吊桥'], van: 'unknown',
+    parking: '공영주차장 1~6. 20분까지 무료, 그 뒤 소형 2,000원, 대형 4,000원',
+    closed: '쉬는 날 없음. 다리는 11~2월 09:00~17:00, 3~4월 18:00까지, 5~10월 20:00까지',
+    works: '저수지 둑 공사로 둑 쪽 길은 막힘. 호수를 한 바퀴 돌 수 없음',
+    limits: '바람이 세거나 얼면 다리를 닫을 수 있음. 휠체어는 다리를 못 건널 수 있음. 문의 031-943-3928',
+    ask: ['15인승이 소형인지 대형인지', '손님 내려주는 자리', '둑 공사가 끝나는 날'],
+    src: ['https://tour.paju.go.kr/user/tour/place/BD_tourPlaceInfoView.do?menuCode=4&cntntsSn=69', 'https://ggtour.or.kr/travel-info/tourism-info/725f1354-746a-11ee-b910-0242ac120002'],
   },
   'paju-outlet': {
     city: '파주', name: '신세계사이먼 파주 프리미엄 아울렛', aliases: ['파주 프리미엄 아울렛', '신세계 파주 프리미엄 아울렛', 'paju premium outlets', 'shinsegae simon paju premium outlets', '坡州プレミアムアウトレット', '坡州名牌折扣购物中心'], van: 'unknown',

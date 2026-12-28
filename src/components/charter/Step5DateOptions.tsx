@@ -35,8 +35,14 @@ import { resolveProductType } from './resolveProductType';
 import {
   getCutoffHours, isPastCutoff, earliestPickupTimeToday, todayKstISO,
 } from '@/lib/bookingCutoff';
-import { accessNote, closedDayNote, isClosedDay } from '../../../api/_shared/closed-days.js';
+import { accessNote, closedDayNote, courseSwap, isClosedDay } from '../../../api/_shared/closed-days.js';
 import { BLOCKED_DAY_NOTE } from '@/lib/dayBlocks';
+
+/** 오두산만 쉬는 날은 투어 페이지에서 마장호수 길로 예약할 수 있다. */
+const SWAP_TOUR_LINK = {
+  ko: '투어 페이지에서 마장호수 길로 예약하기', en: 'Book the Majang Lake route on the tour page',
+  ja: 'ツアーページで馬場湖コースを予約する', zh: '前往行程页面预订马场湖路线',
+};
 
 /**
  * "YYYY-MM-DD" 다음 날. 오늘이 통째로 마감됐을 때 date input 의 min 을 미는 데 쓴다.
@@ -351,7 +357,9 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
             ? 'rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200 flex items-start gap-2'
             : 'charter-funnel-note charter-funnel-note-neutral rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] text-white/60 flex items-start gap-2'}>
           <span className="text-base leading-none" aria-hidden="true">{closedDay ? '⛔' : '📅'}</span>
-          <span>{closedNote[langCode]}</span>
+          <span>{closedNote[langCode]}
+            {closedDay && courseSwap(productType, startDate) && <>{' '}<a className="underline font-semibold" data-testid="charter-swap-tour-link" href="/tours/dmz-paju-tour">{SWAP_TOUR_LINK[langCode]}</a></>}
+          </span>
         </div>
       )}
 

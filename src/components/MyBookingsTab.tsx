@@ -451,6 +451,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           bookingID={dateChangeTarget.id}
           bookingRef={dateChangeTarget.bookingRef}
           currentDate={dateChangeTarget.tourDate}
+          productType={dateChangeTarget.productType}
           tourTime={bookingDisplayTime(dateChangeTarget.displayPickupTime)}
           language={language}
           auth={{ kind: 'member' }}

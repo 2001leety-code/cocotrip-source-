@@ -290,7 +290,7 @@ async function sendManageLinkSeparately({ orderID, bookingRef, storedBooking, la
     const mail = buildManageLinkEmail({
       language,
       bookingRef,
-      label: customerServiceLabel({ productType: storedBooking.productType, memo: storedBooking.memo }, language),
+      label: customerServiceLabel({ productType: storedBooking.productType, memo: storedBooking.memo, tourDate: storedBooking.tourDate }, language),
       tourDate: storedBooking.tourDate,
       manageUrl,
       firstSend: true,

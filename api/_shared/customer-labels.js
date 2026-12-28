@@ -10,6 +10,8 @@
  * 이 파일은 결과를 이스케이프하지 않는다 — HTML 에 넣는 쪽이 escapeHtml 을 부른다.
  */
 
+import { bookedSwap } from './closed-days.js';
+
 const LANGS = ['ko', 'en', 'ja', 'zh'];
 const n = (ko, en, ja, zh) => ({ ko, en, ja, zh });
 
@@ -108,6 +110,12 @@ function tourFromMemo(memo, code) {
  * @returns {string} 이스케이프 안 된 글자
  */
 export function customerServiceLabel(booking, language = 'en') {
+  const name = serviceName(booking, language);
+  const swap = bookedSwap(booking); // tourDate 를 넘긴 곳만: 오두산이 쉬는 날의 DMZ 투어는 다른 길로 간다
+  return swap ? `${name} · ${swap.label[pickLang(language)]}` : name;
+}
+
+function serviceName(booking, language) {
   const lang = pickLang(language);
   const b = booking || {};
   // 글자만 받는다 — 배열·객체(꾸민 예약 칸)를 String() 으로 풀어 메일·AI 로 내보내지 않는다.

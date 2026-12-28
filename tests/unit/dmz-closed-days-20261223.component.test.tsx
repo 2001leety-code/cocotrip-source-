@@ -146,7 +146,13 @@ describe('서버', () => {
   });
   it('장바구니도 같은 표로 거절하고 어느 항목인지 알려 준다', async () => {
     vi.stubEnv('FEATURE_CART', 'true');
-    const item = (productType: string, dateStart: string) => ({ booking: { productType, passengers: 2, durationDays: 1, vehicle: 'staria', dateStart, pickupTime: '09:00' } });
+    const item = (productType: string, dateStart: string, more = {}) => ({ booking: { productType, passengers: 2, durationDays: 1, vehicle: 'staria', dateStart, pickupTime: '09:00', ...more } });
+    // 오두산만 쉬는 날(2027-01-04 월요일)은 다른 길에 동의한 줄만 지나간다
+    for (const courseSwap of [undefined, 'other']) {
+      expect(await post(createCartOrder, { items: [item('charter_dmz', '2027-01-04', { courseSwap })] })).toMatchObject({ status: 410, body: { code: 'DATE_CLOSED', itemIndex: 0 } });
+    }
+    expect((await post(createCartOrder, { items: [item('charter_dmz', '2027-01-04', { courseSwap: 'majang' })] })).body.code).not.toBe('DATE_CLOSED');
+    vi.mocked(global.fetch).mockClear();
     const out = await post(createCartOrder, { items: [item('charter_seoul_city', '2026-12-28'), item('charter_dmz', '2026-12-28')] });
     expect(out).toMatchObject({ status: 410, body: { code: 'DATE_CLOSED', itemIndex: 1 } });
     expect(global.fetch).not.toHaveBeenCalled();
@@ -184,6 +190,15 @@ describe('차터 5단계', () => {
     calm();
     pick('');
     calm();
+  });
+  it('오두산만 쉬는 날을 고르면 마장호수 길로 예약하는 투어 페이지를 알려 주고, 아주 쉬는 날에는 없다', () => {
+    const { container } = render(<Harness language="en" destinationKey="dmz" />);
+    const pick = (value: string) => fireEvent.change(container.querySelector('input[type="date"]')!, { target: { value } });
+    pick('2027-01-04');
+    expect(screen.getByTestId('charter-swap-tour-link')).toHaveAttribute('href', '/tours/dmz-paju-tour');
+    expect(TOURS.some((tour) => tour.slug === 'dmz-paju-tour')).toBe(true);
+    pick('2027-02-08');
+    expect(screen.queryByTestId('charter-swap-tour-link')).toBeNull();
   });
   it('휴무 규칙이 없는 목적지에는 안내가 없다', () => {
     render(<Harness language="en" destinationKey="seoul-city" />);

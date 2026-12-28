@@ -10,6 +10,7 @@
  */
 import { STOP_NOTES } from './stop-notes-data.js';
 import { productCode } from './booking-details.js';
+import { courseSwap } from './closed-days.js';
 import { STOP_REGION_UNKNOWN } from './dispatch-area.js';
 
 /** 수락 뒤 글에 적는 칸 [열쇠, 머리]. 이 순서로 보인다. */
@@ -85,7 +86,8 @@ function pickedStops(booking) {
 /** 투어나 상품으로 정해진 곳. 수락 전 글은 기사 모두가 보므로 여기 것만 쓴다: 손님이 고른 도착지와 경유지는 안 들어간다. @returns {object[]} STOP_NOTES 의 값 */
 export function tourStops(booking) {
   if (!booking) return [];
-  const ids = own(TOUR_STOPS, partValue(firstMemo(booking).slice(0, 1), 'Tour')) || own(PRODUCT_STOPS, productCode(booking)) || [];
+  const swap = courseSwap(productCode(booking), booking.tourDate); // 오두산이 쉬는 날의 DMZ 투어
+  const ids = (swap && swap.stopIds) || own(TOUR_STOPS, partValue(firstMemo(booking).slice(0, 1), 'Tour')) || own(PRODUCT_STOPS, productCode(booking)) || [];
   return ids.map((id) => STOP_NOTES[id]);
 }
 

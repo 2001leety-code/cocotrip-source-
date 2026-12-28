@@ -8,6 +8,7 @@
  *   메일 성공 시 버전 조건부 pending 삭제 / 실패 시 유지+알림 · 복구 경로(i)(ii) · 잘못된 Bearer 는 복구 시도 0 ·
  *   tourTime '' / 누락 통과. 실제 PayPal·메일·텔레그램 없음.
  */
+import { courseSwap, HOLIDAYS_THROUGH, isClosedDay } from '../../api/_shared/closed-days.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createFakeFirestore, FieldValue as FakeFieldValue, makeBarrier } from '../helpers/fake-firestore.js';
 import { kstDatePlusDays } from '../../api/_shared/calendar-date.js';
@@ -158,17 +159,31 @@ describe('access', () => {
 });
 
 describe('closed day (closed-days.js, 2026-12-23)', () => {
-  it('a DMZ booking cannot move to a Monday, another product can', async () => {
-    let monday = kstDatePlusDays(Date.now(), 40);
-    while (new Date(`${monday}T00:00:00Z`).getUTCDay() !== 1) monday = kstDatePlusDays(new Date(`${monday}T00:00:00Z`).getTime(), 1);
+  // 앞으로 1년 안에서 고른다(날짜가 지나도 시험이 살아 있게).
+  const ahead = Array.from({ length: 360 }, (_, i) => kstDatePlusDays(Date.now(), i + 3)).filter((d) => d !== FROM && d <= HOLIDAYS_THROUGH);
+  const closed = ahead.find((d) => isClosedDay('charter_dmz', d) && !courseSwap('charter_dmz', d))!;
+  const swapDay = ahead.find((d) => courseSwap('charter_dmz', d))!;
+  it('a DMZ booking cannot move to a closed day, another product can', async () => {
     db = createFakeFirestore(tourDocs(member({ productType: 'charter_dmz' })));
     const before = JSON.stringify(db.__dump());
-    const refused = await call(memberChange({ changes: { tourDate: monday } }), BEARER);
+    const refused = await call(memberChange({ changes: { tourDate: closed }, courseSwap: 'majang' }), BEARER);
     expect(refused.statusCode).toBe(409);
     expect(refused.json).toMatchObject({ ok: false, code: 'DATE_CLOSED' });
     expect(JSON.stringify(db.__dump())).toBe(before);
     db = createFakeFirestore(tourDocs(member()));
-    expect((await call(memberChange({ changes: { tourDate: monday } }), BEARER)).statusCode).toBe(200);
+    expect((await call(memberChange({ changes: { tourDate: closed } }), BEARER)).statusCode).toBe(200);
+  });
+  it('a day when only Odusan is closed: moves only after the guest agreed to the other route, and the mail names it', async () => {
+    db = createFakeFirestore(tourDocs(member({ productType: 'charter_dmz' })));
+    const before = JSON.stringify(db.__dump());
+    for (const courseSwapSent of [undefined, 'other', true]) {
+      const refused = await call(memberChange({ changes: { tourDate: swapDay }, courseSwap: courseSwapSent }), BEARER);
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json).toMatchObject({ ok: false, code: 'COURSE_SWAP', courseSwap: 'majang' });
+    }
+    expect(JSON.stringify(db.__dump())).toBe(before);
+    expect((await call(memberChange({ changes: { tourDate: swapDay }, courseSwap: 'majang' }), BEARER)).statusCode).toBe(200);
+    expect(mailSpy.mock.calls[0][0].label).toMatch(/Majang Lake instead of Odusan|마장호수|馬場湖|马场湖/);
   });
 });
 

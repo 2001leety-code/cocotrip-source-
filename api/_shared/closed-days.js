@@ -54,12 +54,12 @@ const CLOSED_RULES = Object.freeze({
     yearly: ['01-01'],
     holidayPeriods: ['seollal', 'chuseok'],
     dates: ['2027-01-18', '2027-01-19', '2027-01-20'],
-    swap: 'majang',
+    odusan: true,
     note: {
-      ko: { text: 'DMZ 파주 투어는 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일(2027년 1월 18~20일)에 쉽니다', pick: '. 다른 날을 골라 주세요' },
-      en: { text: 'The DMZ & Paju tour does not run on Mondays, weekday public holidays, January 1, over the Seollal and Chuseok holidays, or on the gondola inspection days (January 18–20, 2027)', pick: '. Please pick another day' },
-      ja: { text: 'DMZ・坡州ツアーは、月曜日、平日の祝日、1月1日、ソルラルと秋夕の連休、ゴンドラ点検日（2027年1月18〜20日）は休みです', pick: '。別の日をお選びください' },
-      zh: { text: 'DMZ坡州行程在周一、工作日的公众假日、1月1日、春节和中秋假期以及缆车检修日（2027年1月18～20日）休息', pick: '，请选择其他日期' },
+      ko: { text: 'DMZ 파주 투어는 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일(2027년 1월 18~20일)과 3·6·9·12월 월요일에 쉽니다. 그 밖에 오두산이 쉬는 날(대부분의 월요일)에는 마장호수로 가는 길을 권합니다', pick: '. 다른 날을 골라 주세요' },
+      en: { text: 'The DMZ & Paju tour does not run on weekday public holidays, January 1, over the Seollal and Chuseok holidays, on the gondola inspection days (January 18–20, 2027), or on Mondays in March, June, September and December. On other days when Odusan is closed (most Mondays), we offer Majang Lake instead', pick: '. Please pick another day' },
+      ja: { text: 'DMZ・坡州ツアーは、平日の祝日、1月1日、ソルラルと秋夕の連休、ゴンドラ点検日（2027年1月18〜20日）、3・6・9・12月の月曜日は休みです。そのほか烏頭山が休みの日（ほとんどの月曜日）は、代わりに馬場湖へ行くコースをご案内します', pick: '。別の日をお選びください' },
+      zh: { text: 'DMZ坡州行程在工作日的公众假日、1月1日、春节和中秋假期、缆车检修日（2027年1月18～20日）以及3、6、9、12月的周一休息。其他乌头山休息的日子（大多数周一），我们会推荐改去马场湖的路线', pick: '，请选择其他日期' },
     },
     // 확인 2026-12-23: 안쪽(제3땅굴·도라전망대)은 개별 출입 불가, 임진각 셔틀만(한국관광공사, 2026-08 갱신).
     //   곤돌라 요금(일반 캐빈 왕복 12,000/10,000, 바닥이 보이는 크리스탈 캐빈 15,000/13,000)·보안서약서·신분증 = dmzgondola.com 2026-12-23. 한국관광공사 글의 11,000/14,000 은 예전 값.
@@ -79,8 +79,10 @@ const PRODUCT_CLOSED_RULE = Object.freeze({
   combo_airport_dmz: 'dmz',
 });
 
+const normalized = (productType) => String(productType || '').toLowerCase().replace(/-/g, '_');
+
 function ruleFor(productType) {
-  const pt = String(productType || '').toLowerCase().replace(/-/g, '_');
+  const pt = normalized(productType);
   return Object.prototype.hasOwnProperty.call(PRODUCT_CLOSED_RULE, pt)
     ? CLOSED_RULES[PRODUCT_CLOSED_RULE[pt]]
     : null;
@@ -95,7 +97,12 @@ function ruleFor(productType) {
 const COURSE_SWAPS = Object.freeze({
   majang: {
     id: 'majang',
-    memo: 'Course: Majang Lake instead of Odusan (closed that day, guest agreed)',
+    /** 기사님 안내의 들르는 곳(stop-notes-data.js) — 가는 순서. */
+    stopIds: ['imjingak', 'peace-gondola', 'paju-outlet', 'majang-lake'],
+    /** 예약 메모에 'Course on 날짜: ' 뒤로 남는 동의 기록. */
+    memo: 'Majang Lake instead of Odusan (guest agreed)',
+    /** 상품 이름 뒤에 붙는 말(확인 메일·바우처·예약 관리). */
+    label: { ko: '오두산 대신 마장호수', en: 'Majang Lake instead of Odusan', ja: '烏頭山の代わりに馬場湖', zh: '改去马场湖，不去乌头山' },
     stops: [
       { time: '10:20', name: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' } },
       { time: '10:50', name: { ko: '평화곤돌라', en: 'Peace Gondola', ja: '平和ゴンドラ', zh: '和平缆车' } },
@@ -120,24 +127,42 @@ const COURSE_SWAPS = Object.freeze({
   },
 });
 
+/** 다른 길을 물어볼 수 있는 상품. 공항 콤보는 시간이 달라 묻지 않고 닫는다. */
+const PRODUCT_COURSE_SWAP = Object.freeze({ charter_dmz: 'majang' });
+
 const isoPlus = (dateISO, days) => new Date(Date.parse(`${dateISO}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 
 /**
- * 이 날 한 곳만 쉬어서 다른 길로 갈 수 있으면 그 길, 아니면 null. 공휴일·설·추석·1월 1일·곤돌라 점검일은 null(그대로 쉼).
+ * 오두산 통일전망대가 쉬는가: 월요일, 월요일이 공휴일이면 그 다음 평일(연휴가 이어지면 연휴 다음 날).
+ * 월요일 공휴일 당일은 연다고 안내하지만, 대체공휴일도 그런지 확인하지 못해 월요일은 모두 쉬는 것으로 본다.
+ */
+function odusanClosed(dateISO) {
+  const weekday = (iso) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+  if (weekday(dateISO) === 1) return true;
+  if (PUBLIC_HOLIDAYS[dateISO]) return false;
+  let before = isoPlus(dateISO, -1);
+  while (PUBLIC_HOLIDAYS[before] && weekday(before) > 1) before = isoPlus(before, -1);
+  return Boolean(PUBLIC_HOLIDAYS[before]) && weekday(before) === 1;
+}
+
+/**
+ * 이 날 오두산만 쉬어서 다른 길로 갈 수 있으면 그 길, 아니면 null. 공휴일·설·추석·1월 1일·곤돌라 점검일(3·6·9·12월 월요일)은 null(그대로 쉼).
+ * 예약에 적힌 동의가 아니라 날짜로 정한다 → 날짜를 옮기면 기사님 안내와 메일의 길도 함께 바뀐다.
  * @param {string|null|undefined} productType
  * @param {string|null|undefined} dateISO
  */
 export function courseSwap(productType, dateISO) {
-  const rule = ruleFor(productType);
-  if (!rule || !rule.swap || typeof dateISO !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || dateISO > HOLIDAYS_THROUGH) return null;
+  const pt = normalized(productType);
+  const swap = Object.prototype.hasOwnProperty.call(PRODUCT_COURSE_SWAP, pt) ? COURSE_SWAPS[PRODUCT_COURSE_SWAP[pt]] : null;
+  if (!swap || typeof dateISO !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || dateISO > HOLIDAYS_THROUGH) return null;
   const at = new Date(`${dateISO}T00:00:00Z`);
-  if (Number.isNaN(at.getTime()) || PUBLIC_HOLIDAYS[dateISO] || rule.yearly.includes(dateISO.slice(5)) || rule.dates.includes(dateISO)) return null;
-  if (at.getUTCDay() === 1) return (at.getUTCMonth() + 1) % 3 === 0 ? null : COURSE_SWAPS[rule.swap];
-  // 월요일 공휴일 뒤의 첫 평일(연휴가 이어지면 연휴 다음 날).
-  let before = isoPlus(dateISO, -1);
-  while (PUBLIC_HOLIDAYS[before] && new Date(`${before}T00:00:00Z`).getUTCDay() > 1) before = isoPlus(before, -1);
-  return PUBLIC_HOLIDAYS[before] && new Date(`${before}T00:00:00Z`).getUTCDay() === 1 ? COURSE_SWAPS[rule.swap] : null;
+  const rule = ruleFor(pt);
+  if (Number.isNaN(at.getTime()) || PUBLIC_HOLIDAYS[dateISO] || rule.yearly.includes(dateISO.slice(5)) || rule.dates.includes(dateISO) || !odusanClosed(dateISO)) return null;
+  return at.getUTCDay() === 1 && (at.getUTCMonth() + 1) % 3 === 0 ? null : swap;
 }
+
+/** 예약 하나가 그날 가는 다른 길(기사님 안내·메일·바우처). 저장된 예약은 productType·tourDate 로 적힌다. */
+export const bookedSwap = (booking) => courseSwap((booking || {}).productType || (booking || {}).product, (booking || {}).tourDate);
 
 /**
  * 이 상품이 그 날 쉬는가? 날짜 형식이 틀리면 false(형식 검사는 다른 곳의 몫).
@@ -153,6 +178,7 @@ export function isClosedDay(productType, dateISO, { swapAgreed = false } = {}) {
   if (Number.isNaN(at.getTime())) return false;
   if (dateISO > HOLIDAYS_THROUGH) return true;
   if (courseSwap(productType, dateISO)) return !swapAgreed;
+  if (rule.odusan && odusanClosed(dateISO)) return true;
   const weekday = at.getUTCDay();
   if (rule.weekdays.includes(weekday)) return true;
   if (rule.yearly.includes(dateISO.slice(5))) return true;

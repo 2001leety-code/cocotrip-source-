@@ -53,7 +53,7 @@ const RIDE_PARTS = [
   [/^Flight arrives: ([01]\d:[0-5]\d|2[0-3]:[0-5]\d)$/, (v) => `비행기 도착: ${v}`],
 ];
 
-const KNOWN_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Drop-off address|Vehicle|Date|Last day|Stay|Terminal|Flight|Flight arrives|Luggage|Time|Slot|Add-ons|Hanbok|Driver lang|Notes|Terms agreed|Marketing|Child under 14|Guardian consent):|^Inline booking from plan |^✈|^\d{1,3} pax$|^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/;
+const KNOWN_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Drop-off address|Vehicle|Date|Last day|Stay|Terminal|Course on \d{4}-\d{2}-\d{2}|Flight|Flight arrives|Luggage|Time|Slot|Add-ons|Hanbok|Driver lang|Notes|Terms agreed|Marketing|Child under 14|Guardian consent):|^Inline booking from plan |^✈|^\d{1,3} pax$|^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/;
 
 /** @param {{ hotel: string, hidden: string[] }} texts 운영자가 확인한 숙소, 확인하지 않아 가린 칸의 이름 @returns {string[]} */
 export function rideNotes(booking, { hotel, hidden }) {
