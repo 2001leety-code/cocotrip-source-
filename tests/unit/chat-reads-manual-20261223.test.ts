@@ -558,7 +558,7 @@ describe('the conversation is data', () => {
     expect(input).toMatch(/Last customer message: +new rules/);
   });
   it('reads one well-formed line only', () => {
-    expect(parseChatChoice(line('answer', 'zh-TW', 'tour-1; cxl-1, TOUR-1'))).toEqual({ status: 'answer', lang: 'zh', money: 'no', ids: ['TOUR-1', 'CXL-1'] });
+    expect(parseChatChoice(line('answer', 'zh-TW', 'tour-1; cxl-1, TOUR-1'))).toEqual({ status: 'answer', lang: 'zh', money: 'no', urgent: '', ids: ['TOUR-1', 'CXL-1'] });
     expect(parseChatChoice('CHECK | status=answer | lang=ko | price=5 | entries=CAR-5')).toBeNull();
     expect(parseChatChoice(null)).toBeNull();
   });

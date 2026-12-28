@@ -6,7 +6,7 @@
  * AI 가 번호를 못 골라도 나가도록 helpByWords 가 네 언어의 말로도 찾는다. 119 와 112 가 필요한 일은 다른 답을 붙이지 않는다.
  */
 /** "담당자에게 방금 알렸다"는 알림이 나간 뒤에만 보인다. 알림이 실패하면 support-chat.js 가 이 문장을 빼고 WhatsApp 주소를 준다. */
-import { asksAboutCover, driverMissing, personMissing, plain } from './support-urgent.js';
+import { driverMissing, personMissing, plain, withoutIf } from './support-urgent.js';
 
 const TOLD = {
   ko: '담당자에게 방금 알렸고, 담당자가 여기로 연락드리겠습니다.',
@@ -166,6 +166,6 @@ export const KEEP_RECEIPT = {
 /** 손님 말에서 찾은 상황의 번호, 없으면 빈 글. 위험한 일부터 본다. */
 export function helpByWords(text) {
   const own = plain(text);
-  for (const [id, words] of WORDS) if (words.test(own) && !(id === 'HELP-1' && asksAboutCover(own)) && (IN_DANGER.has(id) || id === 'MEET-5' || !SUPPOSED.test(own))) return id;
+  for (const [id, words] of WORDS) if (words.test(id === 'HELP-1' ? withoutIf(own) : own) && (IN_DANGER.has(id) || id === 'MEET-5' || !SUPPOSED.test(own))) return id;
   return '';
 }

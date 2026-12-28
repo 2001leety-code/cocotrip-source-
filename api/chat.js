@@ -17,7 +17,7 @@ import { GUEST_FREE_QUESTIONS } from './_shared/guest-chat-limit.js';
 import { buildChatTelegramMessage } from './_shared/chat-telegram-message.js';
 import { finishedModelText } from './_shared/support-manual-draft.js';
 import { inTrouble, mayWaitForTheDriver, waitsForTheDriver } from './_shared/auto-reply-center.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, isUrgentNote, loadChatEntries } from './_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries } from './_shared/support-chat.js';
 
 // ── Firebase Admin (카운터 전용, 공유 헬퍼 사용) ──────────────────────
 const counterDb = initAdminDb('chat');
@@ -292,7 +292,7 @@ export default wrapHandler(async function handler(req, res) {
     await captureError(new Error('chat hand-over not delivered'), { route: '/api/chat', language }).catch(() => {});
   }
   try {
-    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields, staffNeeded: escalate, urgent: escalate && isUrgentNote(answer.note) });
+    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields, staffNeeded: escalate, urgent: escalate && answer.urgent === true });
   } catch (err) {
     console.warn('[chat] saveChatMessage failed (continuing):', err.message);
   }

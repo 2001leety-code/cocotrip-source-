@@ -5,10 +5,10 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { HELP_TEXT, MANUAL_HELP, helpByWords } from '../../api/_shared/support-manual-help.js';
+import { HELP_TEXT, MANUAL_HELP, helpBlock, helpByWords } from '../../api/_shared/support-manual-help.js';
 import { MANUAL_NEW, MANUAL_SHORT } from '../../api/_shared/support-manual-short.js';
 import { inTrouble, mayWaitForTheDriver, waitsForTheDriver } from '../../api/_shared/auto-reply-center.js';
-import { CHANGE, HANDOFF_REPLY, SHORT_DEADLINE, STILL_FREE, WHERE, chatFailureReply, composeChatReply, isUrgentNote, loadChatEntries } from '../../api/_shared/support-chat.js';
+import { CHANGE, HANDOFF_REPLY, SHORT_DEADLINE, STILL_FREE, WHERE, buildChatInstruction, chatFailureReply, composeChatReply, isUrgentNote, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
 type Lang = typeof LANGS[number];
@@ -197,6 +197,62 @@ describe('what the PC check found (2026-12-29)', () => {
   it('an accident rings at night also when the AI failed', () => {
     expect(isUrgentNote(chatFailureReply('ko', '교통사고가 났어요', [], true).note)).toBe(true);
     expect(chatFailureReply('en', 'Do you sell umbrellas?', [], true).note).toBe('AI 오류로 답하지 못함');
+  });
+});
+
+// Third PC check (2026-12-29, 05:16): the words were wrong again in 13 new sentences. The AI now marks what is urgent, and the words can only add to it.
+describe('the AI marks what is urgent', () => {
+  const entries = loadChatEntries();
+  const language = (text: string) => (/[가-힣]/.test(text) ? 'ko' : /[ぁ-んァ-ン]/.test(text) ? 'ja' : /[一-龥]/.test(text) ? 'zh' : 'en');
+  const ask = (text: string, ids: string, urgent: string | null, status = ids === 'none' ? 'handoff' : 'answer') => composeChatReply({
+    raw: `CHECK | status=${status} | lang=${language(text)} | money=no |${urgent === null ? '' : ` urgent=${urgent} |`} entries=${ids}`, entries, customerText: text, brief: true,
+    onTheSpot: waitsForTheDriver(text), maybeWaiting: mayWaitForTheDriver(text), maybeUrgent: inTrouble(text),
+  }) as { reply: string; korean: string; note: string; escalate: boolean; urgent: boolean; help?: string };
+
+  it('the instruction asks for it, and only a clear no is a no', () => {
+    expect(buildChatInstruction(entries)).toContain('| money=<money> | urgent=<urgent> | entries=<ids>');
+    const read = (part: string) => parseChatChoice(`CHECK | status=answer | lang=en | money=no | ${part}entries=CAR-9`)?.urgent;
+    expect([read('urgent=no | '), read('urgent=yes | '), read('urgent=maybe | '), read('urgent=not sure | '), read('urgent= | '), read('')]).toEqual(['no', 'yes', 'yes', 'yes', '', '']);
+  });
+  it.each([
+    ['아이와 가방이 없어졌어요', 'HELP-4'], ['We lost our daughter and the bag, but only found the bag', 'HELP-4'], ['누가 계속 따라와요. 가방도 없어졌어요', 'HELP-9'], ['차가 뒤에서 받혔어요. 보험 되나요?', 'HELP-1'], ['얼굴이 자꾸 이상해져요, 아까 새우 먹었어요', 'HELP-10'],
+  ])('a danger that the AI named is never replaced, whatever it marks: %s', (text, id) => {
+    for (const urgent of ['yes', 'no', null]) expect([ask(text, `${id},CAR-12`, urgent).help, ask(text, `${id},CAR-12`, urgent).urgent]).toEqual([id, true]);
+  });
+  it.each([
+    ['가방이 안 보여요. 누가 계속 따라와요', 'CAR-12'], ['예약은 어제 했어요. 기사님이 안 와요. 택시비 주나요?', 'HELP-11'], ['다른 차는 왔는데 우리 기사님은 안 와요. 택시비 주나요?', 'HELP-11'], ['공항에서 40분째 기다려도 아무도 안 와요. 확인 메일도 안 왔어요.', 'HELP-7'],
+    ['방금 추돌당했어요. 사고가 나면 보험 처리되나요?', 'CAR-9'], ['Words that no list knows: we stand here all by ourselves', 'MEET-1'], ['여기 아무도 우리를 데리러 오질 않네요, 환불해 주세요', 'CXL-1'],
+  ])('its yes rings beside anything else, and staff is named to the guest: %s', (text, id) => {
+    const answer = ask(text, id, 'yes');
+    expect([answer.urgent, answer.escalate, isUrgentNote(answer.note)]).toEqual([true, true, true]);
+    expect(answer.korean).toMatch(/담당자/);
+  });
+  it('somebody who is followed reads no plain answer about lost things, and who waits reads about the driver first', () => {
+    expect(ask('가방이 안 보여요. 누가 계속 따라와요', 'CAR-12', 'yes').korean).toMatch(/^담당자[^]*112/);
+    expect(ask('공항에서 40분째 기다려도 아무도 안 와요. 확인 메일도 안 왔어요.', 'HELP-7', 'yes').korean.startsWith((helpBlock('MEET-5') as { ko: string }).ko)).toBe(true);
+  });
+  it.each([['Where is the child seat?', 'CAR-5'], ['大人2名、子供はいません', 'none'], ['내일 공항에서 기사님은 몇 분 기다려요?', 'AIR-14'], ["My child's passport is gone", 'CAR-12'], ['子供がいなくなりましたが、見つかりました', 'none'], ['We were lost in the beauty of Seoraksan', 'none'],
+    ['Can we find our driver easily at gate 5?', 'MEET-1']])('its no keeps a plain question quiet and away from the police: %s', (text, id) => {
+    const answer = ask(text, id, 'no');
+    expect([answer.urgent, answer.help === 'HELP-4']).toEqual([false, false]);
+  });
+  it.each(['아이가 놀다가 사라졌어요', 'My son is missing', '기사님이 안 와요', 'The driver is not here', '공항에서 30분째 기다려요', '사람이 다쳤어요', '교통사고가 났어요'])('a wrong no cannot switch off what the words say for certain: %s', text => {
+    expect(ask(text, 'none', 'no').urgent).toBe(true);
+  });
+  it('without its mark, or without a line that can be read, whatever goes to our team rings', () => {
+    expect(ask('Do you sell umbrellas?', 'none', null).urgent).toBe(true);
+    expect(ask('Do you sell umbrellas?', 'none', 'no').urgent).toBe(false);
+    expect((composeChatReply({ raw: 'I think it is fine', entries, customerText: 'Do you sell umbrellas?', brief: true }) as { urgent: boolean }).urgent).toBe(true);
+    expect((chatFailureReply('en', '혹시 기사님이 왜 안 오시는지', [], true) as { urgent: boolean }).urgent).toBe(true);
+    expect((chatFailureReply('en', 'Do you sell umbrellas?', [], true) as { urgent: boolean }).urgent).toBe(true);
+    expect(readFileSync('api/chat.js', 'utf8')).toContain('urgent: escalate && answer.urgent === true });');
+  });
+  it('a refund beside a mail that has not come always names the free deadline, a payment that went out twice does not', () => {
+    for (const text of ['결제하고 스팸함을 두 번 봤는데 아무것도 없어요. 환불해 주세요', 'I paid and looked twice in my spam folder, nothing there. I want a refund']) expect(ask(text, 'HELP-7,CXL-1', 'no').korean).toContain(SHORT_DEADLINE.ko);
+    for (const text of ['두 번 결제됐어요. 하나 환불해 주세요', 'I was charged twice, please refund one', '二重に請求されました。返金してください', '扣了两次款，请退款']) expect(ask(text, 'HELP-7', 'no').korean).not.toContain(SHORT_DEADLINE.ko);
+  });
+  it("a consumer agency's rule is weighed by a person, never by our own cancellation rule", () => {
+    for (const text of ['소비자원 규정으로는 환불이 얼마예요?', 'What does the consumer agency say about refunds?']) expect(ask(text, 'CXL-1', 'no').korean).not.toContain(loadChatEntries().find(item => item.id === 'CXL-1')!.ko.slice(0, 40));
   });
 });
 
