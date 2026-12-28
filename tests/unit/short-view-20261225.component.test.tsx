@@ -9,6 +9,7 @@ import AdminAllBookings from '@/pages/AdminAllBookings';
 import AdminReconciliation from '@/pages/AdminReconciliation';
 import AdminSales from '@/pages/AdminSales';
 import { bookingGroup } from '@/lib/bookingGroup';
+import { readFileSync } from 'node:fs';
 import { kstDate } from '@/lib/controlGlance';
 import { plainTrouble } from '@/lib/plainTrouble';
 import { PagedRows } from '@/components/short/ShortParts';
@@ -111,6 +112,14 @@ describe('모든 예약', () => {
     const row = screen.getByRole('button', { name: '가' }).closest('li') as HTMLElement;
     expect(row.style.minHeight).toBe('78px');
     expect((row.parentElement as HTMLElement).style.gridAutoRows).toBe('max-content');
+  });
+
+  it('줄이 쪽보다 길면 그 쪽만 아래로 밀린다: 못 밀면 아래 기사님의 예약에 닿을 수 없다', () => {
+    const css = readFileSync('src/styles/control-short.css', 'utf8');
+    const page = /\.cs-pages > ul \{([^}]*)\}/.exec(css)?.[1] || '';
+    expect(page).toContain('overflow-y: auto');
+    // 상자째 아래로 밀면 짧은 다음 쪽이 빈 화면으로 보인다.
+    expect(/\.cs-pages \{([^}]*)\}/.exec(css)?.[1]).not.toContain('overflow-y');
   });
 
   it('환불 단추는 창에서 누르고, 지금까지의 확인 창과 경고가 그대로 나온다. 누르기만 해서는 나가지 않는다', async () => {
