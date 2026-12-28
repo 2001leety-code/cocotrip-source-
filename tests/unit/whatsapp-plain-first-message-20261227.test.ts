@@ -113,7 +113,7 @@ describe('from that day on', () => {
       expect(text).toContain('STOP');
       expect(text).toContain('HUMAN');
       expect(text).not.toContain('🤖');
-      expect(text).toMatch({ en: /AI chat.*store.*24 hours.*AI may read/, ko: /AI 상담.*24시간.*저장되고.*AI가 읽을/, ja: /AI相談.*24時間.*保存され.*AIが読む/, zh: /AI咨询.*24小时.*被保存.*AI可能会阅读/ }[lang]);
+      expect(text).toMatch({ en: /AI chat.*store the message you just sent.*24 hours.*AI may read/, ko: /AI 상담.*방금 보내신 글.*24시간.*저장되고.*AI가 읽을/, ja: /AI相談.*今お送りいただいた.*24時間.*保存され.*AIが読む/, zh: /AI咨询.*刚才发送.*24小时.*被保存.*AI可能会阅读/ }[lang]);
     }
   });
   it('whoever sent the start message has read it on the support page, so the short words stay', async () => {
