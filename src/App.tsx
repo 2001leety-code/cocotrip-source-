@@ -887,6 +887,7 @@ function NonMoodChrome() {
     location.pathname === '/driver' ||
     location.pathname.startsWith('/community') ||
     location.pathname === '/whatsapp-support' ||
+    location.pathname === '/booking/view' ||
     isLinkHubPath(location.pathname)
   ) return null;
   return (

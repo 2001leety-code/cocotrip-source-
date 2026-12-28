@@ -16,8 +16,8 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { concertVanGuestRows, isConcertVanReturn } from './_shared/concert-van.js';
-import { isAirportBooking, isMeetingPointBooking, isNoRideBooking, MEETING_POINT, MEETING_POINT_NOTES, PICKUP_NOTES } from './_shared/booking-details.js';
-import { kstDatePlusDays } from './_shared/calendar-date.js';
+import { isAirportBooking, isMeetingPointBooking, isNoRideBooking, MEETING_POINT, MEETING_POINT_TIME, MEETING_POINT_NOTES, PICKUP_NOTES } from './_shared/booking-details.js';
+import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -46,6 +46,9 @@ function stateOf(booking) {
   if (dispatchRefusal(null, booking)) return ENDED.has(status) ? 'canceled' : 'checking';
   return RUNNING.has(status) && booking.seatUnconfirmed !== true && booking.checksPending !== true ? 'confirmed' : 'checking';
 }
+
+/** 만나는 시각. 공연 뒤 귀가 차는 시각을 약속하지 않는다(공연 시작 시각을 픽업 시각으로 읽지 않게) — guest-trip-mails.js tripFacts 와 같은 규칙. */
+const timeOf = (b) => (isConcertVanReturn(b) ? '' : isMeetingPointBooking(b) ? MEETING_POINT_TIME : bookingPickupTime(b) || '');
 
 /** 언어 하나의 글 — 확인 메일의 탑승권 카드·안내와 같은 규칙(_send-email.js confirmationFacts). */
 function words(booking, lang) {
@@ -92,9 +95,10 @@ export default async function handler(req, res) {
         state,
         bookingRef: str(booking.bookingRef) || token.payload.oid,
         tourDate: booking.tourDate,
+        ...(isCalendarDate(booking.tourEndDate) && booking.tourEndDate > booking.tourDate ? { tourEndDate: booking.tourEndDate } : {}),
         closesOn: kstDatePlusDays(closesAt),
         ...(state === 'confirmed' ? {
-          time: bookingPickupTime(booking) || '',
+          time: timeOf(booking),
           guestName: bookingGuestName(booking),
           paxCount: Number(booking.paxCount) || 0,
           vehicle: KNOWN_VEHICLES.has(vehicle) ? vehicle : '',

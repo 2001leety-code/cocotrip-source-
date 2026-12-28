@@ -122,6 +122,18 @@ describe('POST /api/booking-view', () => {
     expect(r.body).not.toMatch(/GUEST SAMPLE|Myeongdong|09:30/);
   });
 
+  it('나이트투어 = 집합 시각과 장소, 공연 뒤 귀가 차 = 시각을 약속하지 않음, 여러 날 = 마지막 날도', async () => {
+    const van = { concertId: 'x', showDate: '2027-03-10', showTime: '19:00', artist: 'A', title: 'T', venue: 'Arena', venueKo: '공연장', venueKey: 'x' };
+    s.db = createFakeFirestore({ [PATH]: booking({ productType: 'tour_seoul_night', tourTime: '', pickupLocation: '' }) });
+    expect((await open()).json.data).toMatchObject({ time: '18:00', meetingPoint: true });
+    s.db = createFakeFirestore({ [PATH]: booking({ productType: 'concert_van_return', tourTime: '19:00', pickupTime: '', pickupLocation: 'Arena', dropoffLocation: 'Hotel', concertVan: van }) });
+    const back = (await open()).json.data;
+    expect(back.time).toBe('');
+    expect(JSON.stringify(back.words.en.extra)).toContain('19:00');
+    s.db = createFakeFirestore({ [PATH]: booking({ productType: 'charter_multiday', tourEndDate: '2027-03-12' }) });
+    expect((await open()).json.data).toMatchObject({ tourDate: '2027-03-10', tourEndDate: '2027-03-12', closesOn: '2027-03-19' });
+  });
+
   it('날짜를 바꾸면 전에 보낸 링크가 새 날짜를 보여 주고 새 날짜 + 7일에 닫힌다', async () => {
     const t = viewTokenFor(booking(), ID);
     s.db = createFakeFirestore({ [PATH]: booking({ tourDate: '2027-04-20' }) });

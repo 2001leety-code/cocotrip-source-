@@ -24,6 +24,7 @@ type BookingView = {
   state: 'confirmed' | 'checking' | 'canceled';
   bookingRef: string;
   tourDate: string;
+  tourEndDate?: string;
   closesOn: string;
   time?: string;
   guestName?: string;
@@ -48,11 +49,11 @@ function takeToken(): string {
   return token;
 }
 
-/** 'YYYY-MM-DD' → 손님 언어의 날짜(요일 포함). 달력 날짜라 시간대로 밀지 않는다. */
-function longDate(ymd: string, language: Language): string {
-  const d = new Date(`${ymd}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return ymd;
-  return new Intl.DateTimeFormat(LOCALE[language], { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short', timeZone: 'UTC' }).format(d);
+/** 'YYYY-MM-DD' → 손님 언어의 날짜(요일 포함). 마지막 날이 있으면 "첫날 – 마지막 날". 달력 날짜라 시간대로 밀지 않는다. */
+function longDate(ymd: string, language: Language, last?: string): string {
+  const day = new Intl.DateTimeFormat(LOCALE[language], { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short', timeZone: 'UTC' });
+  const at = (s: string) => new Date(`${s}T00:00:00Z`);
+  return last ? day.formatRange(at(ymd), at(last)) : day.format(at(ymd));
 }
 
 async function load(viewToken: string): Promise<{ phase: Phase; booking?: BookingView }> {
@@ -150,7 +151,7 @@ export default function BookingViewPage() {
     [copy.guests, booking.paxCount ? copy.people(booking.paxCount) : ''],
     [copy.vehicle, booking.vehicle || ''],
     [copy.dropoff, words.dropoff || ''],
-    ...(words.extra || []),
+    ...(words.extra || []).filter(([, v]) => v !== words.pickup), // 공연장 = 타는 곳이면 위의 큰 글자로 충분하다
     [copy.ref, booking.bookingRef],
   ] as [string, string][]).filter(([, v]) => Boolean(v)) : [];
 
@@ -199,7 +200,7 @@ export default function BookingViewPage() {
                 {!confirmed && <p className="booking-view-say">{booking.state === 'canceled' ? copy.canceledBody : copy.checkingBody}</p>}
                 <p className="booking-view-when">
                   <CalendarDays size={22} aria-hidden="true" />
-                  <span>{longDate(booking.tourDate, language)}</span>
+                  <span>{longDate(booking.tourDate, language, booking.tourEndDate)}</span>
                 </p>
                 {booking.time && (
                   <p className="booking-view-time">
@@ -231,10 +232,10 @@ export default function BookingViewPage() {
               </>
             )}
           </section>
-          {phase === 'ready' && booking && (
+          {phase === 'ready' && booking && confirmed && (
             <div className="booking-view-foot">
               <p>{copy.openUntil(longDate(booking.closesOn, language))}</p>
-              {confirmed && <p>{copy.viewOnly}</p>}
+              <p>{copy.viewOnly}</p>
             </div>
           )}
         </div>
