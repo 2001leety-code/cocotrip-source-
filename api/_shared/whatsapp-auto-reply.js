@@ -28,7 +28,7 @@ import { keepFromAi } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { languageOfSender, onlyHuman } from './whatsapp-start-guide.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
-import { WHATSAPP_SESSIONS_COLLECTION, validateSupportSession } from './whatsapp-support-sessions.js';
+import { WHATSAPP_SESSIONS_COLLECTION, startedPlain, validateSupportSession } from './whatsapp-support-sessions.js';
 
 /**
  * The day the privacy policy and the support page say that replies can be automatic (operator 2026-12-25 "12월 27일로 준비해"). Written out in
@@ -61,7 +61,14 @@ export const AUTO_INTRO = {
   ja: 'CocoTripのAI相談です。担当者とお話しになりたい場合は HUMAN、相談を終了するには STOP と送ってください。',
   zh: '这里是CocoTrip AI咨询。需要人工服务请发送 HUMAN，结束咨询请发送 STOP。',
 };
-const withIntro = (text, language, first) => (first ? `${text}\n\n${AUTO_INTRO[language]}` : text);
+/** The same for a guest who wrote without the start message (PLAIN_START_DATE): nobody has told them yet what is stored and who reads it. */
+export const AUTO_INTRO_PLAIN = {
+  en: 'This is CocoTrip\'s AI chat. We store the message you just sent and what you send in the next 24 hours, and AI may read them to answer you. To talk to a person, send HUMAN. To end the chat, send STOP.\nhttps://cocotripkr.com/privacy',
+  ko: 'CocoTrip AI 상담이에요. 방금 보내신 글과 앞으로 24시간 동안 보내시는 글은 저장되고, 답하기 위해 AI가 읽을 수 있어요. 사람과 말하려면 HUMAN, 상담을 끝내려면 STOP이라고 보내 주세요.\nhttps://cocotripkr.com/privacy',
+  ja: 'CocoTrip AI相談です。今お送りいただいたメッセージと、これから24時間にお送りいただくメッセージは保存され、お答えするためにAIが読む場合があります。担当者とお話しになりたい場合は HUMAN、相談を終えるには STOP と送ってください。\nhttps://cocotripkr.com/privacy',
+  zh: '这里是CocoTrip AI咨询。您刚才发送的消息和接下来24小时内发送的消息会被保存，AI可能会阅读后回复。需要人工服务请发送 HUMAN，结束咨询请发送 STOP。\nhttps://cocotripkr.com/privacy',
+};
+const withIntro = (text, language, { first, plain }) => (first ? `${text}\n\n${(plain ? AUTO_INTRO_PLAIN : AUTO_INTRO)[language]}` : text);
 
 // ── 켜짐 ──
 /** Every gate but the switch: no database read. */
@@ -182,6 +189,7 @@ async function claim(input) {
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
     return { stop: '', today, translatable, waiting: waiting.length, ids, personal,
       // Only a reply that surely arrived has told the guest. An unknown one may not have, so then it is said again.
+      plain: startedPlain(turn.envelope.policy.whatsapp.session),
       first: !turn.envelope.policy.whatsapp.session.lastStartMessageId.startsWith('button:') && !turn.mine.some(row => row.data.text && row.data.status === 'sent'),
       lastLanguage: before.length ? before.at(-1).data.language : onlyHuman(asked) ? languageOfSender(turn.envelope.recipient) : '',
       question: asked, // "Hi" and "HUMAN" sent together come back from the start button as two lines of one text.
@@ -236,9 +244,11 @@ async function answerTurn(turn, input) {
   const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.everyTime) };
   const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
   const alone = answer.escalate && !told && Boolean(answer.undelivered);
-  const text = withIntro(alone ? answer.undelivered : answer.reply, language, turn.first && !answer.saysAi);
+  // Whoever asked and has read "you are chatting with an AI" needs it no second time. What is stored is another matter: that line always goes out.
+  const intro = { ...turn, first: turn.first && (turn.plain || !answer.saysAi) };
+  const text = withIntro(alone ? answer.undelivered : answer.reply, language, intro);
   // The same manual sentences in Korean, for the admin screen: not a machine translation.
-  const textKo = withIntro(alone ? answer.undeliveredKorean : answer.korean, 'ko', turn.first && !answer.saysAi);
+  const textKo = withIntro(alone ? answer.undeliveredKorean : answer.korean, 'ko', intro);
 
   const open = await isOpen();
   const envelope = await db.runTransaction(async tx => {
