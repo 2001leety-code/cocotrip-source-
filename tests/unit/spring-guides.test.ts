@@ -70,7 +70,7 @@ describe('봄 글 두 편 — 사이트 값과 일치', () => {
     expect(cherry.html.match(/not Tuesdays<\/td>/g)?.length).toBe(2);
     expect(mayJune.html).toContain('Avoid Tuesdays');
     expect(mayJune.html).toContain('Skip Tuesday 4 May too');
-    expect(mayJune.html).toContain('No Mondays, skip 4 May');
+    expect(mayJune.html).toContain('Not on Mondays, 4, 5 or 13 May');
   });
 
   it('목록의 제목·설명·날짜가 글과 같다', () => {

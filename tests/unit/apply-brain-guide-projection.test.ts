@@ -46,7 +46,7 @@ function createFixtureRoot() {
   writeFileSync(path.join(root, 'public', 'sitemap.xml'), [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset>',
-    '  <url><loc>https://cocotripkr.com/guide</loc></url>',
+    '  <url><loc>https://cocotripkr.com/guide</loc><lastmod>2026-01-01</lastmod></url>',
     '  <url><loc>https://cocotripkr.com/guide/existing-guide</loc></url>',
     '</urlset>',
     '',
@@ -193,6 +193,8 @@ describe('approved Brain guide atomic projection', () => {
     expect(index.map((item: { slug: string }) => item.slug)).toContain(doc.slug);
     expect(JSON.stringify(index)).not.toContain('queueId');
     expect(afterFirst.sitemap.match(/seoul-rainy-day-guide-2026/g)).toHaveLength(1);
+    expect(afterFirst.sitemap).toContain(`<loc>https://cocotripkr.com/guide/${doc.slug}</loc><lastmod>${doc.updated}</lastmod>`);
+    expect(afterFirst.sitemap).toContain(`<loc>https://cocotripkr.com/guide</loc><lastmod>${doc.updated}</lastmod>`);
 
     expect(applyBrainGuideProjection({ root, manifest: manifest() })).toEqual({
       status: 'unchanged',

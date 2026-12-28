@@ -28,20 +28,24 @@ const HomeEditorial = lazy(page('/', () => {
     if (HOME_V3) await loadPage('home-v3')?.catch(() => {});
     return { default: m.HomeEditorial };
   });
+}, async () => {
+  // Without that inner chunk the first screen would be the error screen: main.tsx keeps the static home then.
+  await import('@/sections/home');
+  if (HOME_V3) await loadPage('home-v3');
 }));
 import { Footer } from '@/sections/Footer';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { HOME_V3 } from '@/lib/homeV3Flag';
 import { loadPage, page } from '@/lib/firstPage';
-const RegionDetail = lazy(() => import('@/pages/RegionDetail').then(m => ({ default: m.RegionDetail })));
+const RegionDetail = lazy(page('/region/:slug', () => import('@/pages/RegionDetail').then(m => ({ default: m.RegionDetail }))));
 // Booking 레거시 페이지 — /booking 라우트는 /tours로 redirect (북마크 호환).
 // BookingPageWrapper + Booking lazy import는 PR #197에서 제거됨.
-const About = lazy(() => import('@/pages/About'));
-const Terms = lazy(() => import('@/pages/Terms'));
-const Privacy = lazy(() => import('@/pages/Privacy'));
+const About = lazy(page('/about', () => import('@/pages/About')));
+const Terms = lazy(page('/terms', () => import('@/pages/Terms')));
+const Privacy = lazy(page('/privacy', () => import('@/pages/Privacy')));
 const AccountDeletion = lazy(() => import('@/pages/AccountDeletion'));
 const BookingManagePage = lazy(() => import('@/pages/BookingManagePage'));
-const TravelTerms = lazy(() => import('@/pages/TravelTerms'));
+const TravelTerms = lazy(page('/travel-terms', () => import('@/pages/TravelTerms')));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const Admin = lazy(page('/admin', () => import('@/pages/Admin')));
 const AdminAiOpsCenter = lazy(page('/admin/ai-center', () => import('@/pages/AdminHome')));
@@ -80,8 +84,12 @@ const MobilePlannerResultV2 = import.meta.env.DEV ? lazy(() => import('@/pages/M
 const MobileCharterV2 = import.meta.env.DEV ? lazy(() => import('@/pages/MobileCharterV2')) : null;
 const MobileIconsPreview = import.meta.env.DEV ? lazy(() => import('@/pages/MobileIconsPreview')) : null;
 // 여행 가이드 — blogspot 이식 (2026-08-01 유입 확보). 본문 JSON 은 글별 lazy 청크.
-const GuideIndexPage = lazy(() => import('@/pages/GuidePage'));
-const GuideDetailPage = lazy(() => import('@/pages/GuidePage').then(m => ({ default: m.GuideDetailPage })));
+const GuideIndexPage = lazy(page('/guide', () => import('@/pages/GuidePage')));
+const GuideDetailPage = lazy(page(
+  '/guide/:slug',
+  () => import('@/pages/GuidePage').then(m => ({ default: m.GuideDetailPage })),
+  (path) => import('@/sections/guide/guideBodies').then(m => m.loadGuideBody(path.slice('/guide/'.length))),
+));
 const CommunityPage = lazy(() => import('@/pages/CommunityPage'));
 const CommunityPostPage = lazy(() => import('@/pages/CommunityPage').then(m => ({ default: m.CommunityPostPage })));
 const CommunityComposePage = lazy(() => import('@/pages/CommunityPage').then(m => ({ default: m.CommunityComposePage })));

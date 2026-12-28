@@ -5,7 +5,9 @@
 
      2026-07-30:
        · /charter 추가 — 공개 라우트다(로그인벽은 /charter-legacy). 자체 마진 상품이 검색에서 빠져 있었다.
-       · lastmod 는 본문·구조를 실제로 크게 고친 URL 에만 넣는다. 빌드 시각을 전 URL 에 박으면 거짓 신호가 된다.
+       · lastmod 는 본문·구조를 실제로 크게 고친 날이다. 빌드 시각을 전 URL 에 박으면 거짓 신호가 된다.
+         가이드 = 글의 updated 와 같은 날. 투어·지역 = 상품이나 지역 글을 고칠 때 여기 날짜도 같이 고친다
+         (2026-12-28: 투어 코스를 12월 23~24일에 바꾸고도 날짜가 10월이거나 비어 있었다).
        · changefreq/priority 제거 — 구글이 무시하는 값이다. 남겨 두면 "SEO 조치를 했다" 는 착시를 준다.
        · /community 제외 — 공개·검수된 글이 쌓일 때까지 색인 보류(현재 공개 글 0건).
      외부 blogspot URL은 여기 넣지 않음(타 도메인). -->
@@ -13,21 +15,21 @@
   <!-- 여행 가이드 (2026-08-01 blogspot 이식) — 목록은 src/content/guides/_index.json 파생 -->
   <url><loc>https://cocotripkr.com/guide</loc><lastmod>2026-12-28</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/korea-in-may-and-june</loc><lastmod>2026-12-28</lastmod></url>
-  <url><loc>https://cocotripkr.com/guide/2026-best-k-drama-filming-locations-in</loc></url>
-  <url><loc>https://cocotripkr.com/guide/how-to-rent-hanbok-explore-seoul</loc></url>
-  <url><loc>https://cocotripkr.com/guide/best-seoul-street-food-markets-2026</loc></url>
-  <url><loc>https://cocotripkr.com/guide/jjimjilbang-2026-your-ultimate-first</loc></url>
-  <url><loc>https://cocotripkr.com/guide/ultimate-korean-convenience-store-food</loc></url>
-  <url><loc>https://cocotripkr.com/guide/2026-korea-health-guide-pharmacies</loc></url>
+  <url><loc>https://cocotripkr.com/guide/2026-best-k-drama-filming-locations-in</loc><lastmod>2026-07-31</lastmod></url>
+  <url><loc>https://cocotripkr.com/guide/how-to-rent-hanbok-explore-seoul</loc><lastmod>2026-07-30</lastmod></url>
+  <url><loc>https://cocotripkr.com/guide/best-seoul-street-food-markets-2026</loc><lastmod>2026-10-02</lastmod></url>
+  <url><loc>https://cocotripkr.com/guide/jjimjilbang-2026-your-ultimate-first</loc><lastmod>2026-07-27</lastmod></url>
+  <url><loc>https://cocotripkr.com/guide/ultimate-korean-convenience-store-food</loc><lastmod>2026-07-26</lastmod></url>
+  <url><loc>https://cocotripkr.com/guide/2026-korea-health-guide-pharmacies</loc><lastmod>2026-07-26</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/2026-korea-winter-guide-skiing-ice</loc><lastmod>2026-12-20</lastmod></url>
-  <url><loc>https://cocotripkr.com/guide/best-autumn-foliage-spots-in-korea-2026</loc></url>
-  <url><loc>https://cocotripkr.com/guide/2026-jeju-island-without-car-whats</loc></url>
+  <url><loc>https://cocotripkr.com/guide/best-autumn-foliage-spots-in-korea-2026</loc><lastmod>2026-10-02</lastmod></url>
+  <url><loc>https://cocotripkr.com/guide/2026-jeju-island-without-car-whats</loc><lastmod>2026-07-26</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/best-cherry-blossom-spots-in-korea-2026</loc><lastmod>2026-12-28</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/gyeongju-koreas-open-air-museum-guide</loc><lastmod>2026-10-05</lastmod></url>
-  <url><loc>https://cocotripkr.com/guide/seoul-cafe-guide-2026-best</loc></url>
-  <url><loc>https://cocotripkr.com/guide/how-to-ace-your-first-k-pop-concert-in</loc></url>
+  <url><loc>https://cocotripkr.com/guide/seoul-cafe-guide-2026-best</loc><lastmod>2026-10-02</lastmod></url>
+  <url><loc>https://cocotripkr.com/guide/how-to-ace-your-first-k-pop-concert-in</loc><lastmod>2026-07-26</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/how-weak-won-makes-korea-cheaper-for</loc><lastmod>2026-08-29</lastmod></url>
-  <url><loc>https://cocotripkr.com/guide/how-to-find-halal-food-in-seoul-2026</loc></url>
+  <url><loc>https://cocotripkr.com/guide/how-to-find-halal-food-in-seoul-2026</loc><lastmod>2026-07-26</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/kpop-big-4-hq-tour-seoul-hybe-sm-jyp-yg</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/best-temple-stays-in-korea-2026-guide</loc><lastmod>2026-10-05</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/korea-sim-card-vs-esim-vs-pocket-wifi</loc><lastmod>2026-08-29</lastmod></url>
@@ -35,35 +37,35 @@
   <url><loc>https://cocotripkr.com/guide/incheon-to-seoul-late-night-arex-bus-t</loc><lastmod>2026-08-29</lastmod></url>
   <!-- 핵심 -->
   <url><loc>https://cocotripkr.com/</loc></url>
-  <url><loc>https://cocotripkr.com/tours</loc><lastmod>2026-08-29</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://cocotripkr.com/planner</loc></url>
   <url><loc>https://cocotripkr.com/charter</loc></url>
 
   <!-- 투어 상세 (src/data/tours.ts) -->
-  <url><loc>https://cocotripkr.com/tours/all-in-one-pass</loc></url>
-  <url><loc>https://cocotripkr.com/tours/seoul-city-full-day</loc><lastmod>2026-10-05</lastmod></url>
-  <url><loc>https://cocotripkr.com/tours/seoul-night-tour</loc></url>
-  <url><loc>https://cocotripkr.com/tours/danyang-day-tour</loc></url>
-  <url><loc>https://cocotripkr.com/tours/incheon-ganghwa-tour</loc><lastmod>2026-10-05</lastmod></url>
-  <url><loc>https://cocotripkr.com/tours/dmz-paju-tour</loc><lastmod>2026-08-29</lastmod></url>
-  <url><loc>https://cocotripkr.com/tours/nami-island-chuncheon</loc></url>
-  <url><loc>https://cocotripkr.com/tours/gyeongju-day-tour</loc><lastmod>2026-10-05</lastmod></url>
-  <url><loc>https://cocotripkr.com/tours/busan-day-tour</loc><lastmod>2026-08-29</lastmod></url>
-  <url><loc>https://cocotripkr.com/tours/seoraksan-sokcho-day-tour</loc></url>
-  <url><loc>https://cocotripkr.com/tours/gyeongju-day-tour-from-busan</loc></url>
-  <url><loc>https://cocotripkr.com/tours/suwon-folk-village-day-tour</loc></url>
-  <url><loc>https://cocotripkr.com/tours/winter-snow-starlight-garden-tour</loc></url>
+  <url><loc>https://cocotripkr.com/tours/all-in-one-pass</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/seoul-city-full-day</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/seoul-night-tour</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/danyang-day-tour</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/incheon-ganghwa-tour</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/dmz-paju-tour</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/nami-island-chuncheon</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/gyeongju-day-tour</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/busan-day-tour</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/seoraksan-sokcho-day-tour</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/gyeongju-day-tour-from-busan</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/suwon-folk-village-day-tour</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/winter-snow-starlight-garden-tour</loc><lastmod>2026-12-24</lastmod></url>
 
   <!-- 지역 (src/sections/Regions.tsx) -->
-  <url><loc>https://cocotripkr.com/region/seoul</loc></url>
-  <url><loc>https://cocotripkr.com/region/chuncheon</loc></url>
-  <url><loc>https://cocotripkr.com/region/paju</loc><lastmod>2026-10-05</lastmod></url>
-  <url><loc>https://cocotripkr.com/region/ganghwa</loc><lastmod>2026-10-05</lastmod></url>
-  <url><loc>https://cocotripkr.com/region/busan</loc><lastmod>2026-10-05</lastmod></url>
-  <url><loc>https://cocotripkr.com/region/danyang</loc><lastmod>2026-10-05</lastmod></url>
-  <url><loc>https://cocotripkr.com/region/incheon</loc><lastmod>2026-10-05</lastmod></url>
-  <url><loc>https://cocotripkr.com/region/gyeongju</loc><lastmod>2026-10-05</lastmod></url>
-  <url><loc>https://cocotripkr.com/region/jeonju</loc><lastmod>2026-10-05</lastmod></url>
+  <url><loc>https://cocotripkr.com/region/seoul</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://cocotripkr.com/region/chuncheon</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://cocotripkr.com/region/paju</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://cocotripkr.com/region/ganghwa</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://cocotripkr.com/region/busan</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/region/danyang</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://cocotripkr.com/region/incheon</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://cocotripkr.com/region/gyeongju</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/region/jeonju</loc><lastmod>2026-12-23</lastmod></url>
 
   <!-- 정책 -->
   <url><loc>https://cocotripkr.com/about</loc></url>

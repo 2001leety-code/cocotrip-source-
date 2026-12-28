@@ -51,7 +51,7 @@ function includedText(lang: Lang, sharedTitles: string): string {
   return GLOBAL_INCLUDED.map((h) => h.text[lang] + (sharedTitles && h.icon === 'Car' ? SHARED_CAR_NOTE[lang](sharedTitles) : '')).join(' · ');
 }
 
-/** 투어 1건을 한 줄로. 값은 전부 상품 데이터에서 온다. */
+/** 투어 1건을 한 줄로(제목 뒤에 붙는 글). 값은 전부 상품 데이터에서 온다. 제목은 화면에서 상품으로 가는 링크다. */
 function tourLine(tour: Tour, lang: Lang): string {
   const hours = tour.durationHours
     ? HOURS_LABEL[lang](tour.durationHours)
@@ -59,7 +59,7 @@ function tourLine(tour: Tour, lang: Lang): string {
   const price = `$${tour.priceFrom.toLocaleString()}`;
   const priceLabel = tour.priceUnit === 'per_person' ? PER_PERSON[lang](price) : PER_GROUP[lang](price);
   const langs = (tour.driverLanguages || ['en']).map((l) => DRIVER_LANG[lang][l]).join(' · ');
-  return `${tour.title[lang]} — ${tour.summary[lang]} (${hours} · ${PAX[lang](tour.maxPax)} · ${priceLabel} · ${DRIVER[lang]}: ${langs})`;
+  return `${tour.summary[lang]} (${hours} · ${PAX[lang](tour.maxPax)} · ${priceLabel} · ${DRIVER[lang]}: ${langs})`;
 }
 
 const HOURS_LABEL: Record<Lang, (n: number) => string> = {
@@ -575,7 +575,13 @@ export function RegionSeoInfo({
             <>
               <p className="mb-2">{c.toursIntro(vars)}</p>
               <ul className="space-y-1.5 pl-4" style={{ listStyleType: 'disc' }}>
-                {tours.map((tour) => <li key={tour.id}>{tourLine(tour, lang)}</li>)}
+                {tours.map((tour) => (
+                  <li key={tour.id}>
+                    <a href={`/tours/${tour.slug}`} className="font-semibold underline underline-offset-2">{tour.title[lang]}</a>
+                    {' — '}
+                    {tourLine(tour, lang)}
+                  </li>
+                ))}
               </ul>
             </>
           ) : (
