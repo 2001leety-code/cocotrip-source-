@@ -351,7 +351,25 @@ function InboxContent({
   }
 
   const openedId = useRef("");
-  const target = openId
+  // "급하지 않은 메일" 알림(?inbox=mail)은 한 통이 아니라 메일 목록을 연다.
+  const listRef = useRef<HTMLElement>(null);
+  const listReady = openId === "mail" && Boolean(data);
+  useEffect(() => {
+    if (!listReady || openedId.current === openId) return;
+    const timer = window.setTimeout(() => {
+      openedId.current = openId;
+      if (!selectedRef.current) {
+        setPage(0);
+        setChannelFilter("email");
+      }
+      window.setTimeout(
+        () => listRef.current?.scrollIntoView?.({ block: "start" }),
+        50,
+      );
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [listReady, openId]);
+  const target = openId && openId !== "mail"
     ? filteredMessages.find((item) => item.id === openId)
     : undefined;
   useEffect(() => {
@@ -498,8 +516,9 @@ function InboxContent({
 
   return (
     <section
+      ref={listRef}
       aria-labelledby={titleId}
-      className="min-w-0 text-slate-100"
+      className="min-w-0 scroll-mt-20 text-slate-100"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -653,6 +672,11 @@ function InboxContent({
                         ? `${copy.usernameSender} (${message.sender})`
                         : message.sender || copy.noSender}
                   </p>
+                  {message.about && (
+                    <p lang="ko" className="mt-0.5 break-words text-[13px] leading-5 text-sky-200 [overflow-wrap:anywhere]">
+                      {message.about}
+                    </p>
+                  )}
                   {message.channel === "email" && (
                     <p className="mt-0.5 break-words text-[13px] leading-5 text-slate-400 [overflow-wrap:anywhere]">
                       {message.sender || copy.noSender}

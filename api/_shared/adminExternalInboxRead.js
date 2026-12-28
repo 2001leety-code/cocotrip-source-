@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { companyGmailInboxConfigForAccount, readCompanyGmailInboxConfigs } from './company-gmail-inbox-registry.js';
 import { readAutoReply } from './auto-reply-center.js';
+import { mailSortLine } from './mail-sort.js';
 import { keepFromAi, needsKorean, readKoreanTranslation } from './whatsapp-message-korean.js';
 import { readInstagramInboxConfig } from './instagram-inbox.js';
 import { readWhatsAppInboxConfig } from './whatsapp-inbox.js';
@@ -12,7 +13,7 @@ import { sessionDocId, validSupportAccount, validSupportSender } from './whatsap
 
 const DAY_MS = 86_400_000;
 const MAX_MESSAGES = 100;
-const SUMMARY_FIELDS = ['channel', 'accountId', 'providerMessageId', 'providerThreadId', 'sourceAtMs', 'receivedAtMs', 'sender', 'subject', 'kind', 'truncated', 'expiresAtMs', 'whatsappPolicyVersion', 'whatsappSessionId', 'retentionPolicyVersion', 'caseId'];
+const SUMMARY_FIELDS = ['channel', 'accountId', 'providerMessageId', 'providerThreadId', 'sourceAtMs', 'receivedAtMs', 'sender', 'subject', 'kind', 'truncated', 'expiresAtMs', 'whatsappPolicyVersion', 'whatsappSessionId', 'retentionPolicyVersion', 'caseId', 'mailSort'];
 const STATE_FIELDS = ['accountId', 'status', 'captureStartAtMs', 'retentionDays', 'workLabelId', 'lastSuccessAtMs', 'lastReceivedAtMs'];
 const RETENTION_STATE_FIELDS = ['ok', 'code', 'checkedAtMs', 'copies.purged', 'drafts.purged'];
 const positiveTime = value => Number.isSafeInteger(value) && value > 0;
@@ -70,11 +71,12 @@ export function publicExternalInboxMessage(id, data, configs, nowMs, detail = fa
     retention = publicInboxCase(inboxCase, nowMs);
     if (!retention) return null;
   } else if (data.retentionPolicyVersion !== undefined) return null;
+  const about = data.channel === 'email' ? mailSortLine(data.mailSort) : ''; // Our own words about a mail that is not from a guest.
   const result = { id, channel: data.channel, sourceAtMs: data.sourceAtMs, receivedAtMs: data.receivedAtMs,
     sender: clean(data.sender, 320), subject: clean(data.subject, 256),
     kind: typeof data.kind === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(data.kind) ? data.kind : 'unknown', truncated: data.truncated === true,
     ...(data.channel === 'email' ? { accountId: data.accountId, replySupported: config.replySupported === true } : {}),
-    ...(retention ? { retention } : {}) };
+    ...(about ? { about } : {}), ...(retention ? { retention } : {}) };
   return detail ? { ...result, text: clean(data.text, 4000) } : result;
 }
 

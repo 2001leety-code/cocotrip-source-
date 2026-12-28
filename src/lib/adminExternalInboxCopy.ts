@@ -452,6 +452,8 @@ export interface ExternalInboxMessage {
   truncated: boolean;
   accountId?: ExternalInboxEmailAccountId;
   replySupported?: boolean;
+  /** One Korean line about a mail that is not from a guest (api/_shared/mail-sort.js). */
+  about?: string;
 }
 export interface ExternalInboxRetention {
   caseId: string;
@@ -548,6 +550,8 @@ export function isExternalInboxMessage(
     typeof item.truncated === "boolean" &&
     (item.replySupported === undefined ||
       typeof item.replySupported === "boolean") &&
+    (item.about === undefined ||
+      (typeof item.about === "string" && item.about.length <= 60)) &&
     hasValidExternalInboxAccount(item)
   );
 }

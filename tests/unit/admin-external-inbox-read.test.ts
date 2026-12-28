@@ -95,6 +95,15 @@ function fakeDb(rows: Record<string, Row> = {}) {
 }
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
+describe('one line about a mail that is not from a guest', () => {
+  const row = (mailSort?: unknown, channel = 'email') => { const item = prepared(channel); return publicExternalInboxMessage(item.docId, { ...item.data, mailSort }, configs(), NOW); };
+  it('is our own line only, and nothing for guests, other channels, old rows or odd values', () => {
+    expect(row({ version: 1, ring: 'list', group: 'service', line: '가짜 서비스 · 소식', title: PRIVATE, body: PRIVATE })).toMatchObject({ about: '가짜 서비스 · 소식' });
+    expect(JSON.stringify(row({ version: 1, ring: 'now', group: 'service', line: 'x', title: PRIVATE, body: PRIVATE }))).not.toContain(PRIVATE);
+    for (const none of [row(), row({ version: 1, ring: 'now', group: 'guest' }), row('x'), row({ version: 9, line: 'x' }), row({ version: 1, ring: 'list', line: 'x' }, 'whatsapp')]) { expect(none).not.toBeNull(); expect(none).not.toHaveProperty('about'); }
+  });
+});
+
 describe('safe channel configuration and connection status', () => {
   it('does not expose configured secrets or confuse ready with verified', () => {
     const result = configs(); expect(result.email.status).toBe('ready'); expect(result.whatsapp.status).toBe('ready');
@@ -264,7 +273,7 @@ describe('bounded source reads and honest partial failure', () => {
     expect(JSON.stringify(result)).not.toContain(PRIVATE); expect(f.docReads).toEqual([]);
     const list = f.queries.find(query => query.collection === 'external_inbox_messages');
     expect(list).toMatchObject({ limit: 101, orders: ['receivedAtMs:desc'] });
-    expect(list?.fields).toEqual(['channel', 'accountId', 'providerMessageId', 'providerThreadId', 'sourceAtMs', 'receivedAtMs', 'sender', 'subject', 'kind', 'truncated', 'expiresAtMs', 'whatsappPolicyVersion', 'whatsappSessionId', 'retentionPolicyVersion', 'caseId']);
+    expect(list?.fields).toEqual(['channel', 'accountId', 'providerMessageId', 'providerThreadId', 'sourceAtMs', 'receivedAtMs', 'sender', 'subject', 'kind', 'truncated', 'expiresAtMs', 'whatsappPolicyVersion', 'whatsappSessionId', 'retentionPolicyVersion', 'caseId', 'mailSort']);
     for (const query of f.queries.filter(query => query.collection === 'external_inbox_state'
       && query.where.some(([, , value]) => value !== 'retention'))) {
       expect(query.limit).toBe(1); expect(query.fields).toEqual(['accountId', 'status', 'captureStartAtMs', 'retentionDays', 'workLabelId', 'lastSuccessAtMs', 'lastReceivedAtMs']);

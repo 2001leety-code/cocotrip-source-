@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GlanceData } from '@/lib/controlGlance';
+import { mailDigestView } from '../../api/_shared/mail-sort.js';
+import { openOwnerView, sealOwnerView } from '../../api/_shared/owner-alert-view.js';
 
 void React;
 const user = vi.hoisted(() => ({ uid: 'operator', getIdToken: () => Promise.resolve('server-token') }));
@@ -89,6 +91,21 @@ describe('관리 첫 화면', () => {
       fireEvent.click(link);
       await waitFor(() => expect(screen.queryByText(/새 알림 1/)).toBeNull());
       expect(await screen.findByTestId('full')).toBeTruthy(); // 누른 메일이 있는 화면
+    });
+
+    it('급하지 않은 메일을 누르면 창이 닫히고 메일 목록이 있는 화면이 열린다 (새 첫 화면이 켜져 있어도)', async () => {
+      // 장부에 잠가 두었다가 관리자가 열 때의 꼴 그대로.
+      const secret = 's'.repeat(40);
+      const digest = openOwnerView(sealOwnerView(mailDigestView([{ version: 1, ring: 'later', line: '가 · 청구서' }])!, secret), secret)!;
+      withAlerts([{ ...alert(1, digest.path), title: digest.title, body: digest.body }]);
+      reply = ((before) => (url: string) => (url.includes('view=glance') ? { body: { ok: true, data: data({ glanceHome: true }) } } : before(url)))(reply);
+      localStorage.setItem('cocotrip.controlHome', 'glance');
+      await open('/admin/ai-center');
+      fireEvent.click(await screen.findByRole('button', { name: /급하지 않은 메일 1통/ }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('link', { name: /급하지 않은 메일 1통/ }));
+      expect(await screen.findByTestId('full')).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(digest.path).toBe('/admin/ai-center?inbox=mail');
     });
 
     it('여럿이면 창에서 모두 보고 고른다. 모두 봤다고 하면 줄이 없어진다', async () => {

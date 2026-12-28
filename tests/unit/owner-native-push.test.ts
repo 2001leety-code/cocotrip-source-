@@ -78,7 +78,7 @@ describe('Control 앱으로 한 번 보내기 (FCM HTTP v1)', () => {
     expect(url).toBe('https://fcm.googleapis.com/v1/projects/example-project/messages:send');
     expect(init).toMatchObject({ method: 'POST', redirect: 'error', headers: { Authorization: 'Bearer fake-access-token' } });
     expect(JSON.parse(init.body)).toEqual({ message: { fid: ID,
-      data: { title: 'CocoTrip 운영 알림', body: '새 문의가 접수되었습니다. 운영센터에서 확인하세요.', tag: `owner-${'a'.repeat(64)}` },
+      data: { title: 'CocoTrip 운영 알림', body: '새 문의가 왔어요. 내용을 불러오지 못해 자세히 못 적었어요. 앱에서 확인해 주세요.', tag: `owner-${'a'.repeat(64)}` },
       android: { priority: 'HIGH', ttl: '3600s', restricted_package_name: 'com.cocotrip.owner' } } });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
