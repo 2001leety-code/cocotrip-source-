@@ -521,7 +521,7 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     it('after a long stop it looks back three days at most', async () => {
       const f = await mailbox();
       f.mail('ancient', EPOCH + 400_000, later, { expiresAtMs: EPOCH + 30 * DAY }); f.mail('recent', EPOCH + 9 * DAY, later);
-      f.setNow(EPOCH + 10 * DAY + 180_000); await f.run();
+      f.setNow(EPOCH + 10 * DAY + 180_000); await f.run(); f.setNow(EPOCH + 10 * DAY + 480_000); await f.run();
       expect(f.said().map((said) => said.title)).toEqual(['급하지 않은 메일 1통']);
     });
   });

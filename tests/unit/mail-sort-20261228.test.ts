@@ -174,6 +174,74 @@ describe('메일의 글과 날짜를 옮기지 않는다', () => {
   });
 });
 
+// 2026-12-28 PC 2차 검사: 취소되지 않은 예약을 "예약 취소"라고 하면 살아 있는 예약에서 기사님을 뺀다.
+describe('끝난 취소만 취소라고 한다', () => {
+  const SHOPS = [GYG, 'x <no-reply@klook.com>', 'x <noreply@kkday.com>', 'x <bookings@viator.com>', 'x <noreply@trip.com>', 'x <noreply@booking.com>'];
+  it.each([
+    'New message from traveler: My flight was cancelled', '고객 문의: 예약 취소되나요?', 'Traveler: booking was cancelled by mistake', 'You have a new message: Booking canceled', 'Customer question about booking cancellation',
+    '새 메시지: 예약이 취소됐나요', '손님: 예약 취소', 'Message about order 123: cancelled flight', 'Kim asked: is the reservation cancelled', '문의가 왔어요: 예약 변경', 'New inquiry: booking changed',
+  ])('손님이 쓴 글: %s', (subject) => {
+    for (const shop of SHOPS) for (const labels of [INBOX, PROMO]) expect(shown(shop, subject, '', labels), shop).toMatchObject({ title: expect.stringMatching(/ · 답할 글이 왔어요$/), body: expect.not.stringContaining('기사님') });
+  });
+  it.each([
+    'Booking cancellation request', 'Booking cancellation requested by customer', 'Request to cancel booking GYGFAKE1', 'Can this booking be cancelled?', 'Your booking was not cancelled', 'Your booking will be cancelled if you do not confirm',
+    'Booking GYGFAKE1 cannot be cancelled', "Booking wasn't cancelled", 'Reservation change request', 'How to cancel a booking', 'Please cancel booking GYGFAKE1', '예약 취소 요청', '예약 취소 부탁드립니다', '예약이 취소되지 않았습니다', '예약 변경 요청', '예약 취소 가능 여부', '예약 취소 예정 안내', '일정 변경 요청',
+    'Booking cancellation failed', 'Avoid booking cancellations', 'Booking cancellation pending',
+  ])('아직 끝나지 않은 이야기: %s', (subject) => {
+    for (const shop of SHOPS) {
+      const view = shown(shop, subject);
+      expect(view?.title, shop).not.toMatch(/예약 (?:취소|변경)$/);
+      expect(view?.body, shop).not.toContain('기사님과');
+      expect(sort(shop, subject).ring).toBe('now');
+    }
+  });
+  it.each([
+    'A booking has been canceled - S1 - GYGFAKE1', 'GYGFAKE1 was cancelled', 'Booking canceled - GYGFAKE1', 'Booking cancelled', 'Your booking has been cancelled', 'Reservation cancelled: 12345', 'Cancelled booking', 'Canceled Booking: Tue (#FAKE-1)', 'Booking cancellation confirmation', 'Cancellation confirmed', 'Cancellation of booking GYGFAKE1',
+    'Booking 123456 has been cancelled', '[Klook] Booking cancelled', '예약이 취소되었습니다', '[KKday] 예약 취소 안내', '예약 취소 완료', '예약 취소',
+  ])('끝난 취소: %s', (subject) => { for (const shop of SHOPS) expect(shown(shop, subject)?.title, shop).toMatch(/ · 예약 취소$/); });
+  it.each(['Amended Booking: Tue (#FAKE-1)', 'Booking detail change: - S1 - GYGFAKE1', 'Your booking has been changed', '예약이 변경되었습니다'])('끝난 변경: %s', (subject) => expect(shown(GYG, subject)?.title).toBe('겟유어가이드 · 예약 변경'));
+  it.each(['Booking - S1 - GYGFAKE1', 'New booking: GYGFAKE1', 'New booking request', '새 예약이 접수되었습니다'])('새 예약: %s', (subject) => expect(shown(GYG, subject)?.title).toBe('겟유어가이드 · 새 예약'));
+});
+
+describe('기계나 공용 주소를 거쳐 온 손님 글', () => {
+  const FORM = 'Form <noreply@fakeforms.example>';
+  const LATE = ['비행기 지연으로 2시간 늦습니다', 'Flight delay: 2 hours', 'We just landed', '航班延误了', '飛行機が遅れています', 'キャンセルをお願いします', '取消预订', 'Please cancel my booking', '늦을 것 같아요', '공항에 짐을 두고 내렸어요', 'We will be there at 9', '연착됐어요'];
+  it('문의 양식이 옮겨 준 지연·취소 연락은 뉴스레터 틀로 와도 울린다', () => {
+    for (const words of LATE) for (const subject of ['New survey response', 'New form entry', 'Contact form submission', '새 문의가 접수되었습니다', 'New message']) for (const labels of [INBOX, PROMO]) for (const listHeader of [true, false]) {
+      expect(sort(FORM, subject, words, labels, { listHeader }).ring, `${subject} ${words}`).toBe('now');
+    }
+    for (const words of LATE.filter((one) => !/landed|there at|늦을|두고/.test(one))) expect(sort(FORM, 'Survey', words, PROMO, { listHeader: true }).ring, words).toBe('now');
+  });
+  it('공용 주소에서 사람이 물은 글은 Gmail 이 광고로 나눠도 울린다', () => {
+    for (const labels of [INBOX, PROMO]) {
+      expect(sort('x <info@city.go.kr>', '행사 차량 견적 변경 안내', '오늘 버스 두 대 추가 가능할까요?', labels).ring).toBe('now');
+      expect(sort('x <help@kocca.go.kr>', '45인승 2대 배차 요청', '', labels).ring).toBe('now');
+      expect(sort('x <info@klook.com>', '공항 픽업 문의', '', labels).ring).toBe('now');
+      expect(sort('x <support@tiktok.com>', 'Van and driver for our crew', '', labels).ring).toBe('now');
+    }
+    expect(sort('x <agents@b2.viator.com>', 'Tours your clients will love', 'Book tours', PROMO).ring).toBe('list');
+    expect(sort('x <info@tiktok.com>', 'Introducing new ad tools', '', PROMO, { listHeader: true }).ring).toBe('list');
+  });
+  it('PayPal 입금은 Gmail 이 광고로 나눠도 울리고, 광고는 울리지 않는다', () => {
+    for (const labels of [INBOX, PROMO]) for (const [subject, text] of [['Payment received', 'You received a payment of $254.00 USD'], ["You've got money", 'Fake Guest sent you $10.00 USD. You received a payment'], ['Fake Payout', 'view details of the money you received'], ['Fake Guest paid your invoice', ''], ['x', '님이 $42.00 USD의 금액을 보냈습니다']]) {
+      expect(sort('PayPal <service@intl.paypal.com>', subject, text, labels), subject).toMatchObject({ ring: 'now', title: 'PayPal · 돈이 들어왔다고 해요' });
+    }
+    expect(sort('PayPal <noreply@news.paypal.com>', 'Send and receive money for free', 'Get paid in minutes', PROMO).ring).toBe('list');
+  });
+  it('영업 낱말이 있어도 배차 이야기면 울린다', () => {
+    for (const words of ['정부지원사업 행사 45인승 2대 배차 요청', '정부지원사업 행사 버스 2대 요청', '정책자금 설명회 손님 이동 차량', '제휴 제안 말고 45인승 1대만요', '정부지원사업 참가자 내일 7시 출발', '입점 안내 행사 셔틀 운행']) {
+      expect(sort('x <sales@fake-agency.example>', words, '내일 오전 7시 서울역 출발입니다.').ring, words).toBe('now');
+      expect(sort('x <sales@fake-agency.example>', words).ring, words).toBe('now');
+    }
+    expect(sort('x <sales@fake.example>', '정책자금 안내', '마감이 다가옵니다').ring).toBe('later');
+  });
+  it('구글 권한 알림은 앱 이름을 말하지 않는다', () => {
+    const view = shown('x <no-reply@accounts.google.com>', '보안 알림', 'Google 계정에 대한 가짜상사 홍길동의 액세스를 허용했습니다.');
+    expect(view?.title).toBe('구글 계정 · 다른 앱과 이어졌어요');
+    expect(JSON.stringify(view)).not.toMatch(/가짜상사|홍길동/);
+  });
+});
+
 describe('들어온 돈과 서비스 소식', () => {
   it.each([
     ['PayPal <service@intl.paypal.com>', 'Fake Guest paid your invoice', ''], ['PayPal <service@intl.paypal.com>', 'Fake Payout', 'view details of the money you received'],

@@ -322,10 +322,6 @@ export async function ownerNotificationSweepTask(options = {}) {
         });
       }
     }
-    if (config.language === 'ko' && now() - started < VIEW_BUDGET_MS) {
-      // Never worth an inquiry alert: a digest that cannot be read or queued waits for the next run.
-      try { await queueMailDigest(db, control, config, device, inboxConfigs, now, token); } catch { result.digest = 'RETRY'; }
-    }
     if (now() - started < RUN_BUDGET_MS) {
       phase = 'DELIVERY';
       const send = options.send || ownerPushSender(services);
@@ -344,6 +340,10 @@ export async function ownerNotificationSweepTask(options = {}) {
         }
       }
       delivered = complete;
+      if (config.language === 'ko' && now() - started < VIEW_BUDGET_MS) {
+        // After the other alerts have gone out, so a slow read holds none of them back; the next run sends it. One that cannot be read or queued waits.
+        try { await queueMailDigest(db, control, config, device, inboxConfigs, now, token); } catch { result.digest = 'RETRY'; }
+      }
       phase = 'CLEANUP';
       cleaned = true;
       result.removed = await cleanupExpired(db, config, now, withinBudget);
