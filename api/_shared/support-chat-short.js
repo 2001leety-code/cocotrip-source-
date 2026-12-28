@@ -113,7 +113,7 @@ const PICKUP_PRICE = whole(
 const EN_BOOKED = '(?:tour|booking|trip|charter|airport transfer|reservation)';
 const EN_FREE = '(?: for free| free of charge| free| without (?:an? |any )?(?:fee|charge))?';
 const EN_NEW_DATE = `(?:change|move|switch) (?:(?:the|my|our) )?(?:${EN_BOOKED} )?date(?: (?:of|for) (?:the|my|our|a) ${EN_BOOKED})?|reschedule (?:the|my|our|a) ${EN_BOOKED}`;
-const KO_DATE = '(?:(?:투어|예약|차량|차터) ?(?:예약 ?)?)?날짜';
+const KO_DATE = '(?:(?:(?:투어|예약|차량|차터) ?(?:예약 ?)?)?날짜|(?:투어|예약) ?(?:일자|일))';
 const KO_CAN = '수 ?있(?:나요|을까요|어요|습니까)';
 const DATE_CHANGE = whole(
   `(?:can|could|may|how (?:can|do)) (?:i|we) (?:${EN_NEW_DATE})${EN_FREE}`, `is it (?:possible|free|okay|ok) to (?:${EN_NEW_DATE})${EN_FREE}`, `is (?:changing (?:the|my|our) (?:${EN_BOOKED} )?date|a date change) (?:free|free of charge|possible)`, `can (?:the|my|our) (?:${EN_BOOKED} )?date be (?:changed|moved)${EN_FREE}`,
@@ -125,7 +125,7 @@ const DATE_CHANGE = whole(
 const REFUND_WHEN = whole(
   "(?:when|how soon) (?:will|do|would|should) (?:i|we) (?:get|receive|expect) (?:my|our|the) (?:refund|money back)", 'when (?:will|does) (?:my|our|the) refund (?:arrive|come|show up|reach (?:me|us)|be (?:paid|sent|processed))', 'when do refunds (?:arrive|come)', 'how long (?:until|before) (?:i|we) (?:get|receive) (?:my|our|the) refund',
   'how (?:long|many days) (?:does|will|do) (?:(?:a|the|my|our) )?refunds? take(?: to (?:arrive|come))?', 'how (?:long|many days) (?:does|will) it take to (?:get|receive) (?:a|my|our|the) refund',
-  '환불금(?:은|이)? ?(?:언제|며칠 ?(?:만에|안에|뒤에)) ?(?:쯤 ?)?(?:들어오(?:나요|죠)|들어와요|들어올까요|입금(?:되나요|돼요|될까요|됩니까)|받(?:나요|아요|을까요|습니까)|받을 ?수 ?있(?:나요|어요|을까요)|오나요|와요|올까요|나오나요|나와요|돌아오나요|돌아와요)', '환불(?:금)?(?:은|이)? ?(?:받는 ?데 ?)?(?:며칠(?:이나)?|얼마나) ?걸(?:리나요|려요|릴까요|립니까)', '환불(?:은|이)? ?언제 ?(?:들어오나요|들어와요|입금되나요)',
+  '환불금(?:은|이)? ?(?:언제|며칠 ?(?:만에|안에|뒤에)) ?(?:쯤 ?)?(?:들어오(?:나요|죠)|들어와요|들어올까요|입금(?:되나요|돼요|될까요|됩니까)|받(?:나요|아요|을까요|습니까)|받을 ?수 ?있(?:나요|어요|을까요)|오나요|와요|올까요|나오나요|나와요|돌아오나요|돌아와요)', '환불(?:금)?(?:은|이)? ?(?:받는 ?데 ?)?(?:며칠(?:이나)?|얼마나) ?걸(?:리나요|려요|릴까요|립니까)', '환불(?:은|이)? ?언제(?:쯤)? ?(?:들어오나요|들어와요|입금(?:되나요|돼요)|받(?:나요|아요|을까요)|받을 ?수 ?있(?:나요|어요|을까요)|되나요|돼요|될까요)',
   '返金(?:は)?(?:いつ|何日(?:後に|で|くらいで))(?:頃|ごろ)?(?:に)?(?:ですか|届きますか|戻りますか|入りますか|されますか|なりますか|もらえますか|受け取れますか)', 'いつ(?:頃|ごろ)?返金(?:されますか|してもらえますか)', '返金(?:に|まで|までに)(?:は)?(?:何日|どのくらい|どれくらい)(?:くらい)?かかりますか',
   '(?:我的)?退款(?:要|需要|大概)?(?:什么时候|什麼時候|多久|几天|幾天)(?:能|会|會|可以)?(?:到账|到帳|收到|退回|到)?(?:呢)?', '(?:什么时候|什麼時候|多久)(?:能|会|會|可以)?收到(?:我的)?退款',
 );
