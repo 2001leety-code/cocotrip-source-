@@ -112,8 +112,10 @@ describe('a brief answer is about what was asked', () => {
   });
   it('the site chat answers in the same short way as WhatsApp', () => {
     const source = readFileSync('api/chat.js', 'utf8');
-    expect(source).toMatch(/maybeUrgent: inTrouble\(message\), brief: true,/);
-    expect(source).toContain('chatFailureReply(language, message, earlier, true)');
+    expect(source).toMatch(/maybeUrgent: inTrouble\(message\) \};/);
+    expect(source).toMatch(/\.\.\.signs, brief: true \}\);/);
+    expect(source).toMatch(/chatFailureReply\(language, message, earlier, true, signs\)/);
+    expect(source).toContain('chatFailureReply(language, message, earlier, true');
   });
 });
 
@@ -195,5 +197,55 @@ describe('what the PC check found (2026-12-29)', () => {
   it('an accident rings at night also when the AI failed', () => {
     expect(isUrgentNote(chatFailureReply('ko', '교통사고가 났어요', [], true).note)).toBe(true);
     expect(chatFailureReply('en', 'Do you sell umbrellas?', [], true).note).toBe('AI 오류로 답하지 못함');
+  });
+});
+
+// Second PC check (2026-12-29, 04:00): one more word beside it changed the answer, and the alarm with it. Now the alarm reads the guest's words by itself.
+describe('the alarm at night does not hang on the answer', () => {
+  const entries = loadChatEntries();
+  const signs = (text: string) => ({ onTheSpot: waitsForTheDriver(text), maybeWaiting: mayWaitForTheDriver(text), maybeUrgent: inTrouble(text) });
+  const ask = (text: string, ids = 'none', status = ids === 'none' ? 'handoff' : 'answer') => composeChatReply({
+    raw: `CHECK | status=${status} | lang=${/[가-힣]/.test(text) ? 'ko' : /[ぁ-んァ-ン]/.test(text) ? 'ja' : /[一-龥]/.test(text) ? 'zh' : 'en'} | money=no | entries=${ids}`, entries, customerText: text, brief: true, ...signs(text),
+  }) as { reply: string; korean: string; note: string; escalate: boolean; help?: string };
+  const rings = (text: string, ids?: string) => { const answer = ask(text, ids); return answer.escalate && isUrgentNote(answer.note); };
+
+  it.each(["My son's passport is missing", "My daughter's bag is missing", 'The passport of my son is missing', '아이가 공원에서 놀다가 신발을 잃어버렸어요', '아이 카시트가 안 보여요', '息子の時計が見つかりません', '我儿子的手机找不到了',
+    'My wife left her purse and it is gone', "We can't find our tickets and my son is hungry"])('a lost thing gets its own entry and waits until the morning: %s', text => {
+    expect([ask(text).help, rings(text)]).toEqual(['CAR-12', false]);
+  });
+  it.each(['아이가 놀다가 사라졌어요', '아이가 저기 뛰어가는 사이 없어졌어요', '駅の前で息子がいなくなりました', '息子が車の前でいなくなりました', '孩子在玩的时候不见了', '孩子在出口不见了', 'My son was playing and then he disappeared',
+    'My son lost his bag and now he is missing', "My son's gone missing", '가방을 사는데 아이가 사라졌어요', '아이가 책을 보다가 사라졌어요', '아이가 호텔에서 없어졌어요', '아이가 없어졌어요 보험 되나요', 'My daughter went to get her bag and is missing',
+    '아이를 아직 못 찾았어요', 'My son is missing. Have you found him?', '아이가 안 보여요. 가방은 찾았어요', 'We found his bag but my son is still missing', '息子がまだ見つかりません'])('a person who is gone: %s', text => {
+    expect([ask(text).help, rings(text)]).toEqual(['HELP-4', true]);
+    // the same when the AI failed or its answer cannot be read
+    expect(isUrgentNote(chatFailureReply('en', text, [], true, signs(text)).note)).toBe(true);
+    expect(chatFailureReply('en', text, [], true).korean).toContain('112');
+  });
+  it.each(['子供が見つかりました', '아이를 찾았어요, 감사합니다', 'We found our son, thank you', '孩子找到了，谢谢', 'We lost our son but we found him', '迷子の息子が見つかりました'])('a person who is back is not sent to the police: %s', text => {
+    expect(ask(text).help).not.toBe('HELP-4');
+  });
+  it.each(['어제 예약했는데 지금 기사님이 안 와요. 택시비 주나요?', '기사님이 약속 시간 지난 지 30분인데 안 와요. 택시비 주나요?', '약속 시간 지난 지 30분인데 기사님이 안 와요', 'We booked yesterday and the driver is not here. Will you pay for a taxi?',
+    '昨日予約しましたが、ドライバーがまだ来ません。タクシー代は出ますか', '昨天预订的，司机现在还没来，打车费你们付吗？', "The driver is late and I don't know if he is coming. I want a refund", '기사님이 안 오면 택시 타도 돼요? 30분째 기다려요', 'No sign of our driver. Cancel my booking and refund me'])('a driver who has not come today: %s', text => {
+    expect([ask(text).help, rings(text)]).toEqual(['MEET-5', true]);
+  });
+  it.each([['공항에서 30분째 기다려요. 확인 메일도 안 왔어요', 'MEET-1'], ['공항에서 30분째 기다리는데 추가 요금이 있나요?', 'AIR-14'], ['We have been waiting at the airport for 30 minutes. Do we pay extra?', 'AIR-14'],
+    ["We've been waiting at the airport for 40 minutes and got no confirmation email", 'MEET-1'], ['비행기 내려서 40분 기다렸는데 환불해 주세요', 'CXL-1'], ['空港で30分待っています。追加料金はかかりますか', 'AIR-14'], ['我们在机场等了30分钟，要加钱吗？', 'AIR-14'],
+    ['한 시간 넘게 기다리고 있어요 환불해 주세요', 'CXL-1']])('a long wait beside a mail, a price or a refund: %s', (text, ids) => { expect(rings(text, ids)).toBe(true); });
+  it.each(['The driver was late yesterday. Unacceptable', '어제 기사님이 늦었어요. 보상해 주세요', '지난주 투어 때 기사님이 늦게 왔어요', 'What if the driver is late?', '기사님이 늦으면 어떻게 하나요?', 'ドライバーが来なかったらどうすればいいですか', '如果司机迟到怎么办？',
+    'Where will the driver wait tomorrow at the airport?', '공항에서 기사님은 어디서 기다리나요?', 'How do I find my driver at Incheon when I land?', '아이 카시트 있나요?', '친구가 예약했는데 이름을 바꿀 수 있나요?'])('a day that is over and a plan wake nobody: %s', text => { expect(rings(text)).toBe(false); });
+  it.each(['We are in a car accident. Please check if this accident is covered.', '교통사고예요. 보험이 되면 좋겠어요', '사고가 났는데 사고가 나면 보험이 되나요?', '事故です。保険は使えますか', '发生车祸，如果是事故保险赔吗'])('an accident beside the insurance stays one: %s', text => {
+    expect(rings(text, 'CAR-9')).toBe(true);
+    expect(ask(text, 'CAR-9').korean).toContain('119');
+  });
+  it('somebody hurt rings also when the AI failed', () => {
+    for (const text of ['사람이 다쳤어요', '숨을 못 쉬어요', 'He is not breathing', '怪我をしました', '有人受伤了']) {
+      const answer = chatFailureReply('en', text, [], true);
+      expect([text, isUrgentNote(answer.note), answer.korean.includes('119')]).toEqual([text, true, true]);
+    }
+  });
+  it('the spam folder that was checked twice is no double payment: the free cancellation is named', () => {
+    for (const text of ['확인 메일이 안 와요. 스팸함을 두 번 확인했어요. 환불해 주세요', 'No confirmation email. I checked spam twice. Please refund', '確認メールが届きません。迷惑メールも2回確認しました。返金してください', '没收到确认邮件，垃圾邮件看了两次，我要退款']) {
+      expect(ask(text, 'CXL-1').korean).toContain(SHORT_DEADLINE.ko);
+    }
   });
 });

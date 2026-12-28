@@ -97,7 +97,7 @@ export const IS_AI = {
 const ONLY_A_GREETING = /\b(?:hi|hello|hey|good (?:morning|afternoon|evening)|please|ok(?:ay)?|so|um+|wait|or|and|there|sorry|just|curious|wondering|an?|real|human|person|bot|robot|ai|machine)\b|안녕하세요|안녕|혹시|저기요?|궁금[가-힣]*|こんにちは|こんばんは|すみません|ちなみに|これは|は|你好|您好|请问|請問/giu;
 
 /** The words ask to cancel, to change or for money back: the same judgement as in the answer itself, for text that no AI is asked about. */
-export const asksForChange = text => /^취소/.test(composeChatReply({ raw: 'CHECK | status=handoff | lang=en | money=no | entries=none', entries: loadChatEntries(), customerText: text }).note);
+export const asksForChange = text => /(?:^|· )취소/.test(composeChatReply({ raw: 'CHECK | status=handoff | lang=en | money=no | entries=none', entries: loadChatEntries(), customerText: text }).note);
 
 
 // ── 건강·식사 이야기 ──
