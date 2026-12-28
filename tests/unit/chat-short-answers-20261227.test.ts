@@ -110,10 +110,9 @@ describe('every other answer keeps its words, without what nobody asked for', ()
     expect((await ask('And in Thai?', 'none', { status: 'handoff', earlier: ['I booked a tour'] })).reply).toContain(WHILE_WAITING.en);
     expect((await ask('Is there a guide who speaks Thai?', 'none', { status: 'handoff', short: false })).reply).toContain(WHILE_WAITING.en);
   });
-  it('a new date without a word about money reads how to change it and until when it is free to cancel, not the wrong charge and the tax of a shop', async () => {
+  it('a new date without a word about money reads how to change it, not the wrong charge and the tax of a shop', async () => {
     const plain = await ask('Can we move our tour from the 14th to the 16th?', 'CHG-1');
     expect(plain.reply).toContain(entries.get('CHG-1')!.en);
-    expect(plain.reply).toContain(STILL_FREE.en);
     expect(plain.reply).toContain('My Page');
     expect(plain.escalate).toBe(true);
     expect(plain.reply).not.toMatch(/by mistake or twice|Korean shops/);

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HELP_TEXT, MANUAL_HELP, helpByWords } from '../../api/_shared/support-manual-help.js';
 import { MANUAL_NEW, MANUAL_SHORT } from '../../api/_shared/support-manual-short.js';
-import { CHANGE, STILL_FREE, WHERE, chatFailureReply, composeChatReply, isUrgentNote, loadChatEntries } from '../../api/_shared/support-chat.js';
+import { CHANGE, HANDOFF_REPLY, STILL_FREE, WHERE, chatFailureReply, composeChatReply, isUrgentNote, loadChatEntries } from '../../api/_shared/support-chat.js';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
 type Lang = typeof LANGS[number];
@@ -83,12 +83,12 @@ describe('compensation (operator 2026-12-29)', () => {
 describe('a brief answer is about what was asked', () => {
   const brief = (lang: Lang, customerText: string, picked = 'none', status = 'answer', money = 'no') => composeChatReply({ raw: `CHECK | status=${status} | lang=${lang} | money=${money} | entries=${picked}`, entries, customerText, brief: true });
   const DATE = { ko: '투어 날짜를 바꾸고 싶어요', en: 'Can I change the date of my tour?', ja: 'ツアーの日付を変更できますか', zh: '可以改期吗' };
-  it('a new date gets the answer about the date, and one line that keeps the free cancellation in sight', () => {
+  it('a new date gets the answer about the date and nothing else; a message that the manual did not answer gets the hand-over too', () => {
     for (const lang of LANGS) {
       const answer = brief(lang, DATE[lang], 'CHG-1');
-      expect(answer.reply).toContain(byId.get('CHG-1')![lang]);
-      expect(answer.reply).toContain(STILL_FREE[lang]);
-      expect(answer.reply).not.toContain(byId.get('CXL-1')![lang]);
+      expect(answer.reply).toBe(byId.get('CHG-1')![lang]);
+      const open = brief(lang, DATE[lang], 'none', 'handoff');
+      expect(open.reply).toBe([HANDOFF_REPLY[lang], byId.get('CHG-1')![lang], STILL_FREE[lang]].join('\n\n'));
       expect(answer).toMatchObject({ escalate: true }); expect(answer.note).toMatch(/^취소·변경/);
     }
     expect(brief('en', 'I typed the wrong flight number, can I change it?', 'CHG-4').reply).toContain(byId.get('CHG-4')!.en);

@@ -507,7 +507,10 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
     if (!CANCEL_WORDS.test(text) && !REFUND_WORDS.test(text) && !cxl && !NOT_THEIR_FAULT.test(text) && choice.money === 'no') {
       const own = ids.filter(id => id.startsWith('CHG-')).slice(0, 2);
       if (!own.length && choice.status === 'answer' && others.length === ids.length && others.length) return answerFrom(others.map(id => byId.get(id)), language, true, found(), ids, false, null);
-      return answerFrom([HANDOFF_REPLY, ...(own.length ? own : ['CHG-1']).map(id => byId.get(id)).filter(Boolean), ...others.map(id => byId.get(id))], language, true, found(), ids, false, STILL_FREE);
+      // The entry itself says how, until when and what our team does. Only a message that the manual did not answer gets the hand-over above it.
+      const all = [...(own.length ? own : ['CHG-1']), ...others].map(id => byId.get(id)).filter(Boolean);
+      return own.length && choice.status === 'answer' ? answerFrom(all, language, true, found(), ids, false, null)
+        : answerFrom([HANDOFF_REPLY, ...all], language, true, found(), ids, false, STILL_FREE);
     }
     if (ASKS_THE_RULE.test(text) && ![...said(earlier), text].some(one => OWN_BOOKING.test(one)) && byId.has('CXL-1') && !ids.some(id => id.startsWith('CHG-'))) {
       return answerFrom([byId.get('CXL-1'), WHERE, ...others.map(id => byId.get(id))], language, true, found(), ids, false, null);
