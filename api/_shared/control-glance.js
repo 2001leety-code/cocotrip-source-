@@ -96,7 +96,7 @@ export function monthSales(rows, nowMs) {
   const [year, month, today] = [wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate()];
   const lastDays = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const { daily } = aggregateAdminSales(rows, { now: wall, days: today + lastDays });
-  const slim = ({ usd, count }) => ({ usd, count });
+  const slim = ({ usd, count, unknown }) => ({ usd, count, ...(unknown ? { unknown } : {}) });
   return {
     month: `${year}-${String(month + 1).padStart(2, '0')}`,
     today,

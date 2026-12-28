@@ -48,7 +48,7 @@ export function ShortPlans({ asked = '', onFind, onRead, onCredits, onDelete, re
   const put = (now: PlanDetail) => setFound((list) => (list ? list.map((item) => (item.planId === now.planId ? { ...item, ...now } : item)) : list));
   const find = async () => {
     if (busy || !words.trim()) return;
-    setBusy(true); setProblem(''); setAfter('');
+    setBusy(true); setProblem(''); setAfter(''); setFound(null); // 찾는 동안 앞 손님의 목록을 누르게 두지 않는다
     const got = await onFind(words.trim());
     setBusy(false);
     setById(!words.includes('@'));

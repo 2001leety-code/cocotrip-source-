@@ -57,6 +57,20 @@ it.each<[string, Doc, Doc]>([
   expect(JSON.parse(body).data.bookings[0]).toMatchObject(shown);
 });
 
+/** 오두산이 쉬는 날 다른 길에 동의한 예약은 이름에 그 길이 붙는다 (2026-12-28 가상 폰 확인에서 나온 것). */
+it.each<[string, Doc, string | null]>([
+  ['그 날짜에 동의함', { tourDate: '2027-01-04', courseSwapAgreed: { id: 'majang', date: '2027-01-04' } }, 'Majang Lake instead of Odusan'],
+  ['동의한 기록이 없음', { tourDate: '2027-01-04' }, null],
+  ['다른 날짜의 동의', { tourDate: '2027-01-12', courseSwapAgreed: { id: 'majang', date: '2027-01-04' } }, null],
+])('다른 길의 이름: %s', async (_name, over, label) => {
+  state.rows = [{ id: 'B1', data: { bookingRef: 'B1', orderID: 'B1', status: 'CONFIRMED', productType: 'charter_dmz', userEmail: 'b@example.com', uid: 'u', amountKRW: 350000, amountUSD: '259.00', ...over } }];
+  let body = '';
+  await handler({ method: 'GET', url: '/api/my-bookings', headers: { host: 'unit.test' } } as never, { writeHead() {}, end(b: string) { body = b || ''; } } as never);
+  const { routeLabels } = JSON.parse(body).data.bookings[0];
+  expect(routeLabels?.en || null).toBe(label);
+  if (label) expect(Object.keys(routeLabels).sort()).toEqual(['en', 'ja', 'ko', 'zh']);
+});
+
 /** 닫힌 예약의 창에는 바우처 단추와 진행 단계가 없다. 바우처 API(api/voucher.js)와 같은 판정이다 (2026-12-26 폰 확인에서 나온 것). */
 it.each<[string, Doc, boolean]>([
   ['보통 예약', { status: 'CONFIRMED' }, false],

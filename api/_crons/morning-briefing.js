@@ -13,6 +13,7 @@ import { initAdminDb } from '../_shared/firebase-admin.js';
 import { isNotificationSuppressed } from '../_shared/preview-notification-policy.js';
 import { notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { getBooksRate } from '../_exchange-rate.js';
+import { allUnknown } from '../_shared/booking-amount.js';
 import {
   aggregateMorningBriefing, kstYesterdayWindow, kstWeekStartMs, kstMonthStartMs,
 } from '../_shared/morningBriefingAggregate.js';
@@ -33,6 +34,8 @@ import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder
 import { isStuckPayment } from '../_shared/payment-settle.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** 매출 칸의 금액. 예약은 있는데 금액을 하나도 모르면 $0.00 이라고 하지 않는다. */
+const fmtBucket = (b) => (allUnknown(b) ? '금액 모름' : fmtUsd(b.usd));
 const fmtUsd = (n) => `$${(Number(n) || 0).toFixed(2)}`;
 /** " (₩133,910)". 실제 환율을 못 받은 날에는 원화를 지어내지 않고 비운다. */
 const krwNote = (usd, rate) => (rate ? ` (₩${Math.round((Number(usd) || 0) * rate).toLocaleString()})` : '');
@@ -52,7 +55,7 @@ const MOOD_SERVICE_LABEL = { vehicle: '차량', airport: '공항', manager: '매
 const NOT_RUNNING = new Set(['CANCELED', 'CANCELLED', 'REFUNDED']);
 const TODO_SOURCE_LABEL = {
   couponWarnings: '수동 환불 대상', cs_tickets: '미답변 문의', plan_complaints: '일정 신고', users: '가입 쿠폰',
-  unprocessedBookings: '바우처 누락', refundRequests: '환불 요청', charterInquiries: '차터 문의',
+  unprocessedBookings: '바우처 누락', refundRequests: '환불 요청', charterInquiries: '차터 문의', routeChecks: '길 확인할 예약',
 };
 
 /**
@@ -131,9 +134,9 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
   // 어제
   const yesterday = [];
   if (revenue.count > 0) {
-    const month = trends.month.count > 0 ? ` · 이번달 ${fmtUsd(trends.month.usd)}(${trends.month.count}건)` : '';
-    yesterday.push(`💰 어제 매출 <b>${fmtUsd(revenue.usd)}</b> · ${revenue.count}건${krwNote(revenue.usd, rate)}${month}`);
-    yesterday.push(...Object.entries(byProduct).filter(([, v]) => v.count > 0).map(([k, v]) => `  · ${esc(k)} ${v.count}건 ${fmtUsd(v.usd)}`));
+    const month = trends.month.count > 0 ? ` · 이번달 ${fmtBucket(trends.month)}(${trends.month.count}건)` : '';
+    yesterday.push(`💰 어제 매출 <b>${fmtBucket(revenue)}</b> · ${revenue.count}건${revenue.unknown ? `(달러 금액 모름 ${revenue.unknown}건 뺌)` : ''}${allUnknown(revenue) ? '' : krwNote(revenue.usd, rate)}${month}`);
+    yesterday.push(...Object.entries(byProduct).filter(([, v]) => v.count > 0).map(([k, v]) => `  · ${esc(k)} ${v.count}건 ${fmtBucket(v)}`));
   }
   if (aiPlanner.paidCount > 0) yesterday.push(`🤖 AI 플래너 유료 <b>${aiPlanner.paidCount}건</b>`);
   if (newUsers > 0) yesterday.push(`👤 신규 가입 <b>${newUsers}명</b>`);

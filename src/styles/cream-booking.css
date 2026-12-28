@@ -246,8 +246,8 @@
   font-size: 16px;
 }
 .ec-cream:not(#_) .customer-booking-body button[aria-labelledby] * { color: inherit !important; }
-.ec-cream:not(#_) .customer-booking-body button[aria-labelledby]:has(+ p) { border-color: var(--ec-critical) !important; }
-.ec-cream:not(#_) .customer-booking-body button[aria-labelledby] + p { color: var(--ec-critical) !important; font-weight: 600; }
+.ec-cream:not(#_) .customer-booking-body button[aria-labelledby]:has(+ p[role='alert']) { border-color: var(--ec-critical) !important; }
+.ec-cream:not(#_) .customer-booking-body button[aria-labelledby] + p[role='alert'] { color: var(--ec-critical) !important; font-weight: 600; }
 /* Boxes without a button role: one thin line */
 .ec-cream:not(#_) .customer-booking-body div[class*='rounded-xl'][style] { border: 1px solid var(--ec-line) !important; background: var(--ec-surface-raised) !important; color: var(--ec-text-primary) !important; }
 .ec-cream:not(#_) .customer-booking-body .h-px { background: var(--ec-line) !important; }

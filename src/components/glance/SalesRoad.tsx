@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
 import { Van } from '@/components/glance/Feel';
+import { AMOUNT_UNKNOWN, bucketMoney, leftOut } from '@/lib/booksRate';
 import { still } from '@/lib/pressFeel';
 import { amountAt, money, salesSummary, whenAt, type MonthSales } from '@/lib/controlGlance';
 
@@ -48,6 +49,7 @@ export function SalesRoad({ sales, play }: { sales: MonthSales; play: boolean })
   const slots = Math.max(sales.days, sales.last.length);
   const top = Math.max(1, ...sales.daily.map((day) => day.usd), ...sales.last.map((day) => day.usd));
   const day = picked === null ? null : { ...sales.daily[picked], last: sales.last[picked] };
+  const dayMoney = day ? bucketMoney(day, (usd) => money(usd, 2)) : '';
   const todayAt = (sales.today - 0.5) / slots;
 
   const pickAt = (event: PointerEvent) => {
@@ -69,15 +71,16 @@ export function SalesRoad({ sales, play }: { sales: MonthSales; play: boolean })
     <section className="cg-sales" aria-label={`${month}월 매출`}>
       <div className="cg-between items-end">
         <div>
-          <p className="cg-label">{picked === null ? `${month}월 매출` : `${month}월 ${picked + 1}일 매출`}</p>
+          <p className="cg-label">{picked === null ? `${month}월 매출` : `${month}월 ${picked + 1}일 매출`}{picked === null && sum.unknown > 0 && <span className="text-amber-200"> ({leftOut(sum.unknown)})</span>}</p>
           <p className="cg-money">
-            {day ? money(day.usd, 2) : <Amount value={sum.total} daily={sales.daily} play={play} />}
+            {day ? dayMoney : sum.blank ? AMOUNT_UNKNOWN : <Amount value={sum.total} daily={sales.daily} play={play} />}
           </p>
         </div>
         {day ? (
           <div className="text-right">
             <p className="cg-strong">예약 {day.count}건</p>
-            <p className="cg-label">{day.last ? `지난달 ${(picked || 0) + 1}일은 ${money(day.last.usd, 2)}` : `지난달에는 ${(picked || 0) + 1}일이 없어요`}</p>
+            {day.unknown ? <p className="cg-label text-amber-200">{leftOut(day.unknown)}</p> : null}
+            <p className="cg-label">{day.last ? `지난달 ${(picked || 0) + 1}일은 ${bucketMoney(day.last, (usd) => money(usd, 2))}` : `지난달에는 ${(picked || 0) + 1}일이 없어요`}</p>
           </div>
         ) : (
           <div className={`text-right ${play ? 'cg-after-drive' : ''}`}>
@@ -90,7 +93,7 @@ export function SalesRoad({ sales, play }: { sales: MonthSales; play: boolean })
       <div
         role="slider" tabIndex={0} aria-label={`${month}월 날짜 고르기`} aria-valuemin={1} aria-valuemax={sales.today}
         aria-valuenow={picked === null ? sales.today : picked + 1}
-        aria-valuetext={day ? `${month}월 ${(picked || 0) + 1}일 ${money(day.usd, 2)}, 예약 ${day.count}건` : `오늘 ${money(sum.today.usd, 2)}, 예약 ${sum.today.count}건`}
+        aria-valuetext={day ? `${month}월 ${(picked || 0) + 1}일 ${dayMoney}, 예약 ${day.count}건` : `오늘 ${bucketMoney(sum.today, (usd) => money(usd, 2))}, 예약 ${sum.today.count}건`}
         className="cg-road" data-picked={picked === null ? undefined : ''} data-play={play ? '' : undefined}
         onPointerDown={pickAt}
         onPointerMove={(event) => { if (event.pointerType === 'mouse' || event.buttons > 0) pickAt(event); }}
@@ -119,7 +122,7 @@ export function SalesRoad({ sales, play }: { sales: MonthSales; play: boolean })
         </div>
         <div className="cg-days">
           {sales.today > 4 && <span className="left-0">1일</span>}
-          <span className={`cg-today ${todayAt < 0.15 ? 'is-first' : todayAt > 0.85 ? 'is-last' : ''}`} style={{ left: `${todayAt * 100}%` }}>오늘 {money(sum.today.usd, 0)}</span>
+          <span className={`cg-today ${todayAt < 0.15 ? 'is-first' : todayAt > 0.85 ? 'is-last' : ''}`} style={{ left: `${todayAt * 100}%` }}>오늘 {bucketMoney(sum.today, money)}</span>
           {sales.days - sales.today > 4 && <span className="right-0">{sales.days}일</span>}
         </div>
       </div>

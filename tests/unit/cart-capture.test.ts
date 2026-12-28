@@ -76,6 +76,13 @@ describe('buildCartChildBookings — 라인 child + fan-out', () => {
     expect(out[0].bookingDoc.captureID).toBe('CAP1');
     expect(out[0].bookingDoc.pickupLocation).toBe('명동');
   });
+  it('오두산이 쉬는 날 다른 길에 동의한 줄만 동의 기록이 예약에 남는다', () => {
+    const line = (dateStart: string, courseSwap?: string) => ({ lineId: 'L0', productType: 'charter_dmz', amountKRW: 280000, booking: { productType: 'charter_dmz', passengers: 2, dateStart, courseSwap } });
+    const saved = (l: ReturnType<typeof line>) => buildCartChildBookings('ORD9', { ...snapshot, lines: [l] }, {})[0].bookingDoc as Record<string, unknown>;
+    expect(saved(line('2027-01-04', 'majang')).courseSwapAgreed).toEqual({ id: 'majang', date: '2027-01-04' });
+    expect(saved(line('2027-01-04'))).not.toHaveProperty('courseSwapAgreed');
+    expect(saved(line('2027-01-05', 'majang'))).not.toHaveProperty('courseSwapAgreed');
+  });
   it('손님 언어 — 아는 네 가지만 예약 문서와 처리기 값에, 더럽혀진 기록 값은 열쇠째 없음', () => {
     for (const language of ['ko', 'en', 'ja', 'zh']) for (const c of buildCartChildBookings('ORD9', { ...snapshot, language }, {})) {
       expect([c.bookingDoc.language, c.processorPayload.language]).toEqual([language, language]);

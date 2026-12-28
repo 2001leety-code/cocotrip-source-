@@ -127,6 +127,8 @@ export function LanguageProvider({
       root.classList.toggle('notranslate', keep);
       if (keep) root.setAttribute('translate', 'no');
       else root.removeAttribute('translate');
+      // The two marks above do not stop Chrome's automatic translation; this tag (index.html) does.
+      document.querySelector('meta[name=google]')?.setAttribute('content', keep ? 'notranslate' : '');
     }
   }, [language]);
 

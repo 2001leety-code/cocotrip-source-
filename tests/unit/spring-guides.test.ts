@@ -11,7 +11,7 @@ import guidesIndex from '../../src/content/guides/_index.json';
 import { TOURS } from '../../src/data/tours';
 import { INDEXABLE_ROUTES } from '../../src/lib/seoRoutes';
 import { sanitizeGuideHtml } from '../../src/lib/sanitizeGuideHtml';
-import { PUBLIC_HOLIDAYS, isClosedDay } from '../../api/_shared/closed-days.js';
+import { PUBLIC_HOLIDAYS, courseSwap, isClosedDay } from '../../api/_shared/closed-days.js';
 import { PLACE_FACTS } from '../../api/_shared/place-facts.js';
 
 const GUIDES = [cherry, mayJune] as { slug: string; title: string; description: string; published: string; updated: string; html: string }[];
@@ -69,8 +69,21 @@ describe('봄 글 두 편 — 사이트 값과 일치', () => {
     expect(new Date('2027-05-04T00:00:00Z').getUTCDay()).toBe(2);
     expect(cherry.html.match(/not Tuesdays<\/td>/g)?.length).toBe(2);
     expect(mayJune.html).toContain('Avoid Tuesdays');
-    expect(mayJune.html).toContain('Skip Tuesday 4 May too');
-    expect(mayJune.html).toContain('Not on Mondays, 4, 5 or 13 May');
+  });
+
+  // 글에 적힌 날을 예약 규칙(closed-days.js)에서 센 날과 맞춘다. 규칙이 바뀌면 글도 고치게.
+  it('DMZ 투어: 못 가는 날과 마장호수로 묻는 날이 예약 달력과 같다', () => {
+    const days = Array.from({ length: 61 }, (_, i) => new Date(Date.UTC(2027, 4, 1 + i)).toISOString().slice(0, 10));
+    const swap = days.filter((d) => courseSwap('charter_dmz', d));
+    const closed = days.filter((d) => isClosedDay('charter_dmz', d, { swapAgreed: true }));
+    expect(swap).toEqual(['2027-05-04', '2027-05-10', '2027-05-17', '2027-05-24', '2027-05-31']);
+    expect(closed).toEqual(['2027-05-03', '2027-05-05', '2027-05-13', '2027-06-07', '2027-06-14', '2027-06-21', '2027-06-28']);
+    for (const words of [
+      'no tours on 3, 5 and 13 May (public holidays) or on Mondays in June',
+      'On Tuesday 4 May and on Mondays 10, 17, 24 and 31 May the Odusan observatory is closed',
+      'if you agree to visit Majang Lake Suspension Bridge instead', 'no view into North Korea from Odusan',
+      'Not on 3, 5 or 13 May or June Mondays. Majang Lake replaces Odusan on 4 May and other May Mondays',
+    ]) expect(mayJune.html).toContain(words);
   });
 
   it('목록의 제목·설명·날짜가 글과 같다', () => {

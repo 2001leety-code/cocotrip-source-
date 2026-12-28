@@ -22,6 +22,7 @@ export const TOUR_ID_BY_EN_TITLE = Object.freeze({
   'Gyeongju Day Tour from Busan': 'tour-gyeongju-busan',
   'Suwon Hwaseong & Korean Folk Village Tour': 'tour-suwon-folk-village',
   'Winter Snow Park & Starlight Garden Tour': 'tour-winter-snow',
+  'Majang Lake Bridge & North Korea View Tour': 'tour-majang-lake',
 });
 
 /** @returns {string} 투어 id, 투어 예약이 아니면 '' */

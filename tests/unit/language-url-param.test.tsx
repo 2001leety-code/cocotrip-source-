@@ -74,4 +74,23 @@ describe('?lang= 으로 들어온 손님', () => {
     expect(track).toHaveBeenCalledTimes(1);
     expect(track).toHaveBeenCalledWith('language_switched', { from: 'ja', to: 'en' });
   });
+
+  // Chrome set to "always translate English" skips the page only for the Google meta tag (virtual phone, 2026-12-28).
+  it.each([
+    ['ko', '/admin/ai-center', 'admin', ['no', 1]], // Control on the owner's phone
+    ['ko', '/', undefined, [null, 0]], // a Korean guest reads our English pages: leave translation to them
+    ['fr', '/', undefined, [null, 0]],
+    ['ja', '/?lang=ja', undefined, ['no', 1]],
+  ] as const)('%s 폰의 %s 에서 크롬 자동 번역을 막는 표시', (phone, url, scope, expected) => {
+    document.head.innerHTML = '<meta name="google" content="">'; // as in index.html
+    const language = vi.spyOn(window.navigator, 'language', 'get').mockReturnValue(phone);
+    const marks = () => [
+      document.documentElement.getAttribute('translate'), document.querySelectorAll('meta[name="google"][content="notranslate"]').length,
+    ];
+    const button = openAt(url, scope);
+    expect(marks()).toEqual(expected);
+    fireEvent.click(button);
+    expect(marks()).toEqual([null, 0]);
+    language.mockRestore();
+  });
 });

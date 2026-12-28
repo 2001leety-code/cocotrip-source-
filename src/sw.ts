@@ -4,14 +4,21 @@
 // 2) push 이벤트 핸들러 — _send-push.js 발송 payload {title,body,url,tag,icon} 표시
 // 3) notificationclick — 클릭 시 url로 focus/open
 // 빌드 시 self.__WB_MANIFEST 가 precache 매니페스트로 치환됨.
-import { precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching';
+import { precacheAndRoute, cleanupOutdatedCaches, matchPrecache } from 'workbox-precaching';
 import { registerRoute } from 'workbox-routing';
 import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
+import { freshHome, isHomeNavigation } from './lib/freshHome';
 import { focusOwnerControllerForNotification } from './lib/ownerNotificationNavigation';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<{ url: string; revision: string | null }> };
+
+// Must stay above precacheAndRoute: the first matching route answers, and the precache would answer with the old home.
+registerRoute(
+  ({ request, url, sameOrigin }) => sameOrigin && isHomeNavigation(request, url),
+  ({ request }) => freshHome(() => fetch(request), () => matchPrecache('/index.html')),
+);
 
 precacheAndRoute(self.__WB_MANIFEST || []);
 

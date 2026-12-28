@@ -38,7 +38,7 @@ import {
   currentDeployment, retireGuestLinks,
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
-import { isClosedDay } from './_shared/closed-days.js';
+import { agreedSwap, courseSwap, isClosedDay } from './_shared/closed-days.js';
 import { addDays, hasBlockedDay, listBlockedDays, tripExtraDays } from './_shared/day-blocks.js';
 import { isCalendarDate, kstDatePlusDays, shiftedTourEnd } from './_shared/calendar-date.js';
 import { canMoveSeat, transferConfirmedSlot } from './_shared/slot-capacity.js';
@@ -84,7 +84,7 @@ const REQUEST_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 // transferConfirmedSlot / 트랜잭션이 던지는 업무 거부 코드 → 409 (쓰기 0).
 const CONFLICT_CODES = new Set([
   'START_TIME_CHANGED',
-  'BOOKING_CHANGED', 'NEW_DATE_TOO_SOON', 'SLOT_BINDING_MISMATCH', 'DATE_UNAVAILABLE', 'DATE_CLOSED', 'SEASON_ENDED', 'BOOKING_CLOSED', 'SLOT_FULL',
+  'BOOKING_CHANGED', 'NEW_DATE_TOO_SOON', 'SLOT_BINDING_MISMATCH', 'DATE_UNAVAILABLE', 'DATE_CLOSED', 'COURSE_SWAP', 'SEASON_ENDED', 'BOOKING_CLOSED', 'SLOT_FULL',
   'SLOT_TOUR_NOT_FOUND', 'SLOT_NOT_IN_TOUR', 'SLOT_INACTIVE', 'SLOT_CAPACITY_UNSET', 'SLOT_PRICE_MODIFIER_INVALID',
 ]);
 
@@ -387,7 +387,13 @@ export default async function handler(req, res) {
     //   운영 달력에서 전체 마감한 날도 같다.
     //   여러 날 여행은 옮긴 뒤의 모든 날을 본다(마지막 날 inclusive, 며칠짜리인지는 주문 기록에 있다).
     extraDays = tripExtraDays((await db.collection('paypal_order_snapshots').doc(booking.orderID || bookingID).get()).data() || {});
-    if (isClosedDay(productType, newDate)) {
+    //   오두산만 쉬는 날은 손님이 다른 길에 동의해야 옮긴다. 동의가 없으면 화면이 그 길을 묻는다(COURSE_SWAP).
+    const swap = courseSwap(productType, newDate);
+    if (swap && body.courseSwap !== swap.id) {
+      return send(res, 409, { ..._err('Odusan Observatory is closed that day. Please confirm the alternative route.', 'COURSE_SWAP'), courseSwap: swap.id });
+    }
+    const swapAgreed = agreedSwap(productType, newDate, body.courseSwap);
+    if (isClosedDay(productType, newDate, { swapAgreed: true })) {
       return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_CLOSED'));
     }
     if (await hasBlockedDay(db, newDate, addDays(newDate, extraDays))) {
@@ -456,6 +462,8 @@ export default async function handler(req, res) {
     const bookingPatch = {
       ...otherChanges,
       tourDate: newDate,
+      // 다른 길 동의는 그 날짜에만. 다른 날로 옮기면 지운다 → 되돌아와도 다시 묻는다.
+      ...(swapAgreed ? { courseSwapAgreed: swapAgreed } : booking.courseSwapAgreed ? { courseSwapAgreed: FieldValue.delete() } : {}),
       ...(booking.bookingDate !== undefined ? { bookingDate: newDate } : {}),
       ...(booking.tourEndDate ? { tourEndDate: shiftedTourEnd(booking, newDate) } : {}),
       modifications: FieldValue.arrayUnion({
@@ -558,7 +566,7 @@ export default async function handler(req, res) {
       ? `좌석 이전: ${bindingState.binding.tourId} / ${bindingState.binding.slotId} / ${bindingState.binding.pax}명`
       : isMeetingPointBooking({ productType }) ? `좌석: 기록 없음 — 두 날짜의 나이트투어 인원을 확인해 주세요 (이 예약 ${Number(booking.paxCount) || '?'}명)` : '좌석: 슬롯 없음(차터)';
     const alertDateChange = (sheetLine) => notifyTelegram(
-      `🟡 [예약 날짜 변경]\n${refLabel}\n고객: ${requestedBy}\n날짜: ${booking.tourDate} → ${newDate}\n${seatLine}\n${sheetLine}`
+      `🟡 [예약 날짜 변경]\n${refLabel}\n고객: ${requestedBy}\n날짜: ${booking.tourDate} → ${newDate}\n${swap ? `길: ${swap.label.ko} (손님이 동의함)\n` : ''}${seatLine}\n${sheetLine}`
     );
     const sheetSync = await sheetDateSyncOn(db); // 꺼짐·읽기 실패 = 지금처럼 직접 고쳐 달라는 줄
     const operatorAlerts = [sheetSync // 메일과 나란히 보내고 응답 전에 기다린다
@@ -571,10 +579,11 @@ export default async function handler(req, res) {
       ? body.language
       : (booking.language || 'en');
     const mail = await sendBookingChangeEmail({
+      // 새 바우처도 이 값으로 그린다 → 길 동의도 옮긴 날짜의 것으로 바꿔 넘긴다(옛 동의는 안 남긴다).
       // 회원 예약인데 계정 메일이 비어 있으면(전화 가입) 결제자(남의 PayPal 일 수 있다)가 아니라 이 계정의 메일로 보낸다.
-      booking: { ...booking, ...started, tourDate: newDate, userEmail: booking.userEmail || (isGuest ? '' : actor.email) },
+      booking: { ...booking, ...started, tourDate: newDate, courseSwapAgreed: swapAgreed, userEmail: booking.userEmail || (isGuest ? '' : actor.email) },
       bookingID,
-      label: customerServiceLabel({ productType, memo: booking.memo }, mailLanguage),
+      label: customerServiceLabel({ productType, memo: booking.memo, tourDate: newDate, courseSwapAgreed: swapAgreed }, mailLanguage),
       oldDate: booking.tourDate,
       newDate,
       manageUrl,

@@ -2,11 +2,11 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { StuckRetry, SuspectBooking } from '@/pages/AdminReconciliation';
 import { ReadSheet } from '@/components/glance/Sheet';
+import { wonFirst } from '@/lib/booksRate';
 import { PagedRows, ShortFacts, ShortNote, ShortRow, ShortTabs, ShortWarn } from '@/components/short/ShortParts';
 
 type Tab = 'again' | 'stuck' | 'settle' | 'old';
 const md = (date: string | null) => (date && /^\d{4}-\d{2}-\d{2}/.test(date) ? `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}` : '날짜\n없음');
-const price = (b: SuspectBooking) => (b.amountKRW == null ? '금액 모름' : `₩${b.amountKRW.toLocaleString('ko-KR')}`);
 
 /**
  * 정산과 복구 짧게 보기. 네 갈래의 수가 먼저 보이고, 고른 갈래만 넘겨 본다.
@@ -29,7 +29,7 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
   const [haltedId, setHaltedId] = useState<string | null>(null);
   const halted = haltedId && stuck ? stuck.find((s) => s.bookingId === haltedId) : undefined;
   const row = (b: SuspectBooking) => (
-    <ShortRow when={md(b.tourDate)} title={b.productLabel} sub={missingOf(b) ? `빠진 일: ${missingOf(b)}` : undefined} value={price(b)}
+    <ShortRow when={md(b.tourDate)} title={b.productLabel} sub={missingOf(b) ? `빠진 일: ${missingOf(b)}` : undefined} value={wonFirst(b)}
       word={b.pastTrip ? '다시 안 보냄' : b.state === 'unknown' ? '보냈는지 모름' : '실패'} tone={b.pastTrip ? 'quiet' : b.state === 'unknown' ? 'warn' : 'bad'} onOpen={() => setOpen(b)} />
   );
   return (
@@ -51,7 +51,7 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
       )}
       {tab === 'settle' && settle && settle.length > 0 && <ShortWarn>10% 넘게 다르면 운행 뒤 1영업일 안에, 내역서를 먼저 보내고 정산해요</ShortWarn>}
       {tab === 'settle' && <PagedRows label="정산할 예약" items={settle || []} keyOf={(b) => b.bookingId} empty={settle ? <>정산할 예약이 없어요.<br />최근 예약 {scanned}건을 봤어요.</> : '못 읽었어요.'} render={(b) => (
-        <ShortRow when={md(b.tourDate)} title={b.productLabel} sub={b.bookingRef ? b.bookingRef : b.bookingId.slice(0, 12)} value={price(b)} onOpen={() => setOpen(b)} />
+        <ShortRow when={md(b.tourDate)} title={b.productLabel} sub={b.bookingRef ? b.bookingRef : b.bookingId.slice(0, 12)} value={wonFirst(b)} onOpen={() => setOpen(b)} />
       )} />}
       <div className="cs-bar border-t border-white/[0.09]">
         {tab === 'settle' ? (
@@ -80,7 +80,7 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
       </div>
       {open && (tab === 'settle' ? (
         <ReadSheet title={open.productLabel} onClose={() => setOpen(null)}>
-          <ShortFacts rows={[['받은 금액', price(open)], ['이용일', open.tourDate ? open.tourDate : '없음'], ['손님', open.userEmail], ['예약번호', open.bookingRef ? open.bookingRef : open.bookingId]]} />
+          <ShortFacts rows={[['받은 금액', wonFirst(open)], ['이용일', open.tourDate ? open.tourDate : '없음'], ['손님', open.userEmail], ['예약번호', open.bookingRef ? open.bookingRef : open.bookingId]]} />
           <div className="cs-read mt-3 border-t border-white/[0.09] pt-3">
             <p className="text-amber-200">운행한 거리나 시간이 예상과 10% 넘게 다를 때만 정산합니다. 딱 10%는 정산이 없습니다.</p>
             <p>카드에 없는 곳의 하루 투어를 최저 요금(9인승 343,200원, 부산 쪽 출발 450,000원)으로 받았으면 짧게 운행해도 환불하지 않습니다. 그 밖의 예약에는 해당하지 않습니다.</p>

@@ -42,6 +42,7 @@ export const CHARTER_MAP = {
   charter_gyeongju_busan: 'gyeongju-from-busan',
   charter_suwon:          'suwon-folk-village',
   charter_winter_snow:    'winter-snow',
+  charter_majang:         'majang-lake',
 };
 export const COMBO_PACKAGES_FALLBACK = {
   combo_airport_seoul:   { airport_key: 'seoul-central', tour_key: 'seoul-city' },
