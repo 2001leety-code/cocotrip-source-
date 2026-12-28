@@ -1,18 +1,20 @@
+/* eslint-disable react-refresh/only-export-components -- 시험 도우미다. 화면에 싣지 않는다. */
 // 관리 앱의 모든 화면을 지어낸 자료로 채우고, 보이는 단추와 링크를 하나씩 새로 연 화면에서 눌러 본다.
 //  1. 눌렀는데 아무 일도 없는 단추가 있으면 안 된다(이미 고른 갈래만 예외).
 //  2. 링크는 있는 화면으로, 지금 보는 곳이 아닌 데로 가야 한다. '결정할 일'의 '보러 가기'가 결정할 일 자신을 가리켜 눌러도 그대로였다.
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../src/hooks/useLanguage';
 import { forgetJobs } from '@/lib/jobs';
+import { forgetReadAgain } from '@/lib/readAgain';
 
 void React;
 type Row = { id: string; data: Record<string, unknown> };
 const filled = JSON.parse(readFileSync('tests/fixtures/control-filled-20261228.json', 'utf8')) as { now: number; api: Record<string, { status: number; body: unknown }>; store: Record<string, Row[]> };
-const seen = vi.hoisted(() => ({ calls: 0, store: {} as Record<string, { id: string; data: Record<string, unknown> }[]> }));
+const seen = vi.hoisted(() => ({ calls: 0, fail: false, wait: 0, store: {} as Record<string, { id: string; data: Record<string, unknown> }[]> }));
 const auth = vi.hoisted(() => ({ user: { email: 'admin@example.test', uid: 'admin', displayName: null, getIdToken: async () => 'token', getIdTokenResult: async () => ({ claims: {}, authTime: new Date().toISOString() }) }, loading: false, error: null, signOut: async () => undefined }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }));
 vi.mock('@/lib/firebase', () => ({ db: {}, auth: {}, storage: {} }));
@@ -22,7 +24,7 @@ vi.mock('sonner', () => { const say = () => { seen.calls += 1; }; return { Toast
 vi.mock('firebase/firestore', () => {
   const time = (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms), seconds: Math.floor(ms / 1000), nanoseconds: 0 });
   const live = (value: unknown): unknown => (Array.isArray(value) ? value.map(live) : value && typeof value === 'object' ? ('__ts' in value ? time((value as { __ts: number }).__ts) : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, live(item)]))) : value);
-  const snap = (name: string) => { const docs = (seen.store[name] || []).map((row) => ({ id: row.id, ref: { name, id: row.id }, exists: () => true, data: () => live(row.data) })); return { docs, size: docs.length, empty: !docs.length, forEach: (each: (d: unknown) => void) => docs.forEach(each), metadata: { fromCache: false } }; };
+  const snap = (name: string) => { if (seen.fail) throw new Error('permission-denied'); const docs = (seen.store[name] || []).map((row) => ({ id: row.id, ref: { name, id: row.id }, exists: () => true, data: () => live(row.data) })); return { docs, size: docs.length, empty: !docs.length, forEach: (each: (d: unknown) => void) => docs.forEach(each), metadata: { fromCache: false } }; };
   const one = (ref: { name: string; id: string }) => { const row = (seen.store[ref.name] || []).find((item) => item.id === ref.id); return { id: ref.id, exists: () => Boolean(row), data: () => (row ? live(row.data) : undefined) }; };
   const wrote = async () => { seen.calls += 1; return { id: 'new' }; };
   return {
@@ -30,7 +32,7 @@ vi.mock('firebase/firestore', () => {
     doc: (_db: unknown, ...path: string[]) => ({ name: path.slice(0, -1).join('/'), id: path[path.length - 1] }), Timestamp: { fromDate: (d: Date) => time(d.getTime()), now: () => time(Date.now()), fromMillis: time },
     addDoc: wrote, updateDoc: wrote, setDoc: wrote, deleteDoc: wrote, writeBatch: () => ({ set: () => undefined, update: () => undefined, delete: () => undefined, commit: wrote }),
     getDoc: async (ref: { name: string; id: string }) => one(ref), getDocFromServer: async (ref: { name: string; id: string }) => one(ref), getDocs: async (source: { name: string }) => snap(source.name), getDocsFromServer: async (source: { name: string }) => snap(source.name), getCountFromServer: async (source: { name: string }) => ({ data: () => ({ count: snap(source.name).size }) }),
-    onSnapshot: (source: { name: string }, ...rest: unknown[]) => { const next = rest.find((item) => typeof item === 'function') as (s: unknown) => void; let on = true; queueMicrotask(() => { if (on) act(() => next(snap(source.name))); }); return () => { on = false; }; },
+    onSnapshot: (source: { name: string }, ...rest: unknown[]) => { const [next, failed] = rest.filter((item) => typeof item === 'function') as ((s: unknown) => void)[]; let on = true; queueMicrotask(() => { if (on) act(() => { if (seen.fail) failed?.(new Error('permission-denied')); else next(snap(source.name)); }); }); return () => { on = false; }; },
     runTransaction: async (_db: unknown, work: (tx: unknown) => Promise<unknown>) => { seen.calls += 1; return work({ get: async (ref: { name: string; id: string }) => one(ref), set: () => undefined, update: () => undefined, delete: () => undefined }); },
   };
 });
@@ -72,7 +74,7 @@ const known = (href: string) => ROUTES.some((route) => route.test(href.split(/[?
 const same = (href: string, here: string) => { const a = new URL(href, 'http://x'), b = new URL(here, 'http://x'); for (const url of [a, b]) if (url.searchParams.get('view') === 'short') url.searchParams.delete('view'); return a.pathname === b.pathname && String(a.searchParams) === String(b.searchParams) && !a.hash; };
 
 let where = '';
-function Where() { const at = useLocation(); where = at.pathname + at.search + at.hash; return null; }
+function Where() { const at = useLocation(); useLayoutEffect(() => { where = at.pathname + at.search + at.hash; }, [at]); return null; }
 const outside = { opened: 0, copied: 0, asked: 0, scrolled: 0, saved: 0 };
 
 type Item = { box: string; tag: string; label: string; row: boolean; el: HTMLElement };
@@ -110,13 +112,14 @@ async function touch(item: Item) {
   await settle();
 }
 async function open(Page: React.ComponentType, path: string) {
-  cleanup(); forgetJobs(); localStorage.clear(); sessionStorage.clear(); localStorage.setItem('cocotrip.controlHome', 'glance');
+  cleanup(); forgetJobs(); forgetReadAgain(); localStorage.clear(); sessionStorage.clear(); localStorage.setItem('cocotrip.controlHome', 'glance');
   window.history.replaceState(null, '', path);
   await act(async () => { render(<LanguageProvider scope="admin"><MemoryRouter initialEntries={[path]}><Where /><Routes><Route path={path.split('?')[0]} element={<Page />} /><Route path="*" element={<p>다른 화면</p>} /></Routes></MemoryRouter></LanguageProvider>); });
   await settle();
 }
 
 beforeEach(() => {
+  seen.fail = false; seen.wait = 0;
   seen.store = structuredClone(filled.store);
   vi.useFakeTimers({ toFake: ['Date'], now: filled.now });
   vi.stubEnv('VITE_ADMIN_EMAIL', 'admin@example.test');
@@ -135,13 +138,14 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'share', { configurable: true, value: async () => { outside.copied += 1; } });
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
     seen.calls += 1;
+    if (seen.fail) { await new Promise((next) => { setTimeout(next, seen.wait); }); return new Response(JSON.stringify({ ok: false, error: '못 읽음' }), { status: 500, headers: { 'Content-Type': 'application/json' } }); }
     const method = init.method || 'GET'; const url = String(input).replace(/^https?:\/\/[^/]+/, '');
     const told = filled.api[`${method} ${url}`] || (method === 'GET' || url.startsWith('/api/admin-dispatch-members') ? Object.entries(filled.api).find(([key]) => key.split('?')[0] === `GET ${url.split('?')[0]}`)?.[1] : undefined) || { status: 200, body: { ok: true, data: {} } };
     return new Response(JSON.stringify(told.body), { status: told.status, headers: { 'Content-Type': 'application/json' } });
   }));
   for (const name of ['error', 'warn', 'info', 'log'] as const) vi.spyOn(console, name).mockImplementation(() => undefined);
 });
-afterEach(async () => { cleanup(); forgetJobs(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); await new Promise((next) => { setTimeout(next, 30); }); });
+afterEach(async () => { cleanup(); forgetJobs(); forgetReadAgain(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); await new Promise((next) => { setTimeout(next, 30); }); });
 
 const DEEP = 3;
 /** 이 이름의 화면들을 눌러 본다. 오래 걸려 시험 파일 셋이 나눠 부른다. */
@@ -176,5 +180,18 @@ export function pressScreens(part: number, of: number) {
       expect(pressed).toBeGreaterThan(1);
       if (process.env.SHOW_PRESSED) process.stdout.write(`${_name} ${pressed}\n`);
     }, 60_000);
+    it.each(SCREENS.filter((_, i) => i % of === part))('%s: 자료를 못 읽었을 때도 다시 읽는 단추가 눌린 티가 난다', async (_name, path, load) => {
+      const Page = await load(); seen.fail = true; await open(Page, path);
+      const again = () => reach().filter((item) => item.tag === 'BUTTON' && /다시 (읽기|불러오기|확인)|새로고침/.test(item.label) && !off(item.el));
+      const quiet: string[] = [];
+      for (let i = 0; i < again().length && i < 4; i += 1) {
+        await open(Page, path); const item = again()[i]; if (!item) break;
+        const before = document.body.innerHTML; seen.wait = 60;
+        await act(async () => { fireEvent.click(item.el, { detail: 0 }); }); await breathe(10); // 서버가 답하기 전. 손가락을 뗀 바로 그때 무엇이든 달라져 있어야 한다.
+        if (document.body.innerHTML === before) quiet.push(item.label);
+        seen.wait = 0; await breathe(80);
+      }
+      expect(quiet).toEqual([]);
+    }, 30_000);
   });
 }

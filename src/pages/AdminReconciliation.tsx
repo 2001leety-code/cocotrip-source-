@@ -173,7 +173,6 @@ export default function AdminReconciliation() {
       const friendlyMsg = friendlyScanError(rawMsg);
       setScanError(friendlyMsg);
       setScanSucceeded(false);
-      toast.error('스캔 실패: ' + friendlyMsg);
     } finally {
       setScanLoading(false);
     }
@@ -199,7 +198,6 @@ export default function AdminReconciliation() {
         const friendlyMsg = friendlyScanError(rawMsg);
         setScanError(friendlyMsg);
         setScanSucceeded(false);
-        toast.error('스캔 실패: ' + friendlyMsg);
       })
       .finally(() => {
         if (!cancelled) setScanLoading(false);
@@ -322,10 +320,10 @@ export default function AdminReconciliation() {
   if (short) {
     return (
       <div className="cs min-h-screen bg-[#111318] text-slate-100">
-        <Toaster position="top-center" richColors />
+        <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
         <AdminPageHeader title="정산과 복구" onRefresh={fetchCandidates} refreshing={scanLoading} />
         <main className="cs-main">
-          {scanError && <ShortWarn>못 읽었어요. 없다는 뜻이 아니에요. {scanError}</ShortWarn>}
+          {scanError && <ShortWarn onRetry={fetchCandidates}>못 읽었어요. 없다는 뜻이 아니에요. {scanError}</ShortWarn>}
           {scanSucceeded && !scanError ? (
             <ShortReconciliation current={current} old={old} stuck={stuck} settle={settle} scanned={scanned} failedCount={failedCount} bulk={replayAll}
               range={`${rangeSince ? kstDay(rangeSince) : '-'} ~ ${rangeUntil ? kstDay(rangeUntil) : '-'}`}
@@ -341,7 +339,7 @@ export default function AdminReconciliation() {
 
   return (
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
       <AdminPageHeader title="정산과 복구" onRefresh={fetchCandidates} refreshing={scanLoading} />
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-4">
         <p className="text-[13px] leading-5 text-slate-300">

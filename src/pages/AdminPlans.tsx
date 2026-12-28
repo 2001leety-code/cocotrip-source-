@@ -206,7 +206,7 @@ export default function AdminPlans() {
 
   return (
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
       <AdminPageHeader title="AI 플랜 찾기" />
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-4">
         <p className="text-[13px] leading-5 text-slate-300">손님 이메일이나 플랜 번호로 찾아 남은 수정 횟수를 고칩니다.</p>

@@ -365,7 +365,7 @@ export default function AdminAllBookings() {
 
   return (
     <div className={`min-h-screen bg-[#111318] text-slate-100 ${short ? 'cs' : ''}`}>
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
       <AdminPageHeader title="모든 예약" detail="코코트립과 MOOD" onRefresh={reload} refreshing={loading} />
 
       {short && (

@@ -301,7 +301,7 @@ export default function AdminZoneCourseEditor() {
 
   return (
     <div className="min-h-screen bg-[#111318]">
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
 
       {/* 머리글: 폰에서는 제목 아래에 저장 상태와 버튼이 한 줄로 온다. */}
       <div className="sticky top-0 z-20 border-b border-white/[0.08] bg-[#111318]">

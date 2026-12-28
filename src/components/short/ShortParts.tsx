@@ -1,3 +1,4 @@
+import { AgainButton } from '@/components/admin/AgainButton';
 import { useCallback, useEffect, useId, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Check, ChevronLeft, ChevronRight, Info, TriangleAlert } from 'lucide-react';
@@ -33,7 +34,7 @@ export function ShortWarn({ children, onOpen, onRetry }: { children: ReactNode; 
   const body = <><TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1">{children}</span></>;
   return onOpen
     ? <button type="button" className="cs-warn" aria-haspopup="dialog" onClick={onOpen}>{body}<ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" /></button>
-    : <div role="alert" className="cs-warn">{body}{onRetry && <button type="button" className="cs-again" onClick={onRetry}>다시 읽기</button>}</div>;
+    : <div role="alert" className="cs-warn">{body}{onRetry && <AgainButton className="cs-again" onClick={onRetry} />}</div>;
 }
 
 /** 설명은 누를 때만. */

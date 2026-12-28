@@ -21,6 +21,7 @@ import { useNow } from '@/hooks/useNow';
 import { dispatchLine, dispatchSettled, dispatchState } from '../../api/_shared/dispatch-state.js';
 import { isClosedByStatus } from '../../api/_shared/admin-cancelled.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { AgainButton } from '@/components/admin/AgainButton';
 import { PagedRows, ShortRow, ShortTabs } from '@/components/short/ShortParts';
 import { ShortMonth, type MonthDay } from '@/components/short/ShortMonth';
 import { useBackCloses } from '@/hooks/useBackCloses';
@@ -689,9 +690,7 @@ export default function AdminCalendar() {
           <div role="alert" className="mb-4 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm">
             <p className="font-semibold text-rose-200">{bookingsError ? '예약을 불러오지 못했습니다.' : '막아 둔 날짜를 불러오지 못했습니다.'}</p>
             <p className="mt-1 text-xs text-white/70">달력이 비어 보여도 일정이 없다는 뜻이 아닙니다.</p>
-            <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
-              다시 불러오기
-            </button>
+            <AgainButton onClick={() => setReloadKey((key) => key + 1)} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">다시 불러오기</AgainButton>
           </div>
         )}
 
@@ -843,9 +842,7 @@ export default function AdminCalendar() {
                   <div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm">
                     <p className="font-semibold text-rose-200">{bookingsError ? '예약을 불러오지 못했습니다.' : '막아 둔 날짜를 불러오지 못했습니다.'}</p>
                     <p className="mt-1 text-[13px] text-white/70">아래 말고 다른 일정이 더 있을 수 있습니다.</p>
-                    <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
-                      다시 불러오기
-                    </button>
+                    <AgainButton onClick={() => setReloadKey((key) => key + 1)} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">다시 불러오기</AgainButton>
                   </div>
                 )}
                 {allItems.filter(b => b.date === selectedDate).length === 0 ? (

@@ -560,7 +560,7 @@ export default function Admin() {
   if (short) {
     return (
       <div className="cs min-h-screen bg-[#111318] text-slate-100" translate="no">
-        <Toaster position="top-center" richColors />
+        <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
         <AdminPageHeader title="전체 메뉴" showBack={false} />
         <main className="cs-main">
           {error ? <ShortWarn>{error}</ShortWarn> : null}
@@ -581,7 +581,7 @@ export default function Admin() {
     // 텍스트 노드를 바꿔치기해 React removeChild 충돌("예기치 않은 오류")을 일으키던 것 원천 차단.
     // 사용자 페이지는 i18n 언어선택기 제공하므로 전역 아닌 어드민만 차단.
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100" translate="no">
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
       <AdminPageHeader title="전체 메뉴" showBack={false} />
       <div className="mx-auto w-full max-w-5xl space-y-8 px-4 py-4">
         {error ? (
