@@ -277,6 +277,11 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 600,
     rollupOptions: {
+      // 두 조각이 서로를 부르면 먼저 열린 쪽이 아직 없는 것을 불러 화면이 멈춘다(2026-12-28 관리 화면). 경고로 흘리지 않고 여기서 세운다.
+      onwarn(warning, warn) {
+        if (warning.code === 'CIRCULAR_CHUNK') throw new Error(warning.message);
+        warn(warning);
+      },
       output: {
         // 2026-06-02: eager 엔트리 청크만 entry-* 로 리네임. size-limit "Main bundle" glob(dist/assets/index-*.js)
         //   이 lazy index-* 청크(PlanDetailPage/index.tsx · PlannerPage/index.tsx · WizardForm/index.tsx — 전부
@@ -310,7 +315,8 @@ export default defineConfig({
           if (id.includes('node_modules/maplibre-gl')) return 'maplibre';
           // 관리 화면만 쓰는 작은 도구들. 조각마다 이름이 첫 묶음의 목록에 올라 손님 첫 화면이 무거워지므로 한 조각으로 묶는다.
           //   여기에 다른 lib 을 부르는 파일을 넣지 않는다. 그 lib 까지 끌려와 손님 화면이 이 조각을 받게 된다.
-          if (/src\/lib\/(adminErrorText|booksRate|controlHome|didIt|jobs|openedRow|plainTrouble|pressFeel|sheetBack)\.ts$/.test(id) || /src\/hooks\/(useBackCloses|useNow)\.ts$/.test(id) || /admin\/LoadFailed\.tsx$/.test(id)) return 'control-lib';
+          //   control-ui 에 든 것도 부르지 않는다. 두 조각이 서로를 부르면 관리 화면이 열리다 멈춘다(tests/unit/control-chunks-20261228.test.ts).
+          if (/src\/lib\/(adminErrorText|booksRate|controlHome|didIt|jobs|openedRow|plainTrouble|pressFeel|readAgain|sheetBack)\.ts$/.test(id) || /src\/hooks\/(useBackCloses|useNow)\.ts$/.test(id) || /admin\/(AgainButton|LoadFailed)\.tsx$/.test(id)) return 'control-lib';
           // 손님 화면도 쓰는 것은 제 조각에 둔다. 위 묶음에 끌려가면 손님이 관리 조각을 받는다.
           if (id.endsWith('src/lib/haptic.ts')) return 'haptic';
           if (/components\/(glance\/(Feel|Sheet)|short\/ShortParts)\.tsx$/.test(id) || /styles\/control-(glance|short)\.css$/.test(id)) return 'control-ui';
