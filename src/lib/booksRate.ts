@@ -1,5 +1,3 @@
-import { allUnknown } from '../../api/_shared/booking-amount.js';
-
 /**
  * 관리자 화면의 참고 원화 (2026-12-26). 서버(api/_exchange-rate.js getBooksRate)가 실제로 받은 환율만 쓴다.
  * 못 받았으면 null 이고, 그때는 원화를 지어내지 않고 달러만 보인다.
@@ -22,6 +20,9 @@ export function booksRateNote(rate: BooksRate, at?: string | null): string {
 export interface MoneyBucket { usd: number; count: number; unknown?: number }
 
 export const AMOUNT_UNKNOWN = '금액 모름';
+
+/** 예약은 있는데 금액을 아는 것이 하나도 없다. booking-amount.js 의 것과 같다(이 파일은 control-lib 묶음이라 밖의 것을 부르지 않는다). */
+const allUnknown = (bucket: MoneyBucket): boolean => Boolean(bucket.unknown && bucket.unknown >= bucket.count);
 
 /** 그 칸의 금액. 예약이 있는데 모두 금액을 모르면 0원이라고 하지 않는다. */
 export const bucketMoney = (bucket: MoneyBucket, format: (usd: number) => string): string => (allUnknown(bucket) ? AMOUNT_UNKNOWN : format(bucket.usd));
