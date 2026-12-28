@@ -12,11 +12,12 @@
  *  5. 그 밖에 시각을 묻지 않는 투어 = 예약 마감이 쓰는 표준 출발 시각(booking-cutoff.js).
  *
  * 옛 예약(refundStartTime 없음)은 문서를 고치지 않고 읽을 때 2–5 로 정한다. 시각이 하나만 남은 예약은 전(00:00 기준)보다 기한이 짧아지지 않는다.
- * 🔴 4–5 는 손님에게 시각으로 보여 주지 않는다(고르지 않은 시각) — 그래서 pickupTime·tourTime 칸에 쓰지 않는다.
+ * 🔴 5 는 손님에게 시각으로 보여 주지 않는다(약속하지 않은 시각) — 그래서 pickupTime·tourTime 칸에 쓰지 않는다.
+ *    4 가운데 예약창이 "호텔에서 HH:MM에 출발합니다" 라고 약속한 투어만 처리기가 pickupTime 에 적는다(promisedStart, 2026-12-29).
  */
 import { DEFAULT_DEPARTURE_TIME } from './booking-cutoff.js';
 import { MEETING_POINT_TIME, productCode } from './booking-details.js';
-import { bookingPickupTime, hhmm } from './pickup-time.js';
+import { bookingPickupTime, hhmm, isTourWindowMemo } from './pickup-time.js';
 
 /** 상품 코드 → 투어 페이지에 나온 시작 시각. src/data/tours.ts 의 출발 시각(없으면 첫 정류지)과 같은지 시험이 잠근다. */
 export const PAGE_START = {
@@ -25,6 +26,21 @@ export const PAGE_START = {
   charter_winter_snow: '10:00',
   // charter_dmz 는 일부러 없다: 새 코스(#1661, 2026-12-23)는 09:00 서울 출발 = 아래 표준. 옛 코스(08:30)로 앞으로 갈 예약은 없다(운영자 확인 2026-12-23).
 };
+
+/**
+ * 투어 페이지와 예약창이 "호텔에서 HH:MM에 출발합니다" 라고 약속하는 투어 (2026-12-29).
+ * 전에는 이 시각이 결제 뒤 화면에만 나오고 확인 메일·PDF·배차 글에는 빠졌다. src/data/tours.ts startTime 과 같은지 시험이 잠근다.
+ */
+export const PROMISED_START = {
+  charter_seoraksan: '07:30',
+  charter_gyeongju_busan: '09:00',
+  charter_suwon: '09:00',
+  charter_winter_snow: '10:00',
+  charter_majang: '09:00',
+};
+
+/** 투어 예약창에서 온 예약이고 그 투어가 출발 시각을 약속했으면 그 시각, 아니면 ''. 같은 상품 코드의 차터·플랜 예약에는 붙이지 않는다. */
+export const promisedStart = (booking) => (isTourWindowMemo(booking && booking.memo) && PROMISED_START[productCode(booking)]) || '';
 
 /**
  * 주문 때 화면이 보낸 마감 검사용 픽업 시각이 손님이 **고른** 시각이면 그 값, 아니면 ''.
