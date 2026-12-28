@@ -6,6 +6,7 @@ import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { isKnownTestBooking } from '../../api/_shared/booking-test-flags.js';
 import { isClosedBooking } from '../../api/_shared/admin-cancelled.js';
+import { addBooking, recordedUSD } from '../../api/_shared/booking-amount.js';
 import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { AgainButton } from '@/components/admin/AgainButton';
@@ -13,6 +14,7 @@ import { ShortWarn } from '@/components/short/ShortParts';
 import { ShortStats } from '@/components/short/ShortStats';
 import { useShortView } from '@/lib/shortView';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { bucketMoney, leftOut, type MoneyBucket } from '@/lib/booksRate';
 import { readConfirmed, type LiveState } from '@/lib/watchFresh';
 
 // 원화는 **참고 환산** — 매출 화면과 같은 환율만 쓴다(2026-10-23, PR-4).
@@ -29,6 +31,7 @@ interface BookingDoc {
   productType?: string;
   paxCount?: number;
   amountUSD?: string | number;
+  createdBy?: string;
   status?: string;
   adminStatus?: string;
   userEmail?: string;
@@ -39,6 +42,8 @@ export interface MonthBucket {
   monthLabel: string;       // 1월, 2월…
   count: number;
   revenueUSD: number;
+  /** 금액을 몰라 revenueUSD 에 못 넣은 예약 수 */
+  unknown: number;
 }
 
 export interface TourCount {
@@ -60,6 +65,8 @@ export interface KpiCard {
   trend: string;
   /** null = 지난달과 같다. 오르내림 표시를 붙이지 않는다. */
   isUp: boolean | null;
+  /** 금액을 몰라 뺀 예약이 있다는 말. 없으면 빈 글 */
+  left?: string;
   icon: typeof TrendingUp;
   color: string;
   bg: string;
@@ -232,10 +239,14 @@ export default function AdminAnalytics() {
     const thisMonth = validBookings.filter((b) => bookingYM(b) === thisYM);
     const prevMonth = validBookings.filter((b) => bookingYM(b) === prevYM);
 
-    const sumUSD = (arr: BookingDoc[]) => arr.reduce((s, b) => s + parseFloat(String(b.amountUSD || 0)), 0);
+    const sumUp = (arr: BookingDoc[]) => { const bucket: MoneyBucket = { usd: 0, count: 0 }; for (const b of arr) addBooking(bucket, b); return bucket; };
 
-    const thisRevUSD = sumUSD(thisMonth);
-    const prevRevUSD = sumUSD(prevMonth);
+    const thisSum = sumUp(thisMonth);
+    const thisRevUSD = thisSum.usd;
+    const prevSum = sumUp(prevMonth);
+    const prevRevUSD = prevSum.usd;
+    /** 금액을 아는 예약. 모르는 것을 0원으로 치면 평균이 낮아진다. */
+    const priced = (bucket: MoneyBucket) => bucket.count - (bucket.unknown || 0);
     const thisCount = thisMonth.length;
     const prevCount = prevMonth.length;
 
@@ -244,20 +255,23 @@ export default function AdminAnalytics() {
     const thisAiPct = thisCount > 0 ? (thisAi / thisCount) * 100 : 0;
     const prevAiPct = prevCount > 0 ? (prevAi / prevCount) * 100 : 0;
 
-    const thisAvg = thisCount > 0 ? thisRevUSD / thisCount : 0;
-    const prevAvg = prevCount > 0 ? prevRevUSD / prevCount : 0;
+    const thisAvg = priced(thisSum) > 0 ? thisRevUSD / priced(thisSum) : 0;
+    const prevAvg = priced(prevSum) > 0 ? prevRevUSD / priced(prevSum) : 0;
 
-    const revTrend = formatTrend(thisRevUSD, prevRevUSD);
+    /** 한쪽이라도 금액을 다 알지 못하면 늘었는지 줄었는지 말하지 않는다. 이번 달 것은 아래 left 가 말한다. */
+    const moneyTrend = (now: number, before: number) => (thisSum.unknown ? { trend: '', isUp: null } : prevSum.unknown ? { trend: '지난달 금액은 다 몰라요', isUp: null } : formatTrend(now, before));
+    const revTrend = moneyTrend(thisRevUSD, prevRevUSD);
     const cntTrend = formatTrend(thisCount, prevCount);
     const aiTrend = formatTrend(thisAiPct, prevAiPct);
-    const avgTrend = formatTrend(thisAvg, prevAvg);
+    const avgTrend = moneyTrend(thisAvg, prevAvg);
 
     return [
       {
         label: exchangeRate ? '이번 달 총 매출 (참고 환산)' : '이번 달 총 매출 (USD)',
-        value: exchangeRate
-          ? `₩${Math.round(thisRevUSD * exchangeRate).toLocaleString('ko-KR')}`
-          : `$${thisRevUSD.toFixed(2)}`,
+        value: bucketMoney(thisSum, (usd) => (exchangeRate
+          ? `₩${Math.round(usd * exchangeRate).toLocaleString('ko-KR')}`
+          : `$${usd.toFixed(2)}`)),
+        left: leftOut(thisSum.unknown),
         trend: revTrend.trend,
         isUp: revTrend.isUp,
         icon: TrendingUp,
@@ -284,7 +298,8 @@ export default function AdminAnalytics() {
       },
       {
         label: '평균 예약 단가',
-        value: `$${thisAvg.toFixed(0)}`,
+        value: bucketMoney(thisSum, () => `$${thisAvg.toFixed(0)}`),
+        left: leftOut(thisSum.unknown),
         trend: avgTrend.trend,
         isUp: avgTrend.isUp,
         icon: Users,
@@ -319,14 +334,16 @@ export default function AdminAnalytics() {
   const monthlyTrend: MonthBucket[] = [];
   for (let i = TREND_MONTHS - 1; i >= 0; i--) {
     const ymKey = monthBack(nowMs, i);
-    monthlyTrend.push({ ymKey, monthLabel: `${Number(ymKey.slice(5))}월`, count: 0, revenueUSD: 0 });
+    monthlyTrend.push({ ymKey, monthLabel: `${Number(ymKey.slice(5))}월`, count: 0, revenueUSD: 0, unknown: 0 });
   }
   validBookings.forEach((b) => {
     const ym = bookingYM(b);
     const bucket = monthlyTrend.find((x) => x.ymKey === ym);
     if (bucket) {
+      const usd = recordedUSD(b);
       bucket.count++;
-      bucket.revenueUSD += parseFloat(String(b.amountUSD || 0));
+      if (usd === null) bucket.unknown++;
+      else bucket.revenueUSD += usd;
     }
   });
 
@@ -400,10 +417,11 @@ export default function AdminAnalytics() {
             <div key={idx} className="rounded-xl border border-white/[0.08] bg-[#181b22] p-4">
               <p className="text-[13px] text-slate-300">{kpi.label}</p>
               <p className="mt-1 text-xl font-bold tabular-nums text-white">{live ? kpi.value : unknownText}</p>
-              {live && <p className={`mt-1 flex items-center gap-1 text-[13px] ${kpi.isUp === null ? 'text-slate-400' : kpi.isUp ? 'text-emerald-300' : 'text-rose-300'}`}>
+              {live && kpi.trend && <p className={`mt-1 flex items-center gap-1 text-[13px] ${kpi.isUp === null ? 'text-slate-400' : kpi.isUp ? 'text-emerald-300' : 'text-rose-300'}`}>
                 {kpi.isUp === null ? null : kpi.isUp ? <ArrowUpRight className="h-4 w-4" aria-hidden="true" /> : <ArrowDownRight className="h-4 w-4" aria-hidden="true" />}
                 {kpi.trend}
               </p>}
+              {live && kpi.left && <p className="mt-1 text-[13px] text-amber-200">{kpi.left}</p>}
             </div>
           ))}
         </div>
@@ -508,7 +526,7 @@ export default function AdminAnalytics() {
                 return (
                   <div key={idx} className="relative flex flex-col items-center flex-1 h-full justify-end group z-10">
                     <div className="opacity-0 group-hover:opacity-100 absolute -top-12 bg-gray-800 text-white text-xs py-1 px-2 rounded transition-opacity whitespace-nowrap pointer-events-none">
-                      {data.count}건 · ${data.revenueUSD.toFixed(0)}
+                      {[`${data.count}건`, bucketMoney({ ...data, usd: data.revenueUSD }, (usd) => `$${usd.toFixed(0)}`), leftOut(data.unknown)].filter(Boolean).join(' · ')}
                     </div>
                     <div
                       className={`w-full max-w-[40px] rounded-t-sm transition-all duration-500 ease-out ${

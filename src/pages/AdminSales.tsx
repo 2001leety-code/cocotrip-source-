@@ -5,21 +5,22 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { AffiliatePerformance } from '@/components/admin/AffiliatePerformance';
 import { adminErrorText } from '@/lib/adminErrorText';
-import { booksRateNote, booksWon, type BooksRate } from '@/lib/booksRate';
+import { booksRateNote, booksWon, bucketMoney, bucketWon, leftOut, wonFirst, type BooksRate, type MoneyBucket as Bucket } from '@/lib/booksRate';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ShortSales } from '@/components/short/ShortSales';
 import { ShortWarn } from '@/components/short/ShortParts';
 import { useShortView } from '@/lib/shortView';
 
-interface Bucket { usd: number; count: number }
-export interface DailyEntry { date: string; usd: number; count: number }
+export interface DailyEntry extends Bucket { date: string }
 export interface RecentEntry {
   bookingRef: string;
   tourDate: string;
   productType: string;
   productLabel?: string;
   paxCount: number;
-  amountUSD: number;
+  /** null = 달러 금액을 모른다. 그때는 적힌 원화를 보인다 */
+  amountUSD: number | null;
+  amountKRW?: number | null;
   status: string;
   customerEmail: string;
   createdAt: string | null;
@@ -71,16 +72,18 @@ function KpiCard({ title, bucket, rate }: { title: string; bucket: Bucket; rate:
   return (
     <div className="rounded-2xl p-5" style={cardStyle}>
       <p className="text-xs font-semibold text-white/50 mb-2 uppercase tracking-wider">{title}</p>
-      <p className="text-[24px] font-black text-white tabular-nums">{fmtUSD(bucket.usd)}</p>
+      <p className="text-[24px] font-black text-white tabular-nums">{bucketMoney(bucket, fmtUSD)}</p>
       <p className="text-[12px] text-white/50 tabular-nums mt-1">
-        {rate ? `참고 ${booksWon(bucket.usd, rate)} · ` : ''}{fmtCount(bucket.count)}건
+        {bucketWon(bucket, rate) && `참고 ${bucketWon(bucket, rate)} · `}{fmtCount(bucket.count)}건
       </p>
+      {bucket.unknown ? <p className="mt-1 text-[12px] text-amber-200">{leftOut(bucket.unknown)}</p> : null}
     </div>
   );
 }
 
 function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: BooksRate }) {
   const max = Math.max(1, ...daily.map((d) => d.usd));
+  const sum: Bucket = daily.reduce((s, d) => ({ usd: s.usd + d.usd, count: s.count + d.count, unknown: s.unknown + (d.unknown || 0) }), { usd: 0, count: 0, unknown: 0 });
   const barW = 14;
   const gap = 4;
   const chartW = daily.length * (barW + gap);
@@ -109,7 +112,7 @@ function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: BooksRate }
                   rx={2}
                   fill={d.usd > 0 ? '#C4956A' : 'rgba(255,255,255,0.06)'}
                 >
-                  <title>{`${d.date}\n${fmtUSD(d.usd)} · ${d.count}건`}</title>
+                  <title>{[d.date, `${bucketMoney(d, fmtUSD)} · ${d.count}건`, leftOut(d.unknown)].filter(Boolean).join('\n')}</title>
                 </rect>
                 {showLabel && (
                   <text
@@ -128,7 +131,7 @@ function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: BooksRate }
         </svg>
       </div>
       <p className="text-xs text-white/55 mt-2">
-        총 {fmtUSD(daily.reduce((s, d) => s + d.usd, 0))}{rate ? ` (${booksWon(daily.reduce((s, d) => s + d.usd, 0), rate)})` : ''}
+        총 {bucketMoney(sum, fmtUSD)}{bucketWon(sum, rate) && ` (${bucketWon(sum, rate)})`}{sum.unknown ? ` · ${leftOut(sum.unknown)}` : ''}
       </p>
     </div>
   );
@@ -154,7 +157,7 @@ function ProductDistribution({ byProduct, rate }: { byProduct: Record<string, Bu
                 <div className="flex items-baseline justify-between mb-1">
                   <span className="text-[12px] font-semibold text-white">{name}</span>
                   <span className="text-xs text-white/50 tabular-nums">
-                    {fmtUSD(b.usd)} · {b.count}건 · {pct.toFixed(0)}%
+                    {bucketMoney(b, fmtUSD)} · {b.count}건 · {b.unknown ? leftOut(b.unknown) : `${pct.toFixed(0)}%`}
                   </span>
                 </div>
                 <div className="h-2 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.06)' }}>
@@ -201,7 +204,7 @@ function RecentBookingsTable({ recent }: { recent: RecentEntry[] }) {
                 <td data-label="상품" className="py-2 pr-3">{r.productLabel ? r.productLabel : r.productType}</td>
                 <td data-label="이용일" className="py-2 pr-3 tabular-nums">{r.tourDate}</td>
                 <td data-label="인원" className="py-2 pr-3 tabular-nums">{r.paxCount}</td>
-                <td data-label="금액" className="py-2 pr-3 text-right tabular-nums font-semibold">{fmtUSD(r.amountUSD)}</td>
+                <td data-label="금액" className="py-2 pr-3 text-right tabular-nums font-semibold">{r.amountUSD === null ? wonFirst(r) : fmtUSD(r.amountUSD)}</td>
                 <td data-label="상태" className="py-2 pr-3"><StatusBadge status={r.status} /></td>
                 <td data-label="손님" className="py-2 pr-3 text-white/60 truncate max-w-[180px]">{r.customerEmail}</td>
               </tr>
