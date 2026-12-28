@@ -42,8 +42,8 @@ describe('PWA manifest description', () => {
       expect(manifest.start_url).toBe('/');
       expect(manifest.display).toBe('standalone');
       expect(Array.isArray(manifest.icons) && manifest.icons.length).toBeGreaterThan(0);
-      // 2026-12-23 꽃 로고 오프닝: OS 스플래시와 오프닝이 같은 아이보리
-      expect(manifest.theme_color).toBe('#f8f3e9');
+      // 위아래 줄은 사이트 머리글과 같은 차콜 (2026-12-28), 스플래시 바탕은 오프닝과 같은 아이보리
+      expect(manifest.theme_color).toBe('#2b2a28');
       expect(manifest.background_color).toBe('#f8f3e9');
     },
   );

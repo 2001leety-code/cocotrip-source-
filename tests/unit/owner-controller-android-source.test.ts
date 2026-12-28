@@ -26,7 +26,10 @@ describe('Owner Controller Android 브랜드·빌드 소스', () => {
   });
 
   it('브랜드 색상·앱 테마와 adaptive launcher icon을 제공한다', () => {
-    expect(read('android-owner/app/src/main/res/values/colors.xml')).toContain('#111318');
+    expect(read('android-owner/app/src/main/res/values/colors.xml')).toMatch(/owner_brand_background">#0C2534</);
+    // 이 두 줄이 없으면 앱이 위아래 줄을 하얗게 칠한다 (2026-12-28).
+    expect(read('android-owner/app/src/main/AndroidManifest.xml')).toMatch(/trusted\.STATUS_BAR_COLOR"\s+android:resource="@color\/owner_brand_surface"/);
+    expect(read('android-owner/app/src/main/AndroidManifest.xml')).toMatch(/trusted\.NAVIGATION_BAR_COLOR"\s+android:resource="@color\/owner_brand_surface"/);
     expect(read('android-owner/app/src/main/res/values/themes.xml')).toContain('Theme.CocoTripOwner');
     expect(read('android-owner/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml')).toContain('<adaptive-icon');
     expect(read('android-owner/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml')).toContain('<adaptive-icon');

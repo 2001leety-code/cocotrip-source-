@@ -17,8 +17,8 @@ describe('정제 버튼 마이크로 인터랙션', () => {
     expect(CSS).toMatch(/\.refined \.m-btn:active[^{]*\{[^}]*scale\(\.98\)/);
   });
 
-  it('키보드 포커스 가시성 (보라 링, 접근성)', () => {
-    expect(CSS).toMatch(/\.refined [^{]*:focus-visible\s*\{[^}]*box-shadow:[^}]*202, 169, 255/);
+  it('키보드 포커스 가시성 (세이지 링, 접근성)', () => {
+    expect(CSS).toMatch(/\.refined [^{]*:focus-visible\s*\{[^}]*box-shadow:[^}]*111, 143, 134/);
   });
 
   it('모바일 CTA 터치타겟 ≥44px (데스크탑 크기는 불변)', () => {
