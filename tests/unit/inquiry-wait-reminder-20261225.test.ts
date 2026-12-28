@@ -461,14 +461,49 @@ describe('밤 10시부터 아침 8시', () => {
   it('경계', () => {
     expect(['28T21:59', '28T22:00', '29T00:00', '29T07:59', '29T08:00'].map((text) => isQuietTime(kst(text)))).toEqual([false, true, true, true, false]);
   });
-  it('밤에는 아무것도 읽지 않고, 8시에 한 통', async () => {
+  it('밤에는 급하지 않은 문의에 울리지도 적지도 않고, 8시에 한 통', async () => {
     w.quote('q1', kst('28T21:55')); w.whatsapp('w1', kst('29T02:00')); w.mail('m1', kst('29T07:40'));
-    expect(await w.at(kst('29T03:00'))).toEqual({ ok: true, code: 'QUIET_HOURS' });
-    expect(w.loadServices).not.toHaveBeenCalled();
+    expect(await w.at(kst('29T03:00'))).toMatchObject({ ok: true, code: 'NOTHING_DUE', due: 0 });
+    expect(w.send).not.toHaveBeenCalled(); expect(w.writes).toEqual([]);
     await w.at(kst('29T08:00'));
     expect(w.said()).toEqual([expect.objectContaining({ title: '밤사이 답을 기다리는 문의 3건', body: expect.stringContaining('가장 오래 기다린 시간은 10시간 5분') })]);
     await w.at(kst('29T08:05')); await w.at(kst('29T08:35')); expect(w.send).toHaveBeenCalledTimes(1);
     await w.at(kst('29T08:40')); expect(w.said()[1].title).toBe('메일 문의가 1시간 넘게 답을 기다려요'); // 60분째이자 앞 알림 30분 뒤
+  });
+  // 운영자 2026-12-29: 사고와 기사 문제만 밤에도 10분 안에 받는다.
+  const urgentMark = (id: string, reason = 'now') => w.records.set(`whatsapp_auto_replies/${id}`, { status: 'handed', reason });
+  it.each(['danger', 'now'])('급한 왓츠앱(%s)은 밤에도 10분과 60분에 울리고, 그래도 답이 없으면 아침 한 통에 들어간다', async (reason) => {
+    urgentMark(w.whatsapp('w1', kst('29T02:00')).id, reason);
+    await w.at(kst('29T02:05')); expect(w.send).not.toHaveBeenCalled();
+    for (const time of ['29T02:10', '29T02:15', '29T03:00', '29T03:05', '29T07:55']) await w.at(kst(time));
+    expect(w.said().map((text) => text.title)).toEqual(['급한 문의 1건이 10분 넘게 답을 기다려요', '급한 문의 1건이 1시간 넘게 답을 기다려요']);
+    await w.at(kst('29T08:00')); expect(w.said()[2].title).toBe('밤사이 답을 기다리는 문의 1건'); // 밤새 답이 없었으면 아침에 한 번 더
+    expect(w.send.mock.calls[0][3]).toMatchObject({ ttlSeconds: 1800 });
+  });
+  it('급한 사이트 채팅도 밤에 울리고, 담당자가 답했으면 울리지 않는다', async () => {
+    const urgentChat = (id: string, rows: [string, number, boolean?][]) => {
+      w.chat(id, rows);
+      w.records.set(`chat_sessions/${id}`, { ...w.records.get(`chat_sessions/${id}`), staffUrgentAtMs: rows.find(([, , staff]) => staff)![1] });
+      const row = `chat_sessions/${id}/messages/m0`; w.records.set(row, { ...w.records.get(row), urgent: true });
+    };
+    urgentChat('open', [['ai', kst('28T23:00'), true]]);
+    urgentChat('answered', [['ai', kst('28T23:00'), true], ['admin', kst('28T23:04')]]);
+    await w.at(kst('28T23:10'));
+    expect(w.said()).toEqual([expect.objectContaining({ title: '급한 문의 1건이 10분 넘게 답을 기다려요', body: expect.stringMatching(/^사이트 채팅 1건/) })]);
+  });
+  it('급하지 않은 것은 밤에 울리지도 적지도 않고, 급한 글과 함께 있어도 아침에 남는다', async () => {
+    w.quote('q1', kst('29T01:00')); w.chat('s1', [['ai', kst('29T01:00'), true]]);
+    urgentMark(w.whatsapp('w1', kst('29T01:00')).id, 'change');
+    await w.at(kst('29T01:10')); await w.at(kst('29T02:00'));
+    expect(w.send).not.toHaveBeenCalled(); expect(w.writes).toEqual([]);
+    urgentMark(w.whatsapp('w2', kst('29T02:30')).id); w.whatsapp('w3', kst('29T02:31'));
+    await w.at(kst('29T02:40')); await w.at(kst('29T03:30')); expect(w.send).toHaveBeenCalledTimes(2);
+    await w.at(kst('29T08:00')); expect(w.said()[2].title).toBe('밤사이 답을 기다리는 문의 3건');
+  });
+  it('밤에 기록을 못 읽으면 울리지 않고 못 읽었다고 남기고, 아침에 다시 본다', async () => {
+    w.whatsapp('w1', kst('29T02:00')); w.broken.add('whatsapp_auto_replies');
+    expect(await w.at(kst('29T02:10'))).toMatchObject({ ok: false, code: 'PARTIAL_SOURCE_FAILURE', failedSources: ['whatsapp'] });
+    w.broken.clear(); await w.at(kst('29T08:00')); expect(w.said()).toHaveLength(1);
   });
   it('8시 알림 바로 뒤에 60분이 되어도 30분은 띄운다', async () => {
     w.quote('q1', kst('29T07:02'));
@@ -593,9 +628,9 @@ describe('기록과 글', () => {
     const text = reminderText(items, NOON, { failed: ['quote', 'whatsapp', 'email', 'chat'], more: true });
     expect(text.body.length).toBeLessThan(300); expect(text.title.length).toBeLessThan(60); expect(text.title + text.body).not.toMatch(/[—–]/);
   });
-  it('5분마다 한국 시간 08시부터 22시 전까지만 돈다', () => {
+  it('밤에도 5분마다 돈다: 밤에는 급한 문의만 본다', () => {
     const { crons } = JSON.parse(readFileSync('vercel.json', 'utf8'));
-    expect(crons.filter((cron: Row) => cron.path.endsWith('job=inquiry-wait-reminder'))).toEqual([{ path: '/api/cron-runner?job=inquiry-wait-reminder', schedule: '*/5 0-12,23 * * *' }]);
+    expect(crons.filter((cron: Row) => cron.path.endsWith('job=inquiry-wait-reminder'))).toEqual([{ path: '/api/cron-runner?job=inquiry-wait-reminder', schedule: '*/5 * * * *' }]);
     expect(readFileSync('api/cron-runner.js', 'utf8')).toMatch(/'inquiry-wait-reminder':\s+inquiryWaitReminder,/);
   });
   it('예약 실행이나 관리자가 아니면 401, 운영 배포가 아니면 일하지 않는다', async () => {

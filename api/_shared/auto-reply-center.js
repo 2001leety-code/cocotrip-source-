@@ -200,7 +200,7 @@ async function askManual({ question, personal, earlier, earlierForAi, today = fa
     if (plainOne) answer = { ...answer, ...Object.fromEntries([['reply', answer.language], ['korean', 'ko']].map(([name, lang]) => [name, plainOne.map(block => block[lang]).join('\n\n')])),
       // A price needs nobody, so it goes out as it is although our team could not be told.
       ...(plainOne.some(block => NAMES_OUR_TEAM.includes(block)) ? {} : { undelivered: '', undeliveredKorean: '' }) };
-    return { ...answer, onTheDay, everyTime: onTheDay || aboutTheDriver || namesDriverOrPlace(question) };
+    return { ...answer, onTheDay, everyTime: onTheDay || aboutTheDriver || namesDriverOrPlace(question) || Boolean(answer.help) };
   } catch (error) {
     // The code only: an SDK error can quote the request, which holds the customer's text.
     console.warn(`[AUTO_REPLY] model failed code=${/^[A-Z_]{1,40}$/.test(error?.code || '') ? error.code : 'unknown'}`);
@@ -223,7 +223,7 @@ export const AUTO_ALERT_REASONS = Object.freeze({
   unknown: '봇의 답장이 나갔는지 확인하지 못했습니다. 대화를 보고 직접 답장해 주세요.',
   stuck: '봇이 답하다가 멈춘 글입니다. 직접 답장해 주세요.',
 });
-const reasonOf = note => (note.startsWith('아프거나') ? 'danger' : note.startsWith('취소') ? 'change' : note.startsWith('가격') ? 'quote'
+const reasonOf = note => (note.startsWith('아프거나') ? 'danger' : note.startsWith('급한') ? 'now' : note.startsWith('취소') ? 'change' : note.startsWith('가격') ? 'quote'
   : note.startsWith('담당자') ? 'staff' : 'missing');
 
 /** Fixed sentences, a count, a deadline and the admin link: never the customer's text, number or name (it is mirrored to Discord). */
@@ -274,7 +274,7 @@ async function answerQuestion(turn, input) {
       escalate: true, reason: 'unread', pause: false };
   }
   const answer = await askManual({ ...turn, createModel: input.createModel, recordUsage: input.recordUsage, short: input.short });
-  const found = !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && answer.personal ? 'personal' : reasonOf(answer.note);
+  const found = !answer.escalate ? '' : !/^(?:아프거나|취소|급한)/.test(answer.note) && answer.personal ? 'personal' : reasonOf(answer.note);
   const reason = answer.onTheDay && ['quote', 'staff', 'missing'].includes(found) ? 'now' : found;
   if (!turn.nonText) return { ...answer, reason, pause: false };
   // Nobody has read the photo or the voice message: it can be a question of its own, so a person looks at it although the words got their answer.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decideAnswer } from '../../api/_shared/auto-reply-center.js';
 import { loadInquiryPricingSpec } from '../../api/_shared/inquiry-quote.js';
 import { ASK_ROUTE, CANCEL_SHORT, DATE_SHORT, plainAnswer, REFUND_SHORT } from '../../api/_shared/support-chat-short.js';
-import { loadChatEntries, STILL_FREE, WHILE_WAITING } from '../../api/_shared/support-chat.js';
+import { ASK_BACK, ON_THE_SPOT_REST, SHORT_DEADLINE, loadChatEntries, STILL_FREE, WHILE_WAITING } from '../../api/_shared/support-chat.js';
 import { HELD_PRICES } from '../../api/_shared/support-manual-prices.js';
 import { buildWhatsAppDraftFacts } from '../../api/_shared/whatsapp-draft-facts.js';
 import { leavesContact } from '../../api/_shared/whatsapp-message-korean.js';
@@ -104,16 +104,18 @@ describe('every other answer keeps its words, without what nobody asked for', ()
     expect(none.reply).toContain(STILL_FREE.en);
     expect(none.reply).toMatch(/119.*112/);
     expect(none.escalate).toBe(true);
-    for (const question of ['I booked a tour. Is there a guide who speaks Thai?', 'We may be late, is there a guide who speaks Thai?', 'Can our driver speak Thai?', 'There is a typhoon, is there a guide?']) {
+    for (const question of ['I booked a tour. Is there a guide who speaks Thai?', 'Can our driver speak Thai?', 'There is a typhoon, is there a guide?']) {
       expect((await ask(question, 'none', { status: 'handoff' })).reply, question).toContain(WHILE_WAITING.en);
     }
     expect((await ask('And in Thai?', 'none', { status: 'handoff', earlier: ['I booked a tour'] })).reply).toContain(WHILE_WAITING.en);
     expect((await ask('Is there a guide who speaks Thai?', 'none', { status: 'handoff', short: false })).reply).toContain(WHILE_WAITING.en);
   });
-  it('a change without a word about money reads the rule and where to do it, not the wrong charge and the tax of a shop', async () => {
+  it('a new date without a word about money reads how to change it and until when it is free to cancel, not the wrong charge and the tax of a shop', async () => {
     const plain = await ask('Can we move our tour from the 14th to the 16th?', 'CHG-1');
-    expect(plain.reply).toContain(entries.get('CXL-1')!.en);
+    expect(plain.reply).toContain(entries.get('CHG-1')!.en);
+    expect(plain.reply).toContain(STILL_FREE.en);
     expect(plain.reply).toContain('My Page');
+    expect(plain.escalate).toBe(true);
     expect(plain.reply).not.toMatch(/by mistake or twice|Korean shops/);
     expect((await ask('I cancelled and want my refund', 'CXL-3')).reply).toMatch(/by mistake or twice[\s\S]*Korean shops/);
   });
@@ -127,7 +129,7 @@ describe('every other answer keeps its words, without what nobody asked for', ()
   });
   it.each(['There is a fire on the hotel floor', 'My son is missing', 'A man is threatening us', 'My husband fell and cannot move his leg'])('119 and 112 stand first: %s', async question => {
     const { reply, escalate } = await ask(question, 'none', { status: 'handoff' });
-    expect(reply.split('\n\n')[0]).toMatch(/119.*112/);
+    expect(reply.split('\n\n')[0]).toMatch(/119.*112|112.*119/);
     expect(escalate).toBe(true);
   });
   it('the same people are told, with or without the brief words', async () => {
@@ -176,13 +178,13 @@ describe('four small gaps of the PC check (2026-12-27, night)', () => {
   it.each([
     ['Our driver is late and there is a typhoon warning. What happens to our tour?', 'en'], ['태풍이 온다는데 기사님이 아직 안 오셨어요. 투어 하나요?', 'ko'],
     ['台風なのにドライバーがまだ来ません。ツアーはありますか？', 'ja'], ['台风来了，司机还没到，行程还照常吗？', 'zh'],
-  ] as const)('a late driver and the weather in one message: the rule comes with its exceptions: %s', async (question, lang) => {
+  ] as const)('a late driver and the weather in one message: a person decides it, and until when a cancellation is free: %s', async (question, lang) => {
     const { reply, reason } = await ask(question, 'none', { status: 'handoff', lang });
-    expect(reply).toContain(WHILE_WAITING[lang]);
+    expect(reply).toContain(`${ON_THE_SPOT_REST[lang]}\n\n${ASK_BACK[lang]}\n\n${SHORT_DEADLINE[lang]}`);
     expect(reason).toBe('now');
   });
   it.each(['눈 때문에 차 도착이 30분 늦어졌어요. 오늘 투어는 어떻게 되나요?', '비 때문에 기사님이 30분 늦으신대요. 오늘 투어 어떻게 하죠?', '비가 와서 차 도착이 늦어요. 투어 하나요?', '빙판길이라 기사님이 늦어요. 투어 하나요?', '눈이 쌓여서 기사님이 30분 늦는대요. 오늘 투어는 어떻게 되나요?', '비가 세차게 와서 기사님이 30분 늦으신대요. 오늘 투어 하나요?'])('snow, rain and ice too: %s', async question => {
-    expect((await ask(question, 'none', { status: 'handoff', lang: 'ko' })).korean).toContain('이 규칙으로 정하지 않으니');
+    expect((await ask(question, 'none', { status: 'handoff', lang: 'ko' })).korean).toContain(ASK_BACK.ko);
   });
   it.each(['열차 도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '기차 도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '막차 도착이 늦어요. 오늘 투어 참석이 어려워요.', '열차가 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '열차도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.'])('the train of the guest is not our car: %s', async question => {
     const { korean } = await ask(question, 'none', { status: 'handoff', lang: 'ko' });

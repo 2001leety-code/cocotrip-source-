@@ -7,6 +7,8 @@
  * - 아직 정하지 않은 일(다른 곳에 내리기, 아이의 나이트투어 등)은 약속하지 않는다.
  */
 import { MANUAL_WIDE } from './support-manual-wide.js';
+import { MANUAL_HELP } from './support-manual-help.js';
+import { MANUAL_NEW } from './support-manual-short.js';
 
 const DAY = '2026-12-25';
 const more = (id, topic, q, ko, en, ja, zh, src, dates = {}) => ({ id, topic, q, ko, en, ja, zh, src, checked: DAY, ...dates });
@@ -330,6 +332,10 @@ export const MANUAL_MORE = [
     ['src/data/tours.ts', 'nseoultower.co.kr'], { until: '2027-03-31' }),
   // 2026-12-26 에 더한 답
   ...MANUAL_WIDE,
+  // 2026-12-29: 사고와 문제가 났을 때의 첫 말
+  ...MANUAL_HELP,
+  // 2026-12-29: 한 답에 묶여 있던 투어를 나누고, 없던 답을 더한 것
+  ...MANUAL_NEW,
 ];
 
 /** 근거를 다시 읽을 날이 지난 답. 관리 화면과 주간 점검이 쓴다. @param {string} day YYYY-MM-DD (한국 날짜) */

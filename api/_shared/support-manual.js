@@ -20,12 +20,15 @@ import { REFUND_DAYS } from '../../src/lib/refundDays.js';
 import { MANUAL_JA_ZH } from './support-manual-ja-zh.js';
 import { MANUAL_MORE } from './support-manual-more.js';
 import { MANUAL_NEXT } from './support-manual-next.js';
+import { HELP_TEXT } from './support-manual-help.js';
+import { placeFeeKrw } from './place-facts.js';
+import { MANUAL_SHORT } from './support-manual-short.js';
 import { AI_PLANNER_FULL_USD } from './pricing.js';
 import { WHATSAPP_NUMBER } from '../../src/lib/contactInfo.js';
 
 export const MANUAL_TOPICS = {
   tour: '투어', charter: '차터', airport: '공항 픽업', concert: '공연 밴', vehicle: '차와 짐', payment: '결제',
-  cancel: '취소와 환불', change: '예약 변경', meeting: '만나는 곳', food: '음식', planner: 'AI 플래너', contact: '연락과 회사', travel: '한국 여행',
+  cancel: '취소와 환불', change: '예약 변경', meeting: '만나는 곳', food: '음식', planner: 'AI 플래너', contact: '연락과 회사', travel: '한국 여행', help: '사고와 문제',
 };
 
 const entry = (id, topic, q, ko, en, src) => ({ id, topic, q, ko, en, src });
@@ -220,7 +223,7 @@ const HANDOFF_TODAY = [
   'whether the trip planner is free or cheaper with a tour or charter booking',
   'the deposit or the balance of a personal quote (PAY-8 is only about bookings on the website), paying in cash or on the day, bank transfer (hanbok is the only thing TOUR-17 says is paid on site)',
   'issuing a receipt or a tax invoice for a booking (use status=partial and pick PAY-7), when it will be ready, and other company documents',
-  'accidents, illness, emergencies (use status=partial and pick INFO-6 when someone is hurt, ill or in danger), complaints, legal claims',
+  'what we pay or give back after an accident, a late driver or a problem on our side, who was at fault, and legal claims (use status=partial and pick the HELP entry that fits, INFO-6 when someone is hurt or ill)',
   'which child seat type is ready for a date, or a seat for a tour or the Concert Private Van',
   'whether any food is halal, vegan or safe for an allergy',
   'an airport exit number or meeting spot that AIR-2 does not name',
@@ -262,7 +265,13 @@ function readValue(path, spec) {
 /** 칸을 가격표 값으로 채운다. 값이 없으면 null: 그 항목은 통째로 빠지고, AI 는 모르는 일로 넘긴다. */
 export function fillManualText(text, spec) {
   let missing = false;
-  const filled = text.replace(/\{(krw|usd|num|time):([a-z0-9_.-]+)\}/g, (_match, kind, path) => {
+  // {place:경복궁} = 투어 화면과 같은 표의 어른 1인 입장료. 표에 없거나 무료면 그 답은 빠진다.
+  const withFees = text.replace(/\{place:([^}]+)\}/g, (_match, name) => {
+    const fee = placeFeeKrw(name);
+    if (!fee) { missing = true; return ''; }
+    return `₩${fee.toLocaleString('en-US')}`;
+  });
+  const filled = withFees.replace(/\{(krw|usd|num|time):([a-z0-9_.-]+)\}/g, (_match, kind, path) => {
     if (kind === 'time') {
       const time = path.split('.').reduce((node, key) => (node ? node[key] : undefined), spec);
       if (typeof time !== 'string' || !/^\d\d:\d\d$/.test(time)) { missing = true; return ''; }
@@ -278,6 +287,9 @@ export function fillManualText(text, spec) {
 export const koreanDay = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 
 /** @returns {Array<{id: string, topic: string, q: string, en: string, ko: string, ja: string, zh: string, src: string[]}>} */
+/** 투어 넷을 한 답에 묶던 번호는 이제 투어 하나만 말한다. 나머지는 support-manual-short.js 의 새 번호가 맡는다. */
+const SPLIT = { 'TOUR-12': '단양 투어는 어디를 가나요?', 'TOUR-18': '설악산·속초 투어는 어디를 가나요?', 'PASS-1': '올인원 패스는 어떤 일정이고 얼마인가요?' };
+
 export function loadSupportManual(spec = loadInquiryPricingSpec(), next = MANUAL_NEXT, day = koreanDay()) {
   // until 이 지난 답은 저절로 빠지고, 그 질문은 사람에게 넘어간다.
   const items = new Map(SUPPORT_MANUAL.filter(item => !(item.until && item.until < day)).map(item => {
@@ -285,6 +297,11 @@ export function loadSupportManual(spec = loadInquiryPricingSpec(), next = MANUAL
     return [item.id, { ...item, ja, zh }];
   }));
   for (const change of next) if (change.live) for (const item of change.entries) items.set(item.id, item);
+  // 같은 번호의 새 글(2026-12-29): 사고가 났을 때의 첫 말과, 군말을 뺀 짧은 답. 사실의 근거와 날짜는 앞의 항목 것을 이어받는다.
+  for (const [id, text] of Object.entries({ ...MANUAL_SHORT, ...HELP_TEXT })) {
+    const item = items.get(id);
+    if (item) items.set(id, { ...item, ...(SPLIT[id] ? { q: SPLIT[id] } : {}), ko: text.ko, en: text.en, ja: text.ja, zh: text.zh });
+  }
   return [...items.values()].flatMap(item => {
     const [ko, en, ja, zh] = [item.ko, item.en, item.ja, item.zh].map(text => fillManualText(text, spec));
     return en && ko && ja && zh ? [{ ...item, en, ko, ja, zh }] : [];

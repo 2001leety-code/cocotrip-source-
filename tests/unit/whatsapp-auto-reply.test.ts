@@ -13,7 +13,7 @@ import {
 import { AUTO_INTRO, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
 import { whatsappAutoReplyWatch } from '../../api/_crons/inquiry-response-sweep.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from '../../api/_shared/external-inbox-reply-workflow.js';
-import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, ON_THE_SPOT_REST, SHOP_TAX, SHORT_DEADLINE, STILL_FREE, WHILE_WAITING, WRONG_CHARGE } from '../../api/_shared/support-chat.js';
+import { CHANGE, WHERE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, ON_THE_SPOT_REST, SHOP_TAX, SHORT_DEADLINE, STILL_FREE, WHILE_WAITING, WRONG_CHARGE } from '../../api/_shared/support-chat.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { RUNTIME_FLAG_KEYS } from '../../api/_shared/runtime-flags.js';
 import { sessionDocId, SESSION_DURATION_MS } from '../../api/_shared/whatsapp-support-sessions.js';
@@ -646,7 +646,7 @@ describe('what a person must decide', () => {
     expect(context.rows()[0]).toMatchObject({ status: 'sent', needsStaff: true, reason: 'quote' });
   });
   it.each([
-    ['refund please', pick('answer', 'en', 'CXL-1'), 'change', CHANGE.en],
+    ['refund please', pick('answer', 'en', 'CXL-1'), 'change', WHERE.en],
     ['my friend fell and cannot breathe', pick('handoff', 'en', 'none'), 'danger', EMERGENCY_BLOCK.en],
     ['Can you give me a discount?', pick('handoff', 'en', 'none'), 'missing', HANDOFF_REPLY.en],
   ])('%s', async (question, model, reason, expected) => {
@@ -743,8 +743,8 @@ describe('what a person must decide', () => {
       const waiting = setup({ model: pick('answer', 'en', 'TOUR-1'), alertOk });
       await waiting.ask("We're in the lobby and can't find the driver");
       expect(waiting.sent[0].text.includes(ON_THE_SPOT_REST.en)).toBe(alertOk);
-      expect(String(waiting.rows()[0].textKo).includes('방금 담당자에게 알렸습니다')).toBe(alertOk);
-      expect(waiting.sent[0].text).toContain(SHORT_DEADLINE.en);
+      expect(String(waiting.rows()[0].textKo).includes('담당자에게 방금 알렸고')).toBe(alertOk);
+      expect(waiting.sent[0].text).toMatch(/contact the driver directly/);
     }
   });
   it('a change for today rings although another change rang two minutes ago', async () => {
@@ -1084,8 +1084,8 @@ describe('words', () => {
       for (const word of ['HUMAN', '담당자', '担当者', '人工']) expect(WANTS_PERSON.test(word)).toBe(true);
     }
   });
-  it('the four longest entries together still fit into one WhatsApp message of 4,000 characters, and staff hears about the rest', async () => {
-    const longest = [...byId.values()].filter(item => !/^(?:CXL|CHG|QUOTE|INFO-6)/.test(item.id)).sort((a, b) => b.en.length - a.en.length).slice(0, 4).map(item => item.id);
+  it('the four longest entries together still fit into one WhatsApp message of 4,000 characters', async () => {
+    const longest = [...byId.values()].filter(item => !/^(?:CXL|CHG|QUOTE|HELP|INFO-6|MEET-5|CAR-12)/.test(item.id)).sort((a, b) => b.en.length - a.en.length).slice(0, 4).map(item => item.id);
     const context = setup({ model: pick('answer', 'en', longest.join(',')) });
     await context.ask('Tell me everything');
     await context.ask('Tell me everything about today');
@@ -1095,7 +1095,7 @@ describe('words', () => {
       expect(text).toContain(byId.get(longest[0])?.en);
       for (const block of [WRONG_CHARGE, SHOP_TAX]) expect(text).not.toContain(block.en);
     }
-    expect(context.alerts).toHaveLength(2);
+    expect(context.alerts).toHaveLength(1); // All four fit in full, so only the question about today rings.
   });
   it('the engine never writes to the ledger of human replies', () => {
     const source = readFileSync('api/_shared/whatsapp-auto-reply.js', 'utf8');

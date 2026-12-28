@@ -28,10 +28,10 @@ const WITH_A_PERSON = new Set(['handed', 'unknown', 'failed']);
 
 /** On top of every automatic reply: Meta's messaging policy and the AI Basic Act ask that the guest knows it before reading on. */
 export const INSTAGRAM_NOTICE = {
-  en: '🤖 Automatic reply from CocoTrip\'s AI assistant. To talk to a person, send HUMAN.',
-  ko: '🤖 CocoTrip AI 상담 도우미의 자동 답장입니다. 사람과 이야기하시려면 "담당자"라고 보내 주세요.',
-  ja: '🤖 CocoTripのAIアシスタントによる自動返信です。担当者とお話しになりたい場合は「担当者」と送ってください。',
-  zh: '🤖 这是CocoTrip的AI助手自动发送的回复。如需人工服务，请发送“人工”。',
+  en: 'Automatic reply from CocoTrip\'s AI assistant. To talk to a person, send HUMAN.',
+  ko: 'CocoTrip AI 상담 도우미의 자동 답장입니다. 사람과 이야기하시려면 "담당자"라고 보내 주세요.',
+  ja: 'CocoTripのAIアシスタントによる自動返信です。担当者とお話しになりたい場合は「担当者」と送ってください。',
+  zh: '这是CocoTrip的AI助手自动发送的回复。如需人工服务，请发送“人工”。',
 };
 export const instagramText = (reply, language) => `${INSTAGRAM_NOTICE[language]}\n\n${reply}`;
 

@@ -17,7 +17,7 @@ import { GUEST_FREE_QUESTIONS } from './_shared/guest-chat-limit.js';
 import { buildChatTelegramMessage } from './_shared/chat-telegram-message.js';
 import { finishedModelText } from './_shared/support-manual-draft.js';
 import { inTrouble, mayWaitForTheDriver, waitsForTheDriver } from './_shared/auto-reply-center.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries } from './_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, isUrgentNote, loadChatEntries } from './_shared/support-chat.js';
 
 // ── Firebase Admin (카운터 전용, 공유 헬퍼 사용) ──────────────────────
 const counterDb = initAdminDb('chat');
@@ -213,12 +213,12 @@ export default wrapHandler(async function handler(req, res) {
     // 사용량 실측 기록(비용 가시화 2026-07-09) — fire-and-forget, 실패해도 채팅 흐름 영향 0.
     import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
     answer = composeChatReply({
-      raw: finishedModelText(result), entries, customerText: message, earlier, onTheSpot: waitsForTheDriver(message), maybeWaiting: mayWaitForTheDriver(message), maybeUrgent: inTrouble(message),
+      raw: finishedModelText(result), entries, customerText: message, earlier, onTheSpot: waitsForTheDriver(message), maybeWaiting: mayWaitForTheDriver(message), maybeUrgent: inTrouble(message), brief: true,
     });
   } catch (err) {
     console.error('[chat] AI error:', err.message);
     await captureError(err, { route: '/api/chat', userId: uid, language });
-    answer = chatFailureReply(language, message, earlier);
+    answer = chatFailureReply(language, message, earlier, true);
   }
   const { escalate } = answer;
   let customerReply = answer.reply;
@@ -292,7 +292,7 @@ export default wrapHandler(async function handler(req, res) {
     await captureError(new Error('chat hand-over not delivered'), { route: '/api/chat', language }).catch(() => {});
   }
   try {
-    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields, staffNeeded: escalate });
+    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields, staffNeeded: escalate, urgent: escalate && isUrgentNote(answer.note) });
   } catch (err) {
     console.warn('[chat] saveChatMessage failed (continuing):', err.message);
   }
