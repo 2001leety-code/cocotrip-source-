@@ -22,6 +22,7 @@
 // ── 표준 응답 래퍼 (api/_shared/response.js와 동일 형식) ──────────
 import { verifyUserToken } from './_shared/user-auth.js';
 import { verifyAdminToken } from './_shared/admin-auth.js';
+import { controlClosedFor } from './_shared/control-lock.js';
 
 const _ok  = (data) => ({ ok: true, data });
 const _err = (msg, code = 'UNKNOWN_ERROR') => ({ ok: false, error: msg, code });
@@ -36,6 +37,23 @@ const JSON_CORS = { ...CORS, 'Content-Type': 'application/json' };
 const MAX_TEXT = 500;
 const MAX_PHOTOS = 3;
 const REVIEW_REWARD = 50;
+
+/** 손님에게 보내도 되는 칸만. 후기 문서에 칸을 더해도 여기에 적기 전에는 나가지 않는다. */
+function publicReview(d) {
+  const x = d.data();
+  return {
+    id: d.id,
+    authorName: x.authorName,
+    authorPhotoURL: x.authorPhotoURL,
+    targetType: x.targetType,
+    targetId: x.targetId,
+    rating: x.rating,
+    text: x.text,
+    photos: x.photos,
+    language: x.language,
+    createdAt: x.createdAt,
+  };
+}
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -249,21 +267,7 @@ export default async function handler(req, res) {
       // 🔴 PII: list 는 무인증(public). 전체 doc 스프레드(...d.data()) 는 기사 Telegram chatId
       //   (driverChatId — 내부 연락/스푸핑 표적)·기사 실명(driverName)·신고자 uid(reportedBy/
       //   reporterUid/reports)·bookingId 까지 노출했음. 공개 안전 필드만 화이트리스트.
-      const reviews = snap.docs.map(d => {
-        const x = d.data();
-        return {
-          id: d.id,
-          authorName: x.authorName,
-          authorPhotoURL: x.authorPhotoURL,
-          targetType: x.targetType,
-          targetId: x.targetId,
-          rating: x.rating,
-          text: x.text,
-          photos: x.photos,
-          language: x.language,
-          createdAt: x.createdAt,
-        };
-      });
+      const reviews = snap.docs.map(publicReview);
       const nextCursor = reviews.length === pageSize ? reviews[reviews.length - 1].createdAt : null;
 
       res.writeHead(200, JSON_CORS);
@@ -320,7 +324,8 @@ export default async function handler(req, res) {
         .limit(50)
         .get();
 
-      const reviews = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      // 내 후기 화면이 쓰는 칸만 보낸다. 나머지 칸은 운영용이다.
+      const reviews = snap.docs.map(d => ({ ...publicReview(d), authorUid: userId }));
 
       res.writeHead(200, JSON_CORS);
       return res.end(JSON.stringify(_ok({ reviews, count: reviews.length })));
@@ -394,7 +399,7 @@ export default async function handler(req, res) {
       const isAuthor = review.authorUid === userId;
       // ADMIN_EMAIL env (verifyAdminToken 패턴과 동일 source-of-truth).
       const adminEmailEnv = (process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || '').toLowerCase().trim();
-      const isAdmin = !!adminEmailEnv && userEmail === adminEmailEnv;
+      const isAdmin = !!adminEmailEnv && userEmail === adminEmailEnv && !(await controlClosedFor(req));
 
       if (!isAuthor && !isAdmin) {
         res.writeHead(403, JSON_CORS);

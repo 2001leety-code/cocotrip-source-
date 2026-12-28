@@ -76,8 +76,10 @@ const onlyPlainWords = text => {
   const words = lower.match(cjk ? /[a-z\d._-]*[a-z][a-z\d._-]*/g : /[a-z\d]*[a-z][a-z\d]*/g) || [];
   return !OTHER_LETTER.test(text) && words.every(word => (cjk ? WITH_CJK.has(word.replace(/^\d{1,2}(?=[a-z])/, '')) : isPlain(word)));
 };
+// "Is there a phone charger?" names a thing in the van, not a number. Only these words are taken out: whatever else stands in the message is judged as before.
+const CHARGING = /\b(?:cell ?)?(?:phone|mobile)s?(?= charg(?:er|ing))|\bcharge (?:my|our|the|a) (?:cell ?)?phones?\b|(?:스마트폰|휴대폰|핸드폰|폰)(?:을|를)?(?= ?충전)|(?:スマートフォン|スマホ|携帯(?:電話)?)(?:を|の)?(?=充電)|(?:手机|手機)(?=充电|充電)/giu;
 export const leavesContact = value => {
-  const text = String(value || '').normalize('NFKC');
+  const text = String(value || '').normalize('NFKC').replace(CHARGING, ' ');
   return CONTACT_SIGN.test(text) || !onlyPlainWords(text);
 };
 /** Nothing of such a message goes to an AI: not to the one that picks an answer, not to the one that translates. */

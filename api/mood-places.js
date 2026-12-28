@@ -128,7 +128,7 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify({ ok: false, error: 'Firestore unavailable' }));
     }
 
-    const allowlist = await getMoodAllowlist(db);
+    const allowlist = await getMoodAllowlist(db, req);
 
     // ── 2) 권한 게이트 ─────────────────────────────────────────
     // GET(조회): 운영자 + 광고사 직원. POST/DELETE(쓰기): 운영자 전용.

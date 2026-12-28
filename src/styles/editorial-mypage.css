@@ -516,6 +516,39 @@
   color: var(--ec-text-faint);
 }
 
+/* Itinerary alerts: the row is one switch, the word next to it says on or off. */
+
+.mypage-editorial-alert { padding-block: 12px; cursor: pointer; }
+.mypage-editorial-alert[aria-disabled='true'] { cursor: default; }
+.mypage-editorial-alert:focus-visible { outline-offset: -3px; }
+.mypage-editorial-alert-hint { display: block; margin-top: 2px; color: var(--ec-text-muted); font-size: 13px; font-weight: 400; line-height: 1.4; }
+.mypage-editorial-alert-state { flex-shrink: 0; font-size: 14px; }
+.mypage-editorial-alert-track {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--ec-text-faint);
+  transition: background-color var(--ec-duration-fast) var(--ec-ease-standard);
+}
+.mypage-editorial-alert-track::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  content: '';
+  transition: transform var(--ec-duration-fast) var(--ec-ease-standard);
+}
+.mypage-editorial-alert[aria-checked='true'] .mypage-editorial-alert-track { background: var(--ec-brand); }
+.mypage-editorial-alert[aria-checked='true'] .mypage-editorial-alert-track::after { transform: translateX(18px); }
+@media (prefers-reduced-motion: reduce) {
+  .mypage-editorial-alert-track, .mypage-editorial-alert-track::after { transition: none; }
+}
+
 /* Coupons */
 
 .mypage-editorial-redeem {
@@ -533,7 +566,7 @@
 
 .mypage-editorial-redeem-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-top: 16px;
 }
@@ -559,18 +592,6 @@
   color: var(--ec-text-faint);
   cursor: not-allowed;
   opacity: 0.6;
-}
-
-.mypage-editorial-redeem-bonus {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  padding: 2px 7px;
-  border-radius: var(--ec-radius-pill);
-  color: var(--ec-text-on-inverse);
-  background: var(--ec-brand);
-  font-size: 9px;
-  font-weight: 750;
 }
 
 .mypage-editorial-redeem-coins {
@@ -1069,10 +1090,6 @@
 
 .ec-night .mypage-editorial .mypage-editorial-wishlist-type,
 .ec-night .mypage-editorial .mypage-editorial-coupon-used {
-  font-size: 11px;
-}
-
-.ec-night .mypage-editorial .mypage-editorial-redeem-bonus {
   font-size: 11px;
 }
 

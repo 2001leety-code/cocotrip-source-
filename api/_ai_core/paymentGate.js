@@ -259,7 +259,7 @@ async function markManualOrderUsed(adminDb, usedRef, data) {
 
 // healthCheck: verifyUserToken 의 healthCheck(이메일 확인 + HEALTH_CHECK_ROLE 맞춤 권한). 자동 검사 계정은
 //   ADMIN_BYPASS_EMAILS 에 없지만, 자동 검사 접두사(isAutomatedCheckOrderId) 주문번호에 한해서만 ADMIN-BYPASS 통과.
-export async function enforcePaymentAndRevision(body, adminDb, authenticatedEmail, authenticatedUid, couponContext = null, { loadFoodIndex = loadPrepayFoodIndex, ownerUid = authenticatedUid, healthCheck = false } = {}) {
+export async function enforcePaymentAndRevision(body, adminDb, authenticatedEmail, authenticatedUid, couponContext = null, { loadFoodIndex = loadPrepayFoodIndex, ownerUid = authenticatedUid, healthCheck = false, ownerClosed = async () => false } = {}) {
   let prepayVerified = false;
 
   const revisionOf = body.revisionOf;
@@ -303,7 +303,7 @@ export async function enforcePaymentAndRevision(body, adminDb, authenticatedEmai
     const origIsAdminBypass = origData.isAdminBypass === true
       || origData.paymentSource === 'admin-bypass' || origData.paymentSource === 'test'
       || isAdminBypassOrderId(origData.input?.paypalOrderId);
-    if (origIsAdminBypass && !getAdminBypassEmails().includes((authenticatedEmail || '').toLowerCase().trim())) {
+    if (origIsAdminBypass && (!getAdminBypassEmails().includes((authenticatedEmail || '').toLowerCase().trim()) || await ownerClosed())) {
       console.warn('[planner] revision rejected | admin-bypass plan, caller not in admin allowlist');
       return reject(403, 'FORBIDDEN', 'Unauthorized revision');
     }
@@ -397,7 +397,7 @@ export async function enforcePaymentAndRevision(body, adminDb, authenticatedEmai
           'No email returned from Firebase ID token verification. Sign out + sign in again.');
       }
       const allowedEmails = getAdminBypassEmails();
-      const viaEmail = allowedEmails.includes(requestEmail);
+      const viaEmail = allowedEmails.includes(requestEmail) && !(await ownerClosed()); // 기기 잠금(control-lock.js)
       const viaHealthCheck = !viaEmail && healthCheck === true && isAutomatedCheckOrderId(paypalOrderId);
       if (!viaEmail && !viaHealthCheck) {
         // 2026-11-22: 응답·서버 기록에 허용 이메일 목록과 요청 이메일을 싣지 않는다 (운영자 주소 노출 방지).

@@ -18,7 +18,7 @@ export type TierType = 'Bronze' | 'Silver' | 'Gold' | 'Platinum';
 
 export interface LoyaltyInfo {
   tier: TierType;
-  tripCoins: number;      // 1 coin = $0.01
+  tripCoins: number;      // 달러로 쓰지 않는다. 할인 쿠폰(%)으로만 바꾼다
   totalSpentUSD: number;
   bookingCount: number;
   earnRate: number;        // 적립률 (0.01 ~ 0.03)
@@ -241,15 +241,11 @@ export function useLoyalty() {
 
   const couponData = ready && couponSlot ? couponSlot.value : EMPTY_COUPON_DATA;
 
-  // ── Trip Coins → USD 환산 ──
-  const coinsToUSD = (coins: number) => (coins * 0.01).toFixed(2);
-
   return {
     loyalty: ready && loyaltySlot ? loyaltySlot.value : null,
     coupons: couponData.all,
     activeCoupons: couponData.active,
     pointHistory: ready && historySlot ? historySlot.value : EMPTY_HISTORY,
     loading,
-    coinsToUSD,
   };
 }

@@ -12,6 +12,7 @@
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { verifyUserToken } from './_shared/user-auth.js';
+import { controlClosedFor } from './_shared/control-lock.js';
 // 운영자 테스트 결제 식별 SSOT — 매출 카운터와 동일 기준으로 포인트도 제외한다.
 import { isAdminBypassOrderId } from './_shared/admin-bypass-detector.js';
 import { calculateLoyaltyTier } from './_shared/loyalty-policy.js';
@@ -32,10 +33,11 @@ const JSON_CORS = { ...CORS, 'Content-Type': 'application/json' };
 
 // 등급 기준 & 적립률
 // batch 9 fix (B9-3, 2026-05-09): 어드민 본인 매칭 — 쿠폰 무제한 사용 분기.
+// 2026-12-27: 운영자인지는 확인된 로그인(verifyUserToken)의 메일로 본다. 프로필 문서는 보지 않는다.
 // ADMIN_BYPASS_EMAILS env 우선 (paymentGate.js 와 동일 source), 미설정 시 hardcoded fallback.
 const HARDCODED_ADMIN_EMAILS = ['2001leety@gmail.com'];
-function isAdminUser(userSnap) {
-  const email = ((userSnap?.data?.()?.email) || '').toLowerCase().trim();
+function isAdminLogin(auth) {
+  const email = auth?.emailVerified === true ? (auth.email || '').toLowerCase().trim() : '';
   if (!email) return false;
   const raw = (process.env.ADMIN_BYPASS_EMAILS || '').trim();
   const allowed = raw
@@ -79,6 +81,8 @@ export default async function handler(req, res) {
     //           조작 가능해야 함. body.userId 신뢰 시 타인 uid 로 코인 탈취/쿠폰 소각(IDOR).
     //           verifyUserToken 의 auth.uid 로만 본인 문서 조작. (PR #418 "body 신뢰 종료" 패턴.)
     let userId;
+    let adminLogin = false;
+    let loginEmail = '';
     if (action === 'earn') {
       userId = body.userId;
       if (!userId) {
@@ -92,6 +96,8 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(_err(auth.error, 'AUTH_REQUIRED')));
       }
       userId = auth.uid;
+      adminLogin = isAdminLogin(auth);
+      loginEmail = (auth.email || '').toLowerCase().trim();
     }
 
     const db = await getFirestoreAdmin();
@@ -248,13 +254,14 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(_err('Invalid coins amount', 'INVALID_AMOUNT')));
       }
 
+      const ownerClosed = Boolean(couponId) && adminLogin && await controlClosedFor(req);
       const result = await db.runTransaction(async (tx) => {
         const userSnap = await tx.get(userRef);
         if (!userSnap.exists) throw new Error('User not found');
 
         // batch 9 fix (B9-3): 어드민 본인은 쿠폰 isUsed 마킹 skip — 같은 쿠폰 무제한 재사용.
         // tripCoins 차감은 그대로 (쿠폰만 무제한, 포인트는 정상 차감).
-        const isAdmin = isAdminUser(userSnap);
+        const isAdmin = adminLogin && !ownerClosed;
 
         const currentCoins = userSnap.data().tripCoins || 0;
         if (currentCoins < coins) throw new Error('Insufficient Trip Coins');
@@ -300,9 +307,8 @@ export default async function handler(req, res) {
       }
 
       // batch 9 fix (B9-3): 어드민은 isUsed 마킹 skip + 감사 기록.
-      const userSnap = await userRef.get();
-      if (isAdminUser(userSnap)) {
-        const adminEmail = (userSnap.data()?.email || '').toLowerCase().trim();
+      if (adminLogin && !(await controlClosedFor(req))) {
+        const adminEmail = loginEmail;
         console.log('[loyalty] ADMIN coupon use — isUsed skipped:', adminEmail, '| coupon:', couponId);
         // 비치명적 — 실패해도 200 OK
         db.collection('admin_coupon_audit').add({

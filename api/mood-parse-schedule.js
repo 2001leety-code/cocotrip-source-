@@ -587,7 +587,7 @@ export default async function handler(req, res) {
     }
 
     // ── allowlist 게이트 (조회성이지만 MOOD 내부 데이터라 게이트) ──
-    const allowlist = await getMoodAllowlist(db);
+    const allowlist = await getMoodAllowlist(db, req);
     // 자동 검사 계정 (verifyUserToken().healthCheck = HEALTH_CHECK_ROLE, 허용 목록 밖). 예약·충전·쓰기는 이 표시를 안 본다.
     //   파싱은 돌리되 주소록 매칭은 건너뛴다(이사님 집 주소 등이 응답에 실리지 않게).
     const healthCheckOnly = auth.healthCheck === true && !isAllowedEmail(allowlist, email);

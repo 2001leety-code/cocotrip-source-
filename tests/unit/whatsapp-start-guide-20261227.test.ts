@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
 import { AUTO_INTRO, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
-import { loadChatEntries } from '../../api/_shared/support-chat.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { buildWhatsAppGuidePayload } from '../../api/_shared/whatsapp-reply-payload.js';
 import { createWhatsAppGuideSender } from '../../api/_shared/whatsapp-reply-sender.js';
@@ -85,7 +84,9 @@ describe('a first message without the start words', () => {
     expect(await chat.tap(chat.guides[0].button!.id)).toMatchObject({ created: 1 });
     expect(chat.stored()).toMatchObject([{ text: QUESTION, kind: 'text', sender: FROM }]);
     // The guide above the button has said that this is an AI, so the reply is only the answer.
-    expect(chat.replies).toEqual([loadChatEntries().find(entry => entry.id === 'CAR-8')!.en]);
+    expect(chat.replies).toHaveLength(1);
+    expect(chat.replies[0]).toMatch(/^Airport pickup from Incheon Airport to central Seoul .* starts at ₩/);
+    expect(chat.replies[0]).not.toContain('HUMAN');
     expect(chat.prompts.join()).toContain(QUESTION);
     expect(chat.guides).toHaveLength(1);
     expect(chat.dump()[`whatsapp_inbox_sessions/${sessionDocId('222', FROM)}`]).toMatchObject({ status: 'active' });

@@ -30,6 +30,7 @@ import { initAdminApp } from './firebase-admin.js';
 import { Buffer } from 'buffer';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import { checkControlLock, controlLockEnabled } from './control-lock.js';
 
 let _adminAuth = null;
 let _bootstrapTried = false;
@@ -112,9 +113,12 @@ function bootstrapAdminAuth() {
  * admin claim·ADMIN_EMAIL 이 없고 역할로만 통과하면 scoped:true. 호출한 끝점이 scoped 일 때
  * 할 일(읽기만·개인정보 빼기)을 스스로 줄여야 한다. 기본값 [] = 예전과 똑같이 막힘.
  *
- * @param {{ allowRoles?: string[] }} [opts]
+ * 2026-12-27: 기기 잠금이 켜져 있으면 등록한 기기에서 본인 확인을 마친 로그인만 통과한다(control-lock.js).
+ * opts.skipControlLock — 잠금을 푸는 끝점(admin-keys)만 쓴다.
+ *
+ * @param {{ allowRoles?: string[], skipControlLock?: boolean }} [opts]
  */
-export async function verifyAdminToken(req, { allowRoles = [] } = {}) {
+export async function verifyAdminToken(req, { allowRoles = [], skipControlLock = false } = {}) {
   const authHeader = req.headers?.authorization || req.headers?.Authorization || '';
   const m = /^Bearer\s+(.+)$/.exec(authHeader);
   if (!m) {
@@ -153,6 +157,10 @@ export async function verifyAdminToken(req, { allowRoles = [] } = {}) {
     if (!adminClaim && !emailMatch && !scoped) {
       return { ok: false, status: 403, error: 'Not admin' };
     }
+    if (!scoped && !skipControlLock && controlLockEnabled()) {
+      const gate = await checkControlLock(decoded);
+      if (!gate.ok) return gate;
+    }
     return {
       ok: true,
       email,
@@ -160,6 +168,7 @@ export async function verifyAdminToken(req, { allowRoles = [] } = {}) {
       claims: { admin: !!decoded.admin, roles },
       roles,
       ...(scoped ? { scoped: true } : {}),
+      ...(skipControlLock ? { ctl: decoded.ctl } : {}),
     };
   } catch (err) {
     return { ok: false, status: 401, error: `Token verification failed: ${err.code || err.message}` };

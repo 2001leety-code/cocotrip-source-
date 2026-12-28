@@ -23,6 +23,8 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { Header } from '@/sections/Header';
 import { MyBookingsTab } from '@/components/MyBookingsTab';
 import { MyCoursesTab } from '@/components/MyCoursesTab';
+import { GuestAlertRow, GuestAlertSwitch } from '@/components/GuestAlertSwitch';
+import { isAdminEmail } from '@/lib/admin';
 import { EcLoading, EcEmpty, EcError } from '@/components/ui/states';
 import { customerThemeClass } from '@/lib/customerNight';
 import { PageHead } from '@/components/page-head/PageHead';
@@ -117,11 +119,20 @@ const REVIEW_COPY = {
 } as const;
 
 const MYPAGE_UI_COPY = {
-  ko: { tabsLabel: '마이페이지 메뉴', loading: '계정 정보를 불러오는 중', loadingReviews: '리뷰를 불러오는 중', balance: '보유', offCoupon: '할인 쿠폰', redeeming: '교환 중', expires: '만료일', copyCode: '쿠폰 코드 복사', fixtureBoundaryTitle: '읽기 전용 미리보기', fixtureBoundaryBody: '실제 예약·코스 정보는 불러오지 않습니다.', accountDeletion: '계정 삭제 요청' },
-  en: { tabsLabel: 'My page sections', loading: 'Loading your account', loadingReviews: 'Loading your reviews', balance: 'Balance', offCoupon: 'OFF coupon', redeeming: 'Redeeming', expires: 'Expires', copyCode: 'Copy coupon code', fixtureBoundaryTitle: 'Read-only preview', fixtureBoundaryBody: 'Live booking and course data is not loaded.', accountDeletion: 'Request account deletion' },
-  ja: { tabsLabel: 'マイページのメニュー', loading: 'アカウント情報を読み込み中', loadingReviews: 'レビューを読み込み中', balance: '残高', offCoupon: '割引クーポン', redeeming: '交換中', expires: '有効期限', copyCode: 'クーポンコードをコピー', fixtureBoundaryTitle: '読み取り専用プレビュー', fixtureBoundaryBody: '実際の予約・コース情報は読み込みません。', accountDeletion: 'アカウント削除リクエスト' },
-  zh: { tabsLabel: '我的页面菜单', loading: '正在加载账户信息', loadingReviews: '正在加载评价', balance: '余额', offCoupon: '优惠券', redeeming: '兑换中', expires: '有效期至', copyCode: '复制优惠券代码', fixtureBoundaryTitle: '只读预览', fixtureBoundaryBody: '不会加载真实的预订和课程数据。', accountDeletion: '申请删除账户' },
+  ko: { tabsLabel: '마이페이지 메뉴', loading: '계정 정보를 불러오는 중', loadingReviews: '리뷰를 불러오는 중', balance: '보유', offCoupon: '할인 쿠폰', redeeming: '교환 중', redeemConfirm: '{coins} 코인을 {percent}% 할인 쿠폰으로 바꿀까요?', expires: '만료일', copyCode: '쿠폰 코드 복사', fixtureBoundaryTitle: '읽기 전용 미리보기', fixtureBoundaryBody: '실제 예약·코스 정보는 불러오지 않습니다.', accountDeletion: '계정 삭제 요청' },
+  en: { tabsLabel: 'My page sections', loading: 'Loading your account', loadingReviews: 'Loading your reviews', balance: 'Balance', offCoupon: 'OFF coupon', redeeming: 'Redeeming', redeemConfirm: 'Trade {coins} coins for a {percent}% off coupon?', expires: 'Expires', copyCode: 'Copy coupon code', fixtureBoundaryTitle: 'Read-only preview', fixtureBoundaryBody: 'Live booking and course data is not loaded.', accountDeletion: 'Request account deletion' },
+  ja: { tabsLabel: 'マイページのメニュー', loading: 'アカウント情報を読み込み中', loadingReviews: 'レビューを読み込み中', balance: '残高', offCoupon: '割引クーポン', redeeming: '交換中', redeemConfirm: '{coins}コインを{percent}%割引クーポンに交換しますか？', expires: '有効期限', copyCode: 'クーポンコードをコピー', fixtureBoundaryTitle: '読み取り専用プレビュー', fixtureBoundaryBody: '実際の予約・コース情報は読み込みません。', accountDeletion: 'アカウント削除リクエスト' },
+  zh: { tabsLabel: '我的页面菜单', loading: '正在加载账户信息', loadingReviews: '正在加载评价', balance: '余额', offCoupon: '优惠券', redeeming: '兑换中', redeemConfirm: '用 {coins} 币兑换优惠 {percent}% 的优惠券？', expires: '有效期至', copyCode: '复制优惠券代码', fixtureBoundaryTitle: '只读预览', fixtureBoundaryBody: '不会加载真实的预订和课程数据。', accountDeletion: '申请删除账户' },
 } as const;
+
+/**
+ * 코인으로 바꾸는 쿠폰. 서버(api/loyalty.js REDEMPTION_TABLE)가 주는 할인율 그대로 적는다.
+ * 2,000코인은 서버가 15% 쿠폰을 주지만 결제는 10%까지만 깎는다. 코인을 두 배 내고 1,000코인과 같은 할인을 받으므로 내놓지 않는다.
+ */
+const REDEEM_TIERS = [
+  { coins: 500, percent: 5 },
+  { coins: 1000, percent: 10 },
+] as const;
 
 const DATE_LOCALE = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', zh: 'zh-CN' } as const;
 
@@ -189,6 +200,7 @@ export default function MyPage() {
   const route = useLocation();
   const fixture = import.meta.env.DEV ? parseFixture(searchParams.get('__fixture')) : null;
   const fixtureCopy = FIXTURE_COPY[languageKey];
+  const [fixtureAlerts, setFixtureAlerts] = useState(true);
   const fixtureHasData = fixture === 'normal' || fixture === 'review-error';
   const user = fixture ? FIXTURE_USER : realUser;
   const loyalty = fixture
@@ -199,7 +211,6 @@ export default function MyPage() {
     ? (fixtureHasData ? FIXTURE_WISHLIST.map(item => ({ ...item, name: fixtureCopy.recentPlan })) : [])
     : wishlistState.items;
   const loading = fixture === 'loading' || (!fixture && loyaltyState.loading);
-  const { coinsToUSD } = loyaltyState;
   // 탭은 주소(?tab=)가 정한다 — 이 화면이 열린 채로 메뉴나 안내의 링크를 눌러도 그 탭으로 간다(2026-12-23).
   const tab: Tab = (() => {
     const q = searchParams.get('tab') as Tab | null;
@@ -239,8 +250,10 @@ export default function MyPage() {
   const [recentPlans, setRecentPlans] = useState<{ id: string; title: string; date: string; cover?: string }[]>([]);
   const [weather, setWeather] = useState<{ temp: string; desc: string; icon: string; city: string } | null>(null);
 
+  // 일정은 통째로 받아 온다(하나가 크다). 포인트와 쿠폰이 같은 길로 오므로 그것이 먼저 온 뒤에 부른다.
+  // 함께 부르면 일정이 많은 손님은 그걸 다 받을 때까지 화면이 빈 줄로 남는다(2026-12-27, 한 계정에서 25초).
   useEffect(() => {
-    if (fixture || !user) return;
+    if (fixture || !user || loading) return;
     (async () => {
       try {
         const q = query(collection(db, 'plans'), where('uid', '==', user.uid));
@@ -268,7 +281,7 @@ export default function MyPage() {
         /* silent */
       }
     })();
-  }, [fixture, user]);
+  }, [fixture, user, loading]);
 
   // 회원가입 직후 웰컴 모달은 App.tsx GlobalWidgets 의 OnboardingCouponModal 이
   // sessionStorage 플래그를 감지해 전역 노출. MyPage 에서 중복 토스트 제거 (2026-05-07).
@@ -318,11 +331,11 @@ export default function MyPage() {
     setTimeout(() => setCopiedCode(null), 2000);
   };
 
-  const handleRedeem = async (coins: number) => {
+  const handleRedeem = async ({ coins, percent }: (typeof REDEEM_TIERS)[number]) => {
     if (fixture) return;
     if (!user?.uid) return;
     if ((loyalty?.tripCoins || 0) < coins) return;
-    if (!confirm(`Redeem ${coins} coins for a coupon?`)) return;
+    if (!confirm(uiCopy.redeemConfirm.replace('{coins}', coins.toLocaleString()).replace('{percent}', String(percent)))) return;
 
     setRedeeming(coins);
     try {
@@ -333,9 +346,10 @@ export default function MyPage() {
         body: JSON.stringify({ action: 'redeem-coupon', coins }),
       });
       const data = await res.json();
-      if (data.success) {
-        navigator.clipboard?.writeText(data.code).catch(() => {});
-        setCopiedCode(data.code);
+      // 서버 규격은 { ok, data } 다. 없는 값(data.success)을 봐서, 코인은 빠졌는데 받았다는 표시가 없었다.
+      if (data.ok && data.data?.code) {
+        navigator.clipboard?.writeText(data.data.code).catch(() => {});
+        setCopiedCode(data.data.code);
         setTimeout(() => setCopiedCode(null), 5000);
       }
     } catch {
@@ -525,7 +539,7 @@ export default function MyPage() {
                   포함한 원장값이라 숫자가 어긋나면 손님이 "예약이 사라졌다" 고 읽는다. */}
               <StatCard label={mp.statBookings || 'Bookings'} value={String(loyalty?.bookingCount || 0)}
                 sub={mp.statBookingsNote || 'Lifetime total'} icon={Calendar} />
-              <StatCard label={mp.statTripCoins || 'Trip Coins'} value={(loyalty?.tripCoins || 0).toLocaleString()} sub={`≈ $${coinsToUSD(loyalty?.tripCoins || 0)}`} icon={Coins} />
+              <StatCard label={mp.statTripCoins || 'Trip Coins'} value={(loyalty?.tripCoins || 0).toLocaleString()} icon={Coins} />
               <StatCard label={mp.statEarnRate || 'Earn Rate'} value={`${((loyalty?.earnRate || 0.01) * 100).toFixed(1)}%`} icon={Crown} />
             </div>
 
@@ -611,6 +625,10 @@ export default function MyPage() {
                     );
                   });
                 })()}
+                {/* 사장님 계정에는 두지 않는다: 컨트롤 알림이 같은 기록을 써서, 여기서 끄면 그것까지 꺼진다. */}
+                {fixture
+                  ? <GuestAlertRow language={languageKey} on={fixtureAlerts} onTurnOff={() => setFixtureAlerts(false)} />
+                  : user?.uid && !isAdminEmail(user.email) && <GuestAlertSwitch key={user.uid} uid={user.uid} language={languageKey} />}
               </div>
             </div>
           </div>
@@ -655,25 +673,18 @@ export default function MyPage() {
                 {uiCopy.balance}: <strong className="mypage-editorial-strong">{(loyalty?.tripCoins || 0).toLocaleString()}</strong> {mp.coinsLabel || 'coins'}
               </p>
               <div className="mypage-editorial-redeem-grid">
-                {[
-                  { coins: 500,  value: 5,  bonus: false },
-                  { coins: 1000, value: 10, bonus: false },
-                  { coins: 2000, value: 25, bonus: true  },
-                ].map(redeemTier => {
+                {REDEEM_TIERS.map(redeemTier => {
                   const enabled = (loyalty?.tripCoins || 0) >= redeemTier.coins;
                   const busy = redeeming === redeemTier.coins;
                   return (
                     <button
                       key={redeemTier.coins}
-                      onClick={() => handleRedeem(redeemTier.coins)}
+                      onClick={() => handleRedeem(redeemTier)}
                       disabled={!enabled || busy || Boolean(fixture)}
                       className="mypage-editorial-redeem-option"
                     >
-                      {redeemTier.bonus && (
-                        <span className="mypage-editorial-redeem-bonus">+25%</span>
-                      )}
                       <div className="mypage-editorial-redeem-coins">{redeemTier.coins.toLocaleString()} {mp.coinsLabel || 'coins'}</div>
-                      <div className="mypage-editorial-redeem-value">${redeemTier.value}</div>
+                      <div className="mypage-editorial-redeem-value">{redeemTier.percent}%</div>
                       <div className="mypage-editorial-redeem-coins">{uiCopy.offCoupon}</div>
                       {busy && <span className="sr-only">{uiCopy.redeeming}</span>}
                     </button>
@@ -681,7 +692,7 @@ export default function MyPage() {
                 })}
               </div>
               <p className="mypage-editorial-redeem-note">
-                {mp.couponValid || 'Valid for 1 year. Enter code at checkout.'}
+                {mp.couponValid || 'Coin coupons are valid for 90 days · For charters and tours · All discounts together: 10% at most · Enter code at checkout'}
               </p>
             </div>
 
@@ -971,7 +982,7 @@ function MyReviewsTab({
     })
       .then(response => response.json())
       .then(data => {
-        if (active) setReviews(data.reviews || []);
+        if (active) setReviews(data.data?.reviews || []); // 서버 규격은 { ok, data }
       })
       .catch(() => {
         if (active) setError(true);

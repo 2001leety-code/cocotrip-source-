@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useEffectEvent, useRef } from 'react';
+import { useMemo, useState, useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -13,6 +13,7 @@ import { toast, Toaster } from 'sonner';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ShortMenu } from '@/components/short/ShortMenu';
+import { keysAreReady, onControlLock } from '@/lib/controlLockState';
 import { ShortWarn } from '@/components/short/ShortParts';
 import { useBackCloses } from '@/hooks/useBackCloses';
 import { useShortView } from '@/lib/shortView';
@@ -70,6 +71,7 @@ export default function Admin() {
   const { t } = useLanguage();
   const ta = t.admin;
   const short = useShortView();
+  const keysReady = useSyncExternalStore(onControlLock, keysAreReady, () => false);
 
   // ── 무드 선불 충전 모달 (어드민 인라인 — /mood 이동 없이 여기서 충전) ──
   const [moodTopupOpen, setMoodTopupOpen] = useState(false);
@@ -395,6 +397,7 @@ export default function Admin() {
         { href: '/admin/plans', title: 'AI 플랜 찾기', desc: '이메일이나 플랜 번호로 찾기' },
         { href: '/admin/quality', title: 'AI 플랜 품질', desc: '지역별로 약한 부분' },
         { href: '/admin/intent-classifier', title: '수정 요청 분류', desc: 'AI가 요청을 맞게 알아들었는지' },
+        ...(keysReady ? [{ href: '/admin/keys', title: '들어올 수 있는 기기', desc: '지문으로 열기, 비상 번호' }] : []),
       ],
     },
   ];

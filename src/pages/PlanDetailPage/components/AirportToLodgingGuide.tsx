@@ -20,6 +20,7 @@ import { carForParty, groupCarLine, luggageTotal, nameCarForParty } from '@/lib/
 import { airportPriceZone, isIncheonToSeoul } from '@/lib/airportZone.js';
 import { AREX_EXPRESS_FARE_KRW, arexExpressMin, arexExpressMinText } from '@/lib/arexExpress.js';
 import { AIRPORT_TRANSFER_PRICES } from '@/data/charterPricing';
+import { deriveNightFromPickup } from '@/lib/charterExtras';
 import { VEHICLE_MULT } from '@/lib/multidayQuote';
 import { needsCharterForGroup, isDawnMin } from '@/lib/charterFirst.js';
 import { planArrivalTime } from '@/lib/planArrivalTime';
@@ -110,7 +111,7 @@ const DAWN_BANNER = {
 
 // 2026-12-23 (Astra): 금액·시간은 그 공항과 숙소의 가격표 줄에서만 온다. 없는 구간은 적지 않는다.
 //   공항철도·공항버스·택시 숫자는 인천 → 서울 값이라 그 구간에서만 보인다.
-//   차터 값 = 가격표 × 추천 차량 배수(이름과 같은 차). 버스와 야간 할증 시간(18:00–05:59)은 값을 적지 않는다.
+//   차터 값 = 가격표 × 추천 차량 배수(이름과 같은 차). 버스와 야간 할증 시간(deriveNightFromPickup)은 값을 적지 않는다.
 function getOptions({ airport, heavyLoad, dawn, toSeoul, zone, car, night }: {
   airport: string;
   heavyLoad: boolean; dawn: boolean; toSeoul: boolean; zone: string | null; car: 'staria' | 'sprinter' | 'bus'; night: boolean;
@@ -217,7 +218,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
     toSeoul: isIncheonToSeoul(leg),
     zone: airportPriceZone(leg),
     car: carForParty(party),
-    night: leaveMin !== null && (leaveMin >= 18 * 60 || leaveMin < 6 * 60),
+    night: leaveMin !== null && deriveNightFromPickup(`${String(Math.floor(leaveMin / 60)).padStart(2, '0')}:${String(leaveMin % 60).padStart(2, '0')}`) === true,
   });
   const headline = HEADLINE[lang];
   const labels = OPTION_LABELS[lang];

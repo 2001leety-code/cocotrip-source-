@@ -94,6 +94,8 @@
     "@radix-ui/react-tooltip": "^1.5.0",
     "@sentry/node": "^10.78.2",
     "@sentry/react": "^10.78.2",
+    "@simplewebauthn/browser": "14.2.0",
+    "@simplewebauthn/server": "14.2.1",
     "@sparticuz/chromium": "^147.0.2",
     "@types/qrcode": "^1.5.6",
     "axios": "^1.22.0",

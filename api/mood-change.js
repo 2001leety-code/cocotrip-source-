@@ -1391,7 +1391,7 @@ export default async function handler(req, res) {
       return sendJson(res, 500, jsonHeaders, { ok: false, error: 'FIRESTORE_UNAVAILABLE' });
     }
 
-    const allowlist = await getMoodAllowlist(db);
+    const allowlist = await getMoodAllowlist(db, req);
     if (!isAllowedEmail(allowlist, email)) {
       return sendJson(res, 403, jsonHeaders, { ok: false, error: 'ACCESS_DENIED' });
     }

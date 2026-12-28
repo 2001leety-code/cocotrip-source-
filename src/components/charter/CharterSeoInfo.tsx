@@ -34,10 +34,10 @@ type Lang = 'ko' | 'en' | 'ja' | 'zh';
 
 const COPY: Record<Lang, {
   servicesTitle: string; services: string[];
-  pricingTitle: string; pricing: (v: { icnSeoulPrice: string | null; nightPct: number; usdRate: number }) => string[];
+  pricingTitle: string; pricing: (v: { icnSeoulPrice: string | null; nightPct: number; nightFrom: string; nightLast: string; usdRate: number }) => string[];
   vehiclesTitle: string; vehiclesNote: string; paxLabel: (n: number) => string; paxCustom: string;
   processTitle: string; process: string[];
-  faqTitle: string; faq: (v: { charterCutoff: number; tourCutoff: number; nightPct: number; guideKrw: string; stariaPax: number }) => Array<[string, string]>;
+  faqTitle: string; faq: (v: { charterCutoff: number; tourCutoff: number; nightPct: number; nightFrom: string; nightLast: string; guideKrw: string; stariaPax: number }) => Array<[string, string]>;
   trustTitle: string; trust: (v: { tolerancePct: number; stariaHour: string; sprinterHour: string }) => string[];
 }> = {
   ko: {
@@ -49,13 +49,13 @@ const COPY: Record<Lang, {
       '공연 전용 밴 — 서울 호텔과 공연장 사이를 오가는 전용 차량. 공연 뒤 귀가만 또는 왕복이며, 1~7명까지 차 한 대 값이 같고 야간 할증이 없습니다.',
     ],
     pricingTitle: '가격은 어떻게 정해지나',
-    pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [
+    pricing: ({ icnSeoulPrice, nightPct, nightFrom, nightLast, usdRate }) => [
       icnSeoulPrice
         ? `가격표에 있는 공항 이동 구간은 정액이고, 그 밖의 구간은 추정가로 나옵니다. 인천공항 ↔ 서울 도심(명동·홍대·종로·용산)은 편도 ${icnSeoulPrice} 입니다.`
         : '가격표에 있는 공항 이동 구간은 정액이고, 그 밖의 구간은 추정가로 나옵니다.',
       '투어·도시간 이동은 실제 이동 거리(km)와 소요 시간으로 계산합니다. 지도에 경유지를 넣으면 그 경로로 다시 계산됩니다.',
       '차량 등급에 따라 금액이 달라집니다. 인원이 늘면 더 큰 차량이 필요합니다.',
-      `18:00~05:59 사이 픽업은 야간 ${nightPct}% 할증이 붙습니다.`,
+      `${nightFrom}~${nightLast} 사이 픽업은 야간 ${nightPct}% 할증이 붙습니다.`,
       '유류비·통행료·주차비는 요금에 포함입니다. 식사·입장료·음료·쇼핑은 포함되지 않습니다.',
       `표시 금액은 원화 기준이며, 달러 표시는 1 USD = ${usdRate}원 고정 환율로 환산합니다. 결제 때 내시는 금액은 표시 금액과 같고, 추정가로 나온 예약만 이용 후 정산할 수 있습니다.`,
     ],
@@ -71,11 +71,11 @@ const COPY: Record<Lang, {
       '결제 후 확인 메일이 발송되고, 배차가 확정되면 기사 정보를 안내합니다.',
     ],
     faqTitle: '자주 묻는 질문',
-    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw, stariaPax }) => [
+    faq: ({ charterCutoff, tourCutoff, nightPct, nightFrom, nightLast, guideKrw, stariaPax }) => [
       ['취소하면 환불되나요?', '이용 24시간 이상 전에 취소하면 100% 환불입니다. 24시간 미만 취소와 노쇼는 환불이 없습니다.'],
       ['언제까지 예약할 수 있나요?', `전세 차량은 이용 ${charterCutoff}시간 전, 투어는 ${tourCutoff}시간 전까지 예약할 수 있습니다. 그 이후에는 화면에서 예약이 닫힙니다.`],
       ['요금에 무엇이 포함되나요?', '유류비·통행료·주차비가 포함됩니다. 식사·입장료·음료·쇼핑 비용은 손님 부담입니다.'],
-      ['야간에도 이용할 수 있나요?', `가능합니다. 18:00~05:59 픽업은 ${nightPct}% 할증이 적용됩니다.`],
+      ['야간에도 이용할 수 있나요?', `가능합니다. ${nightFrom}~${nightLast} 픽업은 ${nightPct}% 할증이 적용됩니다.`],
       [`인원이 ${stariaPax}명보다 많으면요?`, `스프린터(최대 15명) 또는 버스를 선택하면 됩니다. 스프린터는 면허 가이드를 옵션으로 추가할 수 있고(+₩${guideKrw}), 버스는 인원에 맞춰 따로 견적합니다.`],
       ['카시트를 요청할 수 있나요?', '예약 옵션에서 카시트를 추가할 수 있습니다. 금액은 견적에 함께 표시됩니다.'],
     ],
@@ -96,13 +96,13 @@ const COPY: Record<Lang, {
       'Concert Private Van — a private van between your Seoul hotel and a concert. Return after the show or round trip, one price per van for 1 to 7 people, no night surcharge.',
     ],
     pricingTitle: 'How pricing works',
-    pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [
+    pricing: ({ icnSeoulPrice, nightPct, nightFrom, nightLast, usdRate }) => [
       icnSeoulPrice
         ? `Airport transfers on the routes in our price list are flat rates; other routes show an estimate. Incheon Airport to central Seoul (Myeongdong, Hongdae, Jongno) is ${icnSeoulPrice} one way.`
         : 'Airport transfers on the routes in our price list are flat rates; other routes show an estimate.',
       'Tours and intercity trips are priced from the real driving distance (km) and duration. Add waypoints on the map and the quote is recalculated along that route.',
       'The vehicle class changes the price. Larger groups need a larger vehicle.',
-      `Pickups between 18:00 and 05:59 carry a ${nightPct}% night surcharge.`,
+      `Pickups between ${nightFrom} and ${nightLast} carry a ${nightPct}% night surcharge.`,
       'Fuel, tolls and parking are included. Meals, admission tickets, drinks and shopping are not.',
       `Prices are set in Korean won; USD figures use a fixed rate of 1 USD = ${usdRate} KRW. You pay the amount shown at checkout; only a price shown as an estimate can be settled after the trip.`,
     ],
@@ -118,11 +118,11 @@ const COPY: Record<Lang, {
       'You receive a confirmation email, and driver details once the vehicle is assigned.',
     ],
     faqTitle: 'Frequently asked questions',
-    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw, stariaPax }) => [
+    faq: ({ charterCutoff, tourCutoff, nightPct, nightFrom, nightLast, guideKrw, stariaPax }) => [
       ['Can I cancel and get a refund?', 'Cancel 24 hours or more before your service for a 100% refund. Cancellations inside 24 hours and no-shows are not refunded.'],
       ['How late can I book?', `Charter vehicles can be booked up to ${charterCutoff} hour(s) before pickup, tours up to ${tourCutoff} hours before. After that the booking closes on screen.`],
       ['What is included in the price?', 'Fuel, tolls and parking. Meals, admission tickets, drinks and shopping are paid by you.'],
-      ['Do you drive at night?', `Yes. Pickups between 18:00 and 05:59 add a ${nightPct}% surcharge.`],
+      ['Do you drive at night?', `Yes. Pickups between ${nightFrom} and ${nightLast} add a ${nightPct}% surcharge.`],
       [`What if we are more than ${stariaPax} people?`, `Choose the Sprinter (up to 15) or a bus. With the Sprinter you can add a licensed guide as an option (+₩${guideKrw}). Buses are quoted individually by party size.`],
       ['Can I request a child seat?', 'Yes, add it in the booking options. The fee is shown in the quote.'],
     ],
@@ -143,13 +143,13 @@ const COPY: Record<Lang, {
       'コンサート貸切バン — ソウルのホテルとコンサート会場を結ぶ貸切車。帰りのみ、または往復。1〜7名まで1台同じ料金で、夜間割増はありません。',
     ],
     pricingTitle: '料金の決まり方',
-    pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [
+    pricing: ({ icnSeoulPrice, nightPct, nightFrom, nightLast, usdRate }) => [
       icnSeoulPrice
         ? `料金表にある区間の空港送迎は定額で、それ以外の区間は概算料金で表示されます。仁川空港↔ソウル都心（明洞・弘大・鍾路・龍山）は片道 ${icnSeoulPrice} です。`
         : '料金表にある区間の空港送迎は定額で、それ以外の区間は概算料金で表示されます。',
       'ツアー・都市間移動は実際の走行距離(km)と所要時間で計算します。地図に経由地を追加すると、その経路で再計算されます。',
       '車両クラスによって料金が変わります。人数が増えるほど大きな車両が必要です。',
-      `18:00〜05:59のピックアップには夜間 ${nightPct}% の割増が付きます。`,
+      `${nightFrom}〜${nightLast}のピックアップには夜間 ${nightPct}% の割増が付きます。`,
       '燃料費・高速料金・駐車料金は含まれます。食事・入場料・飲み物・買い物は含まれません。',
       `表示はウォン基準で、ドル表示は 1 USD = ${usdRate} ウォンの固定レートで換算します。お支払い時の金額は表示額と同じで、概算と表示された予約のみ利用後に精算する場合があります。`,
     ],
@@ -165,11 +165,11 @@ const COPY: Record<Lang, {
       '決済後に確認メールが届き、配車が確定するとドライバー情報をご案内します。',
     ],
     faqTitle: 'よくある質問',
-    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw, stariaPax }) => [
+    faq: ({ charterCutoff, tourCutoff, nightPct, nightFrom, nightLast, guideKrw, stariaPax }) => [
       ['キャンセルは返金されますか？', 'ご利用の24時間以上前のキャンセルは全額返金です。24時間未満のキャンセルと無連絡不参加は返金されません。'],
       ['いつまで予約できますか？', `チャーター車両は利用の${charterCutoff}時間前、ツアーは${tourCutoff}時間前まで予約できます。それ以降は画面上で受付を終了します。`],
       ['料金に含まれるものは？', '燃料費・高速料金・駐車料金です。食事・入場料・飲み物・買い物はお客様負担です。'],
-      ['夜間も利用できますか？', `可能です。18:00〜05:59のピックアップは ${nightPct}% の割増です。`],
+      ['夜間も利用できますか？', `可能です。${nightFrom}〜${nightLast}のピックアップは ${nightPct}% の割増です。`],
       [`${stariaPax}名を超える場合は？`, `スプリンター（最大15名）またはバスをお選びください。スプリンターは資格を持つガイドをオプションで追加できます（+₩${guideKrw}）。バスは人数に応じて個別に見積もります。`],
       ['チャイルドシートは頼めますか？', '予約オプションで追加できます。料金は見積に表示されます。'],
     ],
@@ -190,13 +190,13 @@ const COPY: Record<Lang, {
       '演唱会专车 — 往来首尔酒店与演唱会场馆的专属用车。可选散场返程或往返，1至7人每车同价，不收夜间附加费。',
     ],
     pricingTitle: '价格如何计算',
-    pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [
+    pricing: ({ icnSeoulPrice, nightPct, nightFrom, nightLast, usdRate }) => [
       icnSeoulPrice
         ? `价目表内区间的机场接送为定额，其他区间显示预估价。仁川机场↔首尔市中心（明洞・弘大・钟路・龙山）单程为 ${icnSeoulPrice}。`
         : '价目表内区间的机场接送为定额，其他区间显示预估价。',
       '包车游与城际用车按实际行驶距离(km)和用时计算。在地图上加入途经点后，会按该路线重新计算。',
       '车型不同价格不同。人数越多需要越大的车。',
-      `18:00至05:59的接送加收 ${nightPct}% 夜间附加费。`,
+      `${nightFrom}至${nightLast}的接送加收 ${nightPct}% 夜间附加费。`,
       '油费、过路费、停车费已含。餐费、门票、饮料与购物不含。',
       `价格以韩元计，美元金额按 1 USD = ${usdRate} 韩元的固定汇率换算。付款金额与所示金额相同，仅显示为预估价的预订可能在行程后结算。`,
     ],
@@ -212,11 +212,11 @@ const COPY: Record<Lang, {
       '付款后会收到确认邮件；派车确定后我们会告知司机信息。',
     ],
     faqTitle: '常见问题',
-    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw, stariaPax }) => [
+    faq: ({ charterCutoff, tourCutoff, nightPct, nightFrom, nightLast, guideKrw, stariaPax }) => [
       ['取消可以退款吗？', '用车前24小时以上取消可全额退款。24小时内取消及未到场不予退款。'],
       ['最晚什么时候可以预订？', `包车最晚可在用车前${charterCutoff}小时预订，旅游行程最晚前${tourCutoff}小时。之后页面会关闭预订。`],
       ['价格包含什么？', '包含油费、过路费与停车费。餐费、门票、饮料和购物由您自付。'],
-      ['夜间可以用车吗？', `可以。18:00至05:59的接送加收 ${nightPct}% 附加费。`],
+      ['夜间可以用车吗？', `可以。${nightFrom}至${nightLast}的接送加收 ${nightPct}% 附加费。`],
       [`超过${stariaPax}人怎么办？`, `可选择斯宾特（商务车，最多15人）或大巴。斯宾特可加选持证导游（+₩${guideKrw}），大巴按人数单独报价。`],
       ['可以要求儿童座椅吗？', '可以，在预订附加项中添加，费用会显示在报价中。'],
     ],
@@ -247,6 +247,7 @@ export function CharterSeoInfo({ language, t }: { language: string; t: Translati
   const icnSeoulKRW = AIRPORT_TRANSFER_PRICES['seoul-central']?.priceKRW;
   const icnSeoulPrice = formatCharterKrwUsd(icnSeoulKRW);
   const nightPct = EXTRA_CHARGES.nightSurchargePercent || 20;
+  const { nightFrom, nightLast } = EXTRA_CHARGES;
 
   const vehicles = Object.entries(VEHICLE_TYPES).map(([key, v]) => ({
     name: (v.name as Record<string, string>)[lang] || (v.name as Record<string, string>).en,
@@ -263,7 +264,7 @@ export function CharterSeoInfo({ language, t }: { language: string; t: Translati
   const faqEntries = c.faq({
     charterCutoff: CHARTER_VEHICLE_CUTOFF_HOURS,
     tourCutoff: TOUR_CUTOFF_HOURS,
-    nightPct,
+    nightPct, nightFrom, nightLast,
     guideKrw: EXTRA_CHARGES.englishGuidePerDay.toLocaleString('ko-KR'), // Step5 옵션·청구와 같은 값
     stariaPax: vehiclePassengerCap('staria_9'), // 손님 상한(7). 차 좌석 수(9)가 아니다
   });
@@ -282,7 +283,7 @@ export function CharterSeoInfo({ language, t }: { language: string; t: Translati
         <div>
           <h2 className="charter-funnel-service-heading mb-3 text-base font-bold text-white sm:text-lg">{c.pricingTitle}</h2>
           <ul className="space-y-1.5 pl-4" style={{ listStyleType: 'disc' }}>
-            {c.pricing({ icnSeoulPrice, nightPct, usdRate: CHARTER_USD_FIX_RATE }).map((s) => <li key={s}>{s}</li>)}
+            {c.pricing({ icnSeoulPrice, nightPct, nightFrom, nightLast, usdRate: CHARTER_USD_FIX_RATE }).map((s) => <li key={s}>{s}</li>)}
           </ul>
         </div>
 

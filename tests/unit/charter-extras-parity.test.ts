@@ -132,8 +132,8 @@ describe('🔴 야간할증 = 차량 운임만 (2026-12-15 운영자) — 서버
       expect(calc(99_999, { night: true }).surchargeKRW).toBe(20_000); // 19,999.8 → 반올림
     });
   }
-  it('front: 픽업시각 경계 17:59/18:00/05:59/06:00 — stale night flag 를 시각이 이긴다', () => {
-    for (const [time, isNight] of [['17:59', false], ['18:00', true], ['05:59', true], ['06:00', false]] as const) {
+  it('front: 픽업시각 경계 20:59/21:00/05:59/06:00 — stale night flag 를 시각이 이긴다', () => {
+    for (const [time, isNight] of [['20:59', false], ['21:00', true], ['05:59', true], ['06:00', false]] as const) {
       const r = frontExtras(CORE, 'staria_9', withDerivedNight({ ...ALL_OPTS, night: !isNight }, time));
       expect(r.surchargeKRW, time).toBe(isNight ? 24_960 : 0);
       expect(CORE + r.totalKRW, time).toBe(isNight ? 489_760 : 464_800);
@@ -197,10 +197,10 @@ describe('cart 경로(resolve-line-item) — 옵션 가산 회귀 가드', () =>
   });
 
   const BOOK = { productType: 'airport_seoul_central', passengers: 2, vehicle: 'staria_9' };
-  it('resolveLineItemKrw 픽업시각 경계 17:59/18:00/05:59/06:00 × 옵션 없음/전부 (stale night flag 무시)', () => {
+  it('resolveLineItemKrw 픽업시각 경계 20:59/21:00/05:59/06:00 × 옵션 없음/전부 (stale night flag 무시)', () => {
     const core = resolveLineItemKrw(spec, BOOK) as number;
     expect(core).toBeGreaterThan(0);
-    for (const [time, isNight] of [['17:59', false], ['18:00', true], ['05:59', true], ['06:00', false]] as const) {
+    for (const [time, isNight] of [['20:59', false], ['21:00', true], ['05:59', true], ['06:00', false]] as const) {
       const night = isNight ? nightOnCore(core) : 0;
       expect(resolveLineItemKrw(spec, { ...BOOK, pickupTime: time }), `${time} none`).toBe(core + night);
       expect(
@@ -211,14 +211,14 @@ describe('cart 경로(resolve-line-item) — 옵션 가산 회귀 가드', () =>
   });
   it('resolveLineItemKrw 가격 조정(priceModifierKrw)은 코어에 들어가 할증 기준액이 된다 — 옵션은 여전히 제외', () => {
     const core = (resolveLineItemKrw(spec, BOOK) as number) + 10_000;
-    const total = resolveLineItemKrw(spec, { ...BOOK, pickupTime: '18:00', options: ALL_OPTS }, { priceModifierKrw: 10_000 });
+    const total = resolveLineItemKrw(spec, { ...BOOK, pickupTime: '21:00', options: ALL_OPTS }, { priceModifierKrw: 10_000 });
     expect(total).toBe(core + ALL_FLAT + nightOnCore(core));
   });
   it('computeCartTotalKrw — 야간 전부옵션 + 주간 카시트 두 줄, 줄별·합계 모두 할증은 코어만', () => {
     const core = resolveLineItemKrw(spec, BOOK) as number;
     const r = computeCartTotalKrw(spec, [
-      { booking: { ...BOOK, pickupTime: '18:00', options: ALL_OPTS } },
-      { booking: { ...BOOK, pickupTime: '17:59', options: { childSeat: true, night: true } } },
+      { booking: { ...BOOK, pickupTime: '21:00', options: ALL_OPTS } },
+      { booking: { ...BOOK, pickupTime: '20:59', options: { childSeat: true, night: true } } },
     ]) as { ok: boolean; totalKRW: number; lines: Array<{ amountKRW: number }> };
     const lineNight = core + ALL_FLAT + nightOnCore(core);
     const lineDay = core + SEAT;
@@ -253,34 +253,34 @@ describe('여러 날 차터의 가이드 = 하루 300,000원 × 일수 (2026-12-
 });
 
 describe('deriveNightFromPickup — 야간 flag 서버 파생 (위조 우회 차단)', () => {
-  it('18:00~05:59 = 야간, 06:00~17:59 = 주간 (프론트 Step5 파생 규칙과 동일)', () => {
-    expect(deriveNightFromPickup('18:00')).toBe(true);
-    expect(deriveNightFromPickup('23:30')).toBe(true);
-    expect(deriveNightFromPickup('05:59')).toBe(true);
-    expect(deriveNightFromPickup('00:10')).toBe(true);
-    expect(deriveNightFromPickup('06:00')).toBe(false);
-    expect(deriveNightFromPickup('09:00')).toBe(false);
-    expect(deriveNightFromPickup('17:59')).toBe(false);
+  it('21:00~05:59 = 야간, 06:00~20:59 = 주간 (프론트 Step5 파생 규칙과 동일)', () => {
+    expect(deriveNightFromPickup('21:00', spec)).toBe(true);
+    expect(deriveNightFromPickup('23:30', spec)).toBe(true);
+    expect(deriveNightFromPickup('05:59', spec)).toBe(true);
+    expect(deriveNightFromPickup('00:10', spec)).toBe(true);
+    expect(deriveNightFromPickup('06:00', spec)).toBe(false);
+    expect(deriveNightFromPickup('09:00', spec)).toBe(false);
+    expect(deriveNightFromPickup('20:59', spec)).toBe(false);
   });
   it('유효하지 않은 시각 → null (판정 불가 시 클라 flag 사용)', () => {
-    expect(deriveNightFromPickup('')).toBe(null);
-    expect(deriveNightFromPickup('25:00')).toBe(null);
-    expect(deriveNightFromPickup(undefined)).toBe(null);
+    expect(deriveNightFromPickup('', spec)).toBe(null);
+    expect(deriveNightFromPickup('25:00', spec)).toBe(null);
+    expect(deriveNightFromPickup(undefined, spec)).toBe(null);
   });
 });
 
 describe('withDerivedNight(front) ↔ 서버 pickupTime override 동형 — 결제패널 시간 edit 회귀 가드', () => {
-  it('stale night flag 를 pickupTime 이 이긴다 (09:00 선택 후 19:00 수정 시나리오)', async () => {
+  it('stale night flag 를 pickupTime 이 이긴다 (09:00 선택 후 22:00 수정 시나리오)', async () => {
     const { withDerivedNight, deriveNightFromPickup: frontDerive } = await import('../../src/lib/charterExtras');
-    // 표시측: night:false 로 남은 stale options + 19:00 → night true 로 재파생
-    expect(withDerivedNight({ night: false }, '19:00')).toEqual({ night: true });
+    // 표시측: night:false 로 남은 stale options + 22:00 → night true 로 재파생
+    expect(withDerivedNight({ night: false }, '22:00')).toEqual({ night: true });
     // 역방향: night:true stale + 10:00 → false
     expect(withDerivedNight({ night: true, childSeat: true }, '10:00')).toEqual({ night: false, childSeat: true });
     // 시각 무효 → 클라 flag 유지 (서버 deriveNightFromPickup null 폴백과 동형)
     expect(withDerivedNight({ night: true }, '')).toEqual({ night: true });
     // 경계값이 서버 파생과 1:1
-    for (const t of ['18:00', '17:59', '06:00', '05:59', '00:00', '23:59']) {
-      expect(frontDerive(t), t).toBe(deriveNightFromPickup(t));
+    for (const t of ['21:00', '20:59', '06:00', '05:59', '00:00', '23:59']) {
+      expect(frontDerive(t), t).toBe(deriveNightFromPickup(t, spec));
     }
   });
 });

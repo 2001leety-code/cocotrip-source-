@@ -173,7 +173,7 @@ export function ReviewWriteModal({ targetType, targetId, onClose, onCreated, sur
         }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (data.ok) { // 서버 규격은 { ok, data }
         setSuccess(true);
         setTimeout(() => onCreated(), 2000);
       } else {

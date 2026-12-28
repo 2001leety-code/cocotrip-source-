@@ -45,7 +45,7 @@ describe('storage.rules — free_claims/', () => {
 
   it('올리기 막음, 관리자 다운로드는 그대로', () => {
     expect(block).toMatch(/allow write:\s*if false;/);
-    expect(block).toMatch(/allow read:\s*if request\.auth != null\s*&& request\.auth\.token\.email == '2001leety@gmail\.com';/);
+    expect(block).toMatch(/allow read:\s*if isAdmin\(\);/);
   });
 });
 
