@@ -10,6 +10,8 @@
  * 이 파일은 결과를 이스케이프하지 않는다 — HTML 에 넣는 쪽이 escapeHtml 을 부른다.
  */
 
+import { bookedSwap } from './closed-days.js';
+
 const LANGS = ['ko', 'en', 'ja', 'zh'];
 const n = (ko, en, ja, zh) => ({ ko, en, ja, zh });
 
@@ -40,6 +42,7 @@ const PRODUCTS = {
   charter_gyeongju_busan: n('부산 출발 경주 투어 (1일)', 'Gyeongju Day Tour from Busan', '釜山発 慶州ツアー（1日）', '釜山出发 庆州一日游'),
   charter_suwon: n('수원화성·한국민속촌 투어 (1일)', 'Suwon Hwaseong & Korean Folk Village Tour', '水原華城・韓国民俗村 ツアー（1日）', '水原华城·韩国民俗村一日游'),
   charter_winter_snow: n('겨울 눈썰매·별빛정원 투어 (1일)', 'Winter Snow Park & Starlight Garden Tour', '冬の雪遊び・星明かり庭園ツアー（1日）', '冬季玩雪·星光庭园一日游'),
+  charter_majang: n('마장호수 출렁다리·오두산 투어 (1일)', 'Majang Lake Bridge & North Korea View Tour', '馬場湖吊り橋・烏頭山 ツアー（1日）', '马场湖吊桥·乌头山一日游'),
   kpop_shuttle_oneway: n('K-pop 셔틀 (편도)', 'K-pop Shuttle (One-way)', 'K-popシャトル(片道)', 'K-pop班车 (单程)'),
   kpop_shuttle_roundtrip: n('K-pop 셔틀 (왕복)', 'K-pop Shuttle (Round-trip)', 'K-popシャトル(往復)', 'K-pop班车 (往返)'),
   concert_van_return: n('공연 전용 밴 (공연 뒤 귀가)', 'Concert Private Van (Return after the show)', 'コンサート貸切バン（帰りのみ）', '演唱会专车（散场返程）'),
@@ -82,6 +85,7 @@ const TOURS_BY_EN_TITLE = {
   'Gyeongju Day Tour from Busan': t('charter_gyeongju_busan', PRODUCTS.charter_gyeongju_busan),
   'Suwon Hwaseong & Korean Folk Village Tour': t('charter_suwon', PRODUCTS.charter_suwon),
   'Winter Snow Park & Starlight Garden Tour': t('charter_winter_snow', PRODUCTS.charter_winter_snow),
+  'Majang Lake Bridge & North Korea View Tour': t('charter_majang', PRODUCTS.charter_majang),
   'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)': t(null, n('한국 멀티시티 3일 2박 (서울·경주·부산)', 'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)', '韓国マルチシティ 3日2泊（ソウル・慶州・釜山）', '韩国多城市三天两夜（首尔·庆州·釜山）')),
 };
 
@@ -108,6 +112,12 @@ function tourFromMemo(memo, code) {
  * @returns {string} 이스케이프 안 된 글자
  */
 export function customerServiceLabel(booking, language = 'en') {
+  const name = serviceName(booking, language);
+  const swap = bookedSwap(booking); // tourDate 와 courseSwapAgreed(손님 동의 기록)를 넘긴 곳만
+  return swap ? `${name} · ${swap.label[pickLang(language)]}` : name;
+}
+
+function serviceName(booking, language) {
   const lang = pickLang(language);
   const b = booking || {};
   // 글자만 받는다 — 배열·객체(꾸민 예약 칸)를 String() 으로 풀어 메일·AI 로 내보내지 않는다.

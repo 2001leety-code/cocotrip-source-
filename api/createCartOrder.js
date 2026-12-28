@@ -19,7 +19,7 @@ import { MEETING_POINT_TIME } from './_shared/booking-details.js';
 import { checkSharedTourDate, isSharedTourProduct } from './_shared/shared-tour.js';
 import { isOldNamiCartLine, oldNamiCartText } from './_shared/old-nami-page.js';
 import { stopsNotPriced, stopsReaddText } from './_shared/multiday-stops.js';
-import { isClosedDay } from './_shared/closed-days.js';
+import { agreedSwap, isClosedDay } from './_shared/closed-days.js';
 import { blockedTripStart } from './_shared/day-blocks.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
 import { cartPriceChanged, storedLineUSD, REFRESH_FOR_NEW_PRICE } from './_shared/cart-price-check.js';
@@ -156,7 +156,8 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify({ ..._err(stopsReaddText(body.language), 'PRICE_CHANGED'), itemIndex: stopsIndex }));
     }
     // 핵심 코스가 쉬는 날은 팔지 않는다 — 단건(createPaypalOrder)과 같은 표.
-    const closedIndex = computed.lines.findIndex((l) => isClosedDay(l.productType, l.booking.dateStart) || isClosedDay(l.productType, l.booking.bookingDate));
+    const notAgreed = (l, day) => isClosedDay(l.productType, day, { swapAgreed: !!agreedSwap(l.productType, day, l.booking.courseSwap) });
+    const closedIndex = computed.lines.findIndex((l) => notAgreed(l, l.booking.dateStart) || notAgreed(l, l.booking.bookingDate));
     if (closedIndex >= 0) {
       res.writeHead(410, JSON_CORS);
       return res.end(JSON.stringify({ ..._err('This tour does not run on that date. Please pick another day.', 'DATE_CLOSED'), itemIndex: closedIndex }));

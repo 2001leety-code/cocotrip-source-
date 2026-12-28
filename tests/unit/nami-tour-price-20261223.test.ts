@@ -135,7 +135,7 @@ describe('다른 상품은 그대로', () => {
       expect(resolveKrwAmount(spec, product, 2, 1), product).toBe(krw);
       expect(resolveInquiryQuoteByTourKey(key, spec), key).toMatchObject({ ok: true, amountKRW: krw, hours });
     }
-    expect(Object.keys(CHARTER_MAP)).toHaveLength(19); // 투어 상세에서만 파는 코스 4개 포함
+    expect(Object.keys(CHARTER_MAP)).toHaveLength(20); // 투어 상세에서만 파는 코스 5개 포함(마장호수는 아직 안 팜)
   });
   it('공항 이동과 콤보', () => {
     const before: Record<string, number> = {

@@ -222,6 +222,7 @@ export default async function handler(req, res) {
     let _snapUsdRate = null;
     let _snapEstimateConsent = null;
     let _snapSlotBooking = null;
+    let _snapSwapAgreed = null; // 오두산이 쉬는 날 손님이 동의한 다른 길 {id, date}. 주문 때 서버가 확인한 값만(요청 본문은 안 본다)
     let _snapStartTime = ''; // 주문 때 정해진 시작 시각(슬롯 = 투어 문서, 그 밖 = 손님이 고른 시각)
     let _snapRecoveryDigest = null;
     let _snapOwnerUid = null;
@@ -285,6 +286,7 @@ export default async function handler(req, res) {
           // 🔴 F2: 슬롯 확정의 유일한 근거. 없으면 아래에서 confirm 을 포기한다(body 로 대체 금지).
           if (_s.slotBooking) _snapSlotBooking = _s.slotBooking;
           _snapStartTime = hhmm(_s.slotBooking && _s.slotBooking.startTime) || hhmm(_s.orderStartTime) || '';
+          if (_s.courseSwapAgreed) _snapSwapAgreed = _s.courseSwapAgreed;
           if (_s.recoveryDigest) _snapRecoveryDigest = _s.recoveryDigest;
           if (_s.createdAt) _snapCreatedAt = _s.createdAt;
           if (_s.ownerUid) _snapOwnerUid = _s.ownerUid;
@@ -995,6 +997,7 @@ export default async function handler(req, res) {
             paxCount: paxCount || 0, pickupLocation: pickupLocation || '', dropoffLocation: dropoffLocation || '',
             vehicleType: vehicleType || '', airport: airport || null,
             ...(_snapVan ? { concertVan: _snapVan.concertVan, pickupTime: _snapVan.pickupTime, customerPhone } : {}),
+            ...(_snapSwapAgreed ? { courseSwapAgreed: _snapSwapAgreed } : {}),
             // 🔴 F2: 운영자 해결 화면은 **결제된** 슬롯을 봐야 한다 — body 주장이 아니라 스냅샷 바인딩.
             tourId: (_snapSlot && _snapSlot.tourId) || null,
             tourSlotId: (_snapSlot && _snapSlot.slotId) || null,
@@ -1121,6 +1124,7 @@ export default async function handler(req, res) {
       ...(_snapVan ? { pickupTime: _snapVan.pickupTime, concertVan: _snapVan.concertVan } : {}),
       couponApplied: !!couponApplied,
       memo: memo || '',
+      ...(_snapSwapAgreed ? { courseSwapAgreed: _snapSwapAgreed } : {}),
       // 2026-06-30 트립닷컴식 예약정보 — 약관동의 메타. 결제 로직 무관, 추적용 보존 (SMS 본인인증 제거 운영자).
       termsAgreed: termsAgreed === true,
       termsAgreedAt: termsAgreedAt || '',

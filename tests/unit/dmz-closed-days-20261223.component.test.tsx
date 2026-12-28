@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS, accessNote, closedDayNote, isClosedDay } from '../../api/_shared/closed-days.js';
+import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS, accessNote, closedDayNote, courseSwap, isClosedDay } from '../../api/_shared/closed-days.js';
 import { composeChatReply, loadChatEntries } from '../../api/_shared/support-chat.js';
 import { checkAvailability, REASON_LABELS } from '../../src/data/tour-availability';
 import { TOURS } from '../../src/data/tours';
@@ -17,10 +17,10 @@ import type { WizardState } from '../../src/components/charter/types';
 
 void React;
 
-const state = vi.hoisted(() => ({ snapshots: 0 }));
+const state = vi.hoisted(() => ({ snapshots: 0, saved: {} as Record<string, unknown> }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
   initAdminDb: () => ({ collection: () => ({ doc: () => ({
-    set: async () => { state.snapshots += 1; },
+    set: async (data: Record<string, unknown>) => { state.snapshots += 1; state.saved = data; },
     get: async () => ({ exists: false, data: () => ({}) }),
   }) }) }),
 }));
@@ -93,6 +93,39 @@ describe('휴무표', () => {
   });
 });
 
+describe('오두산만 쉬는 날은 다른 길을 묻는다 (2026-12-28)', () => {
+  const SWAP = ['2027-01-04', '2027-05-10', '2027-05-04', '2027-07-20', '2027-02-10', '2027-12-28'];
+  const NO_SWAP = ['2026-12-28', '2027-03-08', '2027-06-14', '2027-05-03', '2027-05-05', '2027-01-01', '2027-02-08', '2027-01-18', '2027-01-19', '2027-05-06', '2028-01-10'];
+  it('묻지 않은 곳에서는 닫혀 있고, 동의하면 열린다', () => {
+    for (const iso of SWAP) {
+      expect(courseSwap('charter_dmz', iso)?.id, iso).toBe('majang');
+      expect(isClosedDay('charter_dmz', iso), iso).toBe(true);
+      expect(isClosedDay('charter_dmz', iso, { swapAgreed: true }), iso).toBe(false);
+      expect(checkAvailability('tour-dmz', iso), iso).toEqual({ available: true });
+    }
+    for (const iso of NO_SWAP) expect(courseSwap('charter_dmz', iso), iso).toBeNull();
+    expect(courseSwap('charter_seoul_city', '2027-01-04')).toBeNull();
+  });
+  it('서버는 그 길에 동의한 주문만 받는다', async () => {
+    for (const over of [{}, { courseSwap: 'other' }, { courseSwap: 'majang', dateStart: '2027-01-01' }]) {
+      expect((await post(createPaypalOrder, order('2027-01-04', over))).body.code).toBe('DATE_CLOSED');
+    }
+    expect((await post(createPaypalOrder, order('', { bookingDate: '2027-01-04' }))).body.code).toBe('DATE_CLOSED');
+    // 동의한 날짜와 길을 주문에 남긴다. 예약과 안내는 이 기록만 따른다. 물을 일이 없는 날은 보내도 안 남긴다.
+    expect((await post(createPaypalOrder, order('2027-01-04', { courseSwap: 'majang' }))).status).toBe(200);
+    expect(state.saved.courseSwapAgreed).toEqual({ id: 'majang', date: '2027-01-04' });
+    expect((await post(createPaypalOrder, order('2027-01-05', { courseSwap: 'majang' }))).status).toBe(200);
+    expect(state.saved).not.toHaveProperty('courseSwapAgreed');
+  });
+  it('공항+DMZ 묶음의 안내는 다른 길을 권하지 않고, 월요일에 쉰다고 말한다', () => {
+    const combo = closedDayNote('combo_airport_dmz')!;
+    for (const text of Object.values(combo)) expect(text).not.toMatch(/마장|Majang|馬場|马场/);
+    expect(combo.en).toContain('does not run on Mondays or the day after a holiday period that includes a Monday');
+    expect(isClosedDay('combo_airport_dmz', '2027-02-10')).toBe(true); // 설 연휴(월요일이 낌) 다음 날
+    expect(closedDayNote('charter_dmz')!.en).toContain('we offer Majang Lake instead');
+  });
+});
+
 describe('투어 화면', () => {
   it('안내문이 표의 글과 같은 것이다(4개 언어)', () => {
     const dmz = TOURS.find((t) => t.id === 'tour-dmz');
@@ -124,7 +157,13 @@ describe('서버', () => {
   });
   it('장바구니도 같은 표로 거절하고 어느 항목인지 알려 준다', async () => {
     vi.stubEnv('FEATURE_CART', 'true');
-    const item = (productType: string, dateStart: string) => ({ booking: { productType, passengers: 2, durationDays: 1, vehicle: 'staria', dateStart, pickupTime: '09:00' } });
+    const item = (productType: string, dateStart: string, more = {}) => ({ booking: { productType, passengers: 2, durationDays: 1, vehicle: 'staria', dateStart, pickupTime: '09:00', ...more } });
+    // 오두산만 쉬는 날(2027-01-04 월요일)은 다른 길에 동의한 줄만 지나간다
+    for (const courseSwap of [undefined, 'other']) {
+      expect(await post(createCartOrder, { items: [item('charter_dmz', '2027-01-04', { courseSwap })] })).toMatchObject({ status: 410, body: { code: 'DATE_CLOSED', itemIndex: 0 } });
+    }
+    expect((await post(createCartOrder, { items: [item('charter_dmz', '2027-01-04', { courseSwap: 'majang' })] })).body.code).not.toBe('DATE_CLOSED');
+    vi.mocked(global.fetch).mockClear();
     const out = await post(createCartOrder, { items: [item('charter_seoul_city', '2026-12-28'), item('charter_dmz', '2026-12-28')] });
     expect(out).toMatchObject({ status: 410, body: { code: 'DATE_CLOSED', itemIndex: 1 } });
     expect(global.fetch).not.toHaveBeenCalled();
@@ -162,6 +201,15 @@ describe('차터 5단계', () => {
     calm();
     pick('');
     calm();
+  });
+  it('오두산만 쉬는 날을 고르면 마장호수 길로 예약하는 투어 페이지를 알려 주고, 아주 쉬는 날에는 없다', () => {
+    const { container } = render(<Harness language="en" destinationKey="dmz" />);
+    const pick = (value: string) => fireEvent.change(container.querySelector('input[type="date"]')!, { target: { value } });
+    pick('2027-01-04');
+    expect(screen.getByTestId('charter-swap-tour-link')).toHaveAttribute('href', '/tours/dmz-paju-tour');
+    expect(TOURS.some((tour) => tour.slug === 'dmz-paju-tour')).toBe(true);
+    pick('2027-02-08');
+    expect(screen.queryByTestId('charter-swap-tour-link')).toBeNull();
   });
   it('휴무 규칙이 없는 목적지에는 안내가 없다', () => {
     render(<Harness language="en" destinationKey="seoul-city" />);

@@ -57,6 +57,9 @@ export default function AdminPlans() {
   /** 찾기의 차례. 먼저 부른 것이 늦게 와서 나중에 찾은 손님의 플랜을 덮지 않게 한다. */
   const turn = useRef(0);
   const [plans, setPlans] = useState<PlanSummary[]>([]);
+  /** 지금 목록을 찾은 이메일. 칸에 새로 쓰는 글을 제목으로 쓰면 앞 손님의 목록이 다른 손님 것처럼 보인다. */
+  const [foundFor, setFoundFor] = useState('');
+  const [notFound, setNotFound] = useState('');
   const [selectedPlan, setSelectedPlan] = useState<PlanDetail | null>(null);
   const [creditDelta, setCreditDelta] = useState<number>(1);
   const [adjusting, setAdjusting] = useState(false);
@@ -74,6 +77,7 @@ export default function AdminPlans() {
     const confirmMsg = `이 플랜을 정말 삭제할까요?\n\n제목: ${title}\nplanId: ${selectedPlan.planId}\n사용자: ${selectedPlan.userEmail || '-'}\n\n${copyLine}`;
     if (!confirm(confirmMsg)) return;
     setDeleting(true);
+    const mine = turn.current;
     try {
       const idToken = await user.getIdToken();
       const res = await fetch('/api/admin-plan-lookup', {
@@ -87,7 +91,7 @@ export default function AdminPlans() {
       const copied = json.data?.backedUpTo === 'admin_delete_audit';
       if (noCopy && copied) toast.error(`삭제는 됐지만 사본이 남았어요 — Firebase 콘솔 admin_delete_audit 에서 planId ${selectedPlan.planId} 문서를 지우세요`);
       else toast.success(copied ? '삭제 완료 — 사본: admin_delete_audit(30일)' : '삭제 완료 — 사본 없음');
-      setSelectedPlan(null);
+      if (mine === turn.current) setSelectedPlan(null); // 그사이 다른 손님을 찾았으면 그 화면을 닫지 않는다
       // search 결과에서도 제거
       setPlans((prev) => prev.filter((p) => p.planId !== selectedPlan.planId));
     } catch (err) {
@@ -100,22 +104,23 @@ export default function AdminPlans() {
   const handleSearchByEmail = async () => {
     if (!user || !searchEmail.trim()) return;
     const mine = turn.current += 1;
+    const email = searchEmail.trim();
     setSearchLoading(true);
     setSelectedPlan(null);
+    setPlans([]); setNotFound(''); // 못 찾거나 못 읽으면 앞 손님의 목록이 남아 그 플랜을 열게 된다
     try {
       const idToken = await user.getIdToken();
-      const res = await fetch(`/api/admin-plan-lookup?email=${encodeURIComponent(searchEmail.trim())}`, {
+      const res = await fetch(`/api/admin-plan-lookup?email=${encodeURIComponent(email)}`, {
         headers: { Authorization: `Bearer ${idToken}` },
       });
       const json = await res.json();
       if (mine !== turn.current) return;
       if (!json.ok) throw new Error(json.error || 'Search failed');
       setPlans(json.data.plans || []);
-      if ((json.data.plans || []).length === 0) {
-        toast.info('해당 이메일의 플랜 없음');
-      }
+      setFoundFor(email);
+      if ((json.data.plans || []).length === 0) setNotFound(`${email} 손님의 플랜이 없습니다. 이메일을 다시 확인해 주세요.`);
     } catch (err) {
-      if (mine === turn.current) toast.error('검색 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+      if (mine === turn.current) setNotFound(`${email} 손님의 플랜을 읽지 못했습니다. 없다는 뜻이 아닙니다. 다시 검색해 주세요. (${adminErrorText(err)})`);
     } finally {
       if (mine === turn.current) setSearchLoading(false);
     }
@@ -125,6 +130,7 @@ export default function AdminPlans() {
     if (!user) return;
     const mine = turn.current += 1;
     setSelectedPlan(null); // 못 찾으면 앞 손님의 플랜과 고치는 단추가 남아, 다른 손님의 횟수를 고치게 된다
+    setNotFound('');
     setSearchLoading(true);
     try {
       const idToken = await user.getIdToken();
@@ -157,6 +163,7 @@ export default function AdminPlans() {
     if (!user || !selectedPlan || !creditDelta) return;
     if (!confirm(`revisionCredits 를 ${creditDelta > 0 ? '+' : ''}${creditDelta} 조정합니다. 진행할까요?`)) return;
     setAdjusting(true);
+    const mine = turn.current;
     try {
       const idToken = await user.getIdToken();
       const res = await fetch('/api/admin-plan-lookup', {
@@ -170,8 +177,8 @@ export default function AdminPlans() {
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || 'Adjust failed');
       toast.success(`credits ${creditDelta > 0 ? '+' : ''}${creditDelta} 적용됨 (현재 ${json.data.revisionCredits})`);
-      // 상세 재조회
-      void handleSelectPlan(selectedPlan.planId);
+      // 상세 재조회. 답을 기다리는 사이 다른 손님을 찾았으면 앞 손님의 플랜을 다시 열지 않는다.
+      if (mine === turn.current) void handleSelectPlan(selectedPlan.planId);
     } catch (err) {
       toast.error('조정 실패: ' + (err instanceof Error ? err.message : 'unknown'));
     } finally {
@@ -266,11 +273,13 @@ export default function AdminPlans() {
           </div>
         </div>
 
+        {notFound && <p role="alert" className="text-sm leading-6 text-amber-200 [overflow-wrap:anywhere]">{notFound}</p>}
+
         {/* 플랜 목록 (이메일 검색 결과) */}
         {plans.length > 0 && !selectedPlan && (
           <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] overflow-hidden">
             <div className="p-4 border-b border-white/[0.08]">
-              <h2 className="text-sm font-bold text-white">{searchEmail} — {plans.length}개 플랜</h2>
+              <h2 className="text-sm font-bold text-white">{foundFor} — {plans.length}개 플랜</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm admin-phone-cards">

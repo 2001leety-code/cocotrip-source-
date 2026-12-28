@@ -462,68 +462,6 @@
     "subtitle": "실제 동선·가격·로컬 추천 — 코코트립 여행 블로그",
     "viewAll": "전체 글 보기"
   },
-  "booking": {
-    "error": {
-      "googleLoginFailed": "구글 로그인에 실패했습니다.",
-      "checkingAuthState": "로그인 상태를 확인하는 중입니다. 잠시만 기다려주세요.",
-      "requireGoogleLogin": "구글 로그인 후 예약을 진행해주세요.",
-      "selectTour": "투어를 선택해주세요.",
-      "reservationFailed": "예약 처리에 실패했습니다.",
-      "noToursAvailable": "등록된 상품이 없습니다."
-    },
-    "validation": {
-      "nameRequired": "이름을 입력해주세요.",
-      "emailRequired": "이메일을 입력해주세요.",
-      "phoneRequired": "연락처를 입력해주세요.",
-      "locationRequired": "로케이션을 입력해주세요.",
-      "date": "투어 날짜를 선택해주세요.",
-      "failed": "예약 요청 전송에 실패했습니다. 다시 시도해주세요."
-    },
-    "auth": {
-      "heading": "로그인 후 예약하기",
-      "subtitle": "소셜 로그인 후 예약을 진행할 수 있습니다.",
-      "signingIn": "로그인 중...",
-      "startGoogle": "구글로 시작하기"
-    },
-    "loading": {
-      "tours": "로딩 중...",
-      "toursDetail": "투어를 로딩 중입니다..."
-    },
-    "tour": {
-      "priceLabel": "가격:",
-      "seatsLabel": "잔여석:"
-    },
-    "successAutoClosing": "자동으로 닫힙니다...",
-    "title": "여행 예약",
-    "subtitle": "아래 정보를 입력하여 예약 요청을 보내주세요. 확인 후 신속하게 연락드리겠습니다.",
-    "tourType": "투어 타입",
-    "tourTypes": {
-      "private": "프라이빗 투어",
-      "group": "그룹 투어",
-      "pickup": "공항 픽업"
-    },
-    "people": "인원",
-    "date": "날짜 선택",
-    "pickDate": "날짜를 선택하세요",
-    "location": "로케이션",
-    "locationPlaceholder": "예: 서울, 인천공항",
-    "form": {
-      "name": "이름",
-      "phone": "연락처",
-      "email": "이메일 주소",
-      "notes": "추가 요청사항",
-      "notesPlaceholder": "캐리어 숫자 / (공항 픽업 시) 항공편명을 적어주세요"
-    },
-    "buttons": {
-      "submit": "예약 요청",
-      "submitting": "전송 중..."
-    },
-    "success": {
-      "title": "감사합니다!",
-      "message": "예약 요청이 접수되었습니다. 곧 연락드리겠습니다.",
-      "newBooking": "새 예약하기"
-    }
-  },
   "planner": {
     "aiIssuanceTitle": "일정 완료 확인이 필요합니다",
     "aiIssuanceBody": "이 브라우저에 이전 AI 일정의 완료 미확인 기록이 있어 새 AI 구매를 잠시 제한합니다. 다른 기기에서 다시 결제하지 말고, 기존 일정을 확인하거나 주문 번호와 함께 문의해 주세요.",
@@ -2017,6 +1955,7 @@
       "charter_seoraksan": "설악산·속초 투어 (1일)",
       "charter_gyeongju_busan": "부산 출발 경주 투어 (1일)",
       "charter_suwon": "수원화성·한국민속촌 투어 (1일)",
+      "charter_majang": "마장호수 출렁다리·오두산 투어 (1일)",
       "charter_winter_snow": "겨울 눈썰매·별빛정원 투어 (1일)",
       "kpop_shuttle_oneway": "K-pop 셔틀 (편도)",
       "kpop_shuttle_roundtrip": "K-pop 셔틀 (왕복)",

@@ -10,6 +10,7 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../src/i18n/locales/en.json';
+import { courseSwap } from '../../api/_shared/closed-days.js';
 
 void React;
 
@@ -60,6 +61,27 @@ describe('BookingDateChangeModal', () => {
     fireEvent.change(dateInput(), { target: { value: NEW } });
     expect(submitBtn().disabled).toBe(false);
     expect(screen.getByText(copy.bdcNotePolicy)).toBeTruthy();
+  });
+
+  it('a day when Odusan is closed: asks about the other route, sends the answer, and asks again after another date', async () => {
+    const days = Array.from({ length: 360 }, (_, i) => kstDatePlusDays(i + 1)).filter((d) => d !== CURRENT && courseSwap('charter_dmz', d));
+    authFetchMock.mockResolvedValue(reply(200, { ok: true, data: { tourDate: days[1], emailSent: true } }));
+    const { onSaved } = renderModal({ kind: 'member' }, { productType: 'charter_dmz' });
+    const yes = () => screen.getByRole('button', { name: /Yes, this route works/ });
+    fireEvent.change(dateInput(), { target: { value: days[0] } });
+    expect(submitBtn().disabled).toBe(true);
+    fireEvent.click(yes());
+    expect(submitBtn().disabled).toBe(false);
+    fireEvent.change(dateInput(), { target: { value: days[1] } });
+    expect(submitBtn().disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another day' }));
+    expect(dateInput().value).toBe('');
+    expect(screen.queryByTestId('tour-course-swap')).toBeNull();
+    fireEvent.change(dateInput(), { target: { value: days[1] } });
+    fireEvent.click(yes());
+    fireEvent.click(submitBtn());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(JSON.parse(authFetchMock.mock.calls[0][1].body)).toMatchObject({ changes: { tourDate: days[1] }, courseSwap: 'majang' });
   });
 
   it('shared tour date closed by the server → says why, in the guest language', async () => {

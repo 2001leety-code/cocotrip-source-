@@ -456,6 +456,13 @@ describe('🔴 refundStartTime — 결제 확정 때 예약 문서에 남는 시
     else expect(doc).not.toHaveProperty('pickupTime');
   });
 
+  it('다른 길 동의는 주문 스냅샷의 기록만 예약에 남는다 — 확정 요청이 적어 보낸 것은 안 믿는다', async () => {
+    const agreed = { id: 'majang', date: '2027-01-04' };
+    const dmz = { productType: 'charter_dmz', dateStart: '2027-01-04' };
+    expect((await bookingAfter({ paxCount: 2 }, snapshotDoc({ ...dmz, courseSwapAgreed: agreed }))).courseSwapAgreed).toEqual(agreed);
+    expect(await bookingAfter({ paxCount: 2, courseSwap: 'majang', courseSwapAgreed: agreed }, snapshotDoc(dmz))).not.toHaveProperty('courseSwapAgreed');
+  });
+
   it('확정 요청의 일정이 주문 때와 달라도 세는 시각과 보이는 시각은 주문 값 하나', async () => {
     const doc = await bookingAfter({ paxCount: 2, itineraryData: { wizard: { pickupTime: '23:55' } } }, snapshotDoc({ orderStartTime: '18:00' }));
     expect(doc).toMatchObject({ refundStartTime: '18:00', pickupTime: '18:00' });

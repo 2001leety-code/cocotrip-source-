@@ -32,7 +32,7 @@ const draft = (customerText: string, raw: string, channel = 'whatsapp') => compo
 const pick = (status: string, ids: string, lang = 'en') => `CHECK | status=${status} | lang=${lang} | entries=${ids}`;
 
 // "January to March" and "April to October" are written with digits in ko, ja and zh
-const MONTHS: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-14': [3, 10], 'TOUR-30': [11], 'TOUR-43': [3, 10], 'INFO-10': [12], 'INFO-16': [4, 5, 6, 7, 8, 9, 11, 12], 'INFO-17': [9], 'INFO-22': [3] };
+const MONTHS: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-8': [3, 6, 9, 12], 'TOUR-9': [3, 6, 9, 12], 'TOUR-14': [3, 10], 'TOUR-30': [11], 'TOUR-43': [3, 10], 'INFO-10': [12], 'INFO-16': [4, 5, 6, 7, 8, 9, 11, 12], 'INFO-17': [9], 'INFO-22': [3] };
 
 describe('manual content', () => {
   it('has unique ids, a known topic, four languages and a source for every entry, and no entry drops out', () => {
@@ -108,7 +108,7 @@ describe('manual content', () => {
       'CHAR-7': { en: ['charter', 'Hotels, meals and entrance fees are not included'], ko: ['차터', '호텔, 식사, 입장료는 포함되지 않습니다'], ja: ['チャーター', 'ホテル、お食事、入場料は含まれません'], zh: ['包车', '不含酒店、餐食和门票'] },
       'CAR-9': { en: ['our team', 'travel insurance is not included'], ko: ['담당자', '여행자 보험은 포함되지 않습니다'], ja: ['担当者', '旅行保険は含まれません'], zh: ['工作人员', '不含个人旅行保险'] },
       'SHOW-4': { en: ['deadline for a new booking stays the same'], ko: ['새 예약의 마감은 그대로'], ja: ['新しいご予約の締め切りは変わりません'], zh: ['新预订的截止时间不变'] },
-      'TOUR-8': { en: ['On Mondays', 'pick another day'], ko: ['월요일', '다른 날'], ja: ['月曜日', '別の日'], zh: ['周一', '其他日期'] },
+      'TOUR-8': { en: ['Mondays in March, June, September and December', 'On other Mondays', 'if you agree'], ko: ['3·6·9·12월 월요일에는 쉽니다', '다른 월요일', '동의하시면'], ja: ['3・6・9・12月の月曜日は休み', 'そのほかの月曜日', 'ご同意'], zh: ['3、6、9、12月的周一休息', '其他周一', '同意'] },
       'TOUR-2': { en: ['Day tour prices', 'ferry'], ko: ['당일 투어', '배표'], ja: ['日帰りツアー', '船'], zh: ['一日游', '船票'] },
     };
     for (const [id, languages] of Object.entries(words)) for (const lang of LANGUAGES) {

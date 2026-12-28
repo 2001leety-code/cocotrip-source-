@@ -3,6 +3,7 @@ import { bookingVehicleFromSnapshot, isCharterExtrasProduct } from './charter-ex
 import { hhmm } from './pickup-time.js';
 import { cleanPickupText } from './booking-contact.js';
 import { cartAirportDetails } from './cart-ride-details.js';
+import { agreedSwap } from './closed-days.js';
 
 /**
  * 새 주문은 저장한 라인 USD를 사용한다. 이전 주문은 확정된 부모 USD를 원화 비율로
@@ -82,6 +83,9 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
     // 2026-12-16: 공항 짐·터미널 — 받은 객체를 펼치지 않고 airport_ 짐(터미널은 ICN 만)·유효 값만 새로 만든다.
     const airport = cartAirportDetails(line.productType, pickupLocation, b.airport);
 
+    // 오두산이 쉬는 날 손님이 동의한 다른 길 — 주문 때 서버가 확인하고 얼린 줄에서만 읽는다(createCartOrder).
+    const courseSwapAgreed = agreedSwap(line.productType, b.dateStart, b.courseSwap);
+
     // booking-processor 로 보낼 payload (capturePaypalOrder processorPayload 와 동형).
     const processorPayload = {
       orderID: childOrderID,
@@ -127,6 +131,7 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
       ...(airport ? { airport: structuredClone(airport) } : {}),
       vehicleType,
       memo: b.memo || '',
+      ...(courseSwapAgreed ? { courseSwapAgreed } : {}),
       ...(language ? { language } : {}),
     };
 

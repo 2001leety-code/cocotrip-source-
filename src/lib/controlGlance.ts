@@ -27,7 +27,8 @@ export interface DecideItem {
   together?: number;
 }
 
-export interface DayAmount { usd: number; count: number }
+/** unknown = 금액을 몰라 usd 에 못 넣은 예약 수 */
+export interface DayAmount { usd: number; count: number; unknown?: number }
 export interface MonthSales { month: string; today: number; days: number; daily: DayAmount[]; last: DayAmount[] }
 export interface GlanceLine { id: string; link: string; label: string; detail: string }
 export interface RetryLine { id: string; link: string; label: string; count: number; tried: number; limit: number }
@@ -151,19 +152,26 @@ export function decideText(item: DecideItem, nowMs: number): DecideText {
     : { title: '견적을 기다리는 문의', why: `${item.date ? `${day} 여행.` : ''}${guests} ${oldest}`.trim(), primary: '견적 보러 가기', to: item.link };
 }
 
-export interface SalesSummary { total: number; lastTotal: number; today: DayAmount; diffText: string; up: boolean; note: string }
+export interface SalesSummary { /** 이번 달에 금액을 몰라 뺀 예약 */ unknown: number; /** 이번 달 예약의 금액을 하나도 모른다 */ blank: boolean; total: number; lastTotal: number; today: DayAmount; diffText: string; up: boolean; note: string }
 
 export function salesSummary(sales: MonthSales): SalesSummary {
   const sum = (days: DayAmount[]) => days.reduce((all, day) => all + day.usd, 0);
+  const count = (days: DayAmount[], key: 'count' | 'unknown') => days.reduce((all, day) => all + (day[key] || 0), 0);
+  const before = sales.last.slice(0, sales.today);
+  const unknown = count(sales.daily, 'unknown');
+  /** 한쪽이라도 금액을 다 알지 못하면 늘었는지 줄었는지 말할 수 없다. */
+  const partly = unknown > 0 || count(before, 'unknown') > 0;
   const total = sum(sales.daily);
-  const diff = Math.round(total) - Math.round(sum(sales.last.slice(0, sales.today)));
+  const diff = Math.round(total) - Math.round(sum(before));
   return {
     total,
+    unknown,
+    blank: unknown > 0 && unknown >= count(sales.daily, 'count'),
     lastTotal: sum(sales.last),
     today: sales.daily[sales.daily.length - 1] || { usd: 0, count: 0 },
     up: diff > 0,
-    diffText: diff === 0 ? '' : `${diff > 0 ? '+' : '−'}${money(Math.abs(diff))}`,
-    note: diff !== 0 ? '지난달 이맘때보다' : total === 0 ? '지난달 이맘때도 없었어요' : '지난달 이맘때와 같아요',
+    diffText: partly || diff === 0 ? '' : `${diff > 0 ? '+' : '−'}${money(Math.abs(diff))}`,
+    note: partly ? '지난달과는 비교 못 해요' : diff !== 0 ? '지난달 이맘때보다' : total === 0 ? '지난달 이맘때도 없었어요' : '지난달 이맘때와 같아요',
   };
 }
 

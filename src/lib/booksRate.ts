@@ -15,3 +15,26 @@ export function booksRateNote(rate: BooksRate, at?: string | null): string {
   const day = at ? new Date(at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' }) : '';
   return `원화는 1달러 ${rate.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}원으로 바꾼 참고 금액${day ? ` (${day}에 받은 실제 환율)` : ''}`;
 }
+
+/** 매출 한 칸. unknown = 금액을 몰라 usd 에 못 넣은 예약 수(api/_shared/booking-amount.js). 구버전 응답이면 없다. */
+export interface MoneyBucket { usd: number; count: number; unknown?: number }
+
+export const AMOUNT_UNKNOWN = '금액 모름';
+
+/** 예약은 있는데 금액을 아는 것이 하나도 없다. booking-amount.js 의 것과 같다(이 파일은 control-lib 묶음이라 밖의 것을 부르지 않는다). */
+const allUnknown = (bucket: MoneyBucket): boolean => Boolean(bucket.unknown && bucket.unknown >= bucket.count);
+
+/** 그 칸의 금액. 예약이 있는데 모두 금액을 모르면 0원이라고 하지 않는다. */
+export const bucketMoney = (bucket: MoneyBucket, format: (usd: number) => string): string => (allUnknown(bucket) ? AMOUNT_UNKNOWN : format(bucket.usd));
+
+/** 그 옆에 다는 원화 참고 금액. 모두 금액을 모르면 ₩0 이라고 하지 않고 비운다. */
+export const bucketWon = (bucket: MoneyBucket, rate: BooksRate): string => (rate && !allUnknown(bucket) ? booksWon(bucket.usd, rate) : '');
+
+/** "달러 금액 모름 1건 뺌". 뺀 것이 없으면 빈 글. 원화만 적힌 예약도 달러 합계에는 못 넣으므로 '달러' 라고 말한다. */
+export const leftOut = (unknown: number | undefined): string => (unknown ? `달러 ${AMOUNT_UNKNOWN} ${unknown}건 뺌` : '');
+
+/** 예약 한 건의 받은 돈을 원화 먼저로. 안 적혔으면 달러로, 둘 다 없으면 모른다고 말한다. 0원이라고 하지 않는다. */
+export function wonFirst(row: { amountKRW?: number | null; amountUSD?: number | string | null }): string {
+  if (row.amountKRW) return `₩${row.amountKRW.toLocaleString('ko-KR')}`;
+  return Number(row.amountUSD) > 0 ? `$${Number(row.amountUSD).toFixed(2)}` : AMOUNT_UNKNOWN;
+}

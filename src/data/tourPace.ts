@@ -21,6 +21,7 @@ export const TOUR_PACE: Record<string, TripPace> = {
   'tour-gyeongju-busan': 'balanced',     // 10h 유적 도보, 이동 짧음
   'tour-suwon-folk-village': 'relaxed',  // 9h 서울 근교, 한 곳에 오래 머묾
   'tour-winter-snow': 'active',          // 10h 눈썰매 4시간
+  'tour-majang-lake': 'relaxed',         // 8h 서울 근교, 세 곳
 };
 
 export const PACE_ORDER: TripPace[] = ['relaxed', 'balanced', 'active'];
