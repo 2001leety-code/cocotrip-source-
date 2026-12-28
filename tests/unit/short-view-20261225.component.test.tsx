@@ -106,6 +106,13 @@ describe('모든 예약', () => {
     vi.restoreAllMocks();
   });
 
+  it('목록의 줄은 내용보다 낮아지지 않는다: 낮아지면 다음 줄이 앞줄의 단추를 덮는다', () => {
+    render(<PagedRows label="목록" items={['가', '나']} rowHeight={78} keyOf={(item) => item} render={(item) => <button type="button">{item}</button>} empty="없음" />);
+    const row = screen.getByRole('button', { name: '가' }).closest('li') as HTMLElement;
+    expect(row.style.minHeight).toBe('78px');
+    expect((row.parentElement as HTMLElement).style.gridAutoRows).toBe('max-content');
+  });
+
   it('환불 단추는 창에서 누르고, 지금까지의 확인 창과 경고가 그대로 나온다. 누르기만 해서는 나가지 않는다', async () => {
     bookings([booking('A')]);
     show(<AdminAllBookings />);

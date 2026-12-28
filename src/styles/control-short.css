@@ -20,7 +20,9 @@
 .cs-paged { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
 .cs-pages { position: relative; display: flex; flex: 1 1 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .cs-pages::-webkit-scrollbar { display: none; }
-.cs-pages > ul { display: grid; flex: 0 0 100%; align-content: start; column-gap: 40px; scroll-snap-align: start; }
+/* 줄이 쪽보다 길면(겹친 배차) 그 쪽만 아래로 밀린다. 상자째 밀면 짧은 다음 쪽이 빈 화면으로 보인다. */
+.cs-pages > ul { display: grid; flex: 0 0 100%; align-content: start; column-gap: 40px; overflow-y: auto; scroll-snap-align: start; scrollbar-width: none; }
+.cs-pages > ul::-webkit-scrollbar { display: none; }
 .cs-pages li { min-width: 0; border-bottom: 1px solid rgb(244 239 231 / 0.1); }
 .cs-turn { display: flex; flex: none; align-items: center; justify-content: center; gap: 12px; font-size: 14px; font-weight: 600; color: var(--cg-soft); }
 .cs-turn button { display: grid; width: 56px; min-height: 44px; place-items: center; color: var(--cg-paper); }
