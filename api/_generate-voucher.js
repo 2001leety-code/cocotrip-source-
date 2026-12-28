@@ -24,7 +24,7 @@ import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { isCustomEstimateProduct } from './_shared/pricing.js';
 import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
-import { bookingPickupTime } from './_shared/pickup-time.js';
+import { bookingPickupTime, isTourWindowMemo } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
@@ -58,8 +58,8 @@ export function buildVoucherHtml(booking, qrDataUrl) {
   const tourDate = escapeHtml(booking.tourDate || '');
   // 2026-12-19: 저장 코드 대신 영어 이름. 'CUSTOM' 만 저장된 옛 예약은 픽업 줄을 안 그린다.
   const pickupLocation = escapeHtml(customerPickupLabel(booking.pickupLocation, 'en') || (booking.pickupLocation || isAirport ? '' : 'Hotel Lobby'));
-  // 2026-12-27: 나이트투어는 하차지를 받지 않는다 → 비면 'Destination -' 대신 줄을 뺀다. 편도 이동 등은 빈 값도 '-' 로 보인다(예전 그대로).
-  const dropoffLocation = escapeHtml(customerDropoffLabel(booking.dropoffLocation, 'en') || (meetAt ? '' : '-'));
+  // 2026-12-27: 나이트투어는(12-29: 투어 예약창 예약 모두) 하차지를 받지 않는다 → 비면 'Destination -' 대신 줄을 뺀다. 편도 이동 등은 빈 값도 '-' 로 보인다(예전 그대로).
+  const dropoffLocation = escapeHtml(customerDropoffLabel(booking.dropoffLocation, 'en') || (meetAt || isTourWindowMemo(booking.memo) ? '' : '-'));
   const paxCount = escapeHtml(booking.paxCount || 1);
   // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 없으면 'Staria' 를 채우지 않고 Vehicle 줄을 안 그린다.
   // 2026-12-13 (총괄): 맞춤 견적은 손님 쪽이 보낸 차종 글을 받는다 → 아는 차종(메일 _send-email.js KNOWN_VEHICLES 와 같은 목록)일 때만 줄을 그린다.
