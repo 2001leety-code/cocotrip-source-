@@ -63,6 +63,7 @@ export const INDEXABLE_ROUTES: readonly string[] = [
   '/tours/gyeongju-day-tour-from-busan',
   '/tours/suwon-folk-village-day-tour',
   '/tours/winter-snow-starlight-garden-tour',
+  '/tours/majang-lake-north-korea-view-tour',
   // 지역 (src/sections/Regions.tsx 의 id)
   '/region/seoul',
   '/region/chuncheon',

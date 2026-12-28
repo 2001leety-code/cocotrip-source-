@@ -5,10 +5,14 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import manifest from '../../src/data/galleryImages.json';
-import { TOURS } from '../../src/data/tours';
 import { gallerySrcSet } from '../../src/lib/galleryImage';
+
+// A tour that is not on sale yet (on_sale: false) keeps its photo copies ready, so count drafts too.
+vi.stubEnv('VITE_SHOW_DRAFT_TOURS', '1');
+const { TOURS } = await import('../../src/data/tours');
+vi.unstubAllEnvs();
 
 const publicRoot = resolve(__dirname, '../../public');
 const regionSource = readFileSync(resolve(__dirname, '../../src/pages/RegionDetail.tsx'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
