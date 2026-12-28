@@ -27,7 +27,8 @@ export interface DecideItem {
   together?: number;
 }
 
-export interface DayAmount { usd: number; count: number }
+/** unknown = 금액을 몰라 usd 에 못 넣은 예약 수 */
+export interface DayAmount { usd: number; count: number; unknown?: number }
 export interface MonthSales { month: string; today: number; days: number; daily: DayAmount[]; last: DayAmount[] }
 export interface GlanceLine { id: string; link: string; label: string; detail: string }
 export interface RetryLine { id: string; link: string; label: string; count: number; tried: number; limit: number }
@@ -151,7 +152,7 @@ export function decideText(item: DecideItem, nowMs: number): DecideText {
     : { title: '견적을 기다리는 문의', why: `${item.date ? `${day} 여행.` : ''}${guests} ${oldest}`.trim(), primary: '견적 보러 가기', to: item.link };
 }
 
-export interface SalesSummary { total: number; lastTotal: number; today: DayAmount; diffText: string; up: boolean; note: string }
+export interface SalesSummary { /** 이번 달에 금액을 몰라 뺀 예약 */ unknown: number; total: number; lastTotal: number; today: DayAmount; diffText: string; up: boolean; note: string }
 
 export function salesSummary(sales: MonthSales): SalesSummary {
   const sum = (days: DayAmount[]) => days.reduce((all, day) => all + day.usd, 0);
@@ -159,6 +160,7 @@ export function salesSummary(sales: MonthSales): SalesSummary {
   const diff = Math.round(total) - Math.round(sum(sales.last.slice(0, sales.today)));
   return {
     total,
+    unknown: sales.daily.reduce((all, day) => all + (day.unknown || 0), 0),
     lastTotal: sum(sales.last),
     today: sales.daily[sales.daily.length - 1] || { usd: 0, count: 0 },
     up: diff > 0,

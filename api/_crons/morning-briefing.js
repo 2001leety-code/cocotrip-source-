@@ -132,7 +132,7 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
   const yesterday = [];
   if (revenue.count > 0) {
     const month = trends.month.count > 0 ? ` · 이번달 ${fmtUsd(trends.month.usd)}(${trends.month.count}건)` : '';
-    yesterday.push(`💰 어제 매출 <b>${fmtUsd(revenue.usd)}</b> · ${revenue.count}건${krwNote(revenue.usd, rate)}${month}`);
+    yesterday.push(`💰 어제 매출 <b>${fmtUsd(revenue.usd)}</b> · ${revenue.count}건${revenue.unknown ? `(금액 모름 ${revenue.unknown}건 뺌)` : ''}${krwNote(revenue.usd, rate)}${month}`);
     yesterday.push(...Object.entries(byProduct).filter(([, v]) => v.count > 0).map(([k, v]) => `  · ${esc(k)} ${v.count}건 ${fmtUsd(v.usd)}`));
   }
   if (aiPlanner.paidCount > 0) yesterday.push(`🤖 AI 플래너 유료 <b>${aiPlanner.paidCount}건</b>`);

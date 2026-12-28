@@ -10,6 +10,7 @@
  */
 import { classifyProduct } from './adminSalesAggregate.js';
 import { isAdminBypassBooking, isAdminBypassOrderId, isOperatorTestEmail } from './admin-bypass-detector.js';
+import { addBooking } from './booking-amount.js';
 
 // AI 플래너 정책 수수료(USD). daily-report 와 동일 값. priceUSD(추정 여행가)와 다름 — 그건 매출 아님.
 export const AI_FEE_USD = 9.90;
@@ -66,14 +67,14 @@ function isRealRevenueBooking(b) {
 
 /** [startMs, endMs) 구간 실매출 합산 (재무 주간/월간 추세용). */
 function sumRevenue(bookingDocs, startMs, endMs) {
-  let usd = 0, count = 0;
+  const bucket = { usd: 0, count: 0 };
   for (const b of bookingDocs) {
     const ms = toMs(b.createdAt);
     if (ms == null || ms < startMs || ms >= endMs) continue;
     if (!isRealRevenueBooking(b)) continue;
-    usd += parseFloat(b.amountUSD) || 0; count++;
+    addBooking(bucket, b);
   }
-  return { usd: round2(usd), count };
+  return { ...bucket, usd: round2(bucket.usd) };
 }
 
 /** 🛠️ 운영 감시원 — error_log(telegram-throttle 적재) 어제 집계. createdAt = epoch ms. */
@@ -113,17 +114,16 @@ export function aggregateMorningBriefing({ bookingDocs = [], planDocs = [], user
   // 💰 재무 — 어제 매출(상품별) + 리뷰요청 발송 카운트(고객).
   const byProduct = {};
   for (const k of PRODUCT_BUCKETS) byProduct[k] = { usd: 0, count: 0 };
-  let revUsd = 0, revCount = 0, excludedBypass = 0, excludedCanceled = 0, reviewsSent = 0;
+  const revenue = { usd: 0, count: 0 };
+  let excludedBypass = 0, excludedCanceled = 0, reviewsSent = 0;
   for (const b of bookingDocs) {
     const rs = toMs(b.reviewRequestSent); // 배치 B 가 마크. 그 전엔 항상 0.
     if (rs != null && rs >= yStartMs && rs < todayStartMs) reviewsSent++;
     if (!inY(toMs(b.createdAt))) continue;
     if (isAdminBypassBooking(b) || isOperatorTestEmail(b.userEmail || b.payerEmail)) { excludedBypass++; continue; }
     if (String(b.status || '').toUpperCase() === 'CANCELED') { excludedCanceled++; continue; }
-    const amt = parseFloat(b.amountUSD) || 0;
-    revUsd += amt; revCount++;
-    const bucket = byProduct[classifyProduct(b.productType)] || byProduct['전세'];
-    bucket.usd += amt; bucket.count++;
+    addBooking(revenue, b);
+    addBooking(byProduct[classifyProduct(b.productType)] || byProduct['전세'], b);
   }
   for (const k of PRODUCT_BUCKETS) byProduct[k].usd = round2(byProduct[k].usd);
 
@@ -165,7 +165,7 @@ export function aggregateMorningBriefing({ bookingDocs = [], planDocs = [], user
 
   return {
     window: { yStartMs, todayStartMs, weekStartMs, monthStartMs },
-    revenue: { usd: round2(revUsd), count: revCount },
+    revenue: { ...revenue, usd: round2(revenue.usd) },
     trends,
     byProduct,
     aiPlanner: { paidCount: paidPlan, feeUsd: round2(paidPlan * AI_FEE_USD) },

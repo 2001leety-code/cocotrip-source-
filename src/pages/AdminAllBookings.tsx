@@ -50,7 +50,8 @@ export interface BookingItem {
   bookingRef: string;
   label: string;
   date: string;
-  amountKRW: number;
+  /** null = 원화 금액이 안 적혔다 */
+  amountKRW: number | null;
   priceUSD: number | string | null;
   status: string;
   detail: string;
@@ -120,9 +121,9 @@ function formatKRW(n: number): string {
   return `₩${(Number(n) || 0).toLocaleString('ko-KR')}`;
 }
 
-/** 서버는 원화 금액이 없는 PayPal·무드 예약도 0 으로 준다. 그것을 ₩0 이라고 말하지 않는다 (무료쿠폰 ₩0 은 pending 에만 있다). */
-function bookingKRW(b: { kind: string; amountKRW: number }): string {
-  return Number(b.amountKRW) || b.kind === 'pending' ? formatKRW(b.amountKRW) : '원화 금액 없음';
+/** 서버는 원화 금액이 없는 PayPal·무드 예약은 0, 계좌이체 예약은 null 로 준다. 그것을 ₩0 이라고 말하지 않는다 (무료쿠폰 ₩0 은 pending 에만 있다). */
+function bookingKRW(b: { kind: string; amountKRW: number | null }): string {
+  return b.amountKRW !== null && (Number(b.amountKRW) || b.kind === 'pending') ? formatKRW(b.amountKRW) : '원화 금액 없음';
 }
 
 /** 큰 글씨로 보일 금액과 곁들일 금액. PayPal 은 달러로 받는다. */
@@ -661,7 +662,7 @@ function DispatchCancelModal({
   const submitShort = async () => {
     if (!reason.trim()) return;
     let byHand = false;
-    const did = await act.run(async () => { const result = await ask(); byHand = result.ok && (result.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual-pending'; return byHand ? { ...result, keep: booking.amountKRW } : result; });
+    const did = await act.run(async () => { const result = await ask(); byHand = result.ok && (result.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual-pending'; return byHand ? { ...result, keep: booking.amountKRW ?? undefined } : result; });
     if (!did || !did.ok) return;
     setStamped(byHand ? 'byHand' : 'done');
     onDone(byHand ? 'byHand' : 'back');

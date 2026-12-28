@@ -36,6 +36,12 @@ export function needsRate(b: { tourPriceUSD: number; amountKRW?: number; capture
   return b.tourPriceUSD > 0 && !((b.amountKRW || 0) > 0) && !((b.capturedExchangeRate || 0) > 0);
 }
 
+/**
+ * 받은 돈이 원화로도 달러로도 안 적힌 예약(달력에서 손으로 넣은 예약). 0원에 판 것이 아니다 (2026-12-28).
+ * 매출을 모르면 순이익도 모르므로, 화면은 이런 예약을 네 합계에서 비용까지 함께 빼고 몇 건을 뺐는지 말한다.
+ */
+export const paidUnknown = (b: { paidUnknown?: boolean }): boolean => b.paidUnknown === true;
+
 /** enrichBooking 가 계산하는 건별 손익 파생값 (KRW). */
 export interface EnrichedFinancials {
   revenueKRW: number;       // 투어가 원화 환산 — capturedAmountKRW 우선, 없으면 round(USD × 유효환율)
