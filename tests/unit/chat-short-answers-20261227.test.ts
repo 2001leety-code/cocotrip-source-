@@ -164,3 +164,66 @@ describe('a person is asked for together with something that has its own words',
     expect(answer).toMatchObject({ reason: 'person', pause: true });
   });
 });
+
+describe('four small gaps of the PC check (2026-12-27, night)', () => {
+  it.each([['환불 언제 받아요?', REFUND_SHORT], ['환불은 언제 되나요?', REFUND_SHORT], ['환불 언제쯤 입금돼요?', REFUND_SHORT], ['예약일 변경은 무료인가요?', DATE_SHORT], ['투어일을 바꿀 수 있나요?', DATE_SHORT], ['예약 일자 변경 가능한가요?', DATE_SHORT]])('one more way to ask it: %s', (question, block) => {
+    expect(plainAnswer(question)).toEqual([block]);
+  });
+  // Until when and whether are other questions than when the money comes.
+  it.each(['환불 언제까지 되나요?', '환불 되나요?', '환불은 언제부터 안 되나요?', '예약 변경은 무료인가요?', '예약일이 언제인가요?', '예약일 변경 수수료는 얼마인가요?'])('no short answer: %s', question => {
+    expect(plainAnswer(question)).toBeNull();
+  });
+  it.each([
+    ['Our driver is late and there is a typhoon warning. What happens to our tour?', 'en'], ['태풍이 온다는데 기사님이 아직 안 오셨어요. 투어 하나요?', 'ko'],
+    ['台風なのにドライバーがまだ来ません。ツアーはありますか？', 'ja'], ['台风来了，司机还没到，行程还照常吗？', 'zh'],
+  ] as const)('a late driver and the weather in one message: the rule comes with its exceptions: %s', async (question, lang) => {
+    const { reply, reason } = await ask(question, 'none', { status: 'handoff', lang });
+    expect(reply).toContain(WHILE_WAITING[lang]);
+    expect(reason).toBe('now');
+  });
+  it.each(['눈 때문에 차 도착이 30분 늦어졌어요. 오늘 투어는 어떻게 되나요?', '비 때문에 기사님이 30분 늦으신대요. 오늘 투어 어떻게 하죠?', '비가 와서 차 도착이 늦어요. 투어 하나요?', '빙판길이라 기사님이 늦어요. 투어 하나요?', '눈이 쌓여서 기사님이 30분 늦는대요. 오늘 투어는 어떻게 되나요?', '비가 세차게 와서 기사님이 30분 늦으신대요. 오늘 투어 하나요?'])('snow, rain and ice too: %s', async question => {
+    expect((await ask(question, 'none', { status: 'handoff', lang: 'ko' })).korean).toContain('이 규칙으로 정하지 않으니');
+  });
+  it.each(['열차 도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '기차 도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '막차 도착이 늦어요. 오늘 투어 참석이 어려워요.', '열차가 30분 지연됐어요. 오늘 투어 참석이 어려워요.', '열차도착이 30분 지연됐어요. 오늘 투어 참석이 어려워요.'])('the train of the guest is not our car: %s', async question => {
+    const { korean } = await ask(question, 'none', { status: 'handoff', lang: 'ko' });
+    expect(korean).not.toContain('기사 연락처');
+    expect(korean).toContain('이 규칙으로 정하지 않으니');
+  });
+  it.each(['공항 픽업 환불금이 아직 들어오지 않았어요. 상담원 연결해 주세요.', '공항 픽업 확인 메일이 오지 않았어요. 상담원 연결해 주세요.', '차량 예약 문자가 아직 오지 않았어요. 상담원 연결해 주세요.'])('money or a mail that has not come is no driver: %s', async question => {
+    const answer = await ask(question, 'none', { status: 'handoff' });
+    expect(answer.reason).toBe('person');
+    expect(answer.korean).not.toContain('기사 연락처');
+  });
+  it('an answer that names our team tells our team, also when the model heard a greeting', async () => {
+    const answer = await ask('예약일을 옮길 수 있나요?', 'none', { status: 'hello', lang: 'ko' });
+    expect(answer.reply).toBe(DATE_SHORT.ko);
+    expect(answer).toMatchObject({ escalate: true, reason: 'change' });
+  });
+  it('a late driver alone keeps the short line', async () => {
+    expect((await ask('기사님이 아직 안 오셨어요', 'none', { status: 'handoff', lang: 'ko' })).reply).not.toContain(WHILE_WAITING.ko);
+  });
+  it.each(['차 도착 안 했어요. 상담원 연결해 주세요', '기사님이 아직 오지 않았어요. 상담원 연결해 주세요', '기사님이 안 오고 계세요. 상담원 연결해 주세요'])('a driver who has not come rings as something for now, also beside a request for a person: %s', async question => {
+    const answer = await ask(question, 'none', { status: 'handoff' });
+    expect(answer).toMatchObject({ reason: 'now', everyTime: true, pause: true });
+    expect(answer.reply).toContain('기사 연락처');
+  });
+  it('"HUMAN" and the Korean name of a place, in two messages: a Japanese guest still reads Japanese', async () => {
+    const answer = await decideAnswer({ question: 'HUMAN\n명동역', wantsPerson: true, personal: false, lastLanguage: 'ja', earlier: [], earlierForAi: [] } as never, { short: true } as never);
+    expect(answer).toMatchObject({ language: 'ja', pause: true });
+    for (const [question, words] of [['HUMAN\n다쳤어요', '119'], ['HUMAN\n땅콩알레르기예요', '식당에 직접 확인'], ['HUMAN\n기사님이 안 와요', '기사 연락처']]) { // whoever writes a sentence in Korean reads Korean
+      const own = await decideAnswer({ question, wantsPerson: true, personal: false, lastLanguage: 'en', earlier: [], earlierForAi: [] } as never, { short: true } as never);
+      expect(own.language, question).toBe('ko');
+      expect(own.reply).toContain(words);
+    }
+  });
+  const person = (question: string, lastLanguage: string) => decideAnswer({ question, personal: false, lastLanguage, earlier: [], earlierForAi: [] } as never, { short: true } as never);
+  it.each([
+    ['花生过敏，转人工', 'en', 'zh', '请直接向餐厅确认'], ['땅콩알레르기요. 상담원연결', 'en', 'ko', '식당에 직접 확인'], ['ピーナッツアレルギーです。担当者につないでください', 'en', 'ja', 'お店に直接ご確認'],
+    ['HUMAN', 'ko', 'ko', '담당자가 직접 확인'], ['人工', 'en', 'zh', '工作人员'], ['人工', 'ja', 'ja', '担当者'], ['allergy,human agent', 'ko', 'ko', '식당에 직접 확인'],
+  ])('the words of the message decide the language, and nothing of the answer is lost: %s after %s', async (question, before, lang, words) => {
+    const answer = await person(question, before);
+    expect(answer.language).toBe(lang);
+    expect(answer.reply).toContain(words);
+    expect(answer.pause).toBe(true);
+  });
+});

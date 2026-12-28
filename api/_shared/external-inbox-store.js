@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { messageCommand, sessionDocId, transitionSupportSession, validateSupportSession,
   validSupportAccount, validSupportMessageId, validSupportSender, START_FRESHNESS_MS, WHATSAPP_SESSIONS_COLLECTION } from './whatsapp-support-sessions.js';
 import { INBOX_CASES_COLLECTION, INBOX_CLOSED_RETENTION_DAYS, inboxCaseId, nextInboxCaseOnMessage } from './external-inbox-retention.js';
+import { USERNAME_SENDERS_OPEN_MS } from './whatsapp-inbox.js';
 
 export const EXTERNAL_INBOX_MESSAGES_COLLECTION = 'external_inbox_messages';
 export const EXTERNAL_INBOX_STATE_COLLECTION = 'external_inbox_state';
@@ -102,9 +103,11 @@ export async function writeExternalInboxMessage({ db, message, nowMs, now, reten
  * stats.unstarted = how many ordinary messages were dropped because no consultation was open. A count only: no text, number or id.
  * stats.unstartedMessages = [] asks for those messages and stats.startedMessages = [] for the STARTs that opened a consultation and carried no
  * question, both as they came in and in memory only: whatsapp-start-guide.js answers them in the same request.
+ * plainStart = a first message may open a consultation by itself (whatsapp-support-sessions.js PLAIN_START_DATE), sensitive(message) = it names health, a
+ * disability, a diet or a belief. The caller judges both: whatsapp-plain-start.js.
  * stats.createdMessages = [] asks for the rows this call stored ({ docId, data }), for the automatic reply in the same request.
  */
-export async function writeExternalInboxMessages({ db, messages, nowMs, now = Date.now, retentionDays, captureStartAtMs, stats = {} }) {
+export async function writeExternalInboxMessages({ db, messages, nowMs, now = Date.now, retentionDays, captureStartAtMs, stats = {}, plainStart = false, sensitive = () => false }) {
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 1000) throw invalid('INBOX_BATCH_INVALID');
   if (!Number.isSafeInteger(nowMs) || nowMs <= 0 || !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 90) throw invalid('INBOX_POLICY_INVALID');
   const accountId = messages[0] && messages[0].accountId;
@@ -139,6 +142,7 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
       const corrupt = new Set(sessionIds.filter((id, position) => snapshots[position].exists
         && !validateSupportSession(snapshots[position].data(), { accountId, sender: senders.get(id), sessionId: id })));
       const changed = new Set();
+      const agreed = new Set(); // open already, and the guest has now agreed: no new start, so none of the checks of one
       const allowed = [];
       const unstarted = [];
       const started = [];
@@ -147,12 +151,17 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
       if (!Number.isSafeInteger(checkedAtMs) || checkedAtMs < nowMs) throw invalid('INBOX_CLOCK_INVALID');
       for (const message of chunk) {
         const sessionId = sessionDocId(accountId, message.sender);
-        const current = sessions.get(sessionId);
-        if (corrupt.has(sessionId) || (current && !validateSupportSession(current, { accountId, sender: message.sender, sessionId }))
+        const stored = sessions.get(sessionId);
+        if (corrupt.has(sessionId) || (stored && !validateSupportSession(stored, { accountId, sender: message.sender, sessionId }))
           || message.sourceAtMs > checkedAtMs
           || message.sourceAtMs + Math.min(retentionDays, INBOX_CLOSED_RETENTION_DAYS) * DAY_MS <= checkedAtMs) { ignored++; continue; }
         const aliasId = message.aliasSender ? sessionDocId(accountId, message.aliasSender) : '';
         const alias = aliasId ? sessions.get(aliasId) : null;
+        if (aliasId && !alias && messageCommand(message) === 'stop' && message.sourceAtMs >= USERNAME_SENDERS_OPEN_MS) {
+          // STOP holds under the other key of the same guest as well, also when nothing stands there yet (from the day the policy names user IDs).
+          const closed = transitionSupportSession(null, { ...message, sender: message.aliasSender }, { nowMs: checkedAtMs });
+          if (closed.changed) { sessions.set(aliasId, closed.session); changed.add(aliasId); }
+        }
         if (alias) {
           // The guest wrote earlier under the user ID: an exclusion there still holds, and STOP ends that consultation too.
           if (corrupt.has(aliasId) || alias.status === 'blocked') { ignored++; continue; }
@@ -161,14 +170,22 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
             if (linked.changed) { sessions.set(aliasId, linked.session); changed.add(aliasId); }
           }
         }
-        const next = transitionSupportSession(current, message, { nowMs: checkedAtMs });
-        if (next.changed) { sessions.set(sessionId, next.session); changed.add(sessionId); }
+        // A STOP that came under the user ID alone ends the chat under the phone number as well, from the first message that shows both.
+        const current = stored && alias && stored.status === 'active' && alias.closedAtMs > stored.startedAtMs
+          ? { ...stored, status: 'closed', closedAtMs: alias.closedAtMs, updatedAtMs: Math.max(stored.updatedAtMs, alias.closedAtMs) } : stored;
+        // A START from before a STOP under the other key opens nothing.
+        if (alias && message.sourceAtMs <= alias.closedAtMs && messageCommand(message) === 'start') { ignored++; continue; }
+        // By itself a message opens nothing for whoever ended the chat, or has one open, under the other key, nor beside a message of the same guest that
+        // waits for the button: one guest gets one kind of answer.
+        const alone = !(alias && (alias.status !== 'active' || message.sourceAtMs < alias.expiresAtMs)) && !unstarted.some(one => one.sender === message.sender);
+        const next = transitionSupportSession(current, message, { nowMs: checkedAtMs, plainStart: plainStart && alone, sensitive: sensitive(message) });
+        if (next.changed) { sessions.set(sessionId, next.session); (next.agreed && !changed.has(sessionId) ? agreed : changed).add(sessionId); }
         if (next.changed && !next.allowMessage && messageCommand(message) === 'start') started.push(message);
         if (!next.allowMessage || next.session.startedAtMs < captureStartAtMs) {
           ignored++;
           // An excluded personal contact stays silent; START/STOP themselves are not missed questions.
           if ((messageCommand(message) === 'message' ? !NOT_A_QUESTION.has(message.kind) : message.start === true && message.text && !next.changed)
-            && current?.status !== 'blocked') unstarted.push(message.sourceAtMs <= (endedAt.get(message.sender) ?? current?.closedAtMs ?? 0) ? { ...message, ended: true } : message);
+            && current?.status !== 'blocked') unstarted.push(message.sourceAtMs <= (endedAt.get(message.sender) ?? Math.max(current?.closedAtMs || 0, alias?.closedAtMs || 0)) ? { ...message, ended: true } : message);
           continue;
         }
         allowed.push(prepareExternalInboxMessage({ ...message, whatsappPolicyVersion: 1, whatsappSessionId: sessionId }, { nowMs: checkedAtMs, retentionDays }));
@@ -197,6 +214,7 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
         transaction.set(db.collection(WHATSAPP_SESSIONS_COLLECTION).doc(id), session);
         opened.add(id);
       }
+      for (const id of agreed) if (!changed.has(id) && commitAtMs < sessions.get(id).expiresAtMs) transaction.set(db.collection(WHATSAPP_SESSIONS_COLLECTION).doc(id), sessions.get(id));
       const nextCases = new Map();
       const committedFresh = [];
       for (const item of eligibleFresh) {
