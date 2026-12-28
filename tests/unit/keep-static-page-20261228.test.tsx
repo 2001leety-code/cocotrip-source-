@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { whenPageCodeLoaded } from '../../src/lib/fullCssReady';
-import { keepStaticPage } from '../../src/lib/keepStaticPage';
+import { forgetRetry, keepStaticPage } from '../../src/lib/keepStaticPage';
 import { loadPage, page } from '../../src/lib/firstPage';
 
 // 2026-12-28 Search Console: 18 public pages were left out of Google. With one chunk of a page missing, the app
@@ -12,7 +12,7 @@ import { loadPage, page } from '../../src/lib/firstPage';
 
 const read = (p: string) => fs.readFileSync(path.resolve(__dirname, '../..', p), 'utf8');
 
-const baked = (html = '<main>text<button id="book">Book</button><a id="link" href="/tours">Tours</a></main>') => {
+const baked = (html = '<main>text<button id="book">Book</button><input id="day"><a id="link" href="/tours">Tours</a></main>') => {
   document.documentElement.setAttribute('data-prerender-route', window.location.pathname);
   document.body.innerHTML = `<div id="root">${html}</div>`;
 };
@@ -63,6 +63,25 @@ describe('whenPageCodeLoaded says whether the page itself is missing', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(done).toHaveBeenCalledWith(false);
   });
+
+  it('a press during that wait, or the opening of the installed app, starts the app after 4 s as before', async () => {
+    vi.useFakeTimers();
+    const never = () => new Promise(() => {});
+    const done = vi.fn();
+    const doc = docWith('/a.js');
+    void whenPageCodeLoaded(never, doc, 4000, never, 15000).then(done);
+    doc.body.click();
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalledWith(false);
+
+    const app = vi.fn();
+    (window as unknown as { __splash?: string }).__splash = 'cocotrip';
+    void whenPageCodeLoaded(never, docWith('/a.js'), 4000, never, 15000).then(app);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(app).toHaveBeenCalledWith(false);
+  });
 });
 
 describe('keepStaticPage', () => {
@@ -83,6 +102,33 @@ describe('keepStaticPage', () => {
     press('book');
     expect(keepStaticPage(document, vi.fn())).toBe(false);
     expect(keepStaticPage(document, vi.fn())).toBe(true);
+  });
+
+  it('typing into a field loads the page again too', () => {
+    baked();
+    const reload = vi.fn();
+    keepStaticPage(document, reload);
+    document.getElementById('day')!.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a page that did load forgets the press, so a later failure keeps the page again', () => {
+    baked();
+    keepStaticPage(document, vi.fn());
+    press('book');
+    forgetRetry();
+    expect(keepStaticPage(document, vi.fn())).toBe(true);
+  });
+
+  it('a window without storage keeps nothing: each press would load the page again without end', () => {
+    baked();
+    const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    expect(keepStaticPage(document, vi.fn())).toBe(false);
+    blocked.mockRestore();
+    const none = vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => { throw new Error('blocked'); });
+    expect(keepStaticPage(document, vi.fn())).toBe(false);
+    expect(forgetRetry).not.toThrow();
+    none.mockRestore();
   });
 
   it('nothing to keep: no static page, another address, an empty root, the opening of the installed app', () => {
@@ -127,6 +173,6 @@ describe('the code of every indexed page is known to loadPage', () => {
   });
 
   it('main.tsx draws nothing over a static page whose code is missing', () => {
-    expect(read('src/main.tsx')).toMatch(/if \(pageCodeFailed && keepStaticPage\(\)\) \{[\s\S]*?return;\s*\}\s*createRoot\(/);
+    expect(read('src/main.tsx')).toMatch(/if \(pageCodeFailed && keepStaticPage\(\)\) \{[\s\S]*?return;\s*\}\s*if \(!pageCodeFailed\) forgetRetry\(\);\s*createRoot\(/);
   });
 });

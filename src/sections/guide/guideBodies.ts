@@ -10,14 +10,22 @@ import type { GuideDoc } from './guideCopy';
 const modules = import.meta.glob<{ default: GuideDoc }>('../../content/guides/*.json');
 const loaded = new Map<string, GuideDoc>();
 
-/** Undefined = there is no such article. */
+const loaders = new Map<string, () => Promise<GuideDoc>>(
+  Object.entries(modules).map(([file, load]) => {
+    const slug = file.slice('../../content/guides/'.length, -'.json'.length);
+    return [slug, () => load().then((module) => {
+      loaded.set(slug, module.default);
+      return module.default;
+    })];
+  }),
+);
+
+/**
+ * Undefined = there is no such article. The same function every time: GuidePage has it among the dependencies
+ * of its effect, and a new one on each render asked for the text, drew, and asked again without end.
+ */
 export function guideBodyLoader(slug: string | undefined): (() => Promise<GuideDoc>) | undefined {
-  const load = slug ? modules[`../../content/guides/${slug}.json`] : undefined;
-  if (!slug || !load) return undefined;
-  return () => load().then((module) => {
-    loaded.set(slug, module.default);
-    return module.default;
-  });
+  return slug ? loaders.get(slug) : undefined;
 }
 
 export function loadGuideBody(slug: string): Promise<GuideDoc | undefined> {

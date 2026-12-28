@@ -108,10 +108,10 @@ describe('sitemap ↔ 색인 manifest 일치', () => {
   });
 
   it('lastmod 는 진짜 날짜이고 앞날이 아니다', () => {
-    const tomorrow = new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10);
+    const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); // 한국 날짜
     for (const [loc, date] of lastmods) {
       expect(new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10), loc).toBe(date);
-      expect(date <= tomorrow, `${loc} ${date}`).toBe(true);
+      expect(date <= today, `${loc} ${date}`).toBe(true);
     }
   });
 

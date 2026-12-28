@@ -17,7 +17,7 @@ import { startPrerenderReadySignal } from './lib/prerenderReady.mjs'
 import { exposeBuildIdentifier, exposeNavigationDiagnostic } from './lib/buildIdentity'
 import { whenFullCssLoaded, whenPageCodeLoaded } from './lib/fullCssReady'
 import { loadPage } from './lib/firstPage'
-import { keepStaticPage } from './lib/keepStaticPage'
+import { forgetRetry, keepStaticPage } from './lib/keepStaticPage'
 import { HOME_V3 } from './lib/homeV3Flag'
 
 // 공개 커밋 식별자만 노출한다. 고객 데이터·비밀값은 포함하지 않고 화면에도 표시하지 않는다.
@@ -133,6 +133,7 @@ void Promise.all([whenFullCssLoaded(), HOME_V3 && !admin && whenPageCodeLoaded((
     captureException(new Error(`Page code did not load: ${opened}`), { staticPageKept: true });
     return;
   }
+  if (!pageCodeFailed) forgetRetry();
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <RevealRoot />

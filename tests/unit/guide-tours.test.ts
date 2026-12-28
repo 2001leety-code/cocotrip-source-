@@ -18,5 +18,6 @@ describe('guide → tours', () => {
     expect(toursForGuide('best-seoul-street-food-markets-2026', 'fr')[0].title).toBe('Seoul Night Tour');
     expect(toursForGuide('jjimjilbang-2026-your-ultimate-first', 'en')).toEqual([]);
     expect(toursForGuide(undefined, 'en')).toEqual([]);
+    expect(toursForGuide('constructor', 'en')).toEqual([]); // an address anyone can type
   });
 });
