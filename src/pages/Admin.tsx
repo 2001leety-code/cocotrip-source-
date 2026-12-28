@@ -392,7 +392,7 @@ export default function Admin() {
       title: '살펴보기',
       items: [
         { href: '/admin/briefing', title: '어제 회사 한 장', desc: '어제 매출, 오류, 손님' },
-        { href: '/admin/decisions', title: '결정할 일', desc: '승인하거나 거절할 것' },
+        { href: '/admin/decisions', title: '결정할 일', desc: '사이트가 알린 것 확인' },
         { href: '/admin/analytics', title: '통계', desc: '손님이 어디서 와서 무엇을 봤는지' },
         { href: '/admin/plans', title: 'AI 플랜 찾기', desc: '이메일이나 플랜 번호로 찾기' },
         { href: '/admin/quality', title: 'AI 플랜 품질', desc: '지역별로 약한 부분' },

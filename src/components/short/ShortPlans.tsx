@@ -17,12 +17,13 @@ const nameOf = (plan: PlanSummary) => plan.title || (plan.days ? `${plan.days}�
 const MOST = 100;
 
 /** AI 플랜 찾기: 칸 하나에 이메일이든 플랜 번호든 적는다. 수정 횟수와 지우기는 그 플랜의 창에서만. */
-export function ShortPlans({ onFind, onRead, onCredits, onDelete, reasons }: {
+export function ShortPlans({ asked = '', onFind, onRead, onCredits, onDelete, reasons }: {
+  /** 다른 화면(결정할 일)에서 찾아 달라고 한 번호나 이메일. 열자마자 찾는다 */ asked?: string;
   /** 이메일이면 목록, 번호면 그 플랜 하나 */ onFind: (words: string) => Promise<{ plans?: PlanSummary[]; plan?: PlanDetail; error?: string }>;
   onRead: (planId: string) => Promise<{ plan?: PlanDetail; error?: string }>;
   onCredits: (planId: string, change: number) => Promise<Did>; onDelete: (planId: string, noCopy: boolean) => Promise<Did & { note?: string }>; reasons: Record<string, string>;
 }) {
-  const [words, setWords] = useState('');
+  const [words, setWords] = useState(asked);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [found, setFound] = useState<PlanSummary[] | null>(null);
@@ -54,6 +55,8 @@ export function ShortPlans({ onFind, onRead, onCredits, onDelete, reasons }: {
     if (got.error) { setProblem(got.error); setFound(null); return; }
     if (got.plan) { setFound([got.plan]); open(got.plan); } else setFound(got.plans || []);
   };
+  const first = useRef(find);
+  useEffect(() => { if (asked) void first.current(); }, [asked]);
   const read = async (planId: string) => {
     const mine = turn.current += 1;
     setBusy(true); setProblem('');

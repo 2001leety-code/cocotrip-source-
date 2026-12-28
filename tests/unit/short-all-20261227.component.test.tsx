@@ -386,8 +386,8 @@ describe('후기, 번역, 결정할 일', () => {
   });
   it('못 읽은 결정할 일은 물음표이고, 없다고 하지 않는다', () => {
     show(<ShortDecisions items={null} drafts={[]} words={{}} loading={false} error="실패" onReload={() => undefined} todos={{ groups: null, problem: '못 읽었어요' }} onDecide={yes} />);
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['?승인할 일', '?챙길 일', '?맛집 글']);
-    expect(screen.queryByText('기다리는 일이 없어요.')).toBeNull();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['?확인할 일', '?챙길 일', '?맛집 글']);
+    expect(screen.queryByText('확인할 일이 없어요.')).toBeNull();
   });
 });
 

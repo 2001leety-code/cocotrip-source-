@@ -1,7 +1,8 @@
 // AdminPlans — admin 이 사용자 AI 플랜을 검색·조회·revisionCredits 조정.
 // 2026-05-04: Q4 — /api/admin-plan-lookup 엔드포인트 wrap. CS 대응 + 학습 루프 신고 대응.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Search, Plus, Minus, ExternalLink, Loader2, AlertTriangle, Trash2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { Toaster, toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
@@ -49,6 +50,7 @@ const REASON_LABELS_KO: Record<string, string> = {
 export default function AdminPlans() {
   const { user, loading } = useAuth();
   const short = useShortView();
+  const asked = (useSearchParams()[0].get('find') || '').trim();
   const [searchEmail, setSearchEmail] = useState('');
   const [searchPlanId, setSearchPlanId] = useState('');
   const [searchLoading, setSearchLoading] = useState(false);
@@ -133,6 +135,11 @@ export default function AdminPlans() {
     }
   };
 
+  // 결정할 일에서 '보러 가기'로 온 플랜(?find=)은 열자마자 찾아 둔다.
+  const openAsked = useRef(handleSelectPlan);
+  useEffect(() => { openAsked.current = handleSelectPlan; });
+  useEffect(() => { if (user && asked && !short) void openAsked.current(asked); }, [user, asked, short]);
+
   const handleSearchByPlanId = async () => {
     if (!user || !searchPlanId.trim()) return;
     setPlans([]);
@@ -184,7 +191,7 @@ export default function AdminPlans() {
     const write = (body: Record<string, unknown>): Promise<Did> => (user ? askServer(() => user.getIdToken(), '/api/admin-plan-lookup', 'POST', body) : Promise.resolve(OUT));
     const readOne = async (planId: string) => { const got = await read(`planId=${encodeURIComponent(planId)}`); return got.data ? { plan: got.data as PlanDetail } : { error: got.error }; };
     return (
-      <ShortPlans reasons={REASON_LABELS_KO} onRead={readOne}
+      <ShortPlans key={user ? asked : 'wait'} asked={user ? asked : ''} reasons={REASON_LABELS_KO} onRead={readOne}
         onFind={async (words) => { if (!words.includes('@')) return readOne(words); const got = await read(`email=${encodeURIComponent(words)}`); return got.data ? { plans: (got.data.plans || []) as PlanSummary[] } : { error: got.error }; }}
         onCredits={async (planId, change) => { const did = await write({ planId, action: 'addCredits', credits: change }); return did.ok ? { ok: true, json: did.json?.data as Record<string, unknown> } : did; }}
         onDelete={async (planId, noCopyNow) => {

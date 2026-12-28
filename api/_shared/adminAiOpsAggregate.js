@@ -332,7 +332,7 @@ export function normalizeDecision(id, raw = {}, nowMs = Date.now()) {
     title: `결정할 일 · ${shortId(id)}`,
     status,
     priority: 'P1',
-    nextAction: '승인하거나 거절하기',
+    nextAction: '읽고 확인하기',
     actionRequired: status === 'pending',
     ageHours: ageHours(createdAtMs, nowMs),
     eventDate: '',

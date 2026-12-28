@@ -44,7 +44,7 @@ export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetVi
       { icon: CirclePlus, name: '간단 상품 등록', note: '제목, 가격, 자리', press: () => setPanel('tour') },
     ],
     look: [
-      { icon: Newspaper, name: '어제 한 장', note: '매출, 오류, 손님', href: '/admin/briefing' }, { icon: ClipboardCheck, name: '결정할 일', note: '승인하거나 거절', href: '/admin/decisions' },
+      { icon: Newspaper, name: '어제 한 장', note: '매출, 오류, 손님', href: '/admin/briefing' }, { icon: ClipboardCheck, name: '결정할 일', note: '사이트가 알린 것', href: '/admin/decisions' },
       { icon: ChartPie, name: '통계', note: '어디서 왔는지', href: '/admin/analytics' }, { icon: Footprints, name: '방문과 결제', note: '어디서 떠나는지', href: '/admin/ops?tab=funnel' },
       { icon: Users, name: '방문자', note: visitors === null ? '홈페이지 방문자' : visitors === 'failed' ? '못 읽었어요' : `오늘 ${visitors.toLocaleString()}명`, press: () => setPanel('visitors') }, { icon: Search, name: '플랜 찾기', note: '이메일이나 번호로', href: '/admin/plans' },
       { icon: Gauge, name: 'AI 플랜 품질', note: '약한 지역', href: '/admin/quality' }, { icon: ListFilter, name: '수정 요청 분류', note: 'AI가 알아들었는지', href: '/admin/intent-classifier' },
