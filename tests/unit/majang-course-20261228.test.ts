@@ -11,6 +11,7 @@ import { closedDayNote, courseSwap, isClosedDay } from '../../api/_shared/closed
 import { resolveKrwAmount } from '../../api/_shared/resolve-line-item.js';
 import { customerServiceLabel } from '../../api/_shared/customer-labels.js';
 import { TOUR_ID_BY_EN_TITLE } from '../../api/_shared/tour-closure.js';
+import { SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
 import { isKoglType1Photo } from '../../src/lib/koglPhotos';
 import { TOUR_STOPS, bookingStops } from '../../api/_shared/stop-notes.js';
 
@@ -76,5 +77,9 @@ describe('화면과 값', () => {
     for (const day of ['2027-01-05', '2027-05-05', '2027-05-13', '2027-04-17', '2027-01-19']) expect(isClosedDay(SKU, day), day).toBe(false);
     expect(courseSwap(SKU, '2027-01-04')).toBeNull();
     for (const lang of LANGS) expect(closedDayNote(SKU)![lang]).toBeTruthy();
+    // 상담 AI 의 글도 연휴 다음 날(2027-02-10 등)까지 말한다.
+    const chat = SUPPORT_MANUAL.find((item) => item.id === 'TOUR-52')!;
+    expect(chat.ko).toContain('월요일이 낀 공휴일이나 연휴의 다음 날');
+    expect(chat.en).toContain('the day after a holiday period that includes a Monday');
   });
 });

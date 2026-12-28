@@ -23,7 +23,7 @@ const TOURS = {
   'seoraksan-sokcho': ['Seoraksan & Sokcho Day Tour (from Seoul)', '설악산·속초 투어(서울 출발)', '雪岳山・束草ツアー（ソウル発）', '雪岳山束草一日游（首尔出发）'],
   'gyeongju-from-busan': ['Gyeongju Day Tour from Busan (starts and ends in Busan, not Seoul)', '부산 출발 경주 투어(서울이 아니라 부산에서 출발하고 끝남)', '釜山発 慶州ツアー（ソウルではなく釜山発着）', '釜山出发的庆州一日游（从釜山出发并在釜山结束，不是首尔）'],
   'suwon-folk-village': ['Suwon Hwaseong & Korean Folk Village Tour', '수원화성·한국민속촌 투어', '水原華城・韓国民俗村ツアー', '水原华城韩国民俗村一日游'],
-  'majang-lake': ['Majang Lake Bridge & North Korea View Tour (8 hours; closed on Mondays)', '마장호수 출렁다리·오두산 투어(8시간, 월요일 휴무)', '馬場湖吊り橋・烏頭山ツアー（8時間、月曜休み）', '马场湖吊桥·乌头山一日游（8小时，周一休息）'],
+  'majang-lake': ['Majang Lake Bridge & North Korea View Tour (8 hours; closed on Mondays and some holidays)', '마장호수 출렁다리·오두산 투어(8시간, 월요일과 일부 공휴일 휴무)', '馬場湖吊り橋・烏頭山ツアー（8時間、月曜と一部の祝日は休み）', '马场湖吊桥·乌头山一日游（8小时，周一和部分假日休息）'],
   'winter-snow': ['Winter Snow Park & Starlight Garden Tour (winter only)', '겨울 눈썰매·별빛정원 투어(겨울에만 운영)', '冬の雪遊び・星明かり庭園ツアー（冬のみ）', '冬季玩雪星光庭园一日游（仅限冬季）'],
 };
 export const AIRPORTS = {
