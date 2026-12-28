@@ -67,6 +67,9 @@ import type { PlanDocument } from './types';
 import { getPlanDetailUI, getPlanDetailDict } from './types';
 import { MustVisitPanel } from './components/MustVisitPanel';
 import { planForGuest, tripTitleForGuest } from '../../../api/_shared/diet-dishes.js';
+import { isPlanClosed, PLAN_CLOSED } from '../../../api/_shared/plan-access.js';
+import { editEndedLine, periodCopy, periodDate, planPeriodLine } from '@/lib/planPeriodCopy';
+import { WHATSAPP_URL } from '@/lib/contact';
 import type { WizardDict } from '@/components/WizardForm/types';
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -86,7 +89,9 @@ export default function PlanDetailPage() {
   // 화면은 모두 거른 일정(plan)만 본다. 저장된 원본(storedPlan)은 편집과 번역만 쓴다 — 칸 수와 순서는 같다.
   const plan = useMemo(() => (storedPlan ? planForGuest(storedPlan, language) : null), [storedPlan, language]);
   // P235: 'notfound' = 문서 없음 / 'unauthorized' = 접근 거부 / 'autherror' = 인증 만료·JS 캐시 불일치
-  const [error, setError] = useState<'notfound' | 'unauthorized' | 'autherror' | null>(() => planId ? null : 'notfound');
+  // 'closed' = 보는 기한이 끝남(여행 끝 + 한 달). 화면과 서버가 같은 규칙(plan-access.js)으로 닫는다.
+  const [error, setError] = useState<'notfound' | 'unauthorized' | 'autherror' | 'closed' | null>(() => planId ? null : 'notfound');
+  const [closedYmd, setClosedYmd] = useState('');
   const [loading, setLoading] = useState(() => !!planId);
   const [editMode, setEditMode] = useState(false);
   const [editFailureIdentity, setEditFailureIdentity] = useState<string | null>(null);
@@ -194,6 +199,12 @@ export default function PlanDetailPage() {
     //     doc 만 받는다. 소유자(로그인 본인)만 onSnapshot 실시간 경로 유지(편집 즉시 반영).
     //   firestore.rules plans read 도 소유자 전용으로 좁힘(룰 + 코드 이중 차단).
 
+    const showClosed = (viewUntil: unknown) => {
+      setPlan(null); setEditSource(null);
+      setClosedYmd(typeof viewUntil === 'string' ? viewUntil : '');
+      setError('closed'); setLoading(false);
+    };
+
     // snapshot/API 응답 공통 처리 — viewerUid 는 ownerCheck 용 (로그인=uid).
     // API 경로 plan 은 이미 서버 마스킹됨 → 아래 마스킹은 멱등(방어심층). isOwner 도 set.
     const handleSnap = (data: PlanDocument, viewerUid: string | null | undefined) => {
@@ -203,6 +214,7 @@ export default function PlanDetailPage() {
       if (!ownerCheck && !hasToken && !isPublicShared) {
         setError('unauthorized'); setLoading(false); return;
       }
+      if (isPlanClosed(data, Date.now())) { showClosed(data.viewUntilYmd); return; }
       // The API, fallback snapshot, and translation path share one nested allowlist.
       // Owner and valid-token access keep the original document unchanged.
       const visiblePlan = ownerCheck || hasToken
@@ -239,9 +251,13 @@ export default function PlanDetailPage() {
         const url = token
           ? `/api/get-plan?planId=${encodeURIComponent(planId)}&token=${encodeURIComponent(token)}`
           : `/api/get-plan?planId=${encodeURIComponent(planId)}`;
-        const resp = await fetch(url);
+        // 로그인한 주인은 기한이 지나면 직접 읽기가 막혀 여기로 온다 — 누구인지 함께 보내야 닫힌 까닭을 들을 수 있다.
+        let idToken: string | undefined;
+        try { idToken = viewerUid ? await firebaseAuth.currentUser?.getIdToken() : undefined; } catch { /* 표가 없으면 예전처럼 그냥 묻는다 */ }
+        const resp = idToken ? await fetch(url, { headers: { Authorization: `Bearer ${idToken}` } }) : await fetch(url);
         const json = await resp.json().catch(() => ({}));
         if (cancelled) return;
+        if (resp.status === 410 && json && json.code === PLAN_CLOSED) { showClosed(json.viewUntil); return; }
         if (resp.ok && json && json.ok && json.plan) {
           handleSnap(json.plan as PlanDocument, viewerUid);
           return;
@@ -493,6 +509,29 @@ export default function PlanDetailPage() {
     );
   }
 
+  if (error === 'closed') {
+    const words = periodCopy(language);
+    return (
+      <div className="ec-root plan-result-night min-h-screen" data-testid="plan-document">
+        <Header language={language} t={t} onLanguageChange={changeLanguage} />
+        <PlanDocumentState
+          kind="closed"
+          ui={ui}
+          title={words.closedTitle}
+          body={`${words.closedBody(periodDate(closedYmd, language))} ${words.closedPdf}`}
+          action={(
+            <>
+              <Link to="/planner" className="ec-btn ec-btn-primary">{words.newPlan}</Link>
+              <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="ec-btn ec-btn-secondary">{words.askUs}</a>
+              {uid && <Link to="/my-plans" className="ec-btn ec-btn-secondary">{ui.backToPlans}</Link>}
+            </>
+          )}
+        />
+        <Footer t={t} />
+      </div>
+    );
+  }
+
   if (error === 'unauthorized') {
     return (
       <div className="ec-root plan-result-night min-h-screen" data-testid="plan-document">
@@ -561,6 +600,11 @@ export default function PlanDetailPage() {
     return <PlanGuide plan={plan} planId={planId || ''} language={language} who={guideOwner} onFullPlan={() => { setFullPlan(true); window.scrollTo(0, 0); }} />;
   }
 
+  // 보는 기한과 고치는 기한. 기한이 적히지 않은 플랜(먼저 산 손님)에는 아무것도 나오지 않는다.
+  const period = planPeriodLine(plan, language);
+  const editEnded = isOwner ? editEndedLine(plan, language) : null;
+  const canEditNow = editor.canEdit && !editEnded;
+
   // days already defined above via useMemo
 
   // Render each slide based on type
@@ -588,7 +632,7 @@ export default function PlanDetailPage() {
             {/* Edit toggle — 소유자만 (공유 링크 고객에겐 미노출). */}
             {isOwner && (
               <div className="flex justify-end mb-3">
-                {editor.canEdit ? <EditModeToggle editMode={editMode} onToggle={() => setEditMode(!editMode)} /> : <span role="status" className="text-sm">{getPlanDetailDict(t).editor?.savePreparing || 'Checking edit availability.'}</span>}
+                {editEnded ? <p className="text-[14px] text-ec-ink-2" data-testid="plan-edit-ended">{editEnded}</p> : editor.canEdit ? <EditModeToggle editMode={editMode} onToggle={() => setEditMode(!editMode)} /> : <span role="status" className="text-sm">{getPlanDetailDict(t).editor?.savePreparing || 'Checking edit availability.'}</span>}
               </div>
             )}
             <DndContext
@@ -608,7 +652,7 @@ export default function PlanDetailPage() {
                 day={dayData}
                 dayIndex={dayIdx}
                 routeScopeKey={`${planId || ''}:day:${dayIdx}`}
-                editMode={editMode && editor.canEdit}
+                editMode={editMode && canEditNow}
                 isRecalculating={editor.isRecalculating}
                 onDeleteStop={(di, si) => { void runEdit(() => editor.deleteStop(di, si, token)).catch(() => {}); }}
                 onAddStop={(di) => { setEditFailureIdentity(null); setAddStopDay(di); }}
@@ -656,6 +700,16 @@ export default function PlanDetailPage() {
         {guideOpen && !isStreamingInProgress && (
           <button type="button" className="ec-btn ec-btn-primary mb-6" onClick={() => setFullPlan(false)}>{GUIDE_OPEN_LABEL[language] || GUIDE_OPEN_LABEL.en}</button>
         )}
+        {period && (
+          <aside data-testid="plan-period" className={`mb-6 border-l-2 pl-3 ${period.soon ? 'border-ec-critical' : 'border-ec-line'}`}>
+            <p className={period.soon ? 'text-[15px] font-semibold text-ec-ink' : 'ec-body-sm text-ec-ink-2'}>{period.text}</p>
+            {period.soon && (
+              <button type="button" onClick={handleDownloadPDF} disabled={isPdfGenerating || isTranslating || !!isStreamingInProgress} className="ec-btn ec-btn-secondary mt-2 min-h-[44px]">
+                {getPlanDetailDict(t).swipe?.outroPdfCta || 'Download PDF itinerary'}
+              </button>
+            )}
+          </aside>
+        )}
         {isOwner && addStopDay === null && editor.editState !== 'idle' && (
           <div role="status" className="mb-4 rounded-xl border border-ec-border bg-ec-surface p-4 text-[14px]">
             <p>{editor.editState === 'uncertain'
@@ -700,7 +754,7 @@ export default function PlanDetailPage() {
         <SwipeContainer
           current={current}
           onSlideChange={goToSlide}
-          editMode={editMode && editor.canEdit}
+          editMode={editMode && canEditNow}
         >
           {slideElements}
         </SwipeContainer>

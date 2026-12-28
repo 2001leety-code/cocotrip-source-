@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import {
   Car, Sparkles, Music2, Wand2, ChevronRight, Star,
@@ -17,7 +17,7 @@ import type { Translations } from '@/i18n';
 import { ExampleItinerariesSection } from './ExampleItinerariesSection';
 import { formatAiPlannerUsd } from '@/lib/aiPlannerPrice';
 import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
-import { tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
+import { listedTripTitle } from '../../api/_shared/diet-dishes.js';
 
 interface MobileHomeProps {
   t: Translations;
@@ -58,19 +58,18 @@ export function MobileHome({ t: _t }: MobileHomeProps) {
     if (!user) return;
     (async () => {
       try {
-        const q = query(collection(db, 'plans'), where('uid', '==', user.uid));
-        const snap = await getDocs(q);
+        const snap = await getDocs(collection(db, 'users', user.uid, 'plans')); // 짧은 목록 — 플랜 문서는 규칙이 목록 읽기를 막는다
         const now = Date.now();
         let nearest: { title: string; dday: number; date: string } | null = null;
         snap.forEach((d) => {
-          const data = d.data(); const sd = data.input?.startDate; if (!sd) return;
+          const data = d.data(); const sd = data.startDate; if (!sd) return;
           const diff = Math.ceil((new Date(sd).getTime() - now) / 86400000);
-          if (diff >= 0 && (!nearest || diff < nearest.dday)) nearest = { title: tripTitleForGuest(data, data.input?.language) || 'Korea Trip', dday: diff, date: sd };
+          if (diff >= 0 && (!nearest || diff < nearest.dday)) nearest = { title: listedTripTitle(data, language) || 'Korea Trip', dday: diff, date: sd };
         });
         setNextTrip(nearest);
       } catch { /* silent */ }
     })();
-  }, [user]);
+  }, [user, language]);
 
   const [weatherCity] = useState(() => {
     try {

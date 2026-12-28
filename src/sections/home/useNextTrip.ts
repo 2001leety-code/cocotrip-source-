@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { tripTitleForGuest } from '../../../api/_shared/diet-dishes.js';
+import { useLanguage } from '@/hooks/useLanguage';
+import { listedTripTitle } from '../../../api/_shared/diet-dishes.js';
 
 /**
- * Next upcoming saved plan, if signed in. Same query MobileHome used, kept so a
- * returning traveller still lands on their trip instead of the pitch.
+ * Next upcoming saved plan, if signed in, so a returning traveller lands on their
+ * trip instead of the pitch. Reads the short list (users/{uid}/plans), not the whole
+ * plan documents: firestore.rules lets nobody list those (a closed plan must stay closed).
  *
  * Its own module rather than a local function in `index.tsx`, because that file
  * exports a component and mixing a non-component export into it breaks fast
@@ -26,6 +28,7 @@ export type NextTrip = { title: string; dday: number; date: string };
 
 export function useNextTrip(): NextTrip | null {
   const { user } = useAuth();
+  const { language } = useLanguage();
   const uid = user?.uid || null;
   const [result, setResult] = useState<{ uid: string; trip: NextTrip | null } | null>(null);
 
@@ -34,27 +37,27 @@ export function useNextTrip(): NextTrip | null {
     let cancelled = false;
     (async () => {
       try {
-        const [{ collection, query, where, getDocs }, { db }] = await Promise.all([
+        const [{ collection, getDocs }, { db }] = await Promise.all([
           import('firebase/firestore'), import('@/lib/firebase.js'),
         ]);
         if (cancelled) return;
-        const snap = await getDocs(query(collection(db, 'plans'), where('uid', '==', uid)));
+        const snap = await getDocs(collection(db, 'users', uid, 'plans'));
         const now = Date.now();
         let nearest: NextTrip | null = null;
         snap.forEach((d) => {
           const data = d.data();
-          const sd = data.input?.startDate;
+          const sd = data.startDate;
           if (!sd) return;
           const dday = Math.ceil((new Date(sd).getTime() - now) / 86400000);
           if (dday >= 0 && (!nearest || dday < nearest.dday)) {
-            nearest = { title: tripTitleForGuest(data, data.input?.language) || 'Korea Trip', dday, date: sd };
+            nearest = { title: listedTripTitle(data, language) || 'Korea Trip', dday, date: sd };
           }
         });
         if (!cancelled) setResult({ uid, trip: nearest });
       } catch { /* silent — the home page must render without Firestore */ }
     })();
     return () => { cancelled = true; };
-  }, [uid]);
+  }, [uid, language]);
 
   // Derived, not reset inside the effect: signing out has to hide the strip
   // immediately, and a synchronous setState in an effect body just to clear

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { canUseWebGL } from '@/lib/maps/mapRules';
+import { listPeriod } from '@/lib/planPeriodCopy';
 import type { PlanDocument } from '../types';
 import { GUIDE_COPY } from './copy';
 import { betterSteps } from './legParts';
@@ -86,7 +87,8 @@ export default function PlanGuide({ plan, planId, language, who, onFullPlan }: P
   const guide = useMemo(() => {
     try {
       const built = buildGuidePlan(plan, { planId, lang: language as GuideLang });
-      return withPhotos(built, guideCities(plan));
+      const until = listPeriod(plan, built.lang)?.text;
+      return { ...withPhotos(built, guideCities(plan)), ...(until ? { until } : {}) };
     } catch { return null; } // 바꾸다 멈추면 지금까지의 화면으로
   }, [plan, planId, language]);
   // 같은 내용이 다시 오면(저장소가 같은 플랜을 또 보내는 일이 잦다) 화면을 새로 그리지 않는다.

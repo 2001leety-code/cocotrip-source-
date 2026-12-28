@@ -25,7 +25,7 @@ describe('오너 기기 알림 규칙의 오프라인 소스 계약 (실제 Fire
   });
 
   it('목록 열기·저장된 소유자 검사 제거·UID 정규식 회귀를 계약 위반으로 잡는다', () => {
-    expect(() => assertOwnerRuleContract(source.replace('allow get:', 'allow read:'))).toThrow();
+    expect(() => assertOwnerRuleContract(source.replace(/(match \/push_subscriptions[\s\S]*?)allow get:/, '$1allow read:'))).toThrow();
     expect(() => assertOwnerRuleContract(source.replace(OWNER_GET_CLAUSE,
       OWNER_GET_CLAUSE.replace("resource.data.uid == request.auth.uid", 'true')))).toThrow();
     expect(() => assertOwnerRuleContract(source.replace(OWNER_GET_CLAUSE,

@@ -1,5 +1,6 @@
 // editService.js — synthetic owner-edit transaction adapter (ESM)
 import { createHash } from 'node:crypto';
+import { isPlanEditClosed, PLAN_EDIT_CLOSED } from './plan-access.js';
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
 export class EditError extends Error {
@@ -56,6 +57,7 @@ export function createEditService({
         const error = new EditError(status, code);
         error.outcome = 'not_applied'; error.requestId = requestId; throw error;
       };
+      if (isPlanEditClosed(doc, fixedNow)) rejectNew(409, PLAN_EDIT_CLOSED); // 고치기는 여행 마지막 날까지
       if (doc.status !== 'ready') rejectNew(409, 'PLAN_NOT_READY');
       if (doc._streaming_in_progress === true) rejectNew(409, 'PLAN_STREAMING');
       if (doc._p231_stub === true) rejectNew(409, 'PLAN_STUB');

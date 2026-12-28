@@ -24,7 +24,7 @@ vi.mock('../../src/sections/Footer', () => ({ Footer: () => null }));
 vi.mock('../../src/components/MyBookingsTab', () => ({ MyBookingsTab: () => null }));
 vi.mock('../../src/pages/PlannerPage/components/courseBuilder/CourseMiniMap', () => ({ CourseMiniMap: () => null }));
 vi.mock('../../src/lib/firebase', () => ({ db: {} }));
-vi.mock('firebase/firestore', () => ({ collection: (_db: unknown, name: string) => name, query: (name: string) => name, where: vi.fn(), getDocs: s.getDocs }));
+vi.mock('firebase/firestore', () => ({ collection: (_db: unknown, ...path: string[]) => path.join('/'), query: (name: string) => name, where: vi.fn(), orderBy: vi.fn(), getDocs: s.getDocs }));
 vi.mock('../../src/lib/authFetch', () => ({ authFetch: s.authFetch }));
 
 import { LoyaltyBadge } from '../../src/components/LoyaltyBadge';
@@ -104,7 +104,7 @@ it('포인트와 쿠폰이 온 뒤에야 저장된 일정을 부른다', () => {
   page.rerender(tree());
   expect(screen.queryByTestId('mypage-loading')).toBeNull();
   expect(s.getDocs).toHaveBeenCalledTimes(1);
-  expect(s.getDocs).toHaveBeenCalledWith('plans');
+  expect(s.getDocs).toHaveBeenCalledWith('users/made-up/plans'); // 플랜 문서가 아니라 짧은 목록
 });
 
 it('바꾸고 나면 새 쿠폰 옆에 받았다는 표시가 뜨고 코드가 복사된다', async () => {

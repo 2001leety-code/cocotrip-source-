@@ -15,12 +15,15 @@
  *   - plan.accessToken && token 일치 → full (소유자급, PII 포함)
  *   - plan.isPublic === true         → masked (PII 제거)
  *   - 그 외                          → 403 거부
+ *   - 볼 자격은 있지만 보는 기한이 지남 → 410 PLAN_CLOSED (내용 없이 마지막 날짜만)
  *
  * 주의: nullish-coalescing 연산자 금지 — || 사용.
  */
 
 import { initAdminDb } from './_ai_core/firestoreAdmin.js';
 import { projectPublicPlan } from './_shared/public-plan-projection.js';
+import { isPlanClosed, PLAN_CLOSED } from './_shared/plan-access.js';
+import { verifyFirebaseIdentityToken } from './_shared/user-auth.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -37,11 +40,19 @@ const JSON_HEADERS = {
  * 권한 판정 + 마스킹 순수 헬퍼.
  * @param {object} plan    Firestore 에서 읽은 플랜 원본 (deep clone 권장)
  * @param {string} token   요청자가 제출한 accessToken (없으면 '')
- * @returns {{ access: 'full'|'masked'|'denied', plan?: object }}
+ * @param {number} [nowMs] 지금 시각 (시험용)
+ * @returns {{ access: 'full'|'masked'|'closed'|'denied', plan?: object }}
  */
-export function resolvePlanAccess(plan, token) {
+export function resolvePlanAccess(plan, token, nowMs = Date.now()) {
+  const hasToken = Boolean(plan.accessToken && token && plan.accessToken === token);
+
+  // closed: 볼 자격은 있지만 보는 기한이 지났다. 자격이 없으면 닫혔다는 사실도 알리지 않는다.
+  if ((hasToken || plan.isPublic === true) && isPlanClosed(plan, nowMs)) {
+    return { access: 'closed' };
+  }
+
   // full: accessToken 일치 (소유자급)
-  if (plan.accessToken && token && plan.accessToken === token) {
+  if (hasToken) {
     return { access: 'full', plan };
   }
 
@@ -102,7 +113,18 @@ export default async function handler(req, res) {
     const planRaw = snap.data() || {};
 
     // 4. 권한 판정
-    const result = resolvePlanAccess(planRaw, token);
+    let result = resolvePlanAccess(planRaw, token);
+
+    // 로그인한 주인: 기한이 지나면 브라우저의 직접 읽기를 보안 규칙이 막아 여기로 온다. 거절 대신 닫힌 까닭을 알려 준다.
+    if (result.access === 'denied' && planRaw.uid && isPlanClosed(planRaw, Date.now())) {
+      const identity = await verifyFirebaseIdentityToken(req);
+      if (identity.ok && identity.uid === planRaw.uid) result = { access: 'closed' };
+    }
+
+    if (result.access === 'closed') {
+      res.writeHead(410, JSON_HEADERS);
+      return res.end(JSON.stringify({ ok: false, code: PLAN_CLOSED, error: 'Plan viewing period has ended', viewUntil: planRaw.viewUntilYmd || null }));
+    }
 
     if (result.access === 'denied') {
       res.writeHead(403, JSON_HEADERS);
