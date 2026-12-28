@@ -54,6 +54,7 @@ const CLOSED_RULES = Object.freeze({
     yearly: ['01-01'],
     holidayPeriods: ['seollal', 'chuseok'],
     dates: ['2027-01-18', '2027-01-19', '2027-01-20'],
+    swap: 'majang',
     note: {
       ko: { text: 'DMZ 파주 투어는 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일(2027년 1월 18~20일)에 쉽니다', pick: '. 다른 날을 골라 주세요' },
       en: { text: 'The DMZ & Paju tour does not run on Mondays, weekday public holidays, January 1, over the Seollal and Chuseok holidays, or on the gondola inspection days (January 18–20, 2027)', pick: '. Please pick another day' },
@@ -86,17 +87,72 @@ function ruleFor(productType) {
 }
 
 /**
+ * 오두산만 쉬는 날에 대신 가는 길 (운영자 2026-12-28: "이날은 휴무기 때문에 혹시 이렇게 루틴으로 가도 될까요? 물어봐도 되잖아").
+ * 확인 2026-12-28: 오두산 = 매주 월요일, 월요일이 공휴일이면 다음 날(ggtour.or.kr). 마장호수 출렁다리 = 연중무휴·무료, 11~2월 09~17시, 3~4월 18시까지, 5~10월 20시까지(파주시).
+ *   곤돌라 정기점검은 3·6·9·12월 월요일 중 하루이고 날짜가 그때마다 달라(2026: 3/9, 9/14, 12/7) 그 달 월요일은 열지 않는다(dmzgondola.com 공지).
+ *   길: 아울렛→마장호수 48분, 마장호수→명동 1시간 24분(카카오맵 월요일 오후 4시). 그래서 아울렛 80분, 마장호수 40분.
+ */
+const COURSE_SWAPS = Object.freeze({
+  majang: {
+    id: 'majang',
+    memo: 'Course: Majang Lake instead of Odusan (closed that day, guest agreed)',
+    stops: [
+      { time: '10:20', name: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' } },
+      { time: '10:50', name: { ko: '평화곤돌라', en: 'Peace Gondola', ja: '平和ゴンドラ', zh: '和平缆车' } },
+      { time: '12:25', name: { ko: '점심', en: 'Lunch', ja: '昼食', zh: '午餐' } },
+      { time: '13:30', name: { ko: '파주 프리미엄 아울렛', en: 'Paju Premium Outlets', ja: '坡州プレミアムアウトレット', zh: '坡州名牌折扣购物中心' } },
+      { time: '15:45', isNew: true, name: { ko: '마장호수 출렁다리', en: 'Majang Lake Suspension Bridge', ja: '馬場湖吊り橋', zh: '马场湖吊桥' } },
+    ],
+    ask: {
+      ko: '이날은 오두산 통일전망대가 쉬는 날이에요. 대신 이 길로 가도 될까요?',
+      en: 'Odusan Observatory is closed on this day. Would this route work for you instead?',
+      ja: 'この日は烏頭山統一展望台が休みです。代わりにこのコースでもよろしいですか？',
+      zh: '当天乌头山统一展望台休息。改走这条路线可以吗？',
+    },
+    note: {
+      ko: '값은 같고 서울에는 오후 6시쯤 도착해요. 출렁다리는 무료예요. 오두산에서 보는 북한 전망은 없고, 아울렛에 머무는 시간은 80분으로 짧아져요. 바람이 세거나 길이 얼면 다리가 닫힐 수 있어요.',
+      en: 'Same price, back in Seoul around 6 PM. The bridge is free. You will miss the view into North Korea from Odusan, and the outlet stop is shorter (80 minutes). The bridge can close in strong wind or ice.',
+      ja: '料金は同じで、ソウル到着は午後6時ごろです。吊り橋は無料です。烏頭山からの北朝鮮の眺めはなく、アウトレットの滞在は80分に短くなります。強風や凍結で橋が閉まることがあります。',
+      zh: '价格不变，约下午6点回到首尔。吊桥免费。当天看不到乌头山的朝鲜景色，购物中心停留缩短为80分钟。遇强风或结冰，吊桥可能关闭。',
+    },
+    yes: { ko: '네, 이 길로 갈게요', en: 'Yes, this route works', ja: 'はい、このコースで', zh: '可以，走这条路线' },
+    no: { ko: '다른 날 고르기', en: 'Choose another day', ja: '別の日を選ぶ', zh: '选择其他日期' },
+  },
+});
+
+const isoPlus = (dateISO, days) => new Date(Date.parse(`${dateISO}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+
+/**
+ * 이 날 한 곳만 쉬어서 다른 길로 갈 수 있으면 그 길, 아니면 null. 공휴일·설·추석·1월 1일·곤돌라 점검일은 null(그대로 쉼).
+ * @param {string|null|undefined} productType
+ * @param {string|null|undefined} dateISO
+ */
+export function courseSwap(productType, dateISO) {
+  const rule = ruleFor(productType);
+  if (!rule || !rule.swap || typeof dateISO !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || dateISO > HOLIDAYS_THROUGH) return null;
+  const at = new Date(`${dateISO}T00:00:00Z`);
+  if (Number.isNaN(at.getTime()) || PUBLIC_HOLIDAYS[dateISO] || rule.yearly.includes(dateISO.slice(5)) || rule.dates.includes(dateISO)) return null;
+  if (at.getUTCDay() === 1) return (at.getUTCMonth() + 1) % 3 === 0 ? null : COURSE_SWAPS[rule.swap];
+  // 월요일 공휴일 뒤의 첫 평일(연휴가 이어지면 연휴 다음 날).
+  let before = isoPlus(dateISO, -1);
+  while (PUBLIC_HOLIDAYS[before] && new Date(`${before}T00:00:00Z`).getUTCDay() > 1) before = isoPlus(before, -1);
+  return PUBLIC_HOLIDAYS[before] && new Date(`${before}T00:00:00Z`).getUTCDay() === 1 ? COURSE_SWAPS[rule.swap] : null;
+}
+
+/**
  * 이 상품이 그 날 쉬는가? 날짜 형식이 틀리면 false(형식 검사는 다른 곳의 몫).
  * @param {string|null|undefined} productType
  * @param {string|null|undefined} dateISO  YYYY-MM-DD (한국 날짜)
+ * @param {{swapAgreed?: boolean}} [opts] swapAgreed=true 면 손님이 다른 길(courseSwap)에 동의한 것으로 보고 그 날을 연다. 안 물어본 곳(차터·장바구니·날짜 변경)은 그대로 닫힌다.
  * @returns {boolean}
  */
-export function isClosedDay(productType, dateISO) {
+export function isClosedDay(productType, dateISO, { swapAgreed = false } = {}) {
   const rule = ruleFor(productType);
   if (!rule || typeof dateISO !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return false;
   const at = new Date(`${dateISO}T00:00:00Z`);
   if (Number.isNaN(at.getTime())) return false;
   if (dateISO > HOLIDAYS_THROUGH) return true;
+  if (courseSwap(productType, dateISO)) return !swapAgreed;
   const weekday = at.getUTCDay();
   if (rule.weekdays.includes(weekday)) return true;
   if (rule.yearly.includes(dateISO.slice(5))) return true;

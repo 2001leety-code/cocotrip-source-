@@ -16,7 +16,7 @@ import { MEETING_POINT_TIME } from './_shared/booking-details.js';
 import { checkSharedTourDate, isSharedTourProduct } from './_shared/shared-tour.js';
 import { isOldNamiOrder, oldNamiPageText } from './_shared/old-nami-page.js';
 import { stopsNotPriced, stopsRefreshText } from './_shared/multiday-stops.js';
-import { isClosedDay } from './_shared/closed-days.js';
+import { courseSwap, isClosedDay } from './_shared/closed-days.js';
 import { blockedTripStart } from './_shared/day-blocks.js';
 import { checkCourseDate } from './_shared/course-season.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
@@ -378,7 +378,9 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err(stopsRefreshText(language), 'PRICE_CHANGED')));
     }
     // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일 등)은 팔지 않는다 — 화면과 같은 표(closed-days.js).
-    if (isClosedDay(productType, dateStart) || isClosedDay(productType, body.bookingDate)) {
+    //   오두산만 쉬는 날은 손님이 다른 길에 동의한 주문만 받는다(courseSwap).
+    const notAgreed = (day) => isClosedDay(productType, day, { swapAgreed: !!body.courseSwap && body.courseSwap === courseSwap(productType, day)?.id });
+    if (notAgreed(dateStart) || notAgreed(body.bookingDate)) {
       console.warn('[createPaypalOrder] closed day refused:', { productType, dateStart });
       res.writeHead(410, JSON_CORS);
       return res.end(JSON.stringify(_err('This tour does not run on that date. Please pick another day.', 'DATE_CLOSED')));

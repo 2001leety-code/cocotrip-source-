@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS, accessNote, closedDayNote, isClosedDay } from '../../api/_shared/closed-days.js';
+import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS, accessNote, closedDayNote, courseSwap, isClosedDay } from '../../api/_shared/closed-days.js';
 import { composeChatReply, loadChatEntries } from '../../api/_shared/support-chat.js';
 import { checkAvailability, REASON_LABELS } from '../../src/data/tour-availability';
 import { TOURS } from '../../src/data/tours';
@@ -90,6 +90,28 @@ describe('휴무표', () => {
   it('빈 값과 틀린 형식은 이 표가 판단하지 않는다', () => {
     for (const bad of ['', null, undefined, '2026-12-28T00:00', '28/12/2026', 20261228]) expect(isClosedDay('charter_dmz', bad as never)).toBe(false);
     for (const bad of ['', null, undefined, 'constructor']) { expect(isClosedDay(bad, '2026-12-28')).toBe(false); expect(closedDayNote(bad)).toBeNull(); }
+  });
+});
+
+describe('오두산만 쉬는 날은 다른 길을 묻는다 (2026-12-28)', () => {
+  const SWAP = ['2027-01-04', '2027-05-10', '2027-05-04', '2027-07-20', '2027-02-10', '2027-12-28'];
+  const NO_SWAP = ['2026-12-28', '2027-03-08', '2027-06-14', '2027-05-03', '2027-05-05', '2027-01-01', '2027-02-08', '2027-01-18', '2027-01-19', '2027-05-06', '2028-01-10'];
+  it('묻지 않은 곳에서는 닫혀 있고, 동의하면 열린다', () => {
+    for (const iso of SWAP) {
+      expect(courseSwap('charter_dmz', iso)?.id, iso).toBe('majang');
+      expect(isClosedDay('charter_dmz', iso), iso).toBe(true);
+      expect(isClosedDay('charter_dmz', iso, { swapAgreed: true }), iso).toBe(false);
+      expect(checkAvailability('tour-dmz', iso), iso).toEqual({ available: true });
+    }
+    for (const iso of NO_SWAP) expect(courseSwap('charter_dmz', iso), iso).toBeNull();
+    expect(courseSwap('charter_seoul_city', '2027-01-04')).toBeNull();
+  });
+  it('서버는 그 길에 동의한 주문만 받는다', async () => {
+    for (const over of [{}, { courseSwap: 'other' }, { courseSwap: 'majang', dateStart: '2027-01-01' }]) {
+      expect((await post(createPaypalOrder, order('2027-01-04', over))).body.code).toBe('DATE_CLOSED');
+    }
+    expect((await post(createPaypalOrder, order('', { bookingDate: '2027-01-04' }))).body.code).toBe('DATE_CLOSED');
+    expect((await post(createPaypalOrder, order('2027-01-04', { courseSwap: 'majang' }))).body.code).not.toBe('DATE_CLOSED');
   });
 });
 
