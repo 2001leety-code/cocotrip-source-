@@ -159,7 +159,7 @@ const WORDS = [
 ];
 // "만약 차가 고장 나면요?"는 지금 일이 아니다. 위험한 일만 빼고 AI 가 고른 답을 그대로 쓴다.
 const SUPPOSED = /\b(?:if|in case|what happens when|would|usually|ever|do you have|to bring)\b|(?:하|되|나|늦으|오시|오|닫으|닫혔으|뜨|늦으시)면(?:요| ?어떻| ?어떡|[ ?？,]|$)|만약|혹시라도|(?:たら|れば|場合|なら)|如果|万一|假如|要是/iu;
-const plain = text => String(text || '').normalize('NFKC').replace(/[‘’`]/g, "'");
+const plain = text => String(text || '').normalize('NFKC').replace(/[‘’\u0060]/g, "'");
 const SWELLS = /swell|swollen|hives|throat .{0,14}(?:clos|tight)|anaphyla|allergic (?:reaction|shock)|알레르기 ?(?:반응|쇼크|증상|가 ?(?:올라|났|생겼|심))|두드러기|(?:목|얼굴|혀|입술)(?:이|가|도)? ?.{0,6}(?:부었|부어|붓|조여)|腫れ|じんましん|蕁麻疹|アナフィラ|アレルギー(?:反応|症状|発作)|[肿腫]|荨麻疹|蕁麻疹|过敏(?:反应|性休克|发作|了)|過敏(?:反應|性休克|發作|了)/iu;
 /** 다치거나 아플 수 있다고 이미 본 글에서: 음식 뒤에 붓거나 두드러기가 난 말이면 알레르기 글이다. */
 export const allergyNow = text => SWELLS.test(plain(text));
