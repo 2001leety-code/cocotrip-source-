@@ -37,9 +37,9 @@ export function ShortTranslations({ items, total, limit, loading, error, lang, o
     <div className="cs min-h-screen text-slate-100">
       <AdminPageHeader title="번역 고치기" onRefresh={onReload} refreshing={loading} />
       <main className="cs-main">
-        <form className="cs-bar border-b border-white/[0.13]" onSubmit={(event) => { event.preventDefault(); onSearch(words.trim()); }}>
+        <form className="cs-bar border-b border-white/[0.13]" onSubmit={(event) => { event.preventDefault(); if (words.trim()) onSearch(words.trim()); }}>
           <input type="search" aria-label="장소 이름으로 찾기" placeholder="장소 이름으로 찾기" className="cs-find" value={words} onChange={(event) => { setWords(event.target.value); if (!event.target.value) onSearch(''); }} />
-          <button type="submit" className="min-h-[44px] min-w-[44px] shrink-0 text-right text-[15px] font-bold text-violet-200">찾기</button>
+          <button type="submit" disabled={!words.trim()} className="min-h-[44px] min-w-[44px] shrink-0 text-right text-[15px] font-bold text-violet-200 disabled:opacity-40">찾기</button>
         </form>
         {error && <ShortWarn onRetry={onReload}>번역을 못 읽었어요. 없다는 뜻이 아니에요.</ShortWarn>}
         <PagedRows key={`${lang}:${source}`} label="번역" items={error ? [] : items} keyOf={(item) => item.id} empty={loading ? '서버에 확인하는 중이에요.' : error ? '못 읽었어요.' : '찾는 번역이 없어요.'}

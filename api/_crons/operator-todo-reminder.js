@@ -33,6 +33,7 @@ import { notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { captureError } from '../_shared/sentry.js';
 import { isKnownTestBooking } from '../_shared/booking-test-flags.js';
 import { isOnboardingPromoOpen } from '../onboarding-coupons.js';
+import { bookingAt, planAt } from '../_shared/decision-card.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -79,6 +80,7 @@ async function fetchCouponWarnings(db) {
       if (b.status === 'REFUNDED' || b.refundedAt) return;
       items.push({
         bookingRef: b.bookingRef || doc.id,
+        go: bookingAt(b.bookingRef || doc.id),
         userEmail: b.bookerEmail || b.userEmail || b.payerEmail || '-',
         couponWarning: b.couponWarning || '-',
         amountUSD: b.amountUSD || '-',
@@ -135,6 +137,7 @@ async function fetchOverdueComplaints(db) {
         items.push({
           complaintId: doc.id.slice(0, 12),
           planId: (c.planId || '').slice(0, 16),
+          go: planAt(c.planId),
           reason: c.reason || '-',
           ageHours: Math.round((Date.now() - createdMs) / HOUR_MS),
         });
@@ -293,6 +296,7 @@ async function fetchUnprocessedRefunds(db) {
       if (!reqMs || reqMs > cutoffMs) return;
       items.push({
         bookingRef: b.bookingRef || doc.id,
+        go: bookingAt(b.bookingRef || doc.id),
         userEmail: b.bookerEmail || b.userEmail || b.payerEmail || '-',
         amountUSD: b.amountUSD || '-',
         ageHours: Math.round((Date.now() - reqMs) / HOUR_MS),
@@ -495,6 +499,7 @@ const ref = (v) => String(v || '-');
  * 할 일을 요약·화면용 묶음으로. 0건인 묶음은 뺀다.
  *   label = 아침 요약과 디스코드 사본이 같이 쓰는 이름표(discord-safe-text.js STAT_LABELS).
  *   lines = 관리자 화면에서만 보는 건별 줄(번호·경과 시간). 이메일·이름은 넣지 않는다.
+ *   links = 줄마다 바로 여는 주소. lines 와 순서가 같고, 바로 못 여는 줄은 ''.
  */
 export function groupOperatorTodo(data = {}) {
   const list = (key) => (Array.isArray(data[key]) ? data[key] : []);
@@ -502,7 +507,7 @@ export function groupOperatorTodo(data = {}) {
     { key: 'refundRequests', label: '환불 요청 미처리', count: list('refundRequests').length,
       lines: list('refundRequests').map((r) => `${ref(r.bookingRef)} · $${r.amountUSD} · ${r.ageHours}시간 지남`) },
     { key: 'couponWarnings', label: '수동 환불 대상', count: list('couponWarnings').length,
-      lines: list('couponWarnings').map((w) => `${ref(w.bookingRef)} · $${w.amountUSD}`) },
+      lines: list('couponWarnings').map((w) => `${ref(w.bookingRef)} · 예약 금액 $${w.amountUSD}`) },
     { key: 'unprocessedBookings', label: '바우처 처리 누락', count: list('unprocessedBookings').length,
       lines: list('unprocessedBookings').map((b) => `${ref(b.orderID)} · $${b.amountUSD} · ${b.ageHours}시간 지남`) },
     { key: 'charterInquiries', label: '미답변 차터 문의', count: list('charterInquiries').length,
@@ -515,7 +520,7 @@ export function groupOperatorTodo(data = {}) {
       lines: list('users').map((u) => ref(u.uid)) },
     { key: 'stale', label: '오래된 미처리 예약', count: Number(data.unprocessedStaleCount) || 0,
       lines: list('staleItems').map((b) => `${ref(b.orderID)} · $${b.amountUSD} · ${Math.round((Number(b.ageHours) || 0) / 24)}일 지남`) },
-  ].filter((g) => g.count > 0);
+  ].filter((g) => g.count > 0).map((g) => ({ ...g, links: g.lines.map((_, i) => String((list(g.key)[i] || {}).go || '')) }));
 }
 
 // ── 메인 ─────────────────────────────────────────────────────────────
