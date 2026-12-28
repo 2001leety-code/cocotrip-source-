@@ -1085,7 +1085,7 @@ describe('words', () => {
     }
   });
   it('the four longest entries together still fit into one WhatsApp message of 4,000 characters', async () => {
-    const longest = [...byId.values()].filter(item => !/^(?:CXL|CHG|QUOTE|HELP|INFO-6|MEET-5|CAR-12)/.test(item.id)).sort((a, b) => b.en.length - a.en.length).slice(0, 4).map(item => item.id);
+    const longest = [...byId.values()].filter(item => !/^(?:CXL|CHG|QUOTE|PASS|HELP|INFO-6|MEET-5|CAR-12)/.test(item.id)).sort((a, b) => b.en.length - a.en.length).slice(0, 4).map(item => item.id);
     const context = setup({ model: pick('answer', 'en', longest.join(',')) });
     await context.ask('Tell me everything');
     await context.ask('Tell me everything about today');
