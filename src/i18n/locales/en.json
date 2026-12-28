@@ -462,68 +462,6 @@
     "subtitle": "Real routes, prices and local picks from our Korea travel blog",
     "viewAll": "View all posts"
   },
-  "booking": {
-    "error": {
-      "googleLoginFailed": "Google sign-in failed.",
-      "checkingAuthState": "Checking sign-in status. Please wait.",
-      "requireGoogleLogin": "Please sign in with Google to proceed with booking.",
-      "selectTour": "Please select a tour.",
-      "reservationFailed": "Failed to process reservation.",
-      "noToursAvailable": "No tours available."
-    },
-    "validation": {
-      "nameRequired": "Please enter your name.",
-      "emailRequired": "Please enter your email.",
-      "phoneRequired": "Please enter your contact number.",
-      "locationRequired": "Please enter a location.",
-      "date": "Please select a date for your tour.",
-      "failed": "Failed to send booking request. Please try again."
-    },
-    "auth": {
-      "heading": "Sign in to book",
-      "subtitle": "Complete your reservation after signing in with your social account.",
-      "signingIn": "Signing in...",
-      "startGoogle": "Start with Google"
-    },
-    "loading": {
-      "tours": "Loading...",
-      "toursDetail": "Loading tours..."
-    },
-    "tour": {
-      "priceLabel": "Price:",
-      "seatsLabel": "Remaining seats:"
-    },
-    "successAutoClosing": "Closing automatically...",
-    "title": "Plan Your Trip",
-    "subtitle": "Fill out the form to request a booking. We'll get back to you with a confirmation and details.",
-    "tourType": "Tour Type",
-    "tourTypes": {
-      "private": "Private Tour",
-      "group": "Group Tour",
-      "pickup": "Airport Pickup"
-    },
-    "people": "Number of People",
-    "date": "Select Date",
-    "pickDate": "Pick a date",
-    "location": "Location",
-    "locationPlaceholder": "e.g., Seoul, Incheon Airport",
-    "form": {
-      "name": "Full Name",
-      "phone": "Contact Number",
-      "email": "Email Address",
-      "notes": "Additional Requests",
-      "notesPlaceholder": "Number of carriers / Flight number (for airport pickup)"
-    },
-    "buttons": {
-      "submit": "Request a Booking",
-      "submitting": "Sending Request..."
-    },
-    "success": {
-      "title": "Thank You!",
-      "message": "Your booking request has been received. We will contact you shortly.",
-      "newBooking": "Make Another Booking"
-    }
-  },
   "planner": {
     "aiIssuanceTitle": "Itinerary completion needs confirmation",
     "aiIssuanceBody": "This browser has an AI itinerary whose completion is not confirmed, so new AI purchases here are temporarily paused. Please check the existing itinerary or contact us with your order number rather than pay again on another device.",
