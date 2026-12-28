@@ -23,14 +23,14 @@ const DAY_MS = 86_400_000;
 const str = (v) => (typeof v === 'string' ? v : '');
 const OWN = /^(?:cocotripkr@gmail\.com|[^@]+@cocotripkr\.com)$/;
 
-/** [주소 끝, 이름, { shop 손님 예약이 오는 판매 사이트, money 손님 돈이 들어오는 곳, people 담당자가 공용 주소로 직접 묻는 곳 }] — 앞에 있는 것이 먼저다. gmail·naver·kakao·daum 처럼 누구나 쓰는 메일 주소는 넣지 않는다. */
+/** [주소 끝, 이름, { shop 손님 예약이 오는 판매 사이트, money 손님 돈이 들어오는 곳, people 담당자가 공용 주소로 직접 묻는 곳, forms 문의 양식의 답을 옮겨 주는 곳 }] — 앞에 있는 것이 먼저다. gmail·naver·kakao·daum 처럼 누구나 쓰는 메일 주소는 넣지 않는다. */
 const SERVICES = [
   [/^sc-noreply@google\.com$/, '구글 서치콘솔', {}],
   [/^(?:payments?-noreply|billing-noreply|.*payments.*)@google\.com$/, '구글 결제', {}],
   [/^cloudplatform-noreply@google\.com$/, '구글 클라우드', {}],
   [/^(?:google-?business|business(?:profile)?)[\w-]*@google\.com$/, '구글 비즈니스 프로필', {}],
   [/^(?:no-?reply-?accounts?@google\.com|[^@]+@accounts\.google\.com)$/, '구글 계정', {}],
-  ['google.com', '구글', {}], ['youtube.com', '유튜브', {}],
+  ['google.com', '구글', { forms: true }], ['youtube.com', '유튜브', {}],
   ['instagram.com', '인스타그램', {}], ['threads.net', '스레드', {}], ['facebookmail.com', '페이스북', {}], ['facebook.com', '페이스북', {}], ['meta.com', '메타', {}],
   ['tiktok.com', '틱톡', {}], ['github.com', '깃허브', {}],
   ['kakaocorp.com', '카카오', {}], ['navercorp.com', '네이버', {}],
@@ -99,7 +99,7 @@ function loginFrom(text) {
 // ── 무엇에 대한 것인가 ──
 const SALE = /^\s*[([]광고[)\]]|\b\d{1,2}% ?off\b|\bup to \d{1,2}%|\bsale\b|\bpromo\b|\bdeals?\b|\bcoupon|할인|세일|쿠폰/i;
 const NEWS = /weekly update|newsletter|webinar|boot ?camp|\brecap\b|what['’]s new|introducing|you['’]re invited|save the date|\bsurvey\b|feedback|how satisfied|few minutes of your time|optimi[sz]e your|insights|\bnow (?:live|available)\b|^new:|설문|만족도|의견을|소식지|활용 조사|뉴스레터|새로운 소식|공유한 콘텐츠|스토리를 추가|(?:확인해|만들어|그려|찾아) ?보세요/i;
-const BULK_SENDER = /recap|suggestion|digest|newsletter|^news|marketing|^email@|^agents@|promo/i;
+const BULK_SENDER = /^opendata|recap|suggestion|digest|newsletter|^news|marketing|^email@|^agents@|promo/i;
 
 /** 기한이나 변경을 알리는 제목이 무엇에 대한 것인지. */
 const CHANGES = [
@@ -190,17 +190,22 @@ const CODE_MAIL = /(?:로그인|인증) ?(?:코드|번호)\D{0,6}\d{4,8}$|(?:log
 const AWAY = /^(?:automatic reply|auto(?:matic)?[- ]?(?:reply|response)|out of (?:the )?office|부재중 ?자동|자동 ?(?:회신|응답|답장))/i;
 
 /** 묻거나 부탁하는 말. 하나라도 있으면 사람이 쓴 메일을 조용히 하지 않는다. */
-const INQUIRY = /[?？ぁ-んァ-ヶ一-龥]|차량|기사|승합|(?:^|[^가-힣])밴(?:[^가-힣]|[을이은도으]|$)|버스|택시|대절|픽업|공항|투어|관광|여행|예약|견적|요금|가격|비용|얼마|취소|환불|변경|문의|일정|인원|손님|고객|단체|방문|도착|부탁|필요하|나요|까요|가요|습니까|주세요|주실|싶어요|싶습니다|배차|셔틀|행사|이동|모시|모셔|가이드|통역|숙소|호텔|할인|인승|운행|탑승|출발|요청|늦(?:어|을|습|게)|지연|연착|결항|잃어버|분실|두고 ?내|\d+ ?(?:명|대)(?![가-힣])|\d+ ?(?:명|대)[를을은는이가로씩]|(?:오전|오후|새벽|내일|모레|오늘) ?\d{1,2}시|\d{1,2}월 ?\d{1,2}일|\bplease\b(?! (?:do not|don['’]t|note|contact|visit|see|find|click|log))|\b(?:need|visit(?:ing)?|arriv\w*|stay(?:ing)?|guests?|clients?|hotel|vans?|cars?|vehicles?|bus(?:es)?|coach(?:es)?|drivers?|pick(?:ed)?[- ]?up|airport|transfers?|tours?|trips?|travel(?:l?ing)?|prices?|rates?|fares?|quot(?:e|es|ation|ing)|rfq|costs?|how much|book(?:ed|ing|ings)?|reserv(?:e|ed|ation|ations)|cancel\w*|refunds?|reschedul\w*|itinerary|pax|passengers?|people|delay\w*|late|lost|left (?:my|our)|flights?|landed|seats?|seater|luggage|charter)\b/i;
+const INQUIRY = /[?？ぁ-んァ-ヶ一-龥]|차량|기사|승합|(?:^|[^가-힣])밴(?:[^가-힣]|[을이은도으]|$)|버스|택시|대절|픽업|공항|투어|관광|여행|예약|견적|요금|가격|비용|얼마|취소|환불|변경|문의|일정|인원|손님|고객|단체|방문|도착|부탁|필요하|나요|까요|가요|습니까|주세요|주실|싶어요|싶습니다|배차|셔틀|행사|이동|모시|모셔|가이드|통역|숙소|호텔|할인|인승|운행|탑승|출발|요청|영수증|발급|증빙|서류|구합|구해|찾(?:고|습|아)|늦(?:어|을|습|게)|지연|연착|결항|잃어버|분실|두고 ?내|\d+ ?(?:명|대)(?![가-힣])|\d+ ?(?:명|대)[를을은는이가로씩]|(?:오전|오후|새벽|내일|모레|오늘) ?\d{1,2}시|\d{1,2}월 ?\d{1,2}일|\bplease\b(?! (?:do not|don['’]t|note|contact|visit|see|find|click|log))|\b(?:need|visit(?:ing)?|arriv\w*|stay(?:ing)?|guests?|clients?|hotel|vans?|cars?|vehicles?|bus(?:es)?|coach(?:es)?|drivers?|pick(?:ed)?[- ]?up|airport|transfers?|tours?|trips?|travel(?:l?ing)?|prices?|rates?|fares?|quot(?:e|es|ation|ing)|rfq|costs?|how much|book(?:ed|ing|ings)?|reserv(?:e|ed|ation|ations)|cancel\w*|refunds?|reschedul\w*|itinerary|pax|passengers?|people|delay\w*|late|lost|left (?:my|our)|flights?|landed|seats?|seater|luggage|charter|shuttles?|hire|event|receipt)\b/i;
 /** 관공서나 회사의 공용 주소(info@)에서 사람이 배차를 물을 때의 말. 안내 메일에 흔한 말(변경, 요금)은 넣지 않는다. */
 const TRADE = /차량|배차|버스|승합|대절|인승|픽업|공항|기사님|견적|투어|카시트|예약 ?(?:부탁|가능|하고|문의)|\b(?:vans?|minibus|coach|drivers?|pick-?up|airport|quote|quotation|itinerary|charter|tour (?:guide|booking|group))\b/i;
 /** 손님이 문의 양식에 쓴 글을 옮겨 준 메일의 제목. */
+const FORM_REPLY = /\b(?:response|submission|entry|entries|answer|reply|replied|submitted|filled)(?:s|ed)?\b|응답|답변|제출/i;
 const FORM_MAIL = /\bsurvey\b|\bform\b|설문|응답|\b(?:new|contact)\b.{0,20}\b(?:submission|entry|response|inquiry|enquiry|lead|message)\b|(?:문의|신청|응답|답변|설문)[가-힣 ]{0,8}(?:접수|도착|등록|제출)|새 ?(?:문의|응답|신청|메시지)/i;
 /** 뉴스레터 틀로 온 메일에서도 손님일 수 있는 말. 여행 광고에도 흔한 낱말(tour, price)은 뺐다. */
 /** 뉴스레터 틀로 와도 손님일 수 있는 지연·분실 연락. */
 const LATE = /늦(?:어|을|습|게|은|었)|지연|연착|결항|비행기|두고 ?(?:내|왔)|잃어버|분실|못 ?(?:가|갈|타)|\b(?:be|running|arrive|arriving|hours?|minutes?|mins?) late\b|\bdelay(?:ed|s)?\b|\blanded\b|\bmissed (?:my|our|the)\b|\bleft (?:my|our)\b|\bbe there (?:at|by|in|around)\b|\bcancel(?:l?ed|l?ing|lation)?\b.{0,30}\b(?:flight|trip|booking|tour|van)\b|\b(?:flight|trip|booking|tour|van)\b.{0,30}\bcancel/i;
-const ASKS = /\b(?:quot(?:e|ation)|rfq|how much|refund|itinerary)\b|\bcancel (?:my|our|the)\b|\b(?:my|our) (?:booking|reservation|trip|tour|flight|group)\b|\bpick(?:ed)? ?(?:me |us )?up (?:from|at|on)\b|견적|예약 ?(?:취소|변경|가능|문의|하고)|환불|얼마|차량 ?문의|문의(?! ?(?:처|사항|하기|하세요|하시|전화|센터|메일|는|:|：))|행사 ?(?:차량|버스|셔틀)|비행기|지연|연착|\bflight (?:delay|is delayed|was cancel)|[ぁ-んァ-ヶ]|[一-龥]{2}/i;
-/** 우리에게 팔려는 글. 틀에 박힌 말만 넣고, 묻는 말(INQUIRY)이 하나도 없을 때만 미룬다. */
+/** 자기 이야기를 하는 글. 안내와 광고는 "나"라고 하지 않는다. */
+const PERSON = /\b(?:my|me|mine|I|I['’](?:m|ve|d|ll)|we are|we['’](?:re|ll)|we (?:will|need|want|have|just|can(?:no|['’])t))\b/i;
+const ASKS = /\b(?:quot(?:e|ation)|rfq|how much|refund|itinerary)\b|\bcancel (?:my|our|the)\b|\b(?:my|our) (?:booking|reservation|trip|tour|flight|group)\b|\bpick(?:ed)? ?(?:me |us )?up (?:from|at|on)\b|견적|예약 ?(?:취소|변경|가능|문의|하고)|환불|얼마|차량|셔틀|배차|기사님|픽업|(?:시간|날짜|일정|인원|장소) ?변경|재발급|\bpick-?up (?:time|place|location|point|date)|\bshuttle\b|\bchange (?:the |our |my )?(?:time|date|pick-?up)|문의(?! ?(?:처|사항|하기|하세요|하시|전화|센터|메일|는|:|：))|행사 ?(?:차량|버스|셔틀)|비행기|지연|연착|\bflight (?:delay|is delayed|was cancel)|[ぁ-んァ-ヶ]|[一-龥]{2}/i;
+/** 우리에게 팔려는 글. 단체 발송 표시가 있고 묻는 말(INQUIRY)이 하나도 없을 때만 미룬다. */
 const PITCH = /제휴 ?제안|입점 ?(?:제안|안내)|솔루션 ?제안|마케팅 (?:활용|대행)|사업 ?공고|(?:정책 ?자금|지원 ?금|지원 ?사업|안정 ?자금)[^\n]{0,40}(?:안내|공고|상담|신청|모집|제안)|looking for partner agencies|\b(?:introduce|present) our (?:company|product|service|platform|solution)|i own the domain|domain name .{0,30}(?:sale|sell|buy)|\be-?sim provider\b|guest post|sponsored post|backlinks?\b|\bSEO (?:service|agency|expert|audit|package)/i;
+/** 단체 발송 표시가 없어도 영업 글이라고 볼 수 있는 제목. 글 속 낱말은 보지 않는다. */
+const SELLER = /^\s*\[?사업 ?공고|(?:정책 ?자금|지원 ?사업|안정 ?자금)[^\n]{0,30}(?:안내|공고|상담)|(?:제휴|입점|솔루션) ?제안|guest post|sponsored post|backlinks?\b|\bSEO (?:service|agency|expert|audit|package)|i own the domain|domain name .{0,30}(?:sale|sell)/i;
 const MAYBE_PITCH = /제휴|협찬|협업|\bB2B\b|partnership|collaborat(?:e|ion) (?:with|proposal|opportunit)/i;
 
 const unescape = (text) => text.replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
@@ -291,7 +296,9 @@ function sortOne({ subject, text, labels, flags, address, now }) {
     // info@, help@ 은 사람이 쓰기도 한다. 뉴스레터 틀이 아니고 묻는 말이 있으면, Gmail 이 광고로 나눴어도 조용히 하지 않는다.
     const asked = !robot && !listed && !BULK_SENDER.test(address) && sorted.ring !== 'now' && (service.shop || service.people ? INQUIRY : TRADE).test(full);
     // 기계 주소나 뉴스레터 틀로 온 것도, 손님이 쓴 것 같은 말이 있으면 조용히 하지 않는다.
-    const guesty = (service.shop || service.people) && sorted.ring !== 'now' && (ASKS.test(full) || LATE.test(full));
+    const quiet = sorted.ring !== 'now';
+    const guesty = quiet && (service.shop || service.people) && (ASKS.test(full) || LATE.test(full) || PERSON.test(full) || (service.people && !BULK_SENDER.test(address) && INQUIRY.test(full)));
+    if (quiet && service.forms && FORM_REPLY.test(subject)) return done('now', 'service', `${service.name} · 새 메일`, `${service.name}에서 온 메일`, '문의 양식에 새 답이 온 것일 수 있어요. 열어서 확인해 주세요.');
     return asked || guesty
       ? done('now', 'service', `${service.name} · 새 메일`, `${service.name}에서 온 메일`, '손님이나 담당자가 물은 글일 수 있어요. 열어서 확인해 주세요.') : sorted;
   }
@@ -299,16 +306,19 @@ function sortOne({ subject, text, labels, flags, address, now }) {
     const site = siteName(address);
     const sorted = fromService({ name: site, site: true }, { ...mail, bulk: promo && listed });
     // 모르는 곳의 자동 메일은 손님이 문의 양식에 쓴 글을 옮겨 준 것일 수 있다. 뉴스레터 틀이 아니면 묻는 말 하나로도 울린다.
-    return FORM_MAIL.test(subject) || (sorted.ring !== 'now' && ((promo && listed ? ASKS : INQUIRY).test(full) || LATE.test(full)))
+    return FORM_MAIL.test(subject) || (sorted.ring !== 'now' && ((promo && listed ? ASKS : INQUIRY).test(full) || LATE.test(full) || PERSON.test(full)))
       ? done('now', 'service', `${site} · 새 메일`, `${site}에서 온 메일`, '손님 문의를 옮겨 준 메일일 수 있어요. 열어서 확인해 주세요.') : sorted;
   }
 
-  // 3. 사람이 쓴 메일. 울리지 않는 것은 광고 표시, 뉴스레터 틀, 묻는 말이 하나도 없는 영업 글뿐이다.
+  // 3. 사람이 쓴 메일. 낱말만으로는 조용히 하지 않는다. 단체 발송 표시((광고), 뉴스레터 머리글, Gmail 프로모션)가 있고 손님 같은 말이 없을 때만 조용하다.
+  //    그런 표시가 없는 영업 글은 제목이 영업 글의 틀 그대로일 때만 아침 모음으로 보낸다. 나머지는 울리고, 알림에 "제휴나 영업 이야기일 수도 있어요"를 붙인다.
   const hint = !replying && (PITCH.test(full) || MAYBE_PITCH.test(full)) ? 'pitch' : '';
   if (replying) return guest();
-  if (/^\s*[([]광고[)\]]/.test(subject) && !ASKS.test(full)) return done('list', 'ad', '광고');
-  if (listed && (promo || SALE.test(subject) || NEWS.test(subject)) && !ASKS.test(full) && !LATE.test(full)) return done('list', 'ad', '광고·소식');
-  if (PITCH.test(full) && !INQUIRY.test(full)) return done('later', 'pitch', '제휴·영업 제안');
+  const guestlike = ASKS.test(full) || LATE.test(full);
+  if (/^\s*[([]광고[)\]]/.test(subject) && !guestlike) return done('list', 'ad', '광고');
+  const adTitle = SALE.test(subject) || NEWS.test(subject);
+  if (listed && (promo || adTitle) && !guestlike && ((promo && adTitle) || !INQUIRY.test(full))) return done('list', 'ad', '광고·소식');
+  if ((listed || promo ? PITCH.test(full) : SELLER.test(subject)) && !INQUIRY.test(full) && !guestlike) return done('later', 'pitch', '제휴·영업 제안');
   return guest(hint);
 }
 
@@ -332,5 +342,5 @@ export function mailDigestView(sorts) {
   const more = [...counts.values()].slice(DIGEST_LINES).reduce((sum, n) => sum + n, 0);
   const listed = quiet.filter((sort) => sort.ring === 'list' && sort.group !== 'own').length;
   return { title: `급하지 않은 메일 ${later.length}통`,
-    body: [...rows.slice(0, DIGEST_LINES), more ? `그 밖에 ${more}통` : '', listed ? `광고·소식 ${listed}통은 목록에만 있어요.` : ''].filter(Boolean).join('\n'), path: '/admin/ai-center' };
+    body: [...rows.slice(0, DIGEST_LINES), more ? `그 밖에 ${more}통` : '', listed ? `광고·소식 ${listed}통은 목록에만 있어요.` : ''].filter(Boolean).join('\n'), path: '/admin/ai-center?inbox=mail' };
 }

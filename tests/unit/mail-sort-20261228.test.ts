@@ -105,7 +105,7 @@ describe('회사 메일', () => {
     const subjects = ['', 'New login', 'Invoice', 'Weekly update', '종료 안내 (2027년 3월 31일)', 'Payment failed', 'New booking', 'New message', '가'.repeat(400), 'dispute opened', 'not approved', 'Password changed'];
     for (const sender of [INSTA, TIKTOK, GYG, 'a <noreply@fake.example>', 'b <noreply@skopenapi.com>']) for (const subject of subjects) {
       const one = sort(sender, subject, 'New York, Windows');
-      if (one.ring === 'now' && one.title) expect(safeOwnerView({ title: one.title, body: one.body, path: '/admin/ai-center' }), subject).not.toBeNull();
+      if (one.ring === 'now' && one.title) expect(safeOwnerView({ title: one.title, body: one.body, path: '/admin/ai-center?inbox=mail' }), subject).not.toBeNull();
       if (one.ring !== 'now') expect(mailSortLine(one)).not.toBe('');
       expect(mailSortLine(one).length).toBeLessThanOrEqual(60);
     }
@@ -287,6 +287,39 @@ describe('기계나 공용 주소를 거쳐 온 손님 글', () => {
   });
 });
 
+describe('헷갈리면 울린다 (4차 검사)', () => {
+  const PERSONS = ['x <kim@fake-agency.example>', 'x <jane@gmail.com>', 'x <info@fake-agency.example>'];
+  const MIXED: [string, string][] = [
+    ['픽업 시간 변경', '쿠폰으로 예약했어요'], ['쿠폰 예약 픽업 시간 변경', ''], ['할인 쿠폰 쓴 예약 시간 변경', ''], ['Coupon booking: change pickup time', ''], ['영수증 재발급', '지원금 신청용'], ['지원금 신청용 영수증 재발급', ''],
+    ['지원사업 증빙 서류', '지원사업 상담 때 냅니다'], ['제휴사를 찾습니다', '셔틀 문의'], ['Looking for partner agencies', 'shuttle hire for our event'], ['Partnership', 'shuttle for event'], ['세일 상품 픽업 장소 변경', ''], ['Newsletter', 'My pickup time changed'],
+  ];
+  it('사람이 보낸 글은 쿠폰·지원금·제휴 말이 섞여도 울리고, 단체 발송 표시가 하나 붙어도 울린다', () => {
+    for (const sender of PERSONS) for (const [subject, text] of MIXED) for (const [labels, listHeader] of [[INBOX, false], [PROMO, false], [INBOX, true], [PROMO, true]] as [string[], boolean][]) {
+      expect(sort(sender, subject, text, labels, { listHeader }).ring, `${subject} / ${text} ${labels} ${listHeader}`).toBe('now');
+    }
+  });
+  it('구글 양식의 새 답', () => {
+    for (const subject of ['New survey response', 'Survey: 1 new response', 'New response to Fake form', '문의 양식에 새 응답이 있습니다', 'New form submission', '설문지 응답 도착', 'New answers in your form']) {
+      for (const sender of ['Google Forms <forms-receipts-noreply@google.com>', 'x <forms-noreply@google.com>', 'x <notify@fakeforms.example>']) for (const labels of [INBOX, PROMO]) for (const listHeader of [true, false]) {
+        expect(sort(sender, subject, '', labels, { listHeader }).ring, `${sender} ${subject}`).toBe('now');
+      }
+    }
+    expect(sort(TIKTOK, 'Survey: how satisfied are you').ring).toBe('list');
+  });
+  it('관공서가 단체 발송 꼴로 보낸 문의와, 제목이 엉뚱한 판매 사이트의 손님 글', () => {
+    for (const listHeader of [true, false]) for (const labels of [INBOX, PROMO]) {
+      expect(sort('x <info@city.go.kr>', '단체 할인', '30명이 이용할 때 요금 알려 주세요', labels, { listHeader }).ring).toBe('now');
+      for (const text of ['My flight got cancelled', 'I can not find the driver', "We're waiting at gate 3", '비행기가 취소됐어요']) expect(sort('x <noreply@klook.com>', 'Customer feedback', text, labels, { listHeader }).ring, text).toBe('now');
+    }
+  });
+  it('영업 글의 틀 그대로인 제목만 아침 모음으로 가고, 손님 같은 말이 있으면 울린다', () => {
+    for (const subject of ['제휴 제안 드립니다', '[사업공고] 2027년 1분기 지원사업 활용 안내 공고', '입점 제안 드립니다']) {
+      expect(sort('x <kim@fake.example>', subject).ring, subject).toBe('later');
+      expect(sort('x <kim@fake.example>', subject, '45인승 버스 되나요').ring, subject).toBe('now');
+    }
+  });
+});
+
 describe('들어온 돈과 서비스 소식', () => {
   it.each([
     ['PayPal <service@intl.paypal.com>', 'Fake Guest paid your invoice', ''], ['PayPal <service@intl.paypal.com>', 'Fake Payout', 'view details of the money you received'],
@@ -305,7 +338,7 @@ describe('하루 한 번 모은 알림', () => {
   it('볼 것이 없으면 없다', () => { expect(mailDigestView([])).toBeNull(); expect(mailDigestView([ad, ad, undefined])).toBeNull(); });
   it('같은 것은 묶고, 넘치면 몇 통인지 말하고, 문을 지난다', () => {
     const view = mailDigestView([later('가 · 청구'), later('가 · 청구'), ...['나', '다', '라', '마', '바', '사'].map(later), ad, { version: 1, ring: 'list', group: 'own', line: '우리가 보낸 메일' }, { version: 1, ring: 'now', group: 'guest' }]);
-    expect(view).toEqual({ title: '급하지 않은 메일 8통', body: '가 · 청구 2통\n나\n다\n라\n마\n그 밖에 2통\n광고·소식 1통은 목록에만 있어요.', path: '/admin/ai-center' });
+    expect(view).toEqual({ title: '급하지 않은 메일 8통', body: '가 · 청구 2통\n나\n다\n라\n마\n그 밖에 2통\n광고·소식 1통은 목록에만 있어요.', path: '/admin/ai-center?inbox=mail' });
     expect(safeOwnerView(mailDigestView(Array.from({ length: 300 }, (_, i) => later(`${i} ${'가'.repeat(55)}`))))).not.toBeNull();
   });
 });
