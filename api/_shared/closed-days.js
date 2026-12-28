@@ -81,10 +81,10 @@ const CLOSED_RULES = Object.freeze({
     dates: [],
     odusan: true,
     note: {
-      ko: { text: '이 투어는 오두산 통일전망대가 쉬는 월요일과 월요일 공휴일 다음 날, 1월 1일, 설과 추석 연휴에 쉽니다', pick: '. 다른 날을 골라 주세요' },
-      en: { text: 'This tour does not run on Mondays or the day after a Monday holiday, when Odusan Observatory is closed, on January 1, or over the Seollal and Chuseok holidays', pick: '. Please pick another day' },
-      ja: { text: 'このツアーは、烏頭山統一展望台が休みの月曜日と月曜が祝日の翌日、1月1日、ソルラルと秋夕の連休は休みです', pick: '。別の日をお選びください' },
-      zh: { text: '本行程在乌头山统一展望台休息的周一和周一假日的次日、1月1日、春节和中秋假期休息', pick: '，请选择其他日期' },
+      ko: { text: '이 투어는 오두산 통일전망대가 쉬는 월요일과 월요일이 낀 공휴일이나 연휴의 다음 날, 1월 1일, 설과 추석 연휴에 쉽니다', pick: '. 다른 날을 골라 주세요' },
+      en: { text: 'This tour does not run on Mondays or the day after a holiday period that includes a Monday, when Odusan Observatory is closed, on January 1, or over the Seollal and Chuseok holidays', pick: '. Please pick another day' },
+      ja: { text: 'このツアーは、烏頭山統一展望台が休みの月曜日と、月曜日を含む祝日・連休の翌日、1月1日、ソルラルと秋夕の連休は休みです', pick: '。別の日をお選びください' },
+      zh: { text: '本行程在乌头山统一展望台休息的周一以及含周一的假日或连休的次日、1月1日、春节和中秋假期休息', pick: '，请选择其他日期' },
     },
     access: {
       ko: '이 투어는 DMZ와 민통선 안에 들어가지 않습니다. 북한은 오두산 통일전망대에서 강 건너로 봅니다. 마장호수 출렁다리는 바람이 세거나 길이 얼면 닫힐 수 있습니다.',
@@ -97,10 +97,10 @@ const CLOSED_RULES = Object.freeze({
 
 /** 공항+DMZ 묶음은 시간이 달라 다른 길을 묻지 않는다 → 오두산이 쉬는 날은 모두 쉰다. 그래서 안내도 따로 적는다. */
 const COMBO_DMZ_NOTE = Object.freeze({
-  ko: { text: '공항과 DMZ 파주 투어를 묶은 상품은 월요일과 월요일 공휴일 다음 날(오두산 휴관), 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일(2027년 1월 18~20일)에 쉽니다', pick: '. 다른 날을 골라 주세요' },
-  en: { text: 'The airport and DMZ package does not run on Mondays or the day after a Monday holiday, when Odusan is closed, on weekday public holidays, January 1, over the Seollal and Chuseok holidays, or on the gondola inspection days (January 18–20, 2027)', pick: '. Please pick another day' },
-  ja: { text: '空港とDMZのセットは、烏頭山が休みの月曜日と月曜が祝日の翌日、平日の祝日、1月1日、ソルラルと秋夕の連休、ゴンドラ点検日（2027年1月18〜20日）は休みです', pick: '。別の日をお選びください' },
-  zh: { text: '机场与DMZ组合行程在乌头山休息的周一和周一假日的次日、工作日的公众假日、1月1日、春节和中秋假期以及缆车检修日（2027年1月18～20日）休息', pick: '，请选择其他日期' },
+  ko: { text: '공항과 DMZ 파주 투어를 묶은 상품은 월요일과 월요일이 낀 공휴일이나 연휴의 다음 날(오두산 휴관), 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일(2027년 1월 18~20일)에 쉽니다', pick: '. 다른 날을 골라 주세요' },
+  en: { text: 'The airport and DMZ package does not run on Mondays or the day after a holiday period that includes a Monday, when Odusan is closed, on weekday public holidays, January 1, over the Seollal and Chuseok holidays, or on the gondola inspection days (January 18–20, 2027)', pick: '. Please pick another day' },
+  ja: { text: '空港とDMZのセットは、烏頭山が休みの月曜日と、月曜日を含む祝日・連休の翌日、平日の祝日、1月1日、ソルラルと秋夕の連休、ゴンドラ点検日（2027年1月18〜20日）は休みです', pick: '。別の日をお選びください' },
+  zh: { text: '机场与DMZ组合行程在乌头山休息的周一以及含周一的假日或连休的次日、工作日的公众假日、1月1日、春节和中秋假期以及缆车检修日（2027年1月18～20日）休息', pick: '，请选择其他日期' },
 });
 
 /** 결제 코드 → 휴무 규칙. */
@@ -210,12 +210,22 @@ export function bookedSwap(booking) {
   return swap && agreed && agreed.id === swap.id && agreed.date === b.tourDate ? swap : null;
 }
 
-/** 오두산이 쉬는 날인데 동의 기록이 없는 예약(묻기 전에 받은 예약, 수동 예약). 어느 길로 갈지 운영자가 손님께 여쭤야 한다. */
-export function needsRouteCheck(booking) {
+/**
+ * 이 예약이 그날 그 길로 갈 수 있는가. 휴무표보다 먼저 받은 예약과 수동 예약을 운영자가 챙기게 한다(operator-todo-reminder.js).
+ *  'ask'    = 오두산만 쉰다. 다른 길로 가도 되는지 손님께 여쭌다.
+ *  'closed' = 투어가 쉬는 날이다. 다른 날이나 다른 코스를 손님과 정한다(공항 묶음은 다른 길이 없어 오두산만 쉬어도 여기).
+ *  null     = 갈 수 있거나, 손님이 이미 그 길에 동의했거나, 공휴일을 모르는 해다.
+ * closedStops = 그날 쉬는 것이 확인된 곳(stop-notes-data.js 의 id). 기사님 안내에 쉰다고 적는다.
+ */
+export function tripDayCheck(booking) {
   const b = booking || {};
-  // 공항 묶음은 이제 그날 안 팔지만, 막기 전에 받은 예약이 있을 수 있다.
-  const onOdusanRoute = ['charter_dmz', 'combo_airport_dmz'].includes(normalized(b.productType || b.product));
-  return onOdusanRoute && Boolean(courseSwap('charter_dmz', b.tourDate)) && !bookedSwap(b);
+  const code = b.productType || b.product;
+  const rule = ruleFor(code);
+  if (!rule || typeof b.tourDate !== 'string' || b.tourDate > HOLIDAYS_THROUGH || bookedSwap(b) || !isClosedDay(code, b.tourDate)) return null;
+  return {
+    kind: courseSwap(code, b.tourDate) ? 'ask' : 'closed',
+    closedStops: [...(odusanClosed(b.tourDate) ? ['odusan-observatory'] : []), ...(rule.dates.includes(b.tourDate) ? ['peace-gondola'] : [])],
+  };
 }
 
 /**

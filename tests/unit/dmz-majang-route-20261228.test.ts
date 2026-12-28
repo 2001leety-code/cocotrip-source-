@@ -4,7 +4,7 @@
  * 기록이 없는 예약(묻기 전에 받은 것)은 원래 길 그대로 두고 운영자에게 확인할 예약으로 알린다.
  */
 import { describe, expect, it } from 'vitest';
-import { agreedSwap, bookedSwap, courseSwap, isClosedDay, needsRouteCheck } from '../../api/_shared/closed-days.js';
+import { agreedSwap, bookedSwap, courseSwap, isClosedDay, tripDayCheck } from '../../api/_shared/closed-days.js';
 import { customerServiceLabel } from '../../api/_shared/customer-labels.js';
 import { memoForDriverOffer } from '../../api/_shared/booking-details.js';
 import { rideNotes } from '../../api/_shared/driver-ride-notes.js';
@@ -34,7 +34,7 @@ describe('오두산만 쉬는 날', () => {
   it('동의 기록이 없는 예약은 이름도 기사님 길도 바뀌지 않고, 오두산이 쉰다는 것과 운영자 확인만 알린다', () => {
     for (const day of ['2027-03-02', '2027-05-04', '2027-01-04']) {
       expect(bookedSwap(old(day)), day).toBeNull();
-      expect(needsRouteCheck(old(day)), day).toBe(true);
+      expect(tripDayCheck(old(day)), day).toEqual({ kind: 'ask', closedStops: ['odusan-observatory'] });
       for (const lang of ['ko', 'en', 'ja', 'zh']) {
         expect(customerServiceLabel(old(day), lang)).toBe(customerServiceLabel(old('2027-01-05'), lang));
         expect(tripFacts(old(day), lang).product).not.toMatch(/마장|Majang|馬場|马场/);
@@ -44,8 +44,13 @@ describe('오두산만 쉬는 날', () => {
       expect(cards.find((c: { name: string }) => c.name === '오두산 통일전망대')).toMatchObject({ warn: '길 확인' });
       expect(buildDispatchText('CT-1', old(day))).toContain('오두산 통일전망대: 이날은 쉬는 날이에요. 어느 길로 갈지 운영자에게 먼저 물어봐 주세요');
     }
-    expect(needsRouteCheck({ ...old('2027-03-02'), productType: 'combo_airport_dmz' })).toBe(true); // 막기 전에 받은 공항 묶음
-    expect(needsRouteCheck(old('2027-01-05'))).toBe(false);
+    // 공항 묶음에는 다른 길이 없다. 투어 전체가 쉬는 날의 옛 예약도 운영자가 챙긴다. 쉬는 것이 확인된 곳만 기사님께 쉰다고 한다.
+    expect(tripDayCheck({ ...old('2027-03-02'), productType: 'combo_airport_dmz' })).toEqual({ kind: 'closed', closedStops: ['odusan-observatory'] });
+    expect(tripDayCheck(old('2027-01-18'))).toEqual({ kind: 'closed', closedStops: ['odusan-observatory', 'peace-gondola'] });
+    expect(tripDayCheck(old('2027-01-19'))).toEqual({ kind: 'closed', closedStops: ['peace-gondola'] });
+    expect(tripDayCheck(old('2027-06-07'))).toEqual({ kind: 'closed', closedStops: ['odusan-observatory'] });
+    expect(tripDayCheck(old('2027-05-05'))).toEqual({ kind: 'closed', closedStops: [] });
+    for (const b of [old('2027-01-05'), booking('2027-01-04'), old('2028-01-03'), { productType: 'charter_seoul_city', tourDate: '2027-01-04' }, {}, null]) expect(tripDayCheck(b)).toBeNull();
     expect(buildDispatchText('CT-1', old('2027-01-05'))).not.toContain('이날은 쉬는 날');
   });
   it('동의한 예약의 기사님 길은 마장호수. 다른 날짜의 동의나 다른 길의 동의는 세지 않는다', () => {
@@ -63,10 +68,24 @@ describe('오두산만 쉬는 날', () => {
     const row = { status: 'CONFIRMED', productType: 'charter_dmz', tourDate: day };
     const { items } = await fetchRouteChecks(createFakeFirestore({
       'bookings/ASK': row, 'bookings/AGREED': { ...row, ...agreed(day) }, 'bookings/CANCELED': { ...row, status: 'CANCELED' },
-      'bookings/PAST': { ...row, tourDate: '2026-12-21' }, 'bookings/SETTLED': { ...row, dispatchMemo: '손님과 마장호수로 정함' }, 'bookings/OTHER': { ...row, productType: 'charter_seoul_city' },
+      'bookings/PAST': { ...row, tourDate: '2026-12-21' }, 'bookings/SETTLED': { ...row, dispatchMemo: '길 확정: 마장호수' }, 'bookings/WAITING': { ...row, dispatchMemo: '마장호수 답변 기다리는 중, 길 확정 전' },
+      'bookings/COMBO': { ...row, productType: 'combo_airport_dmz' }, 'bookings/OTHER': { ...row, productType: 'charter_seoul_city' },
     }));
-    expect(items).toEqual([{ bookingRef: 'ASK', tourDate: day }]);
-    expect(groupOperatorTodo({ routeChecks: items })).toMatchObject([{ key: 'routeChecks', count: 1 }]);
+    expect([...items].sort((a, b) => a.bookingRef.localeCompare(b.bookingRef))).toEqual([
+      { bookingRef: 'ASK', tourDate: day, kind: 'ask' }, { bookingRef: 'COMBO', tourDate: day, kind: 'closed' }, { bookingRef: 'WAITING', tourDate: day, kind: 'ask' },
+    ]);
+    const [group] = groupOperatorTodo({ routeChecks: items });
+    expect(group).toMatchObject({ key: 'routeChecks', count: 3 });
+    expect(group.lines.find((l: string) => l.startsWith('COMBO'))).not.toMatch(/마장호수로 가도/);
+    expect(group.lines.find((l: string) => l.startsWith('ASK'))).toContain('마장호수로 가도 되는지');
+  });
+  it('운영자 할 일: 앞으로의 예약이 한 쪽(200건)을 넘어도 끝까지 읽는다', async () => {
+    const day = Array.from({ length: 200 }, (_, i) => new Date(Date.now() + (i + 2) * 86400000).toISOString().slice(0, 10)).find((d) => courseSwap('charter_dmz', d));
+    if (!day) return;
+    const rows = Object.fromEntries(Array.from({ length: 450 }, (_, i) => [`bookings/A${String(i).padStart(3, '0')}`, { status: 'CONFIRMED', productType: 'charter_seoul_city', tourDate: day }]));
+    const { items, skipped } = await fetchRouteChecks(createFakeFirestore({ ...rows, 'bookings/Z': { status: 'CONFIRMED', productType: 'charter_dmz', tourDate: day } }));
+    expect(items.map((i: { bookingRef: string }) => i.bookingRef)).toEqual(['Z']);
+    expect(skipped).toBeUndefined();
   });
   it('공항 콤보는 묻지 않고 그대로 쉰다. 월요일 공휴일 다음 날도', () => {
     for (const day of ['2027-01-04', '2027-03-02', '2027-12-28']) {

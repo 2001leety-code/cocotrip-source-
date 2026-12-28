@@ -40,6 +40,11 @@ vi.mock('../../api/_shared/booking-manage-token.js', async () => {
 const { default: handler } = await import('../../api/modifyBooking.js');
 const { createBookingManageToken, verifyBookingManageToken } = await import('../../api/_shared/booking-manage-token.js');
 
+const { buildChangeVoucherInput } = await vi.importActual<typeof import('../../api/_shared/booking-change-emails.js')>('../../api/_shared/booking-change-emails.js');
+const { buildVoucherHtml } = await import('../../api/_generate-voucher.js');
+/** 메일에 붙는 바우처의 글 — 메일 함수와 같은 길로 그린다. */
+const voucherProduct = (args: any): string => buildVoucherHtml(buildChangeVoucherInput(args.booking, args.bookingID, args.newDate), '');
+
 const ID = 'ORD-G';
 const PATH = `bookings/${ID}`;
 const SNAP = `paypal_order_snapshots/${ID}`;
@@ -185,6 +190,7 @@ describe('closed day (closed-days.js, 2026-12-23)', () => {
     expect((await call(memberChange({ changes: { tourDate: swapDay }, courseSwap: 'majang' }), BEARER)).statusCode).toBe(200);
     expect(mailSpy.mock.calls[0][0].label).toMatch(/Majang Lake instead of Odusan|마장호수|馬場湖|马场湖/);
     expect(db.__dump()[PATH].courseSwapAgreed).toEqual({ id: 'majang', date: swapDay });
+    expect(voucherProduct(mailSpy.mock.calls[0][0])).toContain('Majang Lake instead of Odusan'); // 붙는 바우처도 같은 길
   });
   it('moving away from the agreed day removes the agreement, so coming back asks again', async () => {
     const open = ahead.find((d) => !isClosedDay('charter_dmz', d) && d !== FROM)!;
@@ -192,6 +198,13 @@ describe('closed day (closed-days.js, 2026-12-23)', () => {
     expect((await call(memberChange({ changes: { tourDate: open } }), BEARER)).statusCode).toBe(200);
     expect(db.__dump()[PATH].courseSwapAgreed).toBeUndefined();
     expect(mailSpy.mock.calls[0][0].label).not.toMatch(/Majang/);
+    expect(voucherProduct(mailSpy.mock.calls[0][0])).not.toMatch(/Majang/);
+    // 동의한 날에서 다른 쉬는 날로 옮겨도 새 날짜의 동의로 바뀐다
+    const again = ahead.find((d) => courseSwap('charter_dmz', d) && d !== swapDay)!;
+    db = createFakeFirestore(tourDocs(member({ productType: 'charter_dmz', courseSwapAgreed: { id: 'majang', date: FROM } })));
+    mailSpy.mockClear();
+    expect((await call(memberChange({ changes: { tourDate: again }, courseSwap: 'majang' }), BEARER)).statusCode).toBe(200);
+    expect(voucherProduct(mailSpy.mock.calls[0][0])).toContain('Majang Lake instead of Odusan');
   });
 });
 

@@ -120,7 +120,8 @@ describe('오두산만 쉬는 날은 다른 길을 묻는다 (2026-12-28)', () =
   it('공항+DMZ 묶음의 안내는 다른 길을 권하지 않고, 월요일에 쉰다고 말한다', () => {
     const combo = closedDayNote('combo_airport_dmz')!;
     for (const text of Object.values(combo)) expect(text).not.toMatch(/마장|Majang|馬場|马场/);
-    expect(combo.en).toContain('does not run on Mondays or the day after a Monday holiday');
+    expect(combo.en).toContain('does not run on Mondays or the day after a holiday period that includes a Monday');
+    expect(isClosedDay('combo_airport_dmz', '2027-02-10')).toBe(true); // 설 연휴(월요일이 낌) 다음 날
     expect(closedDayNote('charter_dmz')!.en).toContain('we offer Majang Lake instead');
   });
 });

@@ -579,8 +579,9 @@ export default async function handler(req, res) {
       ? body.language
       : (booking.language || 'en');
     const mail = await sendBookingChangeEmail({
+      // 새 바우처도 이 값으로 그린다 → 길 동의도 옮긴 날짜의 것으로 바꿔 넘긴다(옛 동의는 안 남긴다).
       // 회원 예약인데 계정 메일이 비어 있으면(전화 가입) 결제자(남의 PayPal 일 수 있다)가 아니라 이 계정의 메일로 보낸다.
-      booking: { ...booking, ...started, tourDate: newDate, userEmail: booking.userEmail || (isGuest ? '' : actor.email) },
+      booking: { ...booking, ...started, tourDate: newDate, courseSwapAgreed: swapAgreed, userEmail: booking.userEmail || (isGuest ? '' : actor.email) },
       bookingID,
       label: customerServiceLabel({ productType, memo: booking.memo, tourDate: newDate, courseSwapAgreed: swapAgreed }, mailLanguage),
       oldDate: booking.tourDate,

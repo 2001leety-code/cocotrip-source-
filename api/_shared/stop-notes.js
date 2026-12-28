@@ -10,7 +10,7 @@
  */
 import { STOP_NOTES } from './stop-notes-data.js';
 import { productCode } from './booking-details.js';
-import { bookedSwap, needsRouteCheck } from './closed-days.js';
+import { bookedSwap, tripDayCheck } from './closed-days.js';
 import { STOP_REGION_UNKNOWN } from './dispatch-area.js';
 
 /** 수락 뒤 글에 적는 칸 [열쇠, 머리]. 이 순서로 보인다. */
@@ -45,8 +45,8 @@ const PRODUCT_STOPS = Object.freeze({
   combo_airport_dmz: TOUR_STOPS['DMZ & Paju Day Tour'],
 });
 
-/** 오두산이 쉬는 날인데 손님께 다른 길을 묻기 전에 받은 예약. 길은 운영자가 손님께 여쭤 정한다(아침 요약 '길 확인할 예약'). */
-const ODUSAN_UNASKED = '이날은 쉬는 날이에요. 어느 길로 갈지 운영자에게 먼저 물어봐 주세요';
+/** 들르는 곳이 쉬는 날에 받아 둔 예약. 길은 운영자가 손님께 여쭤 정한다(아침 요약 '길 확인할 예약'). */
+const SHUT_THAT_DAY = '이날은 쉬는 날이에요. 어느 길로 갈지 운영자에게 먼저 물어봐 주세요';
 
 const own = (table, key) => (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : null);
 
@@ -93,8 +93,8 @@ export function tourStops(booking) {
   const trip = { productType: productCode(booking), tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed };
   const swap = bookedSwap(trip); // 오두산이 쉬는 날, 손님이 다른 길에 동의한 DMZ 투어
   const ids = (swap && swap.stopIds) || own(TOUR_STOPS, partValue(firstMemo(booking).slice(0, 1), 'Tour')) || own(PRODUCT_STOPS, productCode(booking)) || [];
-  const unasked = needsRouteCheck(trip); // 동의 기록이 없으면 길을 바꾸지 않고, 쉬는 곳이라는 것만 알린다
-  return ids.map((id) => (unasked && id === 'odusan-observatory' ? { ...STOP_NOTES[id], check: ODUSAN_UNASKED } : STOP_NOTES[id]));
+  const shut = tripDayCheck(trip)?.closedStops || []; // 동의 기록이 없으면 길을 바꾸지 않고, 쉬는 곳이라는 것만 알린다
+  return ids.map((id) => (shut.includes(id) ? { ...STOP_NOTES[id], check: SHUT_THAT_DAY } : STOP_NOTES[id]));
 }
 
 /** 이 예약이 들르는 곳 모두(수락한 기사에게만). 투어 일정이 먼저, 그다음 손님이 고른 경유지·도착지·내리는 곳. 타는 곳은 보지 않는다. @returns {object[]} STOP_NOTES 의 값 */
