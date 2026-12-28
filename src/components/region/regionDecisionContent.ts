@@ -166,8 +166,8 @@ export const REGION_DECISION_GUIDES: Record<IndexingContentRegionId, RegionDecis
     movement: {
       ko: '현재 고정 상품은 서울 왕복 당일 코스로 도담삼봉에서 시작해 잔도·스카이워크·고수동굴을 잇습니다. 걷는 구간, 높은 전망대, 서늘하고 미끄러운 동굴 안내를 함께 확인하고 하루 전체를 비워 두는 편이 맞습니다.',
       en: 'The current set product is a round trip from Seoul linking Dodamsambong, the cliff trail, Mancheonha Skywalk and Gosu Cave. Review the walking, height and cool/slippery cave notes together and treat it as a full-day commitment.',
-      ja: '現在の既定商品はソウル往復の日帰りで、島潭三峯から桟道・万天下スカイウォーク・高首洞窟を結びます。歩行、高所、涼しく滑りやすい洞窟の注意をまとめて確認し、丸1日を確保するのが適しています。',
-      zh: '当前固定产品为首尔往返一日路线，连接岛潭三峰、丹阳江栈道、万天河天空步道和高首洞窟。请一并查看步行、高处及洞内凉湿易滑的提示，并按完整一天安排。',
+      ja: '現在の既定商品はソウル往復の日帰りで、島潭三峯から桟道・満天下スカイウォーク・古藪洞窟を結びます。歩行、高所、涼しく滑りやすい洞窟の注意をまとめて確認し、丸1日を確保するのが適しています。',
+      zh: '当前固定产品为首尔往返一日路线，连接岛潭三峰、丹阳江栈道、满天下天空步道和古薮洞窟。请一并查看步行、高处及洞内凉湿易滑的提示，并按完整一天安排。',
     },
     flow: { kind: 'tour', tourId: 'tour-danyang' },
     relatedTourIds: ['tour-danyang'],
