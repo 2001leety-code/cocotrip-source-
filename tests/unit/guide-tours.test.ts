@@ -9,6 +9,7 @@ describe('guide → tours', () => {
     for (const [guide, tours] of Object.entries(GUIDE_TOURS)) {
       expect(guides.has(guide), guide).toBe(true);
       expect(new Set(tours).size).toBe(tours.length);
+      for (const slug of tours) expect(TOUR_TITLES[slug], slug).toBeDefined();
       for (const slug of tours) expect(TOUR_TITLES[slug], slug).toEqual(TOURS.find((tour) => tour.slug === slug)?.title);
     }
   });

@@ -1,3 +1,5 @@
+import { needsApp } from './keepStaticPage';
+
 /**
  * 기본 스타일 파일을 다 받을 때까지 기다린다 (2026-11-24).
  *
@@ -45,7 +47,7 @@ export function whenFullCssLoaded(doc: Document = document, maxWaitMs = 4000): P
  * 돌려주는 값(2026-12-28): 이 주소의 쪽 코드를 **못 받았으면** true. 그대로 그리면 다 나와 있던 굽기 화면이 오류 화면으로
  * 바뀐다 — 부르는 쪽(main.tsx)이 굽기 화면을 남긴다(keepStaticPage.ts). 덤으로 받는 파일의 실패는 세지 않는다.
  * 쪽 코드가 늦기만 하면 더 오래 기다린다: 기다리는 동안 손님과 구글이 보는 것은 회색 자리표시가 아니라 굽기 화면이다.
- * 그동안 손님이 무엇을 누르거나 적으면 maxWaitMs 뒤에는 바로 그린다(굽기 화면의 단추는 앱이 떠야 움직인다).
+ * 그동안 손님이 단추나 칸을 쓰면 maxWaitMs 뒤에는 바로 그린다(앱이 떠야 움직인다). 글을 누르거나 넘기는 것은 세지 않는다.
  * 설치한 앱의 여는 화면(window.__splash)에서는 굽기 화면이 안 보이므로 전처럼 maxWaitMs 까지만 기다린다.
  */
 export function whenPageCodeLoaded(
@@ -60,7 +62,7 @@ export function whenPageCodeLoaded(
   const cap = (ms: number) => new Promise<false>((resolve) => { setTimeout(() => resolve(false), ms); });
   const pressed = new Promise<void>((resolve) => {
     if ((window as unknown as { __splash?: string }).__splash) resolve();
-    for (const type of ['click', 'input']) doc.addEventListener(type, () => resolve(), { once: true });
+    for (const type of ['click', 'input']) doc.addEventListener(type, (event) => { if (needsApp(event)) resolve(); });
   });
   const pageCode = page();
   const pageFailed = pageCode

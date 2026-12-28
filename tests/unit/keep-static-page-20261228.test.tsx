@@ -64,13 +64,28 @@ describe('whenPageCodeLoaded says whether the page itself is missing', () => {
     expect(done).toHaveBeenCalledWith(false);
   });
 
-  it('a press during that wait, or the opening of the installed app, starts the app after 4 s as before', async () => {
+  it('a press on the text while reading does not end that wait: a late failure still keeps the page', async () => {
+    vi.useFakeTimers();
+    const done = vi.fn();
+    const doc = docWith('/a.js');
+    doc.body.innerHTML = '<main><p>text</p><a href="/tours">Tours</a></main>';
+    const late = () => new Promise((_, reject) => { setTimeout(() => reject(new Error('404')), 6000); });
+    void whenPageCodeLoaded(late, doc, 4000, ok, 15000).then(done);
+    doc.querySelector('p')!.click();
+    await vi.advanceTimersByTimeAsync(5999);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalledWith(true);
+  });
+
+  it('a press on a button during that wait, or the opening of the installed app, starts the app after 4 s as before', async () => {
     vi.useFakeTimers();
     const never = () => new Promise(() => {});
     const done = vi.fn();
     const doc = docWith('/a.js');
     void whenPageCodeLoaded(never, doc, 4000, never, 15000).then(done);
-    doc.body.click();
+    doc.body.innerHTML = '<button>Menu</button>';
+    doc.querySelector('button')!.click();
     await vi.advanceTimersByTimeAsync(3999);
     expect(done).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
@@ -109,6 +124,7 @@ describe('keepStaticPage', () => {
     const reload = vi.fn();
     keepStaticPage(document, reload);
     document.getElementById('day')!.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('day')!.click();
     expect(reload).toHaveBeenCalledTimes(1);
   });
 

@@ -81,5 +81,5 @@ export const GUIDE_TOURS: Record<string, readonly string[]> = {
 
 export function toursForGuide(slug: string | undefined, language: string): GuideTourLink[] {
   const lang: GuideLang = language === 'ko' || language === 'ja' || language === 'zh' ? language : 'en';
-  return (slug && Object.hasOwn(GUIDE_TOURS, slug) ? GUIDE_TOURS[slug] : []).map((tour) => ({ slug: tour, title: TOUR_TITLES[tour][lang] }));
+  return (slug && Object.prototype.hasOwnProperty.call(GUIDE_TOURS, slug) ? GUIDE_TOURS[slug] : []).map((tour) => ({ slug: tour, title: TOUR_TITLES[tour][lang] }));
 }

@@ -13,6 +13,12 @@
  */
 const KEY = 'cc-page-code-retry';
 
+/** A press on something that only works once the app runs. A link works by itself, and text is only read. */
+export function needsApp(event: Event): boolean {
+  const control = (event.target as Element | null)?.closest?.('a[href], button, [role="button"], input, select, textarea, summary');
+  return Boolean(control && !control.matches('a[href], summary'));
+}
+
 /** For a page whose code did arrive: a later failure on the same address starts over. */
 export function forgetRetry(): void {
   try { sessionStorage.removeItem(KEY); } catch { /* nothing was remembered */ }
@@ -34,9 +40,10 @@ export function keepStaticPage(doc: Document = document, reload: () => void = ()
     return false;
   }
 
+  let reloading = false; // a checkbox sends click and input
   const retry = (event: Event) => {
-    const control = (event.target as Element | null)?.closest?.('a[href], button, input, select, textarea, summary');
-    if (!control || control.matches('a[href], summary')) return;
+    if (reloading || !needsApp(event)) return;
+    reloading = true;
     try { sessionStorage.setItem(KEY, path); } catch { /* it could be written a moment ago */ }
     reload();
   };
