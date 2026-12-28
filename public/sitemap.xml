@@ -13,7 +13,8 @@
      외부 blogspot URL은 여기 넣지 않음(타 도메인). -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <!-- 여행 가이드 (2026-08-01 blogspot 이식) — 목록은 src/content/guides/_index.json 파생 -->
-  <url><loc>https://cocotripkr.com/guide</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://cocotripkr.com/guide</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://cocotripkr.com/guide/korea-in-may-and-june</loc><lastmod>2026-12-28</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/2026-best-k-drama-filming-locations-in</loc><lastmod>2026-07-31</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/how-to-rent-hanbok-explore-seoul</loc><lastmod>2026-07-30</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/best-seoul-street-food-markets-2026</loc><lastmod>2026-10-02</lastmod></url>
@@ -23,7 +24,7 @@
   <url><loc>https://cocotripkr.com/guide/2026-korea-winter-guide-skiing-ice</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/best-autumn-foliage-spots-in-korea-2026</loc><lastmod>2026-10-02</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/2026-jeju-island-without-car-whats</loc><lastmod>2026-07-26</lastmod></url>
-  <url><loc>https://cocotripkr.com/guide/best-cherry-blossom-spots-in-korea-2026</loc><lastmod>2026-07-26</lastmod></url>
+  <url><loc>https://cocotripkr.com/guide/best-cherry-blossom-spots-in-korea-2026</loc><lastmod>2026-12-28</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/gyeongju-koreas-open-air-museum-guide</loc><lastmod>2026-10-05</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/seoul-cafe-guide-2026-best</loc><lastmod>2026-10-02</lastmod></url>
   <url><loc>https://cocotripkr.com/guide/how-to-ace-your-first-k-pop-concert-in</loc><lastmod>2026-07-26</lastmod></url>
