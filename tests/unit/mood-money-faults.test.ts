@@ -105,6 +105,13 @@ async function proposeChange(bookingId: string, patch: any) {
   expect(proposed.status).toBe(200);
   return quoteId;
 }
+const move = (email: string, bookingId: string, patch: any) => {
+  const b = stored(bookingId); const d = b.breakdown;
+  return call('change', email, {
+    bookingId, action: 'confirm', expectedRevision: b.revision, reason: '날짜 변경', idempotencyKey: key(),
+    booking: { date: b.date, startTime: b.startTime, durationHours: b.durationHours, serviceType: b.serviceType, origin: d.origin || '', destination: d.destination || '', waypoints: d.waypoints || [], note: b.note || '', airportDirection: b.airportDirection, airportCode: b.airportCode, courseMoodPercentages: b.courseMoodPercentages, ...patch },
+  });
+};
 const approveChange = (bookingId: string, quoteId: string) => call('change', APPROVER, { action: 'approve', bookingId, quoteId, idempotencyKey: key() });
 
 beforeEach(() => {
@@ -213,6 +220,55 @@ describe('취소와 되돌림', () => {
     expect((await respond(ADMIN, proposalId, 'withdraw')).status).toBe(409);
     expect((await call('cancel', STAFF, { bookingId: id })).status).toBe(200);
     expect(balance()).toBe(1_000_000);
+  });
+});
+
+describe('날짜 옮기기로 취소 제한을 돌아가지 못한다', () => {
+  const at = (iso: string) => vi.setSystemTime(new Date(iso));
+
+  it('시작한 예약을 직원이 앞날로 옮긴 뒤 취소해 돌려받을 수 없다', async () => {
+    const id = (await book()).json.data.bookingId;
+    at('2027-01-12T03:00:00.000Z');
+    expect((await call('cancel', STAFF, { bookingId: id })).json.error).toBe('BOOKING_ALREADY_STARTED');
+    for (const patch of [{ date: '2027-01-20' }, { startTime: '23:00' }]) {
+      const moved = await move(STAFF, id, patch);
+      expect(moved.status).toBe(409);
+      expect(moved.json.error).toBe('BOOKING_ALREADY_STARTED');
+    }
+    expect((await move(APPROVER, id, { date: '2027-01-20' })).json.error).toBe('BOOKING_ALREADY_STARTED');
+    expect(stored(id)).toMatchObject({ date: '2027-01-10', startTime: '10:00', status: 'confirmed' });
+    expect(balance()).toBe(880_000);
+    expect((await move(STAFF, id, { note: '짐 두 개' })).status).toBe(200);
+    expect((await move(ADMIN, id, { date: '2027-01-20' })).status).toBe(200);
+  });
+
+  it('직원은 지난 날짜로 못 옮기고, 너무 먼 날짜는 아무도 못 옮긴다', async () => {
+    const id = (await book()).json.data.bookingId;
+    expect((await move(STAFF, id, { date: '2027-01-04' })).json.error).toBe('BOOKING_DATE_PAST');
+    expect((await move(ADMIN, id, { date: '9999-12-31' })).json.error).toBe('BOOKING_DATE_TOO_FAR');
+    expect((await move(STAFF, id, { date: '2027-01-09' })).status).toBe(200);
+    expect((await move(ADMIN, id, { date: '2027-01-04' })).status).toBe(200);
+  });
+
+  it('운행 전에 한 옮기기 제안은 운행이 시작된 뒤 확정되지 않고, 다시 제안하면 된다', async () => {
+    const id = (await book()).json.data.bookingId;
+    const patch = { date: '2027-01-20', durationHours: 6 };
+    const quoteId = await proposeChange(id, patch);
+    at('2027-01-12T03:00:00.000Z');
+    expect((await approveChange(id, quoteId)).json.error).toBe('BOOKING_ALREADY_STARTED');
+    expect(balance()).toBe(880_000);
+    expect((await call('change', ADMIN, { action: 'withdraw', bookingId: id, quoteId, idempotencyKey: key() })).status).toBe(200);
+    expect((await approveChange(id, await proposeChange(id, patch))).status).toBe(200);
+    expect(stored(id)).toMatchObject({ date: '2027-01-20', amountKRW: 180_000 });
+  });
+
+  it('날짜를 그대로 둔 금액 제안은 운행이 시작된 뒤에도 확정된다', async () => {
+    const id = (await book()).json.data.bookingId;
+    const quoteId = await proposeChange(id, { durationHours: 6 });
+    at('2027-01-12T03:00:00.000Z');
+    expect((await approveChange(id, quoteId)).status).toBe(200);
+    expect(balance()).toBe(820_000);
+    expect((await portal()).json.data.bookings[0]).toMatchObject({ runningBalanceKRW: 820_000, balanceAfterChange: true });
   });
 });
 

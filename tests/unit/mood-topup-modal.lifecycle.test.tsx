@@ -9,7 +9,7 @@ vi.mock('../../src/lib/authFetch', () => ({ authFetch: (...args: unknown[]) => a
 const { MoodTopupModal } = await import('../../src/components/admin/MoodTopupModal');
 
 afterEach(cleanup);
-beforeEach(() => { authFetchMock.mockReset(); });
+beforeEach(() => { authFetchMock.mockReset(); sessionStorage.clear(); });
 
 describe('MoodTopupModal lifecycle', () => {
   it('loads balance when opened, resets draft on reopen, and never submits while editing', async () => {
@@ -66,6 +66,38 @@ describe('MoodTopupModal lifecycle', () => {
     await waitFor(() => expect(screen.getByText(/충전 완료/)).toBeInTheDocument());
     await press();
     await waitFor(() => expect(keys).toHaveLength(3));
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('새로고침한 뒤에도 같은 번호로 보내고, 이미 들어갔다는 답 뒤의 새 입금은 새 번호로 보낸다', async () => {
+    const keys: string[] = [];
+    const answers: Array<() => unknown> = [
+      () => { throw new TypeError('network'); },
+      () => ({ ok: true, data: { balanceKRW: 1150000, replayed: true } }),
+      () => ({ ok: true, data: { balanceKRW: 1200000 } }),
+    ];
+    authFetchMock.mockImplementation(async (url: string, init?: { body: string }) => {
+      if (url === '/api/mood-data') return { ok: true, status: 200, json: async () => ({ ok: true, data: { clientId: 'mood', client: { name: 'MOOD', balanceKRW: 1100000 } } }) };
+      const answer = answers[keys.length];
+      keys.push(JSON.parse(init!.body).idempotencyKey);
+      const json = answer();
+      return { ok: true, status: 200, json: async () => json };
+    });
+    const press = async () => {
+      await waitFor(() => expect(screen.getByPlaceholderText('예: 1100000')).toBeEnabled());
+      fireEvent.change(screen.getByPlaceholderText('예: 1100000'), { target: { value: '50000' } });
+      fireEvent.click(screen.getByRole('button', { name: '충전하기' }));
+    };
+    const first = render(<MoodTopupModal open onClose={vi.fn()} />);
+    await press();
+    await waitFor(() => expect(screen.getByText(/연결이 끊겨/)).toBeInTheDocument());
+    first.unmount();
+    render(<MoodTopupModal open onClose={vi.fn()} />);
+    await press();
+    await waitFor(() => expect(screen.getByText(/새로 들어온 돈이면/)).toBeInTheDocument());
+    await press();
+    await waitFor(() => expect(screen.getByText(/충전 완료/)).toBeInTheDocument());
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[0]);
   });

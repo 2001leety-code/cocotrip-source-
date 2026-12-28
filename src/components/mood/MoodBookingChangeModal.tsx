@@ -460,6 +460,9 @@ function changeErrorMessage(code: string) {
     REVISION_CONFLICT: '다른 변경이 먼저 반영됐습니다. 예약 현황을 새로고침해 주세요.',
     CREDIT_LIMIT_EXCEEDED: '변경 뒤 잔액이 허용 한도를 넘습니다.',
     ROUTE_CALCULATION_FAILED: '새 동선을 계산하지 못했습니다. 주소를 확인해 주세요.',
+    BOOKING_ALREADY_STARTED: '이미 시작한 예약이라 날짜와 시각을 옮길 수 없습니다. 운영자에게 알려 주세요.',
+    BOOKING_DATE_PAST: '지난 날짜로는 옮길 수 없습니다. 날짜를 확인해 주세요.',
+    BOOKING_DATE_TOO_FAR: '날짜가 너무 멉니다. 연도를 확인해 주세요.',
   };
   return messages[code] || code || '예약을 변경하지 못했습니다.';
 }

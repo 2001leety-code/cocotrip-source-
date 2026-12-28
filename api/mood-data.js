@@ -497,7 +497,8 @@ export default async function handler(req, res) {
         courseMoodPercentages: courseShare.percentages,
         courseShareSchemaVersion: courseShare.schemaVersion,
         coursePayers: courseShare.payers,
-        runningBalanceKRW,               // 이 예약 직후 잔액 (외상 = 음수 가능)
+        runningBalanceKRW,               // 이 예약 직후 잔액 (외상 = 음수 가능). 금액 변경이 확정되면 그 변경 직후 잔액이다.
+        balanceAfterChange: typeof b.lastAdjustmentKRW === 'number',
         status: b.status,
         // 운행 종료 정산(completed) — 실제시간·최종금액·조정액 (mood-settle.js)
         actualHours: typeof b.actualHours === 'number' ? b.actualHours : null,

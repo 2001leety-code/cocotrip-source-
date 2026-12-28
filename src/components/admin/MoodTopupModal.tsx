@@ -36,6 +36,21 @@ async function fetchMoodBalance(): Promise<MoodBalanceResult> {
   };
 }
 
+// 결과를 모르는 충전(응답 끊김, 서버 오류)은 같은 번호로 다시 보낸다. 서버가 이미 더했으면 또 더하지 않는다.
+// 창을 닫거나 새로고침해도 남아 있어야 하므로 탭 저장소에 두고, 성공하거나 분명히 거절됐을 때만 비운다.
+const REQUEST_KEY_STORAGE = 'mood_topup_request_key';
+
+function readRequestKey(): string {
+  try { return sessionStorage.getItem(REQUEST_KEY_STORAGE) || ''; } catch { return ''; }
+}
+
+function writeRequestKey(key: string) {
+  try {
+    if (key) sessionStorage.setItem(REQUEST_KEY_STORAGE, key);
+    else sessionStorage.removeItem(REQUEST_KEY_STORAGE);
+  } catch { /* 저장소가 막힌 브라우저는 창이 떠 있는 동안만 기억한다 */ }
+}
+
 function fmtKRW(n: number): string {
   return `₩${Math.round(n).toLocaleString('ko-KR')}`;
 }
@@ -48,9 +63,8 @@ export function MoodTopupModal({ open, onClose }: Props) {
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  // 결과를 모르는 충전(응답 끊김, 서버 오류)은 같은 번호로 다시 보낸다. 서버가 이미 더했으면 또 더하지 않는다.
-  // 창을 닫았다 열어도 남아 있어야 하므로 성공하거나 분명히 거절됐을 때만 비운다.
   const requestKeyRef = useRef('');
+  const setRequestKey = useCallback((key: string) => { requestKeyRef.current = key; writeRequestKey(key); }, []);
   const [previousOpen, setPreviousOpen] = useState(open);
 
   if (open !== previousOpen) {
@@ -116,9 +130,9 @@ export function MoodTopupModal({ open, onClose }: Props) {
     setSubmitting(true);
     setMsg(null);
     if (!requestKeyRef.current) {
-      requestKeyRef.current = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      setRequestKey(readRequestKey() || (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
-        : `mood-topup-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        : `mood-topup-${Date.now()}-${Math.random().toString(36).slice(2)}`));
     }
     try {
       const trimmedNote = note.trim().slice(0, 200);
@@ -134,25 +148,25 @@ export function MoodTopupModal({ open, onClose }: Props) {
       });
       const json = await res.json().catch(() => ({}));
       if (json?.ok) {
-        requestKeyRef.current = '';
+        setRequestKey('');
         setMsg({
           kind: 'ok',
           text: json.data.replayed
-            ? '앞서 보낸 충전이 이미 들어가 있어요. 한 번만 더해졌어요.'
+            ? '응답이 끊겼던 앞 충전이 이미 들어가 있어서 이번에는 더하지 않았어요. 새로 들어온 돈이면 금액을 적고 한 번 더 눌러 주세요.'
             : `충전 완료 — 잔액 ${fmtKRW(json.data.balanceKRW)}`,
         });
         setAmount('');
         setNote('');
         await loadBalance();
       } else if (json?.error === 'IDEMPOTENCY_CONFLICT') {
-        requestKeyRef.current = '';
+        setRequestKey('');
         setMsg({ kind: 'err', text: '앞서 보낸 다른 금액의 충전이 이미 들어갔어요. 위 잔액을 확인한 뒤 더 넣을 때만 다시 눌러 주세요.' });
         await loadBalance();
       } else if (res.status >= 500 || !json?.error) {
         setMsg({ kind: 'err', text: '충전됐는지 확인하지 못했어요. 같은 금액으로 다시 눌러도 두 번 더해지지 않아요.' });
         await loadBalance();
       } else {
-        requestKeyRef.current = '';
+        setRequestKey('');
         setMsg({ kind: 'err', text: json.error });
       }
     } catch {
@@ -160,7 +174,7 @@ export function MoodTopupModal({ open, onClose }: Props) {
     } finally {
       setSubmitting(false);
     }
-  }, [info, amount, note, loadBalance]);
+  }, [info, amount, note, loadBalance, setRequestKey]);
 
   if (!open) return null;
 

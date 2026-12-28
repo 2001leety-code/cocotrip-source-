@@ -50,6 +50,8 @@ interface MoodBreakdownLike {
   tollKRW?: number | null;
   estimatedTollKRW?: number | null;
   km?: number | null;
+  /** 전체 주행거리. 공항은 km 이 요금 붙는 우회 거리라 따로 있다. 없는 옛 예약은 표시하지 않는다. */
+  routeKm?: number | null;
   distanceSource?: 'manual' | 'route' | 'booked' | null;
   actualTotalKm?: number | null;
   excludedKm?: number | null;
@@ -73,6 +75,8 @@ export interface MoodBookingLike {
   finalBreakdown?: MoodBreakdownLike | null;
   revision?: number | null;
   runningBalanceKRW?: number | null;
+  /** true 면 runningBalanceKRW 는 예약 직후가 아니라 마지막 금액 변경 직후 잔액. */
+  balanceAfterChange?: boolean;
   finalAmountKRW?: number | null;
   actualHours?: number | null;
   adjustmentKRW?: number | null;
@@ -190,6 +194,7 @@ export function MoodReceiptModal({ booking, onClose }: MoodReceiptModalProps) {
   // 공항 변경분은 예전에 km 자리에 전체 거리가 들어갔다. 요금이 붙은 우회 거리가 따로 있으면 그것을 쓴다.
   const detourKm = (bd as { airportDetourKm?: number }).airportDetourKm;
   const km = Number((booking.serviceType === 'airport' && typeof detourKm === 'number' ? detourKm : bd.km) || 0);
+  const totalKm = booking.serviceType === 'airport' ? Number(bd.routeKm || 0) : km;
   const bookedAmountKRW = Number(booking.amountKRW || 0);
   const amountKRW = settled && typeof booking.finalAmountKRW === 'number'
     ? booking.finalAmountKRW
@@ -269,9 +274,9 @@ export function MoodReceiptModal({ booking, onClose }: MoodReceiptModalProps) {
                 </div>
               </div>
             ))}
-            {km > 0 && (
+            {totalKm > 0 && (
               <p className="pt-1 text-xs" style={{ color: C.textDim }}>
-                총 {km.toLocaleString('ko-KR')}km{tollKRW > 0 ? ` · 톨비 ${formatKRW(tollKRW)}` : ''}
+                총 {totalKm.toLocaleString('ko-KR')}km{tollKRW > 0 ? ` · 톨비 ${formatKRW(tollKRW)}` : ''}
               </p>
             )}
           </div>
@@ -415,7 +420,7 @@ export function MoodReceiptModal({ booking, onClose }: MoodReceiptModalProps) {
 
         {/* 잔액 (차감 후) */}
         <div className="rounded-xl p-3 flex items-center justify-between" style={{ background: C.chip, border: C.chipBorder }}>
-          <span className="text-xs" style={{ color: C.textDim }}>{settled ? '정산 후 잔액' : '예약 직후 잔액'}</span>
+          <span className="text-xs" style={{ color: C.textDim }}>{settled ? '정산 후 잔액' : booking.balanceAfterChange ? '변경 직후 잔액' : '예약 직후 잔액'}</span>
           {hasRunningBalance ? (
             <span className="text-sm font-bold" style={{ color: runningBalance < 0 ? C.danger : C.text }}>
               {fmtBalance(runningBalance)}

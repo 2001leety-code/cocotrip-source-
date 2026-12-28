@@ -30,6 +30,7 @@ import { computeRoute } from './_shared/mood-route.js';
 import { buildRouteSnapshot, decodeRouteSnapshot } from './_shared/mood-route-snapshot.js';
 import { normalizeMoodRouteSchedule } from './_shared/mood-route-schedule.js';
 import { notify } from './_shared/notify.js';
+import { checkMoodBookingMove, isMoodMoveProposalOutdated } from './_shared/mood-booking-dates.js';
 import {
   checkMoodBookingChangeAvailability,
   getMoodBookingAvailability,
@@ -1036,6 +1037,9 @@ async function approveBookingChange({
     if (!availability.ok) {
       return { ok: false, status: 409, error: availability.error, reason: availability.reason };
     }
+    if (isMoodMoveProposalOutdated(booking, snapshot, quote.proposedAt, now)) {
+      return { ok: false, status: 409, error: 'BOOKING_ALREADY_STARTED' };
+    }
     const currentDiff = diffBookingSnapshot(booking, snapshot);
     if (!currentDiff.ok) return { ok: false, status: 409, error: currentDiff.error };
     if (!currentDiff.hasChanges || !currentDiff.priceAffecting) {
@@ -1683,6 +1687,8 @@ export default async function handler(req, res) {
             reason: currentAvailability.reason,
           };
         }
+        const currentMove = checkMoodBookingMove(currentBooking, snapshot, { isAdmin, nowMs: previewNow });
+        if (!currentMove.ok) return { ok: false, status: 409, error: currentMove.error };
         const currentDiff = diffBookingSnapshot(currentBooking, snapshot);
         if (!currentDiff.ok) return { ok: false, status: 409, error: currentDiff.error };
         if (!currentDiff.hasChanges) return { ok: false, status: 409, error: 'NO_CHANGES' };
@@ -1861,6 +1867,8 @@ export default async function handler(req, res) {
         };
       }
 
+      const move = checkMoodBookingMove(booking, snapshot, { isAdmin, nowMs: now });
+      if (!move.ok) return { ok: false, status: 409, error: move.error };
       const currentDiff = diffBookingSnapshot(booking, snapshot);
       if (!currentDiff.ok) return { ok: false, status: 409, error: currentDiff.error };
       if (!currentDiff.hasChanges) return { ok: false, status: 409, error: 'NO_CHANGES' };
