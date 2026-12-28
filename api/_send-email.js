@@ -22,7 +22,7 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
-import { memoWithoutAirportNote, memoHasCustomerRequest, productCode, isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_NOTES } from './_shared/booking-details.js';
+import { memoWithoutAirportNote, memoHasCustomerRequest, productCode, isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_NOTES, PICKUP_NOTES } from './_shared/booking-details.js';
 import { concertVanGuestRows, isConcertVanReturn } from './_shared/concert-van.js';
 import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy, isCharterPlanPerkPeriod, isCharterPlanPerkProduct } from './_shared/charter-plan-perk-policy.js';
@@ -368,19 +368,22 @@ const CONFIRM_STR = {
     keep: 'Keep this email for the day of your tour.',
     service: 'Service', tourDate: 'Tour Date', pickupTime: 'Pickup / Start Time',
     koreaTime: ' (Korea time)', koreaTimeShort: 'Korea time',
-    pickup: 'Pickup', hotelLobby: 'Hotel Lobby', dropoff: 'Drop-off', flight: 'Flight', terminal: 'Terminal',
+    pickup: 'Pickup', hotelLobby: PICKUP_NOTES.en.hotelLobby, dropoff: 'Drop-off', flight: 'Flight', terminal: 'Terminal',
     guests: 'Guests', guestCount: (n) => `${n}`, paid: 'Paid', bookingRef: 'Booking number',
     contact: 'Questions before your tour? Message us on WhatsApp.', orEmail: 'Or email', emailLabel: 'Email',
     detailsTitle: 'Booking Summary', vehicle: 'Vehicle', luggage: 'Luggage',
     beforeTitle: 'Before your tour',
     driverInfo: "Your assigned driver's details will be sent to you before pickup via WhatsApp/LINE.",
-    noteReady: 'Please be ready 10 minutes before pickup time.',
-    noteSign: 'Your driver will hold a name sign at the hotel lobby.',
+    noteReady: PICKUP_NOTES.en.ready,
+    noteSign: PICKUP_NOTES.en.sign,
     meetingPoint: MEETING_POINT.en.label, meetingPlace: MEETING_POINT.en.place,
     noteMeet: MEETING_POINT.en.note,
     noteReadyMeet: MEETING_POINT_NOTES.en.ready,
     driverInfoMeet: MEETING_POINT_NOTES.en.driverInfo,
     requestReceived: "We've received your add-ons and requests. If anything needs checking, we'll contact you before your tour. If you need a firm answer on a request, please reply to this email.",
+    noteView: 'On tour day, open “View my booking” in this email and show it to your driver.',
+    viewCta: 'View my booking',
+    viewNote: 'Open it as many times as you like; it closes 7 days after your trip ends. To share it with your group or your hotel, use “Send this page” there. They can see your name, the date and the place, but cannot cancel or change anything. No internet on the day? Show this email instead.',
     notePdf: 'Your PDF voucher is attached to this email. Please show it to your driver on tour day.',
     why: (site) => `You received this email because you booked a tour on ${site}.`,
     company: ['Company: 주식회사 코코트립 (COCOTRIP)', 'Business No.: 423-88-03168', '201-81, B2, 127 Sinchon-ro, Seodaemun-gu, Seoul'],
@@ -391,19 +394,22 @@ const CONFIRM_STR = {
     keep: '투어 당일까지 이 메일을 보관해 주세요.',
     service: '서비스', tourDate: '이용 날짜', pickupTime: '픽업·출발 시간',
     koreaTime: ' (한국 시간)', koreaTimeShort: '한국 시간',
-    pickup: '픽업', hotelLobby: '호텔 로비', dropoff: '하차', flight: '항공편', terminal: '터미널',
+    pickup: '픽업', hotelLobby: PICKUP_NOTES.ko.hotelLobby, dropoff: '하차', flight: '항공편', terminal: '터미널',
     guests: '인원', guestCount: (n) => `${n}명`, paid: '결제 금액', bookingRef: '예약 번호',
     contact: '투어 전에 궁금한 점은 WhatsApp으로 보내 주세요.', orEmail: '또는 이메일', emailLabel: '이메일',
     detailsTitle: '예약 요약', vehicle: '차량', luggage: '수하물',
     beforeTitle: '투어 전에 확인해 주세요',
     driverInfo: '배정된 기사 정보는 픽업 전에 카카오톡/WhatsApp/LINE으로 보내드립니다.',
-    noteReady: '픽업 시간 10분 전까지 준비해 주세요.',
-    noteSign: '기사가 호텔 로비에서 이름 피켓을 들고 대기합니다.',
+    noteReady: PICKUP_NOTES.ko.ready,
+    noteSign: PICKUP_NOTES.ko.sign,
     meetingPoint: MEETING_POINT.ko.label, meetingPlace: MEETING_POINT.ko.place,
     noteMeet: MEETING_POINT.ko.note,
     noteReadyMeet: MEETING_POINT_NOTES.ko.ready,
     driverInfoMeet: MEETING_POINT_NOTES.ko.driverInfo,
     requestReceived: '선택하신 옵션과 요청 사항을 받았습니다. 확인이 필요하면 투어 전에 연락드립니다. 확답이 꼭 필요한 요청은 이 메일에 답장해 주세요.',
+    noteView: '투어 당일 이 메일의 “내 예약 보기”를 열어 기사에게 보여주세요.',
+    viewCta: '내 예약 보기',
+    viewNote: '몇 번이든 열 수 있고, 여행이 끝나고 7일 뒤에 닫힙니다. 일행이나 호텔에 보내실 때는 그 화면의 “이 화면 보내기”를 눌러 주세요. 받은 분은 이름, 날짜, 장소를 볼 수만 있고 취소하거나 바꿀 수 없습니다. 당일 인터넷이 안 되면 이 메일을 보여주세요.',
     notePdf: 'PDF 바우처가 이 이메일에 첨부되어 있습니다. 투어 당일 기사에게 보여주세요.',
     why: (site) => `${site}에서 투어를 예약하셔서 받으신 메일입니다.`,
     company: ['상호: 주식회사 코코트립', '사업자등록번호: 423-88-03168', '서울특별시 서대문구 신촌로 127 지하2층 201-81호'],
@@ -414,19 +420,22 @@ const CONFIRM_STR = {
     keep: 'ツアー当日までこのメールを保管してください。',
     service: 'サービス', tourDate: 'ご利用日', pickupTime: 'ピックアップ・出発時刻',
     koreaTime: '（韓国時間）', koreaTimeShort: '韓国時間',
-    pickup: 'ピックアップ', hotelLobby: 'ホテルロビー', dropoff: '降車場所', flight: 'フライト', terminal: 'ターミナル',
+    pickup: 'ピックアップ', hotelLobby: PICKUP_NOTES.ja.hotelLobby, dropoff: '降車場所', flight: 'フライト', terminal: 'ターミナル',
     guests: '人数', guestCount: (n) => `${n}名`, paid: 'お支払い金額', bookingRef: '予約番号',
     contact: 'ツアー前のご質問はWhatsAppでお送りください。', orEmail: 'またはメール', emailLabel: 'メール',
     detailsTitle: '予約サマリー', vehicle: '車両', luggage: 'お荷物',
     beforeTitle: 'ツアー前のご確認',
     driverInfo: '担当ドライバーの情報は、ピックアップ前にWhatsApp/LINEでお送りします。',
-    noteReady: 'ピックアップ時間の10分前までにご準備ください。',
-    noteSign: 'ドライバーがホテルロビーでネームボードを持ってお待ちします。',
+    noteReady: PICKUP_NOTES.ja.ready,
+    noteSign: PICKUP_NOTES.ja.sign,
     meetingPoint: MEETING_POINT.ja.label, meetingPlace: MEETING_POINT.ja.place,
     noteMeet: MEETING_POINT.ja.note,
     noteReadyMeet: MEETING_POINT_NOTES.ja.ready,
     driverInfoMeet: MEETING_POINT_NOTES.ja.driverInfo,
     requestReceived: 'ご選択のオプションとご要望を承りました。確認が必要な場合は、ツアー前にご連絡いたします。確実なお返事が必要なご要望は、このメールにご返信ください。',
+    noteView: 'ツアー当日は、このメールの「予約を見る」を開いてドライバーにお見せください。',
+    viewCta: '予約を見る',
+    viewNote: '何度でも開くことができ、ご旅行終了の7日後に閉じます。同行の方やホテルに送るときは、その画面の「この画面を送る」をご利用ください。受け取った方はお名前・日付・場所を見られますが、キャンセルや変更はできません。当日インターネットが使えないときは、このメールをご提示ください。',
     notePdf: 'PDFバウチャーがこのメールに添付されています。ツアー当日ドライバーにご提示ください。',
     why: (site) => `${site}でツアーをご予約いただいたため、このメールをお送りしています。`,
     company: ['商号: 주식회사 코코트립 (COCOTRIP)', '事業者登録番号: 423-88-03168', 'ソウル特別市西大門区新村路127 地下2階 201-81号'],
@@ -437,19 +446,22 @@ const CONFIRM_STR = {
     keep: '请保存此邮件，直到出行当天。',
     service: '服务', tourDate: '出行日期', pickupTime: '接送/出发时间',
     koreaTime: '（韩国时间）', koreaTimeShort: '韩国时间',
-    pickup: '上车地点', hotelLobby: '酒店大堂', dropoff: '下车地点', flight: '航班', terminal: '航站楼',
+    pickup: '上车地点', hotelLobby: PICKUP_NOTES.zh.hotelLobby, dropoff: '下车地点', flight: '航班', terminal: '航站楼',
     guests: '人数', guestCount: (n) => `${n}人`, paid: '支付金额', bookingRef: '预订编号',
     contact: '出行前如有疑问，请通过WhatsApp联系我们。', orEmail: '或发送邮件至', emailLabel: '邮箱',
     detailsTitle: '预订摘要', vehicle: '车辆', luggage: '行李',
     beforeTitle: '出行前须知',
     driverInfo: '司机信息将在接送前通过WhatsApp/LINE发送给您。',
-    noteReady: '请在接送时间前10分钟做好准备。',
-    noteSign: '司机将在酒店大堂举名牌等候。',
+    noteReady: PICKUP_NOTES.zh.ready,
+    noteSign: PICKUP_NOTES.zh.sign,
     meetingPoint: MEETING_POINT.zh.label, meetingPlace: MEETING_POINT.zh.place,
     noteMeet: MEETING_POINT.zh.note,
     noteReadyMeet: MEETING_POINT_NOTES.zh.ready,
     driverInfoMeet: MEETING_POINT_NOTES.zh.driverInfo,
     requestReceived: '我们已收到您选择的附加项目和要求。如需确认，我们会在行程开始前与您联系。如某项要求需要我们明确答复，请直接回复此邮件。',
+    noteView: '出行当天，请打开本邮件中的“查看我的预订”并出示给司机。',
+    viewCta: '查看我的预订',
+    viewNote: '可多次打开，行程结束7天后关闭。如需发给同行的人或酒店，请使用该页面上的“发送此页面”。对方可以看到您的姓名、日期和地点，但无法取消或更改预订。当天没有网络时，请出示本邮件。',
     notePdf: 'PDF凭证已附在本邮件中。出行当天请出示给司机。',
     why: (site) => `您在 ${site} 预订了行程，因此收到此邮件。`,
     company: ['公司名称: 주식회사 코코트립 (COCOTRIP)', '营业执照号: 423-88-03168', '首尔特别市西大门区新村路127 地下2层 201-81号'],
@@ -542,7 +554,8 @@ const keepNumbers = (s) => escapeHtml(s).replace(/\S*\d-\d\S*/g, (m) => `<span s
 
 // 확인 메일 — 모든 예약이 정해진 틀 하나(AI 가 쓴 메일 없음, 2026-12-13). 부르는 곳 = booking-processor 한 곳.
 // 2026-12-12 (Fable 다시 보기 D): hasPdf=false(바우처 PDF 만들기 실패)면 "PDF 첨부" 줄을 뺀다.
-export function buildDefaultConfirmationEmail(booking, walletUrl = null, itineraryData = null, language = 'en', hasPdf = true) {
+// 2026-12-29: viewUrl(보기 전용 링크, _shared/booking-view-link.js)이 있으면 PDF 대신 "내 예약 보기" 버튼이 나간다. 없으면 전과 글자 하나 안 다르다.
+export function buildDefaultConfirmationEmail(booking, walletUrl = null, itineraryData = null, language = 'en', hasPdf = true, viewUrl = null) {
   const lang = pickLang(language);
   const L = CONFIRM_STR[lang];
   const F = MAIL_FONT[lang];
@@ -583,10 +596,18 @@ ${label(L.bookingRef)}<p style="margin:0;font-size:16px;line-height:24px;font-we
 </table>
 </td></tr>`;
 
+  // 채운 버튼 하나 = 이 메일에서 할 일은 "내 예약 보기". 문의(WhatsApp)는 그때 테두리 버튼으로 물러난다.
+  const solidButton = (href, text, attrs = '') => `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${C.ink900}" style="background:${C.ink900};border:1px solid ${C.ink400};border-radius:4px;padding:12px 20px;"><a href="${escapeAttr(href)}" target="_blank"${attrs} style="display:block;color:${C.paper50};font-family:${F};font-size:16px;line-height:24px;font-weight:700;text-decoration:none;white-space:nowrap;">${text}</a></td></tr></table>`;
+  const view = viewUrl ? `
+${cell('24px 20px 0 20px')}
+${solidButton(viewUrl, L.viewCta, ' rel="noopener noreferrer"')}
+<p style="margin:12px 0 0 0;font-size:14px;line-height:20px;color:${C.ink600};">${L.viewNote}</p>
+</td></tr>` : '';
+
   const contact = `
 ${cell('24px 20px 0 20px')}
 <p style="margin:0 0 12px 0;font-size:16px;line-height:24px;">${L.contact}</p>
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${C.ink900}" style="background:${C.ink900};border:1px solid ${C.ink400};border-radius:4px;padding:12px 20px;"><a href="${WHATSAPP_URL}" target="_blank" style="display:block;color:${C.paper50};font-family:${F};font-size:16px;line-height:24px;font-weight:700;text-decoration:none;white-space:nowrap;">${WHATSAPP_TEXT}</a></td></tr></table>
+${viewUrl ? outlineButton(WHATSAPP_URL, WHATSAPP_TEXT, F) : solidButton(WHATSAPP_URL, WHATSAPP_TEXT)}
 <p style="margin:12px 0 0 0;font-size:14px;line-height:20px;color:${C.ink600};">${L.orEmail} <a href="mailto:${SUPPORT_EMAIL}" style="color:${C.ink900};text-decoration:underline;">${SUPPORT_EMAIL}</a></p>
 </td></tr>`;
 
@@ -603,7 +624,7 @@ ${rowsTable(f.details.map(([k, v], i, all) => `<tr><td width="40%" valign="top" 
   // 나이트투어는 이름 피켓 대신 집합 장소 안내(공항 칸이 붙어 와도).
   // 나이트투어는 픽업이 없다 → "픽업 전에"·"픽업 시간 10분 전" 대신 집합 장소용 두 줄.
   // 2026-12-14 (운영자 결정 B): 손님이 요청(추가 옵션·한복·요청사항 글)을 남긴 예약 = 글 없는 "요청 받음" 한 줄. 손님 글은 싣지 않는다.
-  const notes = f.noRide ? [] : [f.asked ? L.requestReceived : null, f.meetAt ? L.driverInfoMeet : L.driverInfo, f.meetAt ? L.noteReadyMeet : f.noHotelPickup ? null : L.noteReady, f.meetAt ? L.noteMeet : f.isAirport || f.noHotelPickup ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
+  const notes = f.noRide ? [] : [f.asked ? L.requestReceived : null, f.meetAt ? L.driverInfoMeet : L.driverInfo, f.meetAt ? L.noteReadyMeet : f.noHotelPickup ? null : L.noteReady, f.meetAt ? L.noteMeet : f.isAirport || f.noHotelPickup ? null : L.noteSign, viewUrl ? L.noteView : hasPdf ? L.notePdf : null].filter(Boolean);
   const before = notes.length ? `
 ${cell('32px 20px 0 20px')}
 <p style="margin:0 0 4px 0;font-size:18px;line-height:24px;font-weight:700;">${L.beforeTitle}</p>
@@ -663,7 +684,7 @@ ${outlineButton(walletUrl, 'Add to Google Wallet', F)}
 ${cell('24px 20px 0 20px')}
 <h1 style="margin:0;font-size:26px;line-height:32px;font-weight:700;color:${C.ink900};">${esc(L.headline(f.name))}</h1>${f.noRide ? '' : `
 <p style="margin:8px 0 0 0;font-size:16px;line-height:24px;color:${C.ink600};">${L.keep}</p>`}
-</td></tr>${ticket}${contact}${detailSection}${before}${recon}${perk}${itineraryHtml}${wallet}
+</td></tr>${ticket}${view}${contact}${detailSection}${before}${recon}${perk}${itineraryHtml}${wallet}
 ${MANAGE_SLOT}${footer}
 </table>
 </td></tr>
@@ -679,7 +700,7 @@ ${MANAGE_SLOT}${footer}
   const kv = (k, v) => `${k}:  ${oneLine(v)}\n`;
   const text = `${L.headline(f.name)}
 ${f.noRide ? '' : `${L.keep}\n`}
-${kv(L.bookingRef, bookingRef)}${kv(L.service, f.service)}${f.date ? kv(L.tourDate, f.date) : ''}${f.time ? kv(L.pickupTime, `${f.time}${L.koreaTime}`) : ''}${f.pickup ? kv(f.pickupLabel, f.pickup) : ''}${f.dropoff ? kv(L.dropoff, f.dropoff) : ''}${f.flight ? kv(L.flight, f.flight) : ''}${f.terminal ? kv(L.terminal, f.terminal) : ''}${kv(L.guests, f.guests)}${kv(L.paid, f.paid)}${f.details.map(([k, v]) => kv(k, v)).join('')}
+${kv(L.bookingRef, bookingRef)}${kv(L.service, f.service)}${f.date ? kv(L.tourDate, f.date) : ''}${f.time ? kv(L.pickupTime, `${f.time}${L.koreaTime}`) : ''}${f.pickup ? kv(f.pickupLabel, f.pickup) : ''}${f.dropoff ? kv(L.dropoff, f.dropoff) : ''}${f.flight ? kv(L.flight, f.flight) : ''}${f.terminal ? kv(L.terminal, f.terminal) : ''}${kv(L.guests, f.guests)}${kv(L.paid, f.paid)}${f.details.map(([k, v]) => kv(k, v)).join('')}${viewUrl ? `\n${L.viewCta}: ${viewUrl}\n${L.viewNote}\n` : ''}
 ${L.contact}
 WhatsApp: ${WHATSAPP_DISPLAY}
 ${L.emailLabel}: ${SUPPORT_EMAIL}

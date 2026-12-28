@@ -45,6 +45,7 @@ const Terms = lazy(page('/terms', () => import('@/pages/Terms')));
 const Privacy = lazy(page('/privacy', () => import('@/pages/Privacy')));
 const AccountDeletion = lazy(() => import('@/pages/AccountDeletion'));
 const BookingManagePage = lazy(() => import('@/pages/BookingManagePage'));
+const BookingViewPage = lazy(() => import('@/pages/BookingViewPage'));
 const TravelTerms = lazy(page('/travel-terms', () => import('@/pages/TravelTerms')));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const Admin = lazy(page('/admin', () => import('@/pages/Admin')));
@@ -236,8 +237,8 @@ function GlobalWidgets() {
   //   버튼 하나를 누르고 끝나야 하는데 하단탭 6개가 그 자리를 두고 경쟁한다.
   //   (쿠키배너는 GDPR 이라 여기서도 유지 — 공유 플랜과 같은 규칙.)
   const isLinkHub = isLinkHubPath(location.pathname);
-  // Keep the consent step free of competing navigation/coupon prompts; CookieBanner stays.
-  const isBareLanding = isSharedPlan || isCommunity || isLinkHub || location.pathname === '/whatsapp-support';
+  // Keep the consent step free of competing navigation/coupon prompts; CookieBanner stays. /booking/view 는 기사님께 보여 주는 화면.
+  const isBareLanding = isSharedPlan || isCommunity || isLinkHub || /^\/(whatsapp-support|booking\/view)$/.test(location.pathname);
 
   return (
     <>
@@ -325,6 +326,7 @@ function AnimatedRoutes() {
           <Route path="/booking" element={<Navigate to="/tours" replace />} />
           {/* 게스트 예약 관리(취소) — 확인 메일 링크 #t=<token>, 로그인 불필요 (2026-10-23) */}
           <Route path="/booking/manage" element={<Suspense fallback={ROUTE_FALLBACK}><BookingManagePage /></Suspense>} />
+          <Route path="/booking/view" element={<Suspense fallback={ROUTE_FALLBACK}><BookingViewPage /></Suspense>} />
           {/* 경로 지도 — 내 플랜 day 별 동선 (비로그인/플랜없음 빈 상태 포함, 게스트 접근 허용) */}
           <Route path="/map" element={<Suspense fallback={ROUTE_FALLBACK}><MapPage /></Suspense>} />
           <Route path="/food-map" element={<Suspense fallback={ROUTE_FALLBACK}><FoodMapPage /></Suspense>} />

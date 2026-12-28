@@ -92,7 +92,7 @@ describe('explicit WhatsApp consultation opt-in', () => {
     const links = readFileSync('src/pages/LinksPage.tsx', 'utf8');
     expect(app).toContain("const WhatsAppSupportPage = lazy(() => import('@/pages/WhatsAppSupportPage'));");
     expect(app).toMatch(/path="\/whatsapp-support"[^\n]+<WhatsAppSupportPage \/>/);
-    expect(app).toMatch(/const isBareLanding = [^;]+location\.pathname === '\/whatsapp-support'/);
+    expect(app).toMatch(/const isBareLanding = [^;]+\/\^\\\/\(whatsapp-support\|booking\\\/view\)\$\/\.test\(location\.pathname\)/);
     expect(app.slice(app.indexOf('function NonMoodChrome()'))).toContain("location.pathname === '/whatsapp-support'");
     expect(app).toContain('<CookieBanner />');
     expect(links).toContain('href="/whatsapp-support"');

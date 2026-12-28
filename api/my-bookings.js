@@ -12,6 +12,8 @@
  */
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { getRuntimeFlags } from './_shared/runtime-flags.js';
+import { BOOKING_LINK_FLAG, viewTokenFor } from './_shared/booking-view-link.js';
 import { captureError } from './_shared/sentry.js';
 import { paidUSDShown, refundShown, refundShownUSD, refundWaiting } from './_shared/refund-view.js';
 import { verifyUserToken } from './_shared/user-auth.js';
@@ -181,6 +183,9 @@ export default async function handler(req, res) {
       console.warn('[my-bookings] seat lookup failed (non-fatal):', e && e.message);
     }
 
+    // 2026-12-29: 켜져 있으면 PDF 받기 대신 보기 전용 화면(/booking/view)을 여는 단추. 못 읽으면 꺼짐 = PDF.
+    const linkOn = (await getRuntimeFlags(db))[BOOKING_LINK_FLAG] === true;
+
     const now = new Date();
     const shape = (id, stored, cartReadOnly) => {
       const data = asGuestSees(stored);
@@ -246,6 +251,7 @@ export default async function handler(req, res) {
         planId: (!cartReadOnly && planIdByBookingId.get(id)) || null,
         // cart 줄 = 보기 전용(취소·변경·바우처 없음). 위 정책 값은 cart 줄에서 계산하지 않아 false/0/null.
         ...(cartReadOnly ? { cartReadOnly: true } : {}),
+        ...(linkOn && !cartReadOnly ? { viewToken: viewTokenFor(stored, id) } : {}),
       };
     };
     const bookings = [
