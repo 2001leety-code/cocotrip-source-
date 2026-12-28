@@ -16,6 +16,7 @@ import { resolvePhotoUrl, importStaticTour } from '@/lib/tours-firestore';
 import type { Tour, TourStatus } from '@/data/tours';
 import { TOURS } from '@/data/tours';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { AgainButton } from '@/components/admin/AgainButton';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { readConfirmed } from '@/lib/watchFresh';
 import { ShortGoods, type Good } from '@/components/short/ShortGoods';
@@ -125,7 +126,7 @@ export default function AdminProducts() {
 
   return (
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
       <AdminPageHeader
         title="상품 관리"
         onRefresh={reload}
@@ -206,7 +207,7 @@ export default function AdminProducts() {
           ) : loadFailed ? (
             <div role="alert" className="p-8 text-center text-sm text-rose-200">
               <p>상품 목록을 불러오지 못했습니다. 상품이 없다는 뜻이 아닙니다.</p>
-              <button type="button" onClick={reload} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 font-semibold text-rose-100">다시 불러오기</button>
+              <AgainButton onClick={reload} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 font-semibold text-rose-100">다시 불러오기</AgainButton>
             </div>
           ) : items.length === 0 ? (
             <div className="p-12 text-center text-slate-400 text-sm">

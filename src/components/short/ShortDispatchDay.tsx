@@ -27,12 +27,12 @@ export function ShortDispatchDay({ date, offset, onMove, loading, live, error, n
   const marks = Array.from({ length: Math.floor((last - first) / 3) + 1 }, (_, i) => Math.ceil(first / 3) * 3 + i * 3).filter((hour) => hour <= last);
   const word = WORDS[offset + 1];
   const move = (step: number) => { setPicked(null); setCheckingOn(''); onMove(step); };
-  /** 막대의 자리(%). 짧거나 늦은 것도 글자가 보이게 넓히므로, 넓힌 자리끼리 겹치면 줄을 나눈다. */
+  /** 막대의 자리(%). 짧거나 늦은 것도 시각이 다 보이게 넓히므로(18% 는 폰에서 63px), 넓힌 자리끼리 겹치면 줄을 나눈다. */
   const placed = (row: DayRow) => {
     const ends: number[] = [];
     const bars = [...row.entries].sort((a, b) => a.start - b.start).map((entry) => {
-      const left = Math.min(at(entry.start), 86);
-      const width = Math.max(13, Math.min(at(entry.end), 100) - at(entry.start));
+      const left = Math.min(at(entry.start), 82);
+      const width = Math.max(18, Math.min(at(entry.end), 100) - at(entry.start));
       const free = ends.findIndex((end) => end <= left);
       const lane = free < 0 ? ends.length : free;
       ends[lane] = left + width;
@@ -62,7 +62,7 @@ export function ShortDispatchDay({ date, offset, onMove, loading, live, error, n
               {bars.map(({ entry, left, width, lane }) => (
                 <button key={entry.id} type="button" aria-haspopup="dialog" className={conflicts.has(entry.id) ? 'is-clash' : entry.unsure ? 'is-unsure' : ''} style={{ left: `${left}%`, width: `${width}%`, top: lane * LANE + 1 }} onClick={() => setPicked({ date, id: entry.id })}
                   aria-label={`${entry.guessed ? '시각 미정' : clockLabel(entry.start)} ${entry.tourName}${conflicts.has(entry.id) ? ', 시간 겹침' : ''}${entry.unsure ? `, ${entry.unsure}` : ''}`}>
-                  {conflicts.has(entry.id) && <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}<b>{entry.guessed ? '미정' : clockLabel(entry.start)}</b><span>{entry.tourName}</span>
+                  {conflicts.has(entry.id) && width >= 22 && <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}<b>{entry.guessed ? '미정' : clockLabel(entry.start)}</b><span>{entry.tourName}</span>
                 </button>
               ))}
             </div>

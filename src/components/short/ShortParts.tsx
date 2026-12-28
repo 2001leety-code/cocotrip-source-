@@ -1,3 +1,4 @@
+import { AgainButton } from '@/components/admin/AgainButton';
 import { useCallback, useEffect, useId, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Check, ChevronLeft, ChevronRight, Info, TriangleAlert } from 'lucide-react';
@@ -33,7 +34,7 @@ export function ShortWarn({ children, onOpen, onRetry }: { children: ReactNode; 
   const body = <><TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1">{children}</span></>;
   return onOpen
     ? <button type="button" className="cs-warn" aria-haspopup="dialog" onClick={onOpen}>{body}<ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" /></button>
-    : <div role="alert" className="cs-warn">{body}{onRetry && <button type="button" className="cs-again" onClick={onRetry}>다시 읽기</button>}</div>;
+    : <div role="alert" className="cs-warn">{body}{onRetry && <AgainButton className="cs-again" onClick={onRetry} />}</div>;
 }
 
 /** 설명은 누를 때만. */
@@ -148,9 +149,10 @@ export function PagedRows<T>({ items, keyOf, render, rowHeight = 62, grow = 0, e
     <div className="cs-paged">
       <div ref={attach} id={id} className="cs-pages" role="group" aria-label={label} style={{ minHeight: Math.min(LEAST, items.length) * rowHeight }}
         onScroll={(event) => { const el = event.currentTarget; if (el.clientWidth) setPage(Math.round(el.scrollLeft / el.clientWidth)); }}>
+        {/* 줄 높이는 내용이 정한다. minmax(px, auto) 는 쪽이 모자라면 줄을 내용보다 낮게 눌러, 다음 줄이 단추를 덮는다. 넘치면 그 쪽만 아래로 밀린다. */}
         {Array.from({ length: pages }, (_, i) => (
-          <ul key={i} aria-hidden={i !== now} inert={i !== now} style={{ gridAutoRows: `minmax(${tall}px, auto)`, gridTemplateColumns: `repeat(${room.columns}, minmax(0, 1fr))` }}>
-            {items.slice(i * per, (i + 1) * per).map((item) => <li key={keyOf(item)}>{render(item)}</li>)}
+          <ul key={i} aria-hidden={i !== now} inert={i !== now} style={{ gridAutoRows: 'max-content', gridTemplateColumns: `repeat(${room.columns}, minmax(0, 1fr))` }}>
+            {items.slice(i * per, (i + 1) * per).map((item) => <li key={keyOf(item)} style={{ minHeight: tall }}>{render(item)}</li>)}
           </ul>
         ))}
       </div>

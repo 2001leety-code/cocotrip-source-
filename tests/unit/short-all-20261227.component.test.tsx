@@ -386,8 +386,8 @@ describe('후기, 번역, 결정할 일', () => {
   });
   it('못 읽은 결정할 일은 물음표이고, 없다고 하지 않는다', () => {
     show(<ShortDecisions items={null} drafts={[]} words={{}} loading={false} error="실패" onReload={() => undefined} todos={{ groups: null, problem: '못 읽었어요' }} onDecide={yes} />);
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['?승인할 일', '?챙길 일', '?맛집 글']);
-    expect(screen.queryByText('기다리는 일이 없어요.')).toBeNull();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['?확인할 일', '?챙길 일', '?맛집 글']);
+    expect(screen.queryByText('확인할 일이 없어요.')).toBeNull();
   });
 });
 
@@ -423,6 +423,8 @@ describe('상품, 배차 시간표, 달력, 메뉴', () => {
     view.rerender(page('2026-12-27', false, [{ ...entry, id: '0', start: 21, tourName: '저녁투어' }, entry]));
     const bars = screen.getAllByRole('button', { name: /투어/ });
     expect(bars.map((bar) => bar.style.top)).toEqual(['1px', '47px']);
+    // 짧고 늦은 막대도 "22:00" 이 잘리지 않을 너비이고, 줄 밖으로 나가지 않는다.
+    for (const bar of bars) { const [left, width] = [parseFloat(bar.style.left), parseFloat(bar.style.width)]; expect(width).toBeGreaterThanOrEqual(18); expect(left + width).toBeLessThanOrEqual(100); }
     fireEvent.click(bars[1]);
     expect(sheet().textContent).toContain('밤투어');
     view.rerender(page('2026-12-28', false, [{ ...entry, tourName: '다른 투어' }]));
