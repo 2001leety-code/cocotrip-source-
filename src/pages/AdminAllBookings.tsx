@@ -129,7 +129,8 @@ function bookingKRW(b: { kind: string; amountKRW: number | null }): string {
 /** 직접 돌려줄 금액을 말하는 한 문장. 금액을 모르면 얼마인지 먼저 찾으라고 한다. */
 function sendBack(b: BookingItem): string {
   const usd = formatUSD(b.priceUSD);
-  const amount = Number(b.amountKRW) ? bookingKRW(b) + (usd ? ` (${usd})` : '') : usd || (b.amountKRW === null || b.kind !== 'pending' ? '' : bookingKRW(b));
+  if (b.kind === 'pending' && b.amountKRW === 0) return '받은 금액이 ₩0으로 적혀 있어요. 돌려드릴 돈이 있는지 결제 기록을 먼저 확인해 주세요.';
+  const amount = Number(b.amountKRW) ? bookingKRW(b) + (usd ? ` (${usd})` : '') : usd;
   return amount ? `${amount}을 PayPal이나 은행에서 직접 돌려주세요.` : '받은 금액이 안 적혀 있어요. 통장이나 PayPal 기록에서 금액을 먼저 확인하고 직접 돌려주세요.';
 }
 

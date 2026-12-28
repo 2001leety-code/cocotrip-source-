@@ -9,7 +9,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../src/hooks/useLanguage';
 import { salesSummary } from '../../src/lib/controlGlance';
-import { addBooking, recordedUSD } from '../../api/_shared/booking-amount.js';
+import { addBooking, allUnknown, recordedUSD } from '../../api/_shared/booking-amount.js';
+import { AMOUNT_UNKNOWN, bucketMoney } from '../../src/lib/booksRate';
 import { aggregateAdminSales } from '../../api/_shared/adminSalesAggregate.js';
 import { aggregateMorningBriefing } from '../../api/_shared/morningBriefingAggregate.js';
 
@@ -73,6 +74,13 @@ describe('what counts as unknown', () => {
     addBooking(bucket, HAND); addBooking(bucket, WON);
     expect(bucket).toEqual({ usd: 100, count: 4, unknown: 2 });
   });
+});
+
+it('the screens and the server agree on when nothing is known', () => {
+  for (const count of [0, 1, 2, 3]) for (const unknown of [undefined, 0, 1, 2, 3]) {
+    const bucket = { usd: 0, count, unknown };
+    expect(bucketMoney(bucket, () => '$0') === AMOUNT_UNKNOWN).toBe(allUnknown(bucket));
+  }
 });
 
 const rows = [PAID, HAND, WON].map((row) => ({ ...row, _createdAtMs: Date.parse('2026-12-28T01:00:00Z') }));
@@ -202,6 +210,26 @@ describe('플랜 찾기', () => {
     await ask('leo@example.com', view);
     await waitFor(() => expect(text()).not.toContain('P-MIA'));
     expect(text()).toMatch(end === 'none' ? /플랜이 없(습니다|어요)/ : /못했습니다|못 읽/);
+  });
+  it('a late answer about the guest before does not bring that plan back over the next guest', async () => {
+    let answer: (body: unknown) => void = () => undefined;
+    vi.stubGlobal('confirm', () => true);
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init && init.method === 'POST') return { ok: true, status: 200, json: () => new Promise((done) => { answer = done; }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: url.includes('planId=') ? plan : { plans: url.includes('mia%40') ? [plan] : [] } }) };
+    }));
+    await show(() => import('../../src/pages/AdminPlans'), 'long');
+    await ask('mia@example.com', 'long');
+    await waitFor(() => expect(text()).toContain('P-MIA'));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '상세' })); });
+    const change = await screen.findByRole('spinbutton');
+    fireEvent.change(change, { target: { value: '1' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /적용|조정/ })); });
+    await ask('leo@example.com', 'long');
+    await waitFor(() => expect(text()).not.toContain('P-MIA'));
+    await act(async () => { answer({ ok: true, data: { revisionCredits: 2 } }); });
+    await act(async () => { await new Promise((next) => { setTimeout(next, 30); }); });
+    expect(text()).not.toContain('P-MIA');
   });
   it('typing a new address does not put it over the list of the guest before', async () => {
     h.api = () => ({ ok: true, data: { plans: [plan] } });

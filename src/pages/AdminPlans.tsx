@@ -77,6 +77,7 @@ export default function AdminPlans() {
     const confirmMsg = `이 플랜을 정말 삭제할까요?\n\n제목: ${title}\nplanId: ${selectedPlan.planId}\n사용자: ${selectedPlan.userEmail || '-'}\n\n${copyLine}`;
     if (!confirm(confirmMsg)) return;
     setDeleting(true);
+    const mine = turn.current;
     try {
       const idToken = await user.getIdToken();
       const res = await fetch('/api/admin-plan-lookup', {
@@ -90,7 +91,7 @@ export default function AdminPlans() {
       const copied = json.data?.backedUpTo === 'admin_delete_audit';
       if (noCopy && copied) toast.error(`삭제는 됐지만 사본이 남았어요 — Firebase 콘솔 admin_delete_audit 에서 planId ${selectedPlan.planId} 문서를 지우세요`);
       else toast.success(copied ? '삭제 완료 — 사본: admin_delete_audit(30일)' : '삭제 완료 — 사본 없음');
-      setSelectedPlan(null);
+      if (mine === turn.current) setSelectedPlan(null); // 그사이 다른 손님을 찾았으면 그 화면을 닫지 않는다
       // search 결과에서도 제거
       setPlans((prev) => prev.filter((p) => p.planId !== selectedPlan.planId));
     } catch (err) {
@@ -162,6 +163,7 @@ export default function AdminPlans() {
     if (!user || !selectedPlan || !creditDelta) return;
     if (!confirm(`revisionCredits 를 ${creditDelta > 0 ? '+' : ''}${creditDelta} 조정합니다. 진행할까요?`)) return;
     setAdjusting(true);
+    const mine = turn.current;
     try {
       const idToken = await user.getIdToken();
       const res = await fetch('/api/admin-plan-lookup', {
@@ -175,8 +177,8 @@ export default function AdminPlans() {
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || 'Adjust failed');
       toast.success(`credits ${creditDelta > 0 ? '+' : ''}${creditDelta} 적용됨 (현재 ${json.data.revisionCredits})`);
-      // 상세 재조회
-      void handleSelectPlan(selectedPlan.planId);
+      // 상세 재조회. 답을 기다리는 사이 다른 손님을 찾았으면 앞 손님의 플랜을 다시 열지 않는다.
+      if (mine === turn.current) void handleSelectPlan(selectedPlan.planId);
     } catch (err) {
       toast.error('조정 실패: ' + (err instanceof Error ? err.message : 'unknown'));
     } finally {
