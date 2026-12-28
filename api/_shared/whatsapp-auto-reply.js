@@ -63,10 +63,10 @@ export const AUTO_INTRO = {
 };
 /** The same for a guest who wrote without the start message (PLAIN_START_DATE): nobody has told them yet what is stored and who reads it. */
 export const AUTO_INTRO_PLAIN = {
-  en: 'This is CocoTrip\'s AI chat. We store your messages, and AI may read them to answer you. To talk to a person, send HUMAN. To end the chat, send STOP.\nhttps://cocotripkr.com/privacy',
-  ko: 'CocoTrip AI 상담이에요. 보내신 글은 저장되고, 답하기 위해 AI가 읽을 수 있어요. 사람과 말하려면 HUMAN, 상담을 끝내려면 STOP이라고 보내 주세요.\nhttps://cocotripkr.com/privacy',
-  ja: 'CocoTrip AI相談です。お送りいただいたメッセージは保存され、お答えするためにAIが読む場合があります。担当者とお話しになりたい場合は HUMAN、相談を終えるには STOP と送ってください。\nhttps://cocotripkr.com/privacy',
-  zh: '这里是CocoTrip AI咨询。您发送的消息会被保存，AI可能会阅读后回复。需要人工服务请发送 HUMAN，结束咨询请发送 STOP。\nhttps://cocotripkr.com/privacy',
+  en: 'This is CocoTrip\'s AI chat. We store what you send in the next 24 hours, and AI may read it to answer you. To talk to a person, send HUMAN. To end the chat, send STOP.\nhttps://cocotripkr.com/privacy',
+  ko: 'CocoTrip AI 상담이에요. 지금부터 24시간 동안 보내신 글은 저장되고, 답하기 위해 AI가 읽을 수 있어요. 사람과 말하려면 HUMAN, 상담을 끝내려면 STOP이라고 보내 주세요.\nhttps://cocotripkr.com/privacy',
+  ja: 'CocoTrip AI相談です。これから24時間にお送りいただいたメッセージは保存され、お答えするためにAIが読む場合があります。担当者とお話しになりたい場合は HUMAN、相談を終えるには STOP と送ってください。\nhttps://cocotripkr.com/privacy',
+  zh: '这里是CocoTrip AI咨询。您在接下来24小时内发送的消息会被保存，AI可能会阅读后回复。需要人工服务请发送 HUMAN，结束咨询请发送 STOP。\nhttps://cocotripkr.com/privacy',
 };
 const withIntro = (text, language, { first, plain }) => (first ? `${text}\n\n${(plain ? AUTO_INTRO_PLAIN : AUTO_INTRO)[language]}` : text);
 

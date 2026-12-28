@@ -154,7 +154,7 @@ const DATE: Record<PolicyLang, string> = {
 //    (안내를 보고 수락한 번호만 저장, sweepDriverPhones 가 마지막 날 3시간 뒤나 배차가 바뀐 뒤 한 시간 안에 지움)·api/_crons/guest-day-before.js(메일),
 //    등록한 기사님 = telegram-webhook-admin.js 기사추가·기사연락처·기사삭제. 스위치 guest_day_before_enabled 는 이 판이 시행된 뒤에 켠다.
 // 🔴 시작 글 없이 온 WhatsApp 글(운영자 2026-12-27): 시작 단추 글은 12월 27일 판에 이미 있다(#1757, main 80c4bedf 에서 다시 얼림). 이 판에 새로 더한 것 =
-//    "단추 없이 바로 답할 수 있다"(제1·3·6조) = 시행일부터 열 수 있는 일이고, 코드는 아직 없다. 만들 때 지킬 것: 첫 답장에 AI·24시간·STOP 안내, 건강·장애·식사·종교로 알아본 글(민감정보는 따로 동의)과 지난 상담을 STOP 으로 끝낸 분께는 단추 안내만.
+//    "단추 없이 바로 답할 수 있다"(제1·3·6조) = 시행일부터. 코드 = api/_shared/whatsapp-plain-start.js, 날짜 = whatsapp-support-sessions.js PLAIN_START_DATE(시행일과 늘 함께 바꾼다). 지킬 것: 첫 답장에 AI·24시간·STOP 안내, 건강·장애·식사·종교로 알아본 글(민감정보는 따로 동의)과 지난 상담을 STOP 으로 끝낸 분께는 단추 안내만.
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',

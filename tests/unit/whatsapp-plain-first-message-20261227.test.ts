@@ -74,6 +74,22 @@ describe('the day', () => {
     expect(context.stored()).toEqual([]);
     expect(context.guides).toHaveLength(1);
   });
+  it('the same guest around midnight: the button before it, the answer after it', async () => {
+    const context = setup({ at: PLAIN_START_MS - 10 * 60_000 });
+    await context.say(QUESTION);
+    expect([context.guides.length, context.replies.length, context.stored().length]).toEqual([1, 0, 0]);
+    context.advance(10 * 60_000);
+    await context.say(QUESTION);
+    expect([context.guides.length, context.replies.length, context.stored().length]).toEqual([1, 1, 1]);
+  });
+  it('before it whoever taps the button or sends the start message is answered as today, with the short words', async () => {
+    const context = setup({ at: PLAIN_START_MS - 60 * 60_000 });
+    await context.say('COCOTRIP SUPPORT START');
+    context.advance(5000);
+    await context.say(QUESTION);
+    expect(context.replies.at(-1)?.endsWith(AUTO_INTRO.en)).toBe(true);
+    expect(context.replies.join()).not.toContain(AUTO_INTRO_PLAIN.en);
+  });
 });
 
 describe('from that day on', () => {
@@ -97,7 +113,7 @@ describe('from that day on', () => {
       expect(text).toContain('STOP');
       expect(text).toContain('HUMAN');
       expect(text).not.toContain('🤖');
-      expect(text).toMatch({ en: /AI chat.*store.*AI may read/, ko: /AI 상담.*저장되고.*AI가 읽을/, ja: /AI相談.*保存され.*AIが読む/, zh: /AI咨询.*被保存.*AI可能会阅读/ }[lang]);
+      expect(text).toMatch({ en: /AI chat.*store.*24 hours.*AI may read/, ko: /AI 상담.*24시간.*저장되고.*AI가 읽을/, ja: /AI相談.*24時間.*保存され.*AIが読む/, zh: /AI咨询.*24小时.*被保存.*AI可能会阅读/ }[lang]);
     }
   });
   it('whoever sent the start message has read it on the support page, so the short words stay', async () => {
@@ -258,7 +274,8 @@ describe('from that day on', () => {
     expect(context.replies).toEqual([]);
   });
   it('a first message about health, a disability, a diet or a belief is not stored: only the button', async () => {
-    for (const text of ['My daughter has a nut allergy, is lunch included?', 'My mother uses a wheelchair', '저는 임신 중인데 참여해도 되나요?', 'ムスリムです。お祈りの場所はありますか', '我怀孕了，可以参加吗']) {
+    for (const text of ['My daughter has a nut allergy, is lunch included?', 'My mother uses a wheelchair', '저는 임신 중인데 참여해도 되나요?', 'ムスリムです。お祈りの場所はありますか', '我怀孕了，可以参加吗',
+      'Is there a prayer room on the tour?', 'We are Jewish and need kosher food', '할랄 식당 있나요?', '일요일에 교회 예배 보러 가고 싶어요', '清真餐厅有吗', 'I am vegan']) {
       const context = setup();
       await context.say(text);
       expect(context.stored(), text).toEqual([]);
