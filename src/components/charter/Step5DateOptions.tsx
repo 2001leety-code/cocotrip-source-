@@ -358,7 +358,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
             : 'charter-funnel-note charter-funnel-note-neutral rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] text-white/60 flex items-start gap-2'}>
           <span className="text-base leading-none" aria-hidden="true">{closedDay ? '⛔' : '📅'}</span>
           <span>{closedNote[langCode]}
-            {closedDay && courseSwap(productType, startDate) && <>{' '}<a className="underline font-semibold" data-testid="charter-swap-tour-link" href="/tours/dmz-paju-tour">{SWAP_TOUR_LINK[langCode]}</a></>}
+            {closedDay && courseSwap(productType, startDate) && <a className="mt-2 block underline font-semibold" data-testid="charter-swap-tour-link" href="/tours/dmz-paju-tour">{SWAP_TOUR_LINK[langCode]}</a>}
           </span>
         </div>
       )}
