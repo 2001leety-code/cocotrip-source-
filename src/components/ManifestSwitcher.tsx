@@ -28,8 +28,10 @@ function resolveManifestState(pathname: string): ManifestState {
       : '/manifest.webmanifest',
     appleHref: isMood
       ? '/icons/mood-192.png'
+      : isDriver
+      ? '/icons/driver-192.png'
       : isOwnerController
-      ? '/icons/icon-192.png' // Control 매니페스트가 쓰는 아이콘 그대로
+      ? '/icons/control-192.png' // Control 매니페스트가 쓰는 아이콘 그대로
       : '/icons/app-icon-180.png',
   };
 }

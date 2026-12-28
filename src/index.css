@@ -422,10 +422,10 @@ html {
    --ring-focus: keyboard 사용자 전용 ring 토큰 (마우스 클릭 시 미표시)
    disabled: 인터랙션 불가 요소 시각 단서 */
 :root {
-  --ring-focus: 0 0 0 3px rgba(124, 92, 252, 0.5);
+  --ring-focus: 0 0 0 3px rgba(111, 143, 134, 0.45);
 }
 *:focus-visible {
-  outline: 2px solid #7C5CFC;
+  outline: 2px solid #6f8f86;
   outline-offset: 2px;
   box-shadow: var(--ring-focus);
 }
@@ -860,10 +860,10 @@ html[data-menu-open="true"] .early-bird-banner {
   transform: scale(.98) !important;
 }
 .refined .m-cta-refined:hover { transform: translateY(-1px); filter: brightness(1.04); }
-/* 키보드 포커스 가시성 (접근성) — 버튼/링크에 보라 링 */
+/* 키보드 포커스 가시성 (접근성) */
 .refined a:focus-visible, .refined button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(202, 169, 255, 0.45);
+  box-shadow: 0 0 0 3px rgba(111, 143, 134, 0.6);
 }
 /* 모바일 주요 CTA 터치 타겟 ≥44px (데스크탑 크기는 그대로) */
 @media (max-width: 767px) {

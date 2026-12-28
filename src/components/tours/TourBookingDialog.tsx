@@ -649,7 +649,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
               >
                 <Plus className="w-4 h-4 text-white/70" />
               </button>
-              <span className="text-[10px] text-white/55">max {paxCap}</span>
+              <span className="text-[10px] text-white/55">{(translations[language].a11y?.paxMax || 'max {n}').replace('{n}', String(paxCap))}</span>
             </div>
           </div>
 

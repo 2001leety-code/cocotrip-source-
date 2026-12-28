@@ -71,8 +71,9 @@ export function HeroFilm({ copy, overlay }: Props) {
       <div className="v3-hero__title">
         <p className="v3-hero__eyebrow">{h.eyebrow}</p>
         <h1 className="v3-hero__h1" aria-label={h.titleAria}>
-          {h.titleLines.map((line) => <span key={line} aria-hidden="true">{line} </span>)}
-          <span className="v3-hero__accent" aria-hidden="true">{h.accent}</span>
+          {/* translate="no": 라틴 글꼴에 맞춘 장식 글자다. 브라우저가 옮기면 줄이 서로 겹친다(2026-12-28). */}
+          {h.titleLines.map((line) => <span key={line} aria-hidden="true" translate="no">{line} </span>)}
+          <span className="v3-hero__accent" aria-hidden="true" translate="no">{h.accent}</span>
         </h1>
       </div>
       <div className="v3-hero__body">
