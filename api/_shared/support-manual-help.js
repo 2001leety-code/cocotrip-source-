@@ -115,6 +115,11 @@ export const IN_DANGER = new Set(['INFO-6', 'HELP-1', 'HELP-4', 'HELP-9', 'HELP-
 
 const rx = (...parts) => new RegExp(parts.join('|'), 'iu');
 const PERSON_EN = "(?:son|daughter|child|children|kid|kids|baby|toddler|boy|girl|husband|wife|mother|mom|mum|father|dad|friend|grandmother|grandma|grandfather|grandpa|sister|brother)";
+// "My son has lost his passport" is about the passport: a thing between the person and the word, or a person's thing after it, is no missing person.
+const HIS_THING = '(?! (?:his|her|their|my|our|your|the|a|an|some|two)\\b(?! way\\b))';
+const THING_KO = '(?:폰|핸드폰|가방|지갑|여권|카메라|에어팟|목도리|안경|노트북|짐|캐리어|외투|모자|옷|물건|신발|인형|장난감|표|카드|돈|우산|약)';
+const NO_THING_KO = `(?:(?!${THING_KO}|(?<!길)[을를]|[가-힣](?:이|가) ).){0,8}`;
+const THING_CJK = '(?:パスポート|財布|携帯|スマホ|カバン|かばん|鞄|バッグ|カメラ|傘|荷物|靴|帽子|おもちゃ|护照|護照|手机|手機|钱包|錢包|包|行李|东西|東西|鞋|帽|玩具|相机|相機|眼镜|眼鏡|卡)';
 const WORDS = [
   ['INFO-6', rx('\\b(?:there (?:was|is)|we felt|just felt) an? (?:earthquake|tremor)\\b', '지진(?:이)? ?(?:났|나서|일어|느)', '地震(?:が|です)', '地震了|有地震',
     '\\bon fire\\b|\\bthere(?: is|\'s) (?:a )?(?:fire|smoke)\\b|\\bsmoke (?:from|coming)\\b', '불이? ?(?:났|나서|나고|붙었|붙어)|화재(?:가)? ?(?:났|발생|나서)|연기가 ?(?:나|났|가득|자욱|들어)', '火事(?:です|に|が)|火災|燃えて|煙が', '着火|起火了|失火|火灾|火災|冒烟|冒煙')],
@@ -125,16 +130,16 @@ const WORDS = [
     '(?:ドライバー|運転手|ガイド|男).{0,14}(?:触ら|触られ|殴|脅|酒臭|お酒|居眠り)', '体を触|セクハラ|痴漢|脅[さしかす迫]|運転が(?:乱暴|荒|危)|危険な運転|飲酒運転|刃物|ナイフ',
     '(?:司机|司機|导游|導遊|男人|有人).{0,12}(?:摸|骚扰|騷擾|打我|威胁|威脅|喝酒|喝了酒|酒味|打瞌睡|睡着)', '性骚扰|性騷擾|猥亵|猥褻|威胁|威脅|酒驾|酒駕|危险驾驶|危險駕駛|开(?:车|得)?太快.{0,6}危险|拿着?刀')],
   ['HELP-4', rx(
-    `\\b(?:lost|can(?:'|’)?t find|can ?not find|missing|disappeared|got separated from|separated from)\\b.{0,20}\\b${PERSON_EN}\\b`, `\\b${PERSON_EN}\\b.{0,24}\\b(?:is|are|has|have|went|got|gone)\\b.{0,8}\\b(?:missing|lost|disappeared|gone(?! (?:through|to|into|back|out|for)))\\b`,
-    '(?:아이|아들|딸|애기|아기|애가|남편|아내|와이프|어머니|엄마|아버지|아빠|친구|일행|할머니|할아버지|동생|언니|오빠|누나|형)(?:가|이|를|을|랑|하고|들이)? ?.{0,8}(?:안 ?보여|안 ?보이|없어졌|없어지|사라졌|사라지|잃어버|실종|못 ?찾|놓쳤)',
-    'はぐれ|迷子|行方不明|(?:子供|子ども|こども|息子|娘|夫|妻|母|父|友達|友人).{0,8}(?:いなくな|見つから|見当たら)',
-    '走散|走丢|走丟|走失|失踪|失蹤|(?:孩子|小孩|儿子|兒子|女儿|女兒|老公|老婆|妈妈|媽媽|爸爸|朋友|宝宝).{0,6}(?:不见|不見|找不到了|丢了|丟了)|找不到.{0,4}(?:孩子|小孩|儿子|兒子|女儿|女兒|老公|老婆|妈妈|媽媽|爸爸|朋友)')],
+    `\\b(?:lost|can(?:'|’)?t find|can ?not find|missing|disappeared|got separated from|separated from)\\b.{0,20}\\b${PERSON_EN}\\b(?!'s)`, `\\b${PERSON_EN}\\b.{0,24}\\b(?:is|are|has|have|went|got|gone)\\b.{0,8}\\b(?:(?:missing|lost)\\b${HIS_THING}|(?:disappeared|gone(?! (?:through|to|into|back|out|for)))\\b)`,
+    `(?:아이|아들|딸|애기|아기|애가|남편|아내|와이프|어머니|엄마|아버지|아빠|친구|일행|할머니|할아버지|동생|언니|오빠|누나|형)(?:가|이|를|을|랑|하고|들이)? ?${NO_THING_KO}(?:안 ?보여|안 ?보이|없어졌|없어지|사라졌|사라지|잃어버|실종|못 ?찾|놓쳤)`,
+    `はぐれ|迷子|行方不明|(?:子供|子ども|こども|息子|娘|夫|妻|母|父|友達|友人)(?:(?!${THING_CJK}|の(?!姿)).){0,8}(?:いなくな|見つか[らり]|見当た[らり])`,
+    `走散|走丢|走丟|走失|失踪|失蹤|(?:孩子|小孩|儿子|兒子|女儿|女兒|老公|老婆|妈妈|媽媽|爸爸|朋友|宝宝)(?:(?!${THING_CJK}|的).){0,6}(?:不见|不見|找不到了|丢了|丟了)|找不到.{0,4}(?:孩子|小孩|儿子|兒子|女儿|女兒|老公|老婆|妈妈|媽媽|爸爸|朋友)(?!的)`)],
   ['HELP-1', rx(
     '\\b(?:car|van|bus|vehicle|driver|we|taxi)\\b.{0,24}\\b(?:crash(?:ed)?|collision|been hit|was hit|got hit|hit (?:a|another|the) (?:car|van|bus|truck|bike|wall|pole|person)|rear[- ]?ended)\\b', '\\b(?:car|traffic|road|van|bus) (?:accident|crash)\\b', '\\b(?:had|been in|was in|were in|am in|are in) an accident\\b',
     '교통 ?사고|접촉 ?사고|추돌|(?:차|차량|밴|버스)(?:가|이|는)? ?.{0,8}사고 ?(?:났|나서|가 ?났)|(?:차|버스|트럭)(?:에|와|랑|하고) ?(?:부딪|치였|박)', '交通事故|事故に(?:遭|あ)|車.{0,8}事故|追突|衝突', '车祸|車禍|撞车|撞車|追尾|交通事故|被.{0,6}车撞|出了?事故')],
   ['HELP-3', rx(
     "\\b(?:we|i)(?:'re|’re|'m|’m| are| am| will be|'ll be|’ll be| might be| may be)? ?(?:running |going to be |about |a bit |a little )*(?:\\d+ (?:min(?:ute)?s?|hours?) )?late\\b", "\\b(?:can(?:'|’)?t|can ?not|unable to) find the (?:meeting|pick-?up) (?:point|place|spot)\\b",
-    '(?:저희|저|제|우리)(?:가|는|도)? ?.{0,16}(?:늦을|늦어질|늦게 ?(?:도착|갈)|지각)|(?:만나는|만나기로 ?한|집합|픽업) ?(?:곳|장소)(?:를|을)? ?.{0,6}못 ?찾', '^(?!.*(?:ドライバー|運転手|フライト|飛行機|便が|電車)).*(?:遅れそう|遅れます|遅刻しそう)|待ち合わせ場所が.{0,6}(?:わから|分から|見つから)', '我们.{0,14}(?:迟到|遲到|晚到|晚\\d+分)|我們.{0,14}(?:遲到|晚到)|找不到.{0,4}(?:集合|见面|見面|上车|上車)(?:地点|地點|点|點)')],
+    '(?:저희|저|제|우리)(?:가|는|도)? ?.{0,16}(?:늦을|늦어질|늦게 ?(?:도착|갈)|지각)|(?:만나는|만나기로 ?한|집합|픽업) ?(?:곳|장소)(?:를|을)? ?.{0,6}못 ?찾', '^(?!.*(?:ドライバー|運転手|フライト|飛行機|便が|電車)).*(?:遅れそう|遅れます|遅刻しそう)|待ち合わせ場所が.{0,6}(?:わか[らり]|分か[らり]|見つか[らり])', '我们.{0,14}(?:迟到|遲到|晚到|晚\\d+分)|我們.{0,14}(?:遲到|晚到)|找不到.{0,4}(?:集合|见面|見面|上车|上車)(?:地点|地點|点|點)')],
   ['HELP-2', rx(
     '\\b(?:car|van|bus|vehicle)\\b.{0,24}\\b(?:broke(?:n)? down|break(?:ing)? down|breakdown|won(?:\'|’)?t start|overheat\\w*|engine (?:died|stopped))\\b', '\\bflat (?:tire|tyre)\\b|\\b(?:tire|tyre) (?:burst|blew|is flat)\\b', '(?:차|차량|밴|버스)(?:가|이)? ?.{0,10}(?:고장|퍼졌|시동(?:이)? ?안)|펑크|견인',
     '(?:車|バス|バン)が?.{0,8}(?:故障|動かな|エンスト)|パンク', '(?:车|車)(?!.{0,6}(?:充电|充電|空调|空調)).{0,10}(?:抛锚|拋錨|坏了|壞了|故障|打不着|发动不了)|爆胎|轮胎.{0,4}(?:爆|没气)')],
@@ -154,8 +159,8 @@ const WORDS = [
   ['HELP-6', rx(
     '\\b(?:flight|plane|ferry|train)s?\\b.{0,24}\\b(?:is|was|were|been|got|are)?\\b ?.{0,6}\\bcancell?ed\\b', '(?:비행기|항공편|항공|배|기차)(?:가|이|편이)? ?.{0,8}(?:결항|취소됐|취소되|안 ?뜬)|결항', '欠航|(?:便|飛行機|フライト)が.{0,6}(?:キャンセル|運休)', '(?:航班|飞机|飛機|班机).{0,6}(?:取消|停飞|停飛)')],
   ['MEET-5', rx(
-    "\\b(?:driver|van|car|guide|bus)\\b.{0,24}\\b(?:is(?:n(?:'|’)?t| not)? (?:late|here|coming)|\\d+ (?:min(?:ute)?s?|hours?) late|never (?:came|showed|arrived)|(?:has(?:n(?:'|’)?t)|did(?:n(?:'|’)?t)|has not|did not|didnt|hasnt) (?:come|came|arrived?|show(?:n|ed)?|turn(?:ed)?)|no[- ]?show|left without)\\b", "\\b(?:driver|he|she)\\b.{0,20}\\b(?:not|isn(?:'|’)?t|doesn(?:'|’)?t|won(?:'|’)?t|never|didn(?:'|’)?t) (?:answer\\w*|reply\\w*|respond\\w*|pick\\w* up)\\b",
-    '(?:기사|(?<![열기막첫마])차|가이드|차량)(?:님)?(?:이|가|은|는|께서)? ?.{0,14}(?:안 ?(?:와|오|왔)|안 ?보|늦|(?:전화|연락|답장)(?:을|를|이)? ?.{0,4}(?:안|못))|(?:두고|놔두고|버리고) ?(?:갔|떠났|출발)', '(?:ドライバー|運転手|車|ガイド).{0,16}(?:来ない|来ませ|来て(?:い)?(?:な|ませ)|遅れて|見つから|見当たら|(?:電話|連絡).{0,4}(?:出|つなが|返))|置いて行(?:かれ|き)', '(?:司机|司機|师傅|師傅|车|車).{0,10}(?:没来|沒來|还没|還沒|不来|迟到|遲到|不接|联系不上|聯繫不上|没有?回|沒有?回)|把我们丢下|把我們丟下')],
+    "\\b(?:driver|van|car|guide|bus)\\b.{0,24}\\b(?:is late|(?:isn(?:'|’)?t|is not) (?:here|there|coming)|\\d+ (?:min(?:ute)?s?|hours?) late|never (?:came|showed|arrived)|(?:has(?:n(?:'|’)?t)|did(?:n(?:'|’)?t)|has not|did not|didnt|hasnt) (?:come|came|arrived?|show(?:n|ed)?|turn(?:ed)?)|no[- ]?show|left without)\\b", "\\b(?:driver|he|she)\\b.{0,20}\\b(?:not|isn(?:'|’)?t|doesn(?:'|’)?t|won(?:'|’)?t|never|didn(?:'|’)?t) (?:answer\\w*|reply\\w*|respond\\w*|pick\\w* up)\\b",
+    '(?:기사|(?<![열기막첫마])차|가이드|차량)(?:님)?(?:이|가|은|는|께서)? ?.{0,14}(?:안 ?(?:와|오|왔)|안 ?보|늦|(?:전화|연락|답장)(?:을|를|이)? ?.{0,4}(?:안|못))|(?:두고|놔두고|버리고) ?(?:갔|떠났|출발)', '(?:ドライバー|運転手|車|ガイド).{0,16}(?:来ない|来ませ|来て(?:い)?(?:な|ませ)|遅れて|見つか[らり]|見当た[らり]|(?:電話|連絡).{0,4}(?:出|つなが|返))|置いて行(?:かれ|き)', '(?:司机|司機|师傅|師傅|车|車).{0,10}(?:没来|沒來|还没|還沒|不来|迟到|遲到|不接|联系不上|聯繫不上|没有?回|沒有?回)|把我们丢下|把我們丟下')],
 ];
 // "만약 차가 고장 나면요?"는 지금 일이 아니다. 위험한 일만 빼고 AI 가 고른 답을 그대로 쓴다.
 const SUPPOSED = /\b(?:if|in case|what happens when|would|usually|ever|do you have|to bring)\b|(?:하|되|나|늦으|오시|오|닫으|닫혔으|뜨|늦으시)면(?:요| ?어떻| ?어떡|[ ?？,]|$)|만약|혹시라도|(?:たら|れば|場合|なら)|如果|万一|假如|要是/iu;
@@ -163,9 +168,36 @@ const plain = text => String(text || '').normalize('NFKC').replace(/[‘’\u006
 const SWELLS = /swell|swollen|hives|throat .{0,14}(?:clos|tight)|anaphyla|allergic (?:reaction|shock)|알레르기 ?(?:반응|쇼크|증상|가 ?(?:올라|났|생겼|심))|두드러기|(?:목|얼굴|혀|입술)(?:이|가|도)? ?.{0,6}(?:부었|부어|붓|조여)|腫れ|じんましん|蕁麻疹|アナフィラ|アレルギー(?:反応|症状|発作)|[肿腫]|荨麻疹|蕁麻疹|过敏(?:反应|性休克|发作|了)|過敏(?:反應|性休克|發作|了)/iu;
 /** 다치거나 아플 수 있다고 이미 본 글에서: 음식 뒤에 붓거나 두드러기가 난 말이면 알레르기 글이다. */
 export const allergyNow = text => SWELLS.test(plain(text));
+// "If there is an accident, does the insurance cover us?" is a question. One word that it has happened, and it is an accident again.
+const IF_ACCIDENT = /\b(?:if|in case of|what happens (?:if|when))\b.{0,30}\baccident\b|사고(?:가|를)? ?(?:나|당하|생기)면|事故.{0,8}(?:たら|れば|場合|とき)|(?:如果|万一|萬一|要是).{0,12}(?:事故|车祸|車禍)/iu;
+const COVER = /insur|\bcover|보험|보상|보장|保険|補償|保险|保險|赔|賠/iu;
+const HAPPENED = /\b(?:had|was|were|been|just|hurt|injured|bleeding)\b|났(?:어|습|는|다)|다쳤|다친|방금|遭い|遭った|起き(?:た(?!ら)|ました(?!ら))|怪我|けが|刚才|剛才|发生了|發生了|出了|受伤|受傷/iu;
+export const asksAboutCover = text => { const own = plain(text); return IF_ACCIDENT.test(own) && COVER.test(own) && !HAPPENED.test(own); };
+/** The same words without the accident that has not happened: the lists for hurt people then read only the rest. */
+export const withoutIfAccident = text => (asksAboutCover(text) ? plain(text).replace(/(?:교통|차량?|접촉|추돌)? ?사고|(?:交通)?事故|车祸|車禍|\b(?:car |traffic )?accident\b/giu, ' ') : String(text || ''));
+const LATER = /\byesterday\b|\blast (?:night|week|month|time)\b|어제|그제|지난|昨日|先日|昨天|前天|上次/iu;
+const TOOK_TAXI = /\b(?:took|taken|had to (?:take|get)|paid for|got|called)\b.{0,16}\btaxi\b|택시(?:를|로)? ?.{0,8}(?:탔|탄|타고 ?(?:왔|갔|와|가)|불렀|잡았)|タクシー(?:に|で|を).{0,8}(?:乗った|乗りました|行きました|来ました|使い)|(?:打|坐|叫)了.{0,4}(?:车|車|的)/iu;
+export const inThePast = text => LATER.test(plain(text));
+const ARRIVED = /\b(?:driver|van|car|guide) (?:is|has|'s)(?: (?:already|now|just))? (?:here|arrived)\b(?! ?\?)|(?:기사|가이드|차)(?:님)?(?:이|가|은|는|께서)? ?(?:벌써 ?|방금 ?)?(?:왔어요|왔습니다|왔는데|오셨어요|오셨는데|도착했|도착하셨)(?! ?\?)|(?:ドライバー|運転手|車)(?:さん)?[はがも](?:もう)?(?:来ました|到着しました|着きました)(?!か)|(?:司机|司機|师傅|師傅|车|車)(?:已经|已經)?(?:来了|來了|到了)(?![吗嗎])/iu;
+/** "The driver is here. Where do we meet?": nobody waits for a driver who has come. */
+export const driverArrived = text => ARRIVED.test(plain(text));
+const LONG_WAIT = /\b(?:been|(?:i|we)(?:'?m|'?re| am| are)) (?:still )?waiting\b.{0,40}\b(?:\d+|an?|half|over|two|three) ?.{0,8}\b(?:min(?:ute)?s?|hours?)\b|\d+ ?(?:분|시간) ?(?:째|넘게|동안|이나) ?.{0,8}기다(?:리고|려요|렸|립니다|리는 ?(?:중|데))|\d+(?:分|時間)(?:も|以上|ほど|くらい)?.{0,4}待って(?:い)?(?:ます|る)(?!か)|等了.{0,5}(?:分钟|分鐘|小时|小時)/iu;
+/** "We have been waiting at the airport for 30 minutes": names no driver, and still waits for ours. A late flight is no such wait. */
+export const waitsLong = text => LONG_WAIT.test(plain(text)) && !/flight|plane|비행기|항공|연착|飛行機|フライト|航班|飞机|飛機/iu.test(plain(text));
+/** The driver has not come today, whatever else stands beside it (a complaint, a taxi). took = the guest already sat in a taxi. */
+export function driverMissing(text) {
+  const own = plain(text);
+  return WORDS.at(-1)[1].test(own) && !SUPPOSED.test(own.replace(/\bwould\b/gi, '')) && !LATER.test(own) ? { took: TOOK_TAXI.test(own) } : null;
+}
+export const KEEP_RECEIPT = {
+  ko: '택시를 타시면 영수증을 보관해 주세요. 그 비용은 담당자가 확인한 뒤 답변드리겠습니다.',
+  en: 'If you take a taxi, please keep the receipt. Our team will check that cost and get back to you.',
+  ja: 'タクシーをご利用の場合は、領収書を保管してください。その費用は担当者が確認のうえお答えします。',
+  zh: '如果您乘坐出租车，请保留收据。这笔费用由工作人员确认后答复您。',
+};
 /** 손님 말에서 찾은 상황의 번호, 없으면 빈 글. 위험한 일부터 본다. */
 export function helpByWords(text) {
   const own = plain(text);
-  for (const [id, words] of WORDS) if (words.test(own) && (IN_DANGER.has(id) || !SUPPOSED.test(own))) return id;
+  for (const [id, words] of WORDS) if (words.test(own) && !(id === 'HELP-1' && asksAboutCover(own)) && (IN_DANGER.has(id) || !SUPPOSED.test(own))) return id;
   return '';
 }

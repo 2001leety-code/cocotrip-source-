@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HELP_TEXT, MANUAL_HELP, helpByWords } from '../../api/_shared/support-manual-help.js';
 import { MANUAL_NEW, MANUAL_SHORT } from '../../api/_shared/support-manual-short.js';
-import { CHANGE, HANDOFF_REPLY, STILL_FREE, WHERE, chatFailureReply, composeChatReply, isUrgentNote, loadChatEntries } from '../../api/_shared/support-chat.js';
+import { inTrouble, mayWaitForTheDriver, waitsForTheDriver } from '../../api/_shared/auto-reply-center.js';
+import { CHANGE, HANDOFF_REPLY, SHORT_DEADLINE, STILL_FREE, WHERE, chatFailureReply, composeChatReply, isUrgentNote, loadChatEntries } from '../../api/_shared/support-chat.js';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
 type Lang = typeof LANGS[number];
@@ -138,5 +139,61 @@ describe('short and without emoji', () => {
       expect(byId.has(id), id).toBe(true);
       expect(byId.get(id)![lang]).not.toMatch(/\{|\}/);
     }
+  });
+});
+
+describe('what the PC check found (2026-12-29)', () => {
+  const ask = (lang: string, text: string, ids = 'none', status = 'answer') => composeChatReply({
+    raw: `CHECK | status=${ids === 'none' ? 'missing' : status} | lang=${lang} | money=no | entries=${ids}`, entries: loadChatEntries(), customerText: text, brief: true,
+    onTheSpot: waitsForTheDriver(text), maybeWaiting: mayWaitForTheDriver(text), maybeUrgent: inTrouble(text),
+  }) as { reply: string; korean: string; note: string; escalate: boolean; help?: string };
+  it.each([
+    ['en', 'My son has lost his passport'], ['ko', '아이가 가방을 잃어버렸어요'], ['ko', '아이가 여권 잃어버렸어요'], ['zh', '孩子的护照丢了'],
+    ['en', "I can't find my son's jacket"], ['ja', '息子のパスポートが見つかりません'], ['ko', '아이 폰이 안 보여요'], ['zh', '找不到孩子的护照'],
+  ])('%s: a lost thing is no lost child: %s', (lang, text) => { expect(ask(lang, text).help).not.toBe('HELP-4'); });
+  it.each([
+    ['en', 'My son is missing'], ['en', 'My son has lost his way'], ['ko', '아이가 길을 잃어버렸어요'], ['ko', '아이가 갑자기 안 보여요'], ['ko', '아들을 잃어버렸어요'],
+    ['ja', '息子が見つかりません'], ['ja', '娘の姿が見当たりません'], ['zh', '找不到我的孩子'], ['zh', '孩子不见了'],
+  ])('%s: a lost child stays one: %s', (lang, text) => { expect(ask(lang, text).help).toBe('HELP-4'); });
+  it.each([
+    ['en', 'The driver is late. This is unacceptable.'], ['ko', '기사님이 안 왔어요. 최악이에요'], ['ja', 'ドライバーが来ません。最悪です'], ['zh', '司机还没来，太差了'],
+    ['en', 'The driver is late, can we take a taxi and will you pay?'], ['ko', '기사가 안 와요. 택시비 주나요?'],
+  ])('%s: a missing driver beside a complaint or a taxi rings at night: %s', (lang, text) => {
+    const answer = ask(lang, text);
+    expect(answer.help).toBe('MEET-5');
+    expect(isUrgentNote(answer.note)).toBe(true);
+    if (/taxi|택시/.test(text)) expect(answer.korean).toContain('영수증');
+  });
+  it('a delay of yesterday is a complaint, and a taxi that was taken today still rings', () => {
+    for (const [lang, text] of [['en', 'The driver was late yesterday. Unacceptable'], ['ko', '어제 기사님이 늦어서 불만이에요'], ['en', 'The driver was rude']]) {
+      expect(ask(lang, text).help).toBe('HELP-8');
+      expect(isUrgentNote(ask(lang, text).note)).toBe(false);
+    }
+    const taken = ask('en', 'The driver never came so we took a taxi. Will you refund it?');
+    expect([taken.help, isUrgentNote(taken.note)]).toEqual(['HELP-11', true]);
+  });
+  it('a refund beside a missing confirmation mail names the free deadline, a double charge does not', () => {
+    for (const [lang, text] of [['ko', '확인 메일이 안 와요. 환불해 주세요'], ['en', 'No confirmation email yet. I want a refund.'], ['ja', '確認メールが届きません。返金してください'], ['zh', '没收到确认邮件，我要退款']]) {
+      expect(ask(lang, text, 'CXL-1').korean).toContain(SHORT_DEADLINE.ko);
+    }
+    expect(ask('en', 'I was charged twice, please refund one').korean).not.toContain(SHORT_DEADLINE.ko);
+  });
+  it('a driver who has come and a question about insurance are no emergency, an accident is', () => {
+    for (const [lang, text] of [['en', 'The driver is here. Where do we meet?'], ['ko', '기사님 왔어요, 어디서 만나요?'], ['ko', '교통사고가 나면 보험이 되나요?'], ['en', 'If there is an accident, does the insurance cover us?'], ['ja', '事故が起きたら保険は使えますか'], ['zh', '如果发生事故，保险赔吗？']]) {
+      const answer = ask(lang, text, 'CAR-9');
+      expect([text, answer.help, isUrgentNote(answer.note)]).toEqual([text, undefined, false]);
+    }
+    for (const [lang, text] of [['en', 'We had an accident. If we go to hospital does the insurance cover it?'], ['ko', '교통사고가 났어요 보험 되나요']]) expect(ask(lang, text, 'CAR-9').help).toBe('HELP-1');
+  });
+  it('a long wait at the airport reaches staff although the model picked only the airport answer', () => {
+    for (const [lang, text] of [['ko', '공항에서 30분째 기다려요'], ['en', 'We have been waiting at the airport for 30 minutes']]) {
+      const answer = ask(lang, text, 'MEET-1');
+      expect(answer.escalate && isUrgentNote(answer.note)).toBe(true);
+    }
+    for (const [lang, text] of [['en', 'Is it free waiting for 90 minutes?'], ['ko', '90분 동안 기다려 주나요?']]) expect(ask(lang, text, 'AIR-14').escalate).toBe(false);
+  });
+  it('an accident rings at night also when the AI failed', () => {
+    expect(isUrgentNote(chatFailureReply('ko', '교통사고가 났어요', [], true).note)).toBe(true);
+    expect(chatFailureReply('en', 'Do you sell umbrellas?', [], true).note).toBe('AI 오류로 답하지 못함');
   });
 });

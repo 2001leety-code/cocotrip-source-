@@ -11,7 +11,7 @@
  */
 import { DIETARY, FOOD_ENTRY, cleanEntryIds, customerLanguage, loadDraftEntries } from './support-manual-draft.js';
 import { MANUAL_HANDOFF } from './support-manual.js';
-import { allergyNow, helpBlock, helpByWords, IN_DANGER, isHelp } from './support-manual-help.js';
+import { allergyNow, driverArrived, driverMissing, helpBlock, helpByWords, IN_DANGER, inThePast, isHelp, KEEP_RECEIPT, waitsLong, withoutIfAccident } from './support-manual-help.js';
 import { CHAT_PRICE_TOURS } from './support-manual-prices.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
 
@@ -365,7 +365,7 @@ function answerFrom(parts, language, escalate, note = '', entries = [], gap = fa
  * ("I have a peanut allergy", "I drank peanut milk", "30 minutes ago").
  */
 const maybeUnwell = (value, earlier) => {
-  const text = String(value || '').slice(0, 4000);
+  const text = withoutIfAccident(String(value || '').slice(0, 4000));
   const recent = [...earlier.slice(-2).map(one => one.slice(0, 4000)), text].join('\n');
   const oneLine = joined(text);
   return UNWELL.test(text) || INCIDENT.test(text) || UNWELL.test(oneLine) || INCIDENT.test(oneLine) || (ALLERGY.test(recent) && CONSUMED.test(recent));
@@ -429,7 +429,9 @@ export function chatFailureReply(language, customerText = '', earlier = [], brie
   let entries;
   try { entries = loadChatEntries(); } catch { return answerFrom([...(maybeUnwell(customerText, said(earlier)) ? [EMERGENCY_BLOCK] : []), HANDOFF_REPLY], lang, true, note); }
   // What can be told without the AI is the same as when its answer cannot be read.
-  return { ...composeChatReply({ raw: '', entries, customerText, earlier, brief }), ...(String(customerText || '').trim() ? {} : answerFrom([HANDOFF_REPLY], lang, true, note, [], false, brief ? STILL_FREE : WHILE_WAITING)), escalate: true, note };
+  const told = composeChatReply({ raw: '', entries, customerText, earlier, brief });
+  // The note says when staff rings again at night, so an accident stays one although the AI failed.
+  return { ...told, ...(String(customerText || '').trim() ? {} : answerFrom([HANDOFF_REPLY], lang, true, note, [], false, brief ? STILL_FREE : WHILE_WAITING)), escalate: true, note: isUrgentNote(told.note) ? `${told.note} (${note})` : note };
 }
 
 const BAD_WEATHER = /weather|\brain|snow|typhoon|storm|flood|\bic[ey]\b|날씨|태풍|폭우|호우|폭설|장마|빙판|눈(?:이| ?때문)|(?<!로)비(?:가| ?때문)|天気|天候|台風|大雨|大雪|雪で|雨で|凍結|天气|天氣|台风|颱風|暴雨|下雪|下雨|结冰/iu;
@@ -437,6 +439,8 @@ const BAD_WEATHER = /weather|\brain|snow|typhoon|storm|flood|\bic[ey]\b|날씨|�
 const NOT_NOW = new Set(['HELP-7', 'HELP-8', 'HELP-11', LOST_ENTRY]);
 /** "내일 투어인데 아파요": the trip is still to come, so the free cancellation may still be open. */
 const ANOTHER_DAY = /\btomorrow\b|\bnext (?:day|week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\bbooked\b|내일|모레|다음 ?(?:주|달|날)|[월화수목금토일]요일|\d+일|예약|明日|明後日|来週|曜日|\d+日|予約|明天|后天|後天|下周|下週|周[一二三四五六日]|星期|预订|預訂|预约|預約/iu;
+const COMPLAINT_OR_TAXI = new Set(['HELP-8', 'HELP-11']);
+const DOUBLE_PAID = /twice|two times|double|두 ?번|이중|중복|二重|2回|两次|兩次|2次|重复|重複/iu;
 /** Which HELP entry fits: a danger that the words name, then what the list for ill and hurt people hears, then the other words, then the model, then a guest who waits. */
 function findHelp({ text, ids, danger, unwell, waiting, back, recent }) {
   const words = helpByWords(text) || helpByWords(joined(text));
@@ -445,7 +449,13 @@ function findHelp({ text, ids, danger, unwell, waiting, back, recent }) {
   if (unwell) return allergyNow(recent) && (ALLERGY.test(recent) || CONSUMED.test(recent)) ? 'HELP-10' : '';
   const picked = ids.find(id => isHelp(id) && id !== EMERGENCY_ENTRY && !(id === LOST_ENTRY && back));
   if (danger) return IN_DANGER.has(picked) ? picked : '';
-  return words || picked || (waiting && !ids.length ? 'MEET-5' : '');
+  const found = words || picked;
+  // "The driver is late. This is unacceptable": whoever still waits needs the driver first, and staff rings at night too (PC check, 2026-12-29).
+  if (COMPLAINT_OR_TAXI.has(found)) {
+    const missing = driverMissing(text) || (waiting && !inThePast(text) ? { took: false } : null);
+    if (missing && !missing.took) return 'MEET-5';
+  }
+  return found || (waiting && !ids.length ? 'MEET-5' : '');
 }
 
 /**
@@ -468,7 +478,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || unwell;
   // Somebody was hurt or ill a few messages ago: then "waiting for the driver" gets the usual hand-over.
   const calm = !said(earlier).some(one => maybeUnwell(one, []));
-  const waiting = onTheSpot && calm;
+  const waiting = (onTheSpot || waitsLong(text)) && calm && !driverArrived(text);
   const here = (onTheSpot || maybeWaiting) && calm;
   // The shop's tax answer goes out when the model picked it or the message says "tax refund" itself. A tax word further away ("is VAT included? until when
   // do I get it all back?") can be the tax in our own price: then GIVE_BACK, where the shop's tax is one of the cases.
@@ -489,11 +499,12 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
     const inDanger = IN_DANGER.has(helpId);
     const others = inDanger || !known || !['answer', 'partial'].includes(choice.status) ? [] : ids.filter(id => !isHelp(id) && id !== QUOTE_ENTRY && id !== TAX_ENTRY && !/^(?:CXL|CHG)-/.test(id)).slice(0, 2);
     if (dietary && !inDanger && byId.has(FOOD_ENTRY) && !others.includes(FOOD_ENTRY)) others.push(FOOD_ENTRY);
-    const wantsBack = helpId === 'HELP-7' ? CANCEL_WORDS.test(text) : helpId === LOST_ENTRY ? changes : changes || back || (!inDanger && BAD_WEATHER.test(text));
-    const parts = [helpBlock(helpId), ...others.map(id => byId.get(id)),
+    const wantsBack = helpId === 'HELP-7' ? CANCEL_WORDS.test(text) || ((changes || back) && !DOUBLE_PAID.test(text)) : helpId === LOST_ENTRY ? changes : changes || back || (!inDanger && BAD_WEATHER.test(text));
+    const taxi = helpId === 'MEET-5' && /\btaxi\b|택시|タクシー|出租车|出租車|打车|打車|的士/iu.test(text);
+    const parts = [helpBlock(helpId), ...(taxi ? [KEEP_RECEIPT] : []), ...others.map(id => byId.get(id)),
       ...(wantsBack && helpId !== 'HELP-6' ? [ASK_BACK] : []), ...(wantsBack || helpId === 'HELP-6' ? [SHORT_DEADLINE] : []),
       ...(!inDanger && ids.includes(QUOTE_ENTRY) ? [QUOTE] : [])];
-    const why = ['INFO-6', 'HELP-1', 'HELP-10'].includes(helpId) ? '아프거나 다쳤을 수 있음' : NOT_NOW.has(helpId) ? '담당자 확인이 필요한 답' : '급한 일일 수 있음';
+    const why = ['INFO-6', 'HELP-1', 'HELP-10'].includes(helpId) ? '아프거나 다쳤을 수 있음' : NOT_NOW.has(helpId) && !(helpId === 'HELP-11' && driverMissing(text)) ? '담당자 확인이 필요한 답' : '급한 일일 수 있음';
     return { ...answerFrom(parts, language, true, `${why}: ${[helpId, ...others].join(', ')}`, known ? ids : [], false, null), help: helpId };
   }
 
@@ -555,15 +566,18 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   // INFO-6 already says that our team was told and calls back.
   if (whole && !urgent && !danger) blocks.push(waiting ? ON_THE_SPOT_REST : HANDOFF_REPLY);
   if (givenMoney && !tax && !changes && !back) blocks.push(...(TAX_WORDS.test(text) ? [SHOP_TAX, WRONG_CHARGE, OWN_CANCEL] : [WRONG_CHARGE, OWN_CANCEL, SHOP_TAX]));
-  if (!whole && partial && !quote && !changes && !back && !urgent && !danger) blocks.push(waiting ? ON_THE_SPOT_REST : CHAT_REST);
+  // "We have been waiting at the airport for 30 minutes" and the model picked only the airport answer: the guest still reads that staff knows.
+  const left = waiting && !whole && !urgent && !danger && !changes && !back && !quote;
+  if (left) blocks[waitsLong(text) ? 'unshift' : 'push'](ON_THE_SPOT_REST);
+  else if (!whole && partial && !quote && !changes && !back && !urgent && !danger) blocks.push(CHAT_REST);
   // "We are at the hotel since 8:50 and there is no van": Claude picked INFO-6 for it (2026-12-27), and the guest read nothing about the driver.
   if (danger && !unwell && here) blocks.push(DRIVER_IF_SAFE);
   // The same under every other hand-over. The sentence begins with "if", so it is also true for a guest who only plans.
   const handOver = blocks.findIndex(block => block === HANDOFF_REPLY || block === CHAT_REST);
   if (!danger && here && handOver !== -1) blocks.splice(handOver + 1, 0, DRIVER_IF_WAITING);
-  const staff = whole || urgent || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
+  const staff = whole || urgent || left || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
-  const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음' : urgent ? '급한 일일 수 있음(불·실종·위협)'
+  const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음' : urgent ? '급한 일일 수 있음(불·실종·위협)' : left ? '급한 일일 수 있음(기사를 기다림)'
     : changes ? '취소·변경·환불 문의' : quote ? '가격·예약 문의' : whole ? '매뉴얼에 답이 없음' : '담당자 확인이 필요한 답';
   // A gap = the manual had no answer for all or a part of it. Emergencies, changes, "give it back" and prices have their own fixed answer.
   const gap = !danger && !urgent && !changes && !back && !quote && known && (whole || choice.status === 'partial');

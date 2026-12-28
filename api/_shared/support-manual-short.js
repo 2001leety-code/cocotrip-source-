@@ -31,7 +31,7 @@ export const MANUAL_SHORT = {
   'TOUR-12': t(
     '단양 투어는 서울에서 출발해 약 11시간 동안 도담삼봉, 단양강 잔도, 만천하스카이워크, 고수동굴에 갑니다. 스카이워크는 화요일에 쉬니(공휴일은 엶) 다른 날을 골라 주세요. 스카이워크 입장료 {place:만천하스카이워크}과 동굴 입장료 {place:고수동굴}, 점심은 현장에서 따로 내십니다.',
     'The Danyang tour from Seoul takes about 11 hours: Dodamsambong, the Danyang River cliff trail, Mancheonha Skywalk and Gosu Cave. The skywalk is closed on Tuesdays except public holidays, so please pick another day. Entry to the skywalk ({place:만천하스카이워크}) and the cave ({place:고수동굴}) and lunch are paid on site.',
-    '丹陽ツアーはソウル発、約11時間で、島潭三峰、丹陽江桟道、萬天下スカイウォーク、古藪洞窟を回ります。スカイウォークは火曜日が休み（祝日は営業）なので、別の日をお選びください。スカイウォーク（{place:만천하스카이워크}）と洞窟（{place:고수동굴}）の入場料、昼食は現地払いです。',
+    '丹陽ツアーはソウル発、約11時間で、島潭三峰、丹陽江桟道、満天下スカイウォーク、古藪洞窟を回ります。スカイウォークは火曜日が休み（祝日は営業）なので、別の日をお選びください。スカイウォーク（{place:만천하스카이워크}）と洞窟（{place:고수동굴}）の入場料、昼食は現地払いです。',
     '丹阳行程从首尔出发，约11小时，游览岛潭三峰、丹阳江栈道、满天下天空步道和古薮洞窟。天空步道周二休息（公众假日开放），请选择其他日期。天空步道（{place:만천하스카이워크}）和洞窟（{place:고수동굴}）门票以及午餐需现场另付。'),
   'TOUR-14': t(
     `서울 나이트투어는 1인 US$${NIGHT}이고, 오후 6시에 명동에서 출발해 약 4.5시간 걸립니다. 반포한강공원과 잠수교를 걷고, 이태원에서 고기구이로 저녁을 드신 뒤, 언덕 위 공원에서 야경을 보고 명동에서 끝납니다. 저녁값은 각자 내십니다. 반포 무지개분수는 3월 중순부터 10월까지만 합니다.`,
@@ -129,10 +129,10 @@ export const MANUAL_SHORT = {
     'WhatsAppとホームページのチャットでは、AIがCocoTripの案内マニュアルをもとに先にお答えし、マニュアルにない内容は担当者が引き継ぎます。メールはAIが下書きを手伝い、送る前にスタッフが読んで確認します。',
     '在WhatsApp和网站聊天中，AI会先根据CocoTrip的服务手册回答，手册中没有的内容由工作人员接手。邮件由AI协助起草，发送前由工作人员阅读并确认。'),
   'INFO-8': t(
-    '저희는 eSIM을 직접 판매하지 않습니다. 휴대폰이 eSIM을 지원하고 통신사 잠금이 풀려 있으면 온라인으로 사는 eSIM이 간편하고, 아니면 공항의 통신사 로밍센터에서 유심을 사시면 됩니다. 저희 차량에는 WiFi가 없으니 여행 전에 데이터를 준비해 주세요.',
-    'We do not sell eSIMs ourselves. If your phone supports eSIM and is not locked to your carrier, an eSIM bought online is the easier choice. If not, buy a SIM card at a mobile carrier\'s roaming center at the airport. Our vehicles have no WiFi, so please arrange mobile data before your trip.',
-    '当社ではeSIMを直接販売しておりません。スマートフォンがeSIMに対応し、SIMロックがなければ、オンラインで買えるeSIMが手軽です。そうでなければ、空港の通信会社ローミングセンターでSIMカードをお求めください。当社の車両にWiFiはありませんので、ご旅行前にデータ通信をご用意ください。',
-    '我们不直接销售eSIM。如果您的手机支持eSIM且未被运营商锁定，在网上购买eSIM更方便；否则可在机场的运营商漫游中心购买SIM卡。我们的车上没有WiFi，请在出行前准备好流量。'),
+    '저희는 eSIM을 직접 판매하지 않습니다. 휴대폰이 eSIM을 지원하고 통신사 잠금이 풀려 있으면 온라인으로 사는 eSIM이 간편하고, eSIM이 안 되는 휴대폰은 공항의 통신사 로밍센터에서 유심을 사시면 됩니다. 통신사 잠금이 걸린 휴대폰은 유심도 안 될 수 있으니 떠나기 전에 통신사에 확인해 주세요. 저희 차량에는 WiFi가 없으니 여행 전에 데이터를 준비해 주세요.',
+    'We do not sell eSIMs ourselves. If your phone supports eSIM and is not locked to your carrier, an eSIM bought online is the easier choice. For a phone without eSIM, buy a SIM card at a mobile carrier\'s roaming center at the airport. A locked phone may not work with either, so please check with your carrier before you leave. Our vehicles have no WiFi, so please arrange mobile data before your trip.',
+    '当社ではeSIMを直接販売しておりません。スマートフォンがeSIMに対応し、SIMロックがなければ、オンラインで買えるeSIMが手軽です。eSIM非対応の場合は、空港の通信会社ローミングセンターでSIMカードをお求めください。SIMロックのあるスマートフォンはSIMカードも使えないことがあるため、ご出発前に通信会社にご確認ください。当社の車両にWiFiはありませんので、ご旅行前にデータ通信をご用意ください。',
+    '我们不直接销售eSIM。如果您的手机支持eSIM且未被运营商锁定，在网上购买eSIM更方便；不支持eSIM的手机可在机场的运营商漫游中心购买SIM卡。被锁定的手机可能连SIM卡也无法使用，请在出发前向运营商确认。我们的车上没有WiFi，请在出行前准备好流量。'),
   'INFO-11': t(
     '네, 한국 어디서나 1330에 전화하시면 관광통역안내를 받으실 수 있습니다. 오전 7시부터 자정까지 쉬는 날 없이 하며, 한국어, 영어, 일본어, 중국어 등으로 길과 교통, 통역을 도와줍니다. 급한 사고나 질병은 119, 범죄는 112입니다.',
     'Yes, call 1330 anywhere in Korea for the travel helpline. It is open every day from 7 AM to midnight and helps with directions, transport and interpreting in Korean, English, Japanese, Chinese and more. For an accident or a sudden illness call 119, for a crime call 112.',
@@ -177,20 +177,20 @@ export const MANUAL_NEW = [
     'ソウル発の日帰りツアーは、ソウルシティ、DMZ・坡州、馬場湖・烏頭山、南怡島・春川、水原華城・韓国民俗村、江華、丹陽、雪岳山・束草、慶州、釜山発は釜山シティと慶州です。初めてならソウルシティ、自然がお好きなら南怡島か雪岳山、夜景ならソウルナイトツアーがおすすめです。どんな場所がお好きですか。日付と人数もお聞かせください。',
     '首尔出发的一日游有：首尔城市、DMZ坡州、马场湖与乌头山、南怡岛春川、水原华城韩国民俗村、江华、丹阳、雪岳山束草和庆州；釜山出发的有釜山城市和庆州。第一次来推荐首尔城市，喜欢自然推荐南怡岛或雪岳山，看夜景推荐首尔夜游。您喜欢看什么？日期和人数是多少？'), ['src/data/tours.ts']),
   add('TOUR-59', 'tour', '투어마다 쉬는 날이 언제인가요?', t(
-    '투어 달력에서 고를 수 없는 날이 그 투어가 쉬는 날입니다. 들르는 곳만 쉬는 날도 있습니다: 서울 시티의 경복궁과 단양의 만천하스카이워크는 화요일, 부산의 자갈치시장은 매월 첫 번째, 세 번째, 다섯 번째 화요일입니다. DMZ·파주와 마장호수 투어는 쉬는 날이 더 있습니다. 어느 투어, 어느 날짜를 보고 계신가요?',
-    'A date you cannot pick in the tour calendar is a day that tour does not run. Some single stops also close: Gyeongbokgung Palace (Seoul City) and Mancheonha Skywalk (Danyang) on Tuesdays, and Jagalchi Market (Busan) on the first, third and fifth Tuesdays of the month. The DMZ & Paju and Majang Lake tours have more closed days. Which tour and date are you looking at?',
-    'ツアーカレンダーで選べない日が、そのツアーの休みです。立ち寄り先だけが休む日もあります。ソウルシティの景福宮と丹陽の萬天下スカイウォークは火曜日、釜山のチャガルチ市場は毎月第一・第三・第五火曜日です。DMZ・坡州と馬場湖のツアーは休みがほかにもあります。どのツアーの、いつをお考えですか。',
-    '行程日历中不能选择的日期，就是该行程的休息日。个别景点也有休息日：首尔城市的景福宫和丹阳的满天下天空步道为周二，釜山的札嘎其市场为每月第一、第三、第五个周二。DMZ坡州和马场湖行程还有其他休息日。您想看哪个行程、哪一天？'), ['api/_shared/closed-days.js', 'api/_shared/place-facts.js']),
+    '투어 달력에서 고를 수 없는 날이 그 투어가 쉬는 날입니다. 들르는 곳만 쉬는 날도 있습니다: 서울 시티의 경복궁과 단양의 만천하스카이워크는 화요일(공휴일이면 엽니다), 부산의 자갈치시장은 매월 첫 번째, 세 번째, 다섯 번째 화요일입니다. DMZ·파주와 마장호수 투어는 쉬는 날이 더 있습니다. 어느 투어, 어느 날짜를 보고 계신가요?',
+    'A date you cannot pick in the tour calendar is a day that tour does not run. Some single stops also close: Gyeongbokgung Palace (Seoul City) and Mancheonha Skywalk (Danyang) on Tuesdays (open if it is a public holiday), and Jagalchi Market (Busan) on the first, third and fifth Tuesdays of the month. The DMZ & Paju and Majang Lake tours have more closed days. Which tour and date are you looking at?',
+    'ツアーカレンダーで選べない日が、そのツアーの休みです。立ち寄り先だけが休む日もあります。ソウルシティの景福宮と丹陽の満天下スカイウォークは火曜日（祝日は開きます）、釜山のチャガルチ市場は毎月第一・第三・第五火曜日です。DMZ・坡州と馬場湖のツアーは休みがほかにもあります。どのツアーの、いつをお考えですか。',
+    '行程日历中不能选择的日期，就是该行程的休息日。个别景点也有休息日：首尔城市的景福宫和丹阳的满天下天空步道为周二（公众假日开放），釜山的札嘎其市场为每月第一、第三、第五个周二。DMZ坡州和马场湖行程还有其他休息日。您想看哪个行程、哪一天？'), ['api/_shared/closed-days.js', 'api/_shared/place-facts.js']),
   add('TOUR-60', 'tour', '서울 투어 입장료는 얼마인가요?', t(
     '서울 시티 종일 투어의 입장료는 투어 값에 들어 있지 않고 현장에서 내십니다. 경복궁은 어른 {place:경복궁}(한복을 입으면 무료)입니다. 남산은 케이블카나 순환버스 요금만 내시면 되고, 타워 전망대는 2027년 1월부터 3월까지 공사로 쉽니다. 다른 곳은 무료입니다.',
     'Entrance fees on the Seoul City Full-Day Tour are not in the tour price; you pay on site. Gyeongbokgung Palace is {place:경복궁} per adult, free if you wear hanbok. At Namsan you pay only the cable car or shuttle bus, and the tower observatory is closed for renovation from January to March 2027. The other stops are free.',
     'ソウルシティ終日ツアーの入場料はツアー料金に含まれず、現地払いです。景福宮は大人{place:경복궁}（韓服着用なら無料）です。南山はケーブルカーか循環バスの料金だけで、タワーの展望台は2027年1月から3月まで工事で休みます。そのほかの場所は無料です。',
     '首尔城市全日游的门票不包含在行程价格内，需现场支付。景福宫成人{place:경복궁}（穿韩服免费）。南山只需付缆车或循环巴士费用，塔上观景台因施工于2027年1月至3月关闭。其他景点免费。'), TOURS, { recheck: '2027-01-15' }),
   add('TOUR-61', 'tour', '남이섬·DMZ·부산 투어에서 따로 내는 돈은 얼마인가요?', t(
-    '투어 값 말고 현장에서 내시는 입장료(어른)입니다. 남이섬·춘천: 남이섬 배표 {place:남이섬}(왕복), 쁘띠프랑스 입장권은 현장 요금. DMZ·파주: 곤돌라 {place:임진각 평화곤돌라}(일반 캐빈 왕복). 부산 시티: 부산타워 {place:용두산공원·부산타워}. 식사는 따로입니다.',
-    'Adult fees you pay on site, besides the tour price. Nami Island & Chuncheon: ferry {place:남이섬} (round trip), Petite France at the gate price. DMZ & Paju: gondola {place:임진각 평화곤돌라} (regular cabin, round trip). Busan City: Busan Tower {place:용두산공원·부산타워}. Meals are extra.',
-    'ツアー料金のほかに現地でお支払いいただく入場料（大人）です。南怡島・春川：船 {place:남이섬}（往復）、プチフランスは現地の料金。DMZ・坡州：ゴンドラ {place:임진각 평화곤돌라}（一般キャビン往復）。釜山シティ：釜山タワー {place:용두산공원·부산타워}。お食事は別途です。',
-    '以下为行程价格之外需现场支付的成人费用。南怡岛春川：渡轮{place:남이섬}（往返），小法兰西按现场票价。DMZ坡州：缆车{place:임진각 평화곤돌라}（普通车厢往返）。釜山城市：釜山塔{place:용두산공원·부산타워}。餐食另付。'), TOURS, { recheck: '2027-03-01' }),
+    '투어 값 말고 현장에서 내시는 입장료(어른)입니다. 남이섬·춘천: 남이섬 배표 {place:남이섬}(왕복), 쁘띠프랑스 입장권은 현장 요금(예전에 배표가 포함된 값으로 예약하신 분은 그대로 포함). DMZ·파주: 곤돌라 {place:임진각 평화곤돌라}(일반 캐빈 왕복). 부산 시티: 부산타워 {place:용두산공원·부산타워}. 식사는 따로입니다.',
+    'Adult fees you pay on site, besides the tour price. Nami Island & Chuncheon: ferry {place:남이섬} (round trip), Petite France at the gate price (if you booked when the ferry was listed as included, it still is). DMZ & Paju: gondola {place:임진각 평화곤돌라} (regular cabin, round trip). Busan City: Busan Tower {place:용두산공원·부산타워}. Meals are extra.',
+    'ツアー料金のほかに現地でお支払いいただく入場料（大人）です。南怡島・春川：船 {place:남이섬}（往復）、プチフランスは現地の料金（以前「船代込み」でご予約の方は、そのまま含まれます）。DMZ・坡州：ゴンドラ {place:임진각 평화곤돌라}（一般キャビン往復）。釜山シティ：釜山タワー {place:용두산공원·부산타워}。お食事は別途です。',
+    '以下为行程价格之外需现场支付的成人费用。南怡岛春川：渡轮{place:남이섬}（往返），小法兰西按现场票价（之前按“含渡轮票”预订的仍然包含）。DMZ坡州：缆车{place:임진각 평화곤돌라}（普通车厢往返）。釜山城市：釜山塔{place:용두산공원·부산타워}。餐食另付。'), TOURS, { recheck: '2027-03-01' }),
   add('TOUR-62', 'tour', '점심은 어디서 먹고 얼마쯤 하나요?', t(
     '점심은 투어 값에 들어 있지 않고, 들르는 곳에서 식당을 골라 각자 내십니다. 값은 식당에 따라 다릅니다. 못 드시는 음식이 있으면 예약할 때 적어 주세요.',
     'Lunch is not in the tour price: you choose a restaurant at one of the stops and pay there. Prices depend on the restaurant. If there is food you cannot eat, please write it when you book.',
