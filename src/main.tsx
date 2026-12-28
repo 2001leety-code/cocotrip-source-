@@ -80,8 +80,6 @@ window.addEventListener('unhandledrejection', (e) => {
   }
 });
 
-// The phone paints its address bar in this colour; index.html still carries the old purple.
-if (HOME_V3) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#2b2a28');
 // Selected text. Bare on purpose: with anything before ::selection the browser works out a second style for every
 // element (+0.8 s for a long itinerary on a slow phone).
 if (HOME_V3) document.head.insertAdjacentHTML('beforeend', '<style>::selection{background:#3b3a38;color:#fff}</style>');

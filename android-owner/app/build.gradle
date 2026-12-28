@@ -26,8 +26,8 @@ android {
     applicationId 'com.cocotrip.owner'
     minSdk 23
     targetSdk 36
-    versionCode 5
-    versionName '1.1.0'
+    versionCode 6
+    versionName '1.1.1'
     ownerPushKeys.each { key, resource ->
       if (ownerPushValues[key]) resValue 'string', resource, ownerPushValues[key]
     }

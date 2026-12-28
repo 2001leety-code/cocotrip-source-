@@ -176,7 +176,8 @@ export default defineConfig({
         start_url: '/',
         display: 'standalone',
         background_color: '#f8f3e9',
-        theme_color: '#f8f3e9',
+        // 설치한 앱의 아래쪽 폰 단추 줄은 이 색으로 칠해진다. index.html 의 theme-color 와 같은 값.
+        theme_color: '#2b2a28',
         orientation: 'portrait',
         scope: '/',
         icons: [
@@ -216,6 +217,9 @@ export default defineConfig({
           //   4개(32KB)를 precache 로 끌고 들어갔다 — 전 손님이 설치 때 받는 죽은 무게.
           //   외부에서 URL 로 가져가는 자산이라 오프라인 대상이 아니다.
           'brand/**',
+          // Control·배차 앱 아이콘은 설치할 때만 쓴다. 손님 폰에 미리 받지 않는다.
+          'icons/control-*.png',
+          'icons/driver-*.png',
           // 2026-11-24: 하위 폴더 HTML(굽기 라우트 planner/index.html 등 46개 + 디자인 시안 1개)은 서비스워커가 내주지 않는다.
           //   precacheAndRoute 는 '/' 만 '/index.html' 과 짝짓는다. '/planner' 는 짝이 없어 늘 망으로 간다
           //   (끝에 / 를 붙인 '/planner/' 만 맞는데 정식 주소가 아니다).
