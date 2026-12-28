@@ -187,10 +187,10 @@ describe('mails that the bot leaves to a person', () => {
     const rows = context.rows();
     if (reason === null) expect(rows).toEqual([]);
     else expect(rows).toMatchObject([{ status: 'handed', needsStaff: true, reason, text: '' }]);
-    // The operator hears about it exactly as today.
+    // The operator hears about it. Our own mail is the one exception: it only stays in the app list (mail-sort.js).
     for (const path of Object.keys(context.db.__dump()).filter(key => key.startsWith('external_inbox_messages/'))) {
       const id = path.split('/')[1];
-      expect(await externalInboxEventAllowed(context.db, id, (await context.db.collection('external_inbox_messages').doc(id).get()).data(), context.now(), context.configs())).toBe(true);
+      expect(await externalInboxEventAllowed(context.db, id, (await context.db.collection('external_inbox_messages').doc(id).get()).data(), context.now(), context.configs())).toBe(mail.from !== `CocoTrip <${US}>`);
     }
     return context;
   };

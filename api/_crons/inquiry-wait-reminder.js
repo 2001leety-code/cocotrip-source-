@@ -22,6 +22,7 @@ import { companyGmailInboxConfigForAccount, NOT_GUEST_LABELS } from '../_shared/
 import { gmailClient } from '../_shared/company-gmail-inbox.js';
 import { AUTO_REPLIES } from '../_shared/auto-reply-center.js';
 import { externalInboxConfigs } from '../_shared/adminExternalInboxRead.js';
+import { isGuestMail } from '../_shared/mail-sort.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from '../_shared/external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS, externalInboxReplyDocId } from '../_shared/external-inbox-reply-workflow.js';
 import { INBOX_CASES_COLLECTION } from '../_shared/external-inbox-retention.js';
@@ -170,7 +171,7 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
     if (data.channel === 'email') {
       const mail = data.gmailReply || {};
       const address = String(mail.recipient || '').toLowerCase();
-      if (mail.autoSubmitted || mail.listHeader || mail.noReply || address === config.accountId || address.endsWith('@cocotripkr.com')) continue;
+      if (!isGuestMail(data.mailSort) || mail.autoSubmitted || mail.listHeader || mail.noReply || address === config.accountId || address.endsWith('@cocotripkr.com')) continue;
     }
     cases.set(data.caseId, [...(cases.get(data.caseId) || []), { id: doc.id, data, config, at: data.sourceAtMs, seenAt: data.receivedAtMs }]);
   }

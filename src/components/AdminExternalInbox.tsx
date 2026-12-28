@@ -653,6 +653,11 @@ function InboxContent({
                         ? `${copy.usernameSender} (${message.sender})`
                         : message.sender || copy.noSender}
                   </p>
+                  {message.about && (
+                    <p lang="ko" className="mt-0.5 break-words text-[13px] leading-5 text-sky-200 [overflow-wrap:anywhere]">
+                      {message.about}
+                    </p>
+                  )}
                   {message.channel === "email" && (
                     <p className="mt-0.5 break-words text-[13px] leading-5 text-slate-400 [overflow-wrap:anywhere]">
                       {message.sender || copy.noSender}

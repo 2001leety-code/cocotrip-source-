@@ -476,6 +476,55 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     expect(sourceQueries.flatMap((entry) => entry.fields)).not.toEqual(expect.arrayContaining(['sender', 'subject', 'text']));
   });
 
+  describe('mail that can wait (mail-sort.js)', () => {
+    const DAY = 86_400_000; // EPOCH is 09:00 in Korea.
+    const mailbox = async () => {
+      const f = fixture();
+      Object.assign(f.env, { COMPANY_GMAIL_INBOX_ENABLED: 'true', COMPANY_GMAIL_INBOX_EMAIL: 'cocotripkr@gmail.com', COMPANY_GMAIL_INBOX_CLIENT_ID: 'fake-client',
+        COMPANY_GMAIL_INBOX_CLIENT_SECRET: 'fake-secret', COMPANY_GMAIL_INBOX_REFRESH_TOKEN: 'fake-token', COMPANY_GMAIL_INBOX_CAPTURE_START_AT: '2026-09-06T00:00:00.000Z', COMPANY_GMAIL_INBOX_RETENTION_DAYS: '7' });
+      await f.run(); f.setNow(EPOCH + 300_000); await f.run();
+      const mail = (id: string, at: number, mailSort?: Row, data: Row = {}) => f.records.set(`external_inbox_messages/${id}`, { channel: 'email', accountId: 'cocotripkr@gmail.com',
+        receivedAtMs: at, sourceAtMs: at, expiresAtMs: at + 5 * DAY, sender: PRIVATE, subject: PRIVATE, text: PRIVATE, ...(mailSort ? { mailSort } : {}), ...data });
+      return { ...f, mail, said: () => f.send.mock.calls.map((call) => call[1] as unknown as { title: string; body: string }) };
+    };
+    const later = { version: 1, ring: 'later', group: 'service', line: '가짜 서비스 · 청구 안내' };
+    const ad = { version: 1, ring: 'list', group: 'ad', line: '광고' };
+
+    it('does not ring for it, rings with our words for the rest, and as before without a sort', async () => {
+      const f = await mailbox();
+      const at = EPOCH + 400_000;
+      f.mail('ad', at, ad); f.mail('bill', at, later); f.mail('old-row', at);
+      f.mail('login', at, { version: 1, ring: 'now', group: 'service', line: 'x', title: '가짜 서비스 · 새 로그인', body: '본인이면 그냥 두세요.' });
+      f.setNow(at + 60_000); await f.run();
+      expect(f.said().map((said) => said.title).sort()).toEqual(['가짜 서비스 · 새 로그인', '메일 문의']);
+      expect(JSON.stringify(f.said())).not.toContain(PRIVATE);
+    });
+    it('gathers it once at 09:00 in Korea, and says nothing on a day with ads only', async () => {
+      const f = await mailbox();
+      f.mail('bill-1', EPOCH + 400_000, later); f.mail('bill-2', EPOCH + 500_000, later); f.mail('ad', EPOCH + 600_000, ad);
+      f.mail('elsewhere', EPOCH + 600_000, later, { accountId: 'other@example.invalid' });
+      f.setNow(EPOCH + DAY - 60_000); await f.run(); expect(f.send).not.toHaveBeenCalled();
+      f.setNow(EPOCH + DAY + 60_000); await f.run(); f.setNow(EPOCH + DAY + 400_000); await f.run();
+      expect(f.said()).toEqual([expect.objectContaining({ title: '급하지 않은 메일 2통', body: '가짜 서비스 · 청구 안내 2통\n광고·소식 1통은 목록에만 있어요.' })]);
+      f.mail('ad-2', EPOCH + DAY + 500_000, ad);
+      f.setNow(EPOCH + 2 * DAY + 60_000); await f.run(); expect(f.send).toHaveBeenCalledTimes(1);
+    });
+    it('a digest that cannot be queued waits for the next run and is told once', async () => {
+      const f = await mailbox();
+      f.mail('bill', EPOCH + 400_000, later);
+      f.setNow(EPOCH + DAY - 60_000); await f.run();
+      f.setNow(EPOCH + DAY + 60_000); f.setFailEventCommit(true); expect(await f.run()).toMatchObject({ ok: true, digest: 'RETRY' }); expect(f.send).not.toHaveBeenCalled();
+      f.setFailEventCommit(false); f.setNow(EPOCH + DAY + 360_000); await f.run(); f.setNow(EPOCH + DAY + 660_000); await f.run();
+      expect(f.send).toHaveBeenCalledTimes(1);
+    });
+    it('after a long stop it looks back three days at most', async () => {
+      const f = await mailbox();
+      f.mail('ancient', EPOCH + 400_000, later, { expiresAtMs: EPOCH + 30 * DAY }); f.mail('recent', EPOCH + 9 * DAY, later);
+      f.setNow(EPOCH + 10 * DAY + 60_000); await f.run();
+      expect(f.said().map((said) => said.title)).toEqual(['급하지 않은 메일 1통']);
+    });
+  });
+
   it.each(['open', 'protected', 'closed'] as const)('queues v2 company email with %s case despite a zero source deadline', async (status) => {
     const f = fixture();
     Object.assign(f.env, {
