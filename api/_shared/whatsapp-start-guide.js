@@ -121,6 +121,7 @@ export const buildStartGuideAlert = kind => [`WhatsApp ${kind === 'unsent' ? '�
 // ── 보내기 ──
 const GUIDES_A_DAY = 60; // apart from the replies of the bot (100 a day), so that a flood of strangers cannot silence it for guests
 const URGENT_A_DAY = 80; // the last 20 are kept for messages that look urgent
+const URGENT_OVER_THE_MONTH = 50; // whoever sounds urgent reads 119 and 112 also in a month that is full. Meta's 1,000 free messages leave room.
 const FRESH_MS = 60 * 60_000;
 const SAME_GUEST_MS = 10 * 60_000;
 const SAME_GUEST_MAX = 4; // the greeting, the question and two more. After that it may be another machine that answers us.
@@ -158,7 +159,7 @@ async function takeOne(db, nowMs, messages, { count, urgent }) {
     const fresh = messages.filter(message => !seen.has(mark(message)));
     if (!fresh.length) return { fresh, allowed: false };
     tx.set(refs[2], { seen: Object.fromEntries([...kept, ...fresh.map(message => [mark(message), nowMs])]), updatedAtMs: nowMs });
-    const allowed = count && used[0] < (urgent ? URGENT_A_DAY : GUIDES_A_DAY) && used[1] < AUTO_CHANNELS.whatsapp.limits.month;
+    const allowed = count && used[0] < (urgent ? URGENT_A_DAY : GUIDES_A_DAY) && used[1] < AUTO_CHANNELS.whatsapp.limits.month + (urgent ? URGENT_OVER_THE_MONTH : 0);
     if (allowed) refs.slice(0, 2).forEach((ref, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
     return { fresh, allowed };
   });

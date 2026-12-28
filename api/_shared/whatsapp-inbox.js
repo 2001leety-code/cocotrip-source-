@@ -12,7 +12,7 @@ const MAX_BATCH_MESSAGES = 1000;
  * moves on with the next revision. WHATSAPP_INBOX_USERNAME_SENDERS=false turns it off.
  */
 export const USERNAME_SENDERS_OPEN_DATE = '2026-12-27';
-const USERNAME_SENDERS_OPEN_MS = Date.parse(`${USERNAME_SENDERS_OPEN_DATE}T00:00:00+09:00`);
+export const USERNAME_SENDERS_OPEN_MS = Date.parse(`${USERNAME_SENDERS_OPEN_DATE}T00:00:00+09:00`);
 /**
  * The operator's own test before that day (operator 2026-12-25): a username-only message counts only when it begins with the
  * test word and a space. The word is 26 random characters and is not in this public repository, only its hash. Ends by itself
