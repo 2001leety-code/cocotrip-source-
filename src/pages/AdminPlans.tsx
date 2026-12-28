@@ -124,6 +124,7 @@ export default function AdminPlans() {
   const handleSelectPlan = async (planId: string) => {
     if (!user) return;
     const mine = turn.current += 1;
+    setSelectedPlan(null); // 못 찾으면 앞 손님의 플랜과 고치는 단추가 남아, 다른 손님의 횟수를 고치게 된다
     setSearchLoading(true);
     try {
       const idToken = await user.getIdToken();

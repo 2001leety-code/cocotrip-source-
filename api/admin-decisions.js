@@ -8,7 +8,7 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
-import { surgeFamily } from './_shared/error-surge-names.js';
+import { sameSurge } from './_shared/error-surge-names.js';
 import { surgeKeyOf } from './_shared/decision-card.js';
 import { resolveDecision, isObsoleteDecision, DECISION_COLLECTION, DECISION_FETCH_LIMIT } from './_shared/decisionQueue.js';
 
@@ -30,9 +30,7 @@ async function withRecent(db, items, nowMs) {
   return items.map((item) => {
     if (item.type !== 'error-surge') return item;
     if (!rows) return { ...item, recent: null };
-    const family = surgeFamily(surgeKeyOf(item));
-    // 감시 작업(opsWatchdogChecks.js checkErrorSurge)과 같은 이름으로 센다.
-    const same = rows.filter((row) => String(row.key || row.context || 'unknown').slice(0, 40).startsWith(family));
+    const same = rows.filter((row) => sameSurge(row.key || row.context, surgeKeyOf(item)));
     const more = rows.length === RECENT_MAX;
     if (more && !same.length) return { ...item, recent: null }; // 잘린 뒤쪽에 있을 수 있다
     return { ...item, recent: { days: RECENT_DAYS, count: same.length, more, lastAtMs: same.length ? Number(same[0].createdAt) : 0 } };

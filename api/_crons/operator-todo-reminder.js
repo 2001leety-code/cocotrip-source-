@@ -507,7 +507,7 @@ export function groupOperatorTodo(data = {}) {
     { key: 'refundRequests', label: '환불 요청 미처리', count: list('refundRequests').length,
       lines: list('refundRequests').map((r) => `${ref(r.bookingRef)} · $${r.amountUSD} · ${r.ageHours}시간 지남`) },
     { key: 'couponWarnings', label: '수동 환불 대상', count: list('couponWarnings').length,
-      lines: list('couponWarnings').map((w) => `${ref(w.bookingRef)} · $${w.amountUSD}`) },
+      lines: list('couponWarnings').map((w) => `${ref(w.bookingRef)} · 예약 금액 $${w.amountUSD}`) },
     { key: 'unprocessedBookings', label: '바우처 처리 누락', count: list('unprocessedBookings').length,
       lines: list('unprocessedBookings').map((b) => `${ref(b.orderID)} · $${b.amountUSD} · ${b.ageHours}시간 지남`) },
     { key: 'charterInquiries', label: '미답변 차터 문의', count: list('charterInquiries').length,

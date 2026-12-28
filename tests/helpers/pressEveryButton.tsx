@@ -14,7 +14,7 @@ import { forgetReadAgain } from '@/lib/readAgain';
 void React;
 type Row = { id: string; data: Record<string, unknown> };
 const filled = JSON.parse(readFileSync('tests/fixtures/control-filled-20261228.json', 'utf8')) as { now: number; api: Record<string, { status: number; body: unknown }>; store: Record<string, Row[]> };
-const seen = vi.hoisted(() => ({ calls: 0, reads: 0, fail: false, wait: 0, store: {} as Record<string, { id: string; data: Record<string, unknown> }[]> }));
+const seen = vi.hoisted(() => ({ calls: 0, reads: 0, writes: 0, fail: false, wait: 0, store: {} as Record<string, { id: string; data: Record<string, unknown> }[]> }));
 const auth = vi.hoisted(() => ({ user: { email: 'admin@example.test', uid: 'admin', displayName: null, getIdToken: async () => 'token', getIdTokenResult: async () => ({ claims: {}, authTime: new Date().toISOString() }) }, loading: false, error: null, signOut: async () => undefined }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }));
 vi.mock('@/lib/firebase', () => ({ db: {}, auth: {}, storage: {} }));
@@ -26,7 +26,7 @@ vi.mock('firebase/firestore', () => {
   const live = (value: unknown): unknown => (Array.isArray(value) ? value.map(live) : value && typeof value === 'object' ? ('__ts' in value ? time((value as { __ts: number }).__ts) : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, live(item)]))) : value);
   const snap = (name: string) => { seen.reads += 1; if (seen.fail) throw new Error('permission-denied'); const docs = (seen.store[name] || []).map((row) => ({ id: row.id, ref: { name, id: row.id }, exists: () => true, data: () => live(row.data) })); return { docs, size: docs.length, empty: !docs.length, forEach: (each: (d: unknown) => void) => docs.forEach(each), metadata: { fromCache: false } }; };
   const one = (ref: { name: string; id: string }) => { const row = (seen.store[ref.name] || []).find((item) => item.id === ref.id); return { id: ref.id, exists: () => Boolean(row), data: () => (row ? live(row.data) : undefined) }; };
-  const wrote = async () => { seen.calls += 1; return { id: 'new' }; };
+  const wrote = async () => { seen.calls += 1; seen.writes += 1; return { id: 'new' }; };
   return {
     collection: (_db: unknown, ...path: string[]) => ({ name: path.join('/') }), query: (source: unknown) => source, where: () => ({}), orderBy: () => ({}), limit: () => ({}), startAfter: () => ({}), serverTimestamp: () => null, documentId: () => '__name__', increment: () => 1,
     doc: (_db: unknown, ...path: string[]) => ({ name: path.slice(0, -1).join('/'), id: path[path.length - 1] }), Timestamp: { fromDate: (d: Date) => time(d.getTime()), now: () => time(Date.now()), fromMillis: time },
@@ -137,7 +137,7 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { outside.copied += 1; } } });
   Object.defineProperty(navigator, 'share', { configurable: true, value: async () => { outside.copied += 1; } });
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
-    seen.calls += 1; seen.reads += 1;
+    seen.calls += 1; if (init.method && init.method !== 'GET' && !String(init.body).includes('"admin-list"')) /* 후기 목록은 POST 로 읽는다 */ seen.writes += 1; else seen.reads += 1;
     if (seen.fail) { await new Promise((next) => { setTimeout(next, seen.wait); }); return new Response(JSON.stringify({ ok: false, error: '못 읽음' }), { status: 500, headers: { 'Content-Type': 'application/json' } }); }
     const method = init.method || 'GET'; const url = String(input).replace(/^https?:\/\/[^/]+/, '');
     if (/[?&]planId=/.test(url) && !filled.api[`${method} ${url}`]) return new Response(JSON.stringify({ ok: false, error: 'Plan not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
@@ -190,10 +190,11 @@ export function pressScreens(part: number, of: number) {
       expect(again().length > 0, '다시 읽는 단추가 있나').toBe(!ALWAYS_LIVE.includes(_name));
       for (let i = 0; i < again().length && i < 4; i += 1) {
         await open(Page, path); const item = again()[i]; if (!item) break;
-        const before = document.body.innerHTML; const reads = seen.reads; seen.wait = 60;
+        const before = document.body.innerHTML; const reads = seen.reads; const writes = seen.writes; seen.wait = 60;
         await act(async () => { fireEvent.click(item.el, { detail: 0 }); }); await breathe(10); // 서버가 답하기 전. 손가락을 뗀 바로 그때 무엇이든 달라져 있어야 한다.
         if (document.body.innerHTML === before) quiet.push(item.label);
         if (seen.reads === reads) quiet.push(`${item.label}: 읽으러 가지 않음`);
+        if (seen.writes !== writes) quiet.push(`${item.label}: 읽지 않고 고침`);
         seen.wait = 0; await breathe(80);
       }
       expect(quiet).toEqual([]);
@@ -205,18 +206,23 @@ export function pressScreens(part: number, of: number) {
 export function followCards() {
   describe('보러 가기의 끝', () => {
     it('카드와 챙길 일의 주소마다 그 번호가 열리거나, 못 찾았다고 말한다', async () => {
-      const Decisions = await SCREENS[0][2](); const goes = new Set<string>();
+      const Decisions = await SCREENS[0][2](); const goes = new Map<string, string>();
       for (const tab of [0, 1]) {
         await open(Decisions, '/admin/decisions'); await touch(reach().filter((item) => /(확인할|챙길) 일/.test(item.label) && item.el.closest('[role=tablist], .cs-tabs'))[tab]);
         const rows = reach().filter((item) => item.row).length;
         for (let i = 0; i < rows; i += 1) {
           await open(Decisions, '/admin/decisions'); await touch(reach().filter((item) => /(확인할|챙길) 일/.test(item.label) && item.el.closest('[role=tablist], .cs-tabs'))[tab]); await touch(reach().filter((item) => item.row)[i]);
-          for (const item of reach()) { const href = item.el.getAttribute('href') || ''; if (item.tag === 'A' && /[?](focus|find)=/.test(href)) goes.add(href); }
+          for (const item of reach()) { const href = item.el.getAttribute('href') || ''; if (item.tag === 'A' && /[?](focus|find)=/.test(href)) goes.set(href, words(document.querySelector('dialog[open]')?.textContent || '')); }
         }
       }
-      expect(goes.size).toBeGreaterThan(3);
+      // 어느 카드가 누구를 여는지까지 맞춘다. 주소만 있으면 된다고 보면 남의 플랜이 열려도 모른다.
+      const about = (href: string) => goes.get(href) || '';
+      expect(about('/admin/plans?find=DEMOPLAN1')).toContain('pc1');
+      expect(about('/admin/plans?find=DEMOPLAN2')).toContain('플랜이 아직 안 나왔어요');
+      for (const id of ['7DEMO100', '7DEMO102']) expect(about(`/admin/all-bookings?focus=${id}`)).toContain(id);
+      expect(goes.size).toBe(5); // 위 넷과 목록에 없는 예약 하나
       const wrong: string[] = [];
-      for (const href of goes) {
+      for (const href of goes.keys()) {
         const [path, id] = href.split(/[?]\w+=/); const Page = await SCREENS.find((screen) => screen[1] === path)![2]();
         const known = path === '/admin/plans' ? Boolean(filled.api[`GET /api/admin-plan-lookup?planId=${id}`]) : JSON.stringify(filled.api['GET /api/admin-all-bookings?limit=200'].body).includes(`"${id}"`);
         await open(Page, href);

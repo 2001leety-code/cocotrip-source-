@@ -87,9 +87,9 @@ describe('카드의 말', () => {
 describe('감시 작업이 만든 카드에서 갈 곳까지', () => {
   type Card = { title: string; dedupeKey: string };
   const paid = (amountUSD: unknown) => checkPaymentInvariants([{ id: 'ORD-1_a', orderID: 'ORD-1_a', status: 'CONFIRMED', productType: 'charter_dmz', amountUSD, amountKRW: 150000 }], {} as never).findings.map((f: unknown) => plainDecision({ ...(cardFor(f, '2026-12-28') as Card), link: '/admin/decisions' }));
-  it('달러 금액이 음수면 그 숫자를 그대로, 비었거나 글자면 0이거나 비었다고 말한다. 돈을 안 냈다고 하지 않는다', () => {
+  it('달러 금액이 음수면 그 숫자를 그대로, 비었거나 글자면 제대로 안 적혔다고 말한다. 돈을 안 냈다고 하지 않는다', () => {
     expect(paid('-5')[0]).toMatchObject({ link: '/admin/all-bookings?focus=ORD-1_a', title: '달러 금액을 확인할 예약', summary: '확정된 예약인데 달러 금액이 -$5로 적혀 있어요.' });
-    for (const amount of [0, undefined, 'abc']) { const [card] = paid(amount); expect(card.summary).toBe('확정된 예약인데 달러 금액이 0이거나 비어 있어요.'); expect(`${card.title}${card.summary}`).not.toMatch(/0원/); }
+    for (const amount of [0, undefined, 'abc']) { const [card] = paid(amount); expect(card.summary).toBe('확정된 예약인데 달러 금액이 0이거나 제대로 안 적혀 있어요.'); expect(`${card.title}${card.summary}`).not.toMatch(/0원/); }
     expect(paid('100')).toEqual([]);
   });
   it('안 나온 플랜은 그 플랜으로 가고, 돈을 냈다고 못 박지 않는다', () => {
@@ -122,6 +122,13 @@ describe('/api/admin-decisions 가 붙이는 요즘 기록', () => {
   it('같은 오류만 세고, 마지막 때를 준다', async () => {
     holder.errors = [{ key: 'pdf-capture-cutoff:recovered:plan1', createdAt: now - DAY }, { context: 'pdf-capture-cutoff:recovered:plan2', createdAt: now - 2 * DAY }, { key: 'other', createdAt: now }, { key: 'pdf-capture-cutoff:recovered', createdAt: now - 9 * DAY }];
     expect((await ask())[0].recent).toEqual({ days: 7, count: 2, more: false, lastAtMs: now - DAY });
+  });
+  it('이름 앞에 보낸 곳이 붙어 남은 기록도 센다. 안 세면 났는데도 안 났다고 한다', async () => {
+    holder.errors = [{ context: 'cron/plan-delivery pdf-capture-cutoff:recovered', createdAt: now - DAY }];
+    expect((await ask())[0].recent).toMatchObject({ count: 1 });
+    holder.cards = [{ type: 'error-surge', title: '에러 폭증 — some/new-thing', dedupeKey: 'error-surge-some/new-thing-2026-12-09', createdAtMs: 1 }];
+    holder.errors = [{ key: 'some/new-thing', createdAt: now - DAY }, { key: 'some/new-thing-else', createdAt: now - DAY }];
+    expect((await ask())[0].recent).toMatchObject({ count: 1 });
   });
   it('못 읽거나, 잘려서 뒤에 더 있을 수 있으면 0 이라고 하지 않는다', async () => {
     holder.fail = true;

@@ -75,7 +75,7 @@ export function plainDecision(card) {
   if (/^integrity-/.test(str(card.dedupeKey))) {
     // 감시 작업은 달러 금액만 본다. 비었거나 글자인 것도 0 으로 적으므로 0 이라고 못 박지 않고, 돈을 안 낸 손님이라고도 하지 않는다.
     const usd = /\(\$(-?\d[\d.]*)\)/.exec(summary);
-    return { title: '달러 금액을 확인할 예약', summary: !usd ? summary : Number(usd[1]) < 0 ? `확정된 예약인데 달러 금액이 -$${usd[1].slice(1)}로 적혀 있어요.` : '확정된 예약인데 달러 금액이 0이거나 비어 있어요.', says: ['적힌 것이 잘못됐을 수 있어요. 돈을 안 내셨다는 뜻은 아니에요. 실제로 받은 돈은 PayPal에서 봐 주세요.'], link, calm: false };
+    return { title: '달러 금액을 확인할 예약', summary: !usd ? summary : Number(usd[1]) < 0 ? `확정된 예약인데 달러 금액이 -$${usd[1].slice(1)}로 적혀 있어요.` : '확정된 예약인데 달러 금액이 0이거나 제대로 안 적혀 있어요.', says: ['적힌 것이 잘못됐을 수 있어요. 돈을 안 내셨다는 뜻은 아니에요. 실제로 받은 돈은 PayPal에서 봐 주세요.'], link, calm: false };
   }
   if (card.type === 'plan-stuck') {
     const minutes = /(\d+)분/.exec(title);

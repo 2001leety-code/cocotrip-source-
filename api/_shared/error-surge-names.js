@@ -24,8 +24,11 @@ export function surgeSay(key) {
   return known ? known[2] : '무슨 오류인지 이 화면에서는 알 수 없어요. 클로드에게 말해 주세요.';
 }
 
-/** 같은 오류로 셀 이름의 앞부분. PDF 처럼 이름 뒤에 플랜 번호가 붙는 것은 그 앞까지만 본다. */
-export function surgeFamily(key) {
-  const known = find(key);
-  return known ? known[0] : String(key || '');
+/**
+ * 기록의 이름이 카드의 오류와 같은 것인가. 아는 이름은 앞뒤에 무엇이 붙어도(보낸 곳, 플랜 번호) 같다고 본다. 카드 이름을 찾을 때와 같은 방식이라야 났는데도 안 났다고 하지 않는다.
+ * 모르는 이름은 감시 작업(opsWatchdogChecks.js checkErrorSurge)처럼 앞 40글자로 견준다.
+ */
+export function sameSurge(recordName, cardKey) {
+  const known = find(cardKey); const name = String(recordName || 'unknown');
+  return known ? name.includes(known[0]) : name.slice(0, 40) === String(cardKey || '').slice(0, 40);
 }
