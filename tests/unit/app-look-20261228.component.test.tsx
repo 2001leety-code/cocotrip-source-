@@ -71,18 +71,21 @@ describe('브라우저 자동 번역이 우리 글을 두 번 바꾸지 않는�
         for (const [key, value] of Object.entries(saved)) window.localStorage.setItem(key, value);
       },
     },
-  ).window.document.documentElement.getAttribute('translate');
+  ).window.document;
+  const marks = (page: Document) => [
+    page.documentElement.getAttribute('translate'), page.querySelectorAll('meta[name="google"][content="notranslate"]').length,
+  ];
 
   it('첫 HTML 에서 이미 같은 판단을 한다', () => {
     const admin = { cocotrip_lang: 'ko', cocotrip_admin_confirmed: '1' };
-    expect(boot('ko-KR', '/', admin)).toBe('no');
-    expect(boot('ko-KR', '/admin/ai-center')).toBe('no');
-    expect(boot('ja-JP')).toBe('no');
+    expect(marks(boot('ko-KR', '/', admin))).toEqual(['no', 1]);
+    expect(marks(boot('ko-KR', '/admin/ai-center'))).toEqual(['no', 1]);
+    expect(marks(boot('ja-JP'))).toEqual(['no', 1]);
     // 우리가 그 말로 보여 주지 않는 손님에게는 번역을 막지 않는다.
-    expect(boot('ko-KR')).toBeNull();
-    expect(boot('fr-FR')).toBeNull();
-    expect(boot('zh-TW')).toBeNull();
-    expect(boot('ja-JP', '/', { cocotrip_lang: 'en' })).toBeNull();
+    expect(marks(boot('ko-KR'))).toEqual([null, 0]);
+    expect(marks(boot('fr-FR'))).toEqual([null, 0]);
+    expect(marks(boot('zh-TW'))).toEqual([null, 0]);
+    expect(marks(boot('ja-JP', '/', { cocotrip_lang: 'en' }))).toEqual([null, 0]);
   });
 });
 
