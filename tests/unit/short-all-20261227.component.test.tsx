@@ -423,6 +423,8 @@ describe('상품, 배차 시간표, 달력, 메뉴', () => {
     view.rerender(page('2026-12-27', false, [{ ...entry, id: '0', start: 21, tourName: '저녁투어' }, entry]));
     const bars = screen.getAllByRole('button', { name: /투어/ });
     expect(bars.map((bar) => bar.style.top)).toEqual(['1px', '47px']);
+    // 짧고 늦은 막대도 "22:00" 이 잘리지 않을 너비이고, 줄 밖으로 나가지 않는다.
+    for (const bar of bars) { const [left, width] = [parseFloat(bar.style.left), parseFloat(bar.style.width)]; expect(width).toBeGreaterThanOrEqual(18); expect(left + width).toBeLessThanOrEqual(100); }
     fireEvent.click(bars[1]);
     expect(sheet().textContent).toContain('밤투어');
     view.rerender(page('2026-12-28', false, [{ ...entry, tourName: '다른 투어' }]));
