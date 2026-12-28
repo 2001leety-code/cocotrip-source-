@@ -89,3 +89,18 @@ it('completion registration throw leaves UI listener functional and cleaned up',
  await act(async()=>state.ui?.(snap(dataFor('REGISTRATION-ORDER'))));expect(state.renderedTitle).toBe('Original English');
  mounted.unmount();expect(state.uiUnsub).toHaveBeenCalledTimes(1);expect(state.completionUnsub).not.toHaveBeenCalled();
 });
+it('viewing period over: the owner is told why and when, and the request says who is asking',async()=>{
+ Object.assign(state.user,{getIdToken:async()=>'made-up'});
+ const closed=vi.fn(async()=>new Response(JSON.stringify({ok:false,code:'PLAN_CLOSED',viewUntil:'2027-02-10'}),{status:410}));vi.stubGlobal('fetch',closed);
+ const page=mount();await waitFor(()=>expect(state.uiError).toBeTypeOf('function'));
+ await act(async()=>state.uiError?.({code:'permission-denied'}));
+ const card=await page.findByTestId('plan-detail-closed');
+ expect(card.textContent).toContain('Feb 10, 2027 (Korea time)');expect(card.querySelector('a[href="/planner"]')).toBeTruthy();
+ expect(closed).toHaveBeenCalledWith('/api/get-plan?planId='+planId,{headers:{Authorization:'Bearer made-up'}});
+});
+it('a plan already on screen closes when its period is over, and an old plan never does',async()=>{
+ const page=mount();await waitFor(()=>expect(state.ui).toBeTypeOf('function'));
+ await act(async()=>state.ui?.(snap(dataFor('OLD'))));expect(page.queryByTestId('plan-detail-closed')).toBeNull();
+ await act(async()=>state.ui?.(snap({...dataFor('NEW'),viewUntilYmd:'2020-02-10',viewClosesAtMs:Date.parse('2020-02-11T00:00:00+09:00')})));
+ expect(page.getByTestId('plan-detail-closed')).toBeTruthy();expect(state.renderedTitle).toBe('');
+});

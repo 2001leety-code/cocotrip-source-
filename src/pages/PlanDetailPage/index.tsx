@@ -722,7 +722,7 @@ export default function PlanDetailPage() {
             )}
           </div>
         )}
-        {editFailureIdentity === dataIdentity && editor.editState === 'idle' && <p role="alert" className="mb-4 text-[14px] text-ec-critical">{editSaveFailed}</p>}
+        {editFailureIdentity === dataIdentity && editor.editState === 'idle' && !editEnded && <p role="alert" className="mb-4 text-[14px] text-ec-critical">{editSaveFailed}</p>}
         {/* P169: Streaming 진행 중 인디케이터 배너 (onSnapshot 자동 감지) */}
         {/* P225: streamingTimedOut 시 오류 배너 + 새로고침 버튼 */}
         {isStreamingInProgress && (
