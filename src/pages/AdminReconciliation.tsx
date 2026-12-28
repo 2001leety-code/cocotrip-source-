@@ -331,7 +331,7 @@ export default function AdminReconciliation() {
               statusOf={(status) => (BOOKING_STATUS_LABELS[status] ? BOOKING_STATUS_LABELS[status] : status)}
               seatOf={seatChoice}
               detailOf={(b, onPress) => <CandidateCard b={b} locked={locked} onReplay={() => { onPress(); void handleReplayOne(b); }} />} />
-          ) : <div className="cs-empty">{scanLoading ? '예약을 살펴보는 중이에요.' : '위의 새로고침을 눌러 다시 읽어 주세요.'}</div>}
+          ) : <div className="cs-empty">{scanLoading ? '예약을 살펴보는 중이에요.' : '위의 다시 읽기를 눌러 주세요.'}</div>}
         </main>
       </div>
     );
