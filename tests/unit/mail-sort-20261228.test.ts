@@ -219,6 +219,9 @@ describe('헷갈리면 조용히 두지 않는다 (3차 검사)', () => {
       expect(sort(sender, words, '', labels).ring, `${sender} ${words}`).toBe('now');
     }
     expect(sort('x <info@city.go.kr>', '단체 할인 문의', '', PROMO, { listHeader: true }).ring).toBe('now');
+    // 조사도 보내는 주소: 문의면 울리고, 조사면 안 울린다.
+    for (const labels of [INBOX, PROMO]) expect(sort('x <opendata@city.go.kr>', '단체 할인 문의', '', labels).ring).toBe('now');
+    expect(sort('x <opendata@city.go.kr>', '공공데이터 활용 조사에 참여해 주세요', '설문 부탁드립니다', PROMO).ring).toBe('list');
   });
   it('판매 사이트 기계 주소로 온 손님 글은 광고함에 들어가도 울린다', () => {
     for (const words of ['My flight was cancelled', 'We are at gate 5', 'I left my bag in the van', '늦을 것 같아요', 'Where do we meet', '航班延误了', 'Running late']) for (const shop of [GYG, 'x <noreply@klook.com>', 'x <no-reply@kkday.com>']) for (const listHeader of [true, false]) {
