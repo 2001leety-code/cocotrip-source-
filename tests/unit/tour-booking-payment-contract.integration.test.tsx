@@ -517,9 +517,9 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         mappedCases += 1;
       }
     }
-    expect(TOURS).toHaveLength(12);
-    expect(mappedCases).toBe(36);
-    expect(serverState.paypalOrderBodies).toHaveLength(36);
+    expect(TOURS).toHaveLength(13);
+    expect(mappedCases).toBe(39);
+    expect(serverState.paypalOrderBodies).toHaveLength(39);
   });
 });
 

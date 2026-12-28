@@ -3574,36 +3574,6 @@
         ]
       }
     },
-    "/brand/flower-mark-512.png": {
-      "width": 512,
-      "height": 512,
-      "bytes": 218822,
-      "sha256": "a3b2ee2f0bcef57b35d8533378b59a105dee5dc5011375edd4b30e72adf9c0fb",
-      "variants": [
-        {
-          "width": 32,
-          "height": 32,
-          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-32.webp",
-          "bytes": 1172,
-          "sha256": "5c2c8facde0f6ff0634be89dd1b4f05a14e97b39e4a351f6ec91aaefed21e3aa"
-        },
-        {
-          "width": 64,
-          "height": 64,
-          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-64.webp",
-          "bytes": 2744,
-          "sha256": "b5db387aecf044a39b39a9f542c50d9fae58b58ab04cbf795706e63d343c6764"
-        },
-        {
-          "width": 96,
-          "height": 96,
-          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-96.webp",
-          "bytes": 4514,
-          "sha256": "fccc6812654d9422f10874eb03806ad609c89f8dfdad5f12017144f988de259f"
-        }
-      ],
-      "avif": {}
-    },
     "/city-thumbs/seoul-landmark.jpg": {
       "width": 320,
       "height": 320,
@@ -4483,6 +4453,232 @@
           }
         ]
       }
+    },
+    "/Type1_마장호수 출렁다리_황성훈_3332708.webp": {
+      "width": 1280,
+      "height": 853,
+      "bytes": 270834,
+      "sha256": "26c79937855b7f70501f8f9023be5fd07e08b5fadea498787642b3cfbb42ea28",
+      "variants": [
+        {
+          "width": 128,
+          "height": 85,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-128.webp",
+          "bytes": 2476,
+          "sha256": "7fa1e07b7131f42b780bbcb3d3a8be39c8165ac80ef18424fdd1985bf4171461"
+        },
+        {
+          "width": 192,
+          "height": 128,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-192.webp",
+          "bytes": 5476,
+          "sha256": "43995227c4005af0be2df1af0b638a29567bc9747c3066c4f822ab8a276b9fdd"
+        },
+        {
+          "width": 256,
+          "height": 171,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-256.webp",
+          "bytes": 10168,
+          "sha256": "99fc9d11e3bf3c87d91d726c389a1248bf84ab338c08cce148ce86664f29c82e"
+        },
+        {
+          "width": 384,
+          "height": 256,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-384.webp",
+          "bytes": 22726,
+          "sha256": "a1ef9c187737157667e4700d9c8ac9a7df4a128fc6d815903e7d1223d93731ee"
+        },
+        {
+          "width": 512,
+          "height": 341,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-512.webp",
+          "bytes": 40682,
+          "sha256": "9330b9a2d676833800ebfccbe62eeff7414ad0fd7500fe794c6401201e8de80d"
+        },
+        {
+          "width": 768,
+          "height": 512,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-768.webp",
+          "bytes": 86206,
+          "sha256": "cab101a2e1b72b42c3dca23d128cbbec06a140331813c2171633f39e4af12297"
+        },
+        {
+          "width": 1024,
+          "height": 682,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-1024.webp",
+          "bytes": 144408,
+          "sha256": "7ca309fc8cf495df21df6a0b3b4ead25d985d7ab3c3fe971f596d2700c7ea4b2"
+        },
+        {
+          "width": 1280,
+          "height": 853,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-1280.webp",
+          "bytes": 265778,
+          "sha256": "820fc3e398deb7e369f2106de7fa4a6e1a735e60dadcf210a6e9412899c2d724"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "height": 85,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-128.avif",
+            "bytes": 1710,
+            "sha256": "3149bbd10c7d976671c02406aa9a753692b2eca87dcc5fb4ffec340a280f9484"
+          },
+          {
+            "width": 192,
+            "height": 128,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-192.avif",
+            "bytes": 3437,
+            "sha256": "7d8a529a40a9ee91756a393fcd6378b2419dee084931bdfed5ce5b4989d255df"
+          },
+          {
+            "width": 256,
+            "height": 171,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-256.avif",
+            "bytes": 6133,
+            "sha256": "673dce733eba627a13e35998fcdb24d6d730c5f180ff1fc0e78ebaa88acd9bb0"
+          },
+          {
+            "width": 360,
+            "height": 240,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-360.avif",
+            "bytes": 11487,
+            "sha256": "00f6cda1f139ac5173b45fd888dd4f66e01d7844c9abf1150137188c1f8b30e0"
+          },
+          {
+            "width": 480,
+            "height": 320,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-480.avif",
+            "bytes": 20461,
+            "sha256": "a79930338e1cb041fc4923d47c28711218dc032b63e82542bb98343d4ea27df5"
+          },
+          {
+            "width": 512,
+            "height": 341,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-512.avif",
+            "bytes": 23948,
+            "sha256": "6e50f5dc4275b34a5029a70e999c49b31cb479c5b9b7228e84c82157ab6ab818"
+          },
+          {
+            "width": 768,
+            "height": 512,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-768.avif",
+            "bytes": 50579,
+            "sha256": "8d14d610d4976cbb19b53bbcb85062d9005225a507fe9333fa8cb539cdb1f85f"
+          },
+          {
+            "width": 1024,
+            "height": 682,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-1024.avif",
+            "bytes": 85167,
+            "sha256": "d119ede68cb42b9764e5a9c934e9d3652e9807a555d03a7cdb1e42e997938a82"
+          },
+          {
+            "width": 1280,
+            "height": 853,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-1280.avif",
+            "bytes": 160544,
+            "sha256": "a4e50d36da039203d631b008e6dfc9e4eaf6657918153ed6d618e965c2bc800a"
+          }
+        ],
+        "wide": [
+          {
+            "width": 128,
+            "height": 64,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-128.avif",
+            "bytes": 1309,
+            "sha256": "7a54e10c179db244ebce5defdb39a31021e968c358d5bfb8aa82878108bca5f0"
+          },
+          {
+            "width": 192,
+            "height": 96,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-192.avif",
+            "bytes": 2894,
+            "sha256": "ea25e153d2127581932f35b686196b34a2eeb78e64b95889cd7a948f110ed3dc"
+          },
+          {
+            "width": 256,
+            "height": 128,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-256.avif",
+            "bytes": 4666,
+            "sha256": "0f4930a4971a338641a55949c0ed2c36972a03bc0a445fe7ccf7c11e63e55573"
+          },
+          {
+            "width": 360,
+            "height": 180,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-360.avif",
+            "bytes": 9222,
+            "sha256": "faa239c929502bdb087ab92c7c8993df6fc1886f2eeccc3e34c6c575b14d8bf3"
+          },
+          {
+            "width": 480,
+            "height": 240,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-480.avif",
+            "bytes": 15485,
+            "sha256": "5dc7b30aadf115bd48c738666c2811c47a89a9cffe7dd5645eaf82cf9ae232bf"
+          },
+          {
+            "width": 512,
+            "height": 256,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-512.avif",
+            "bytes": 17850,
+            "sha256": "64573f92c821f4e65663067f8f181a236036bed610f681d92fadfd4b3bcdb4dd"
+          },
+          {
+            "width": 768,
+            "height": 384,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-768.avif",
+            "bytes": 38177,
+            "sha256": "dfa1b410086e7d75aeb42cdbaab70ca392df31711c7d48910c0e14481d184672"
+          },
+          {
+            "width": 1024,
+            "height": 512,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-1024.avif",
+            "bytes": 64401,
+            "sha256": "c80bf03d34cb42ac7b6a6e2fc465c55e983cc73ccef8c20768aacefd26691a4d"
+          },
+          {
+            "width": 1280,
+            "height": 640,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-1280.avif",
+            "bytes": 117942,
+            "sha256": "9777892f447dfd8466985170870812fa6105e2965570eb6725446b3814bed943"
+          }
+        ]
+      }
+    },
+    "/brand/flower-mark-512.png": {
+      "width": 512,
+      "height": 512,
+      "bytes": 218822,
+      "sha256": "a3b2ee2f0bcef57b35d8533378b59a105dee5dc5011375edd4b30e72adf9c0fb",
+      "variants": [
+        {
+          "width": 32,
+          "height": 32,
+          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-32.webp",
+          "bytes": 1172,
+          "sha256": "5c2c8facde0f6ff0634be89dd1b4f05a14e97b39e4a351f6ec91aaefed21e3aa"
+        },
+        {
+          "width": 64,
+          "height": 64,
+          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-64.webp",
+          "bytes": 2744,
+          "sha256": "b5db387aecf044a39b39a9f542c50d9fae58b58ab04cbf795706e63d343c6764"
+        },
+        {
+          "width": 96,
+          "height": 96,
+          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-96.webp",
+          "bytes": 4514,
+          "sha256": "fccc6812654d9422f10874eb03806ad609c89f8dfdad5f12017144f988de259f"
+        }
+      ],
+      "avif": {}
     }
   }
 }

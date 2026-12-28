@@ -1272,7 +1272,7 @@ const TOURS_RAW: Tour[] = [
         answer: { ko: '이 코스는 눈썰매와 눈놀이만 합니다. 스키를 타고 싶으시면 메시지로 알려 주세요.', en: 'This tour is for sledding and snow play only. If you want to ski, send us a message.', ja: 'このコースは雪そりと雪遊びのみです。スキーをご希望の場合はメッセージでお知らせください。', zh: '本行程只有雪橇和雪地游戏。如想滑雪，请给我们留言。' } },
     ],
   },
-  // 2026-12-28 운영자: 마장호수 8시간 코스, 차 1대 343,200원. 가격표 on_sale: false 라 아직 화면에 안 나온다.
+  // 2026-12-28 운영자: 마장호수 8시간 코스, 차 1대 343,200원.
   {
     id: 'tour-majang-lake',
     slug: 'majang-lake-north-korea-view-tour',
@@ -1302,8 +1302,10 @@ const TOURS_RAW: Tour[] = [
     startTime: '09:00',
     vehicleType: 'Staria',
     maxPax: 7,
-    thumbnail: '', // 마장호수를 직접 찍은 사진이 아직 없어 사진 없이 둔다(운영자 2026-12-22 "직접 찍은 사진만"). 사진이 오면 images 첫 장과 같이 넣는다.
-    images: [],
+    thumbnail: '/Type1_마장호수 출렁다리_황성훈_3332708.webp', // 한국관광공사 공공누리 1유형, 운영자가 고름(2026-12-28). 근거 = docs/TOUR-STOP-PHOTO-KOGL.md
+    images: [
+      '/Type1_마장호수 출렁다리_황성훈_3332708.webp',
+    ],
     tags: ['New', 'Nature'],
     highlights: [
       { icon: 'CalendarX', text: closedDayNote('charter_majang') as I18nString },

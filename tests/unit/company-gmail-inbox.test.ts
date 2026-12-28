@@ -220,8 +220,9 @@ describe('company identity, read-only provider and private output boundaries', (
     expect(f.messages()[0].gmailReply).toMatchObject({ version: 1, recipient: 'sender@example.invalid', contextVerified: true,
       singleMailbox: true, headerControls: false, autoSubmitted: false, listHeader: false, noReply: false, ambiguous: false,
       threadId: 'thread_a', rfcMessageId: '<a@example.invalid>', references: [] });
-    expect(Object.keys(f.messages()[0]).sort()).toEqual(['accountId', 'caseId', 'channel', 'expiresAt', 'expiresAtMs', 'gmailReply', 'kind', 'providerMessageId',
+    expect(Object.keys(f.messages()[0]).sort()).toEqual(['accountId', 'caseId', 'channel', 'expiresAt', 'expiresAtMs', 'gmailReply', 'kind', 'mailSort', 'providerMessageId',
       'providerThreadId', 'receivedAtMs', 'retentionPolicyVersion', 'sender', 'sourceAtMs', 'subject', 'text', 'truncated'].sort());
+    expect(f.messages()[0].mailSort).toEqual({ version: 1, ring: 'now', group: 'guest' }); // our own words only, no label, sender or text
     expect(JSON.stringify(f.messages())).not.toContain('_html'); expect(JSON.stringify(f.messages())).not.toContain('_attachment');
   });
   it('bounds even an uncooperative fetch and preserves an unknown/error state', async () => {

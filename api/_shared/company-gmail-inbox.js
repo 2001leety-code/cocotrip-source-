@@ -4,6 +4,7 @@ import {
 } from './external-inbox-store.js';
 import { INBOX_CASES_COLLECTION, INBOX_CLOSED_RETENTION_DAYS, nextInboxCaseOnMessage } from './external-inbox-retention.js';
 import { normalizeCompanyGmailReplyHeaders } from './company-gmail-reply-source.js';
+import { sortMail } from './mail-sort.js';
 import {
   COMPANY_GMAIL_ACCOUNT, COMPANY_GMAIL_STATE_ID, readCompanyGmailInboxConfig,
   readSecondaryGmailInboxConfig, SECONDARY_GMAIL_LABEL_NAME, SECONDARY_GMAIL_STATE_ID,
@@ -269,7 +270,11 @@ async function prepareMessage(get, id, config, now) {
   const prepared = prepareExternalInboxMessage({ channel: 'email', accountId: config.accountId, providerMessageId: id,
     providerThreadId: message.threadId, sourceAtMs, sender: header('from'), subject: header('subject'),
     text: message.snippet || '', kind: 'email', truncated: true }, { nowMs, retentionDays: config.retentionDays });
-  return { ...prepared, data: { ...prepared.data, gmailReply: normalizeCompanyGmailReplyHeaders(headers, message.threadId) } };
+  const gmailReply = normalizeCompanyGmailReplyHeaders(headers, message.threadId);
+  // Whether the phone rings and what it says (mail-sort.js). Gmail's labels are read for this and never stored. null = rings as before.
+  const mailSort = sortMail({ sender: header('from'), subject: header('subject'), snippet: message.snippet, labelIds: message.labelIds,
+    reply: gmailReply, chosen: config.stateId === SECONDARY_GMAIL_STATE_ID }, nowMs);
+  return { ...prepared, data: { ...prepared.data, gmailReply, ...(mailSort ? { mailSort } : {}) } };
 }
 
 /** Verify the human-selected custom Gmail label before any message list/history request. */

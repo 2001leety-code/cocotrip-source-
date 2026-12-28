@@ -33,23 +33,23 @@ describe('알림에 무슨 일인지 보인다', () => {
     expect(bookingView('X', {}, NOW)).toMatchObject({ title: '새 예약', body: '눌러서 예약을 확인해 주세요.' });
     expect(bookingView('X', { ...booking, dropoffLocation: '어딘가 모르는 집', paxCount: '?' }, NOW)?.body).toBe('12월 30일(수) · 인천국제공항에서\n$89.00');
     expect(bookingView('X', { productType: '홍길동님 투어' }, NOW)?.title).toBe('새 예약');
-    expect(quoteView('INQ-1', { vehicle: 'x', details: '' }, NOW)).toMatchObject({ title: '견적 문의', body: '눌러서 읽어 보세요.' });
+    expect(quoteView('INQ-1', { vehicle: 'x', details: '' }, NOW)).toMatchObject({ title: '견적 문의', body: '견적을 보내 주세요.' });
   });
 
   it('견적 문의·손님 문의·메일·채팅', () => {
     expect(quoteView('INQ-20261225-1234', { vehicle: 'bus', eventDate: '2027-01-05', pax: 25, region: 'Gangneung', details: 'How much? We have big luggage. fake@example.invalid' }, NOW))
-      .toEqual({ title: '견적 문의 · 대형버스', body: '2027년 1월 5일(화) · 강릉까지 · 25명\n물은 것: 요금·견적, 짐', path: '/admin/claims?focus=INQ-20261225-1234' });
-    expect(ticketView('t', { priority: 'high', issue: '기사님이 늦어서 환불을 원함' })).toEqual({ title: '급한 손님 문의 · 취소·환불', body: '함께 적힌 것: 기사님', path: '/admin/ops?tab=review' });
+      .toEqual({ title: '견적 문의 · 대형버스', body: '2027년 1월 5일(화) · 강릉까지 · 25명\n물은 것: 요금·견적, 짐\n견적을 보내 주세요.', path: '/admin/claims?focus=INQ-20261225-1234' });
+    expect(ticketView('t', { priority: 'high', issue: '기사님이 늦어서 환불을 원함' })).toEqual({ title: '급한 손님 문의 · 취소·환불', body: '함께 적힌 것: 기사님\n확인하고 답해 주세요.', path: '/admin/ops?tab=review' });
     const mail = inboxView(KEY, { channel: 'email', subject: 'Airport pickup', text: `Hi, Dec 30, 4 people, Incheon airport to ${HOTEL}. Baby car seat please. Fake Guest +82 10-0000-0000` });
-    expect(mail).toEqual({ title: '메일 · 공항 픽업', body: '글에 적힌 것: 서울 을지로, 4명\n함께 물은 것: 카시트', path: `/admin/ai-center?inbox=${KEY}` });
-    expect(chatView('s-1', '팁은 어떻게 하나요')).toEqual({ title: '새 사이트 채팅', body: '눌러서 읽어 보세요.', path: '/admin/ai-center?chat=s-1' });
+    expect(mail).toEqual({ title: '메일 문의 · 공항 픽업', body: '글에 적힌 것: 서울 을지로, 4명\n함께 물은 것: 카시트\n읽고 답장해 주세요.', path: `/admin/ai-center?inbox=${KEY}` });
+    expect(chatView('s-1', '팁은 어떻게 하나요')).toEqual({ title: '사이트 채팅', body: '한국어로 온 글이에요. 무엇을 원하시는지는 알림에서 고르지 못했어요. 대화를 확인해 주세요.', path: '/admin/ai-center?chat=s-1' });
   });
 
   it('왓츠앱은 우리 이름표만: 글·날짜·지역·인원·번호는 넣지 않는다 (처리방침 제1조의 약속)', () => {
     const text = 'We land at Incheon airport on Dec 30, 4 people to Myeongdong. Do you have a car seat? +82 10-0000-0000';
     expect(inboxView(KEY, { channel: 'whatsapp', kind: 'text', text, sender: '821000000000' }))
-      .toEqual({ title: '왓츠앱 문의 · 공항 픽업', body: '함께 물은 것: 카시트', path: `/admin/ai-center?inbox=${KEY}` });
-    expect(inboxView(KEY, { channel: 'whatsapp', kind: 'text', text: 'hello' })?.title).toBe('새 왓츠앱 문의');
+      .toEqual({ title: '왓츠앱 문의 · 공항 픽업', body: '함께 물은 것: 카시트\n읽고 답장해 주세요.', path: `/admin/ai-center?inbox=${KEY}` });
+    expect(inboxView(KEY, { channel: 'whatsapp', kind: 'text', text: 'hello' })).toMatchObject({ title: '왓츠앱 문의', body: '무엇을 원하시는지는 알림에서 고르지 못했어요. 읽고 답장해 주세요.' });
     expect(inboxView(KEY, { channel: 'whatsapp', kind: 'image', text: '' })?.title).toBe('왓츠앱 문의 · 사진');
     const policy = readFileSync(new URL('../../src/pages/Privacy.tsx', import.meta.url), 'utf8');
     expect(policy).toContain('그 알림에는 글, 전화번호, 사용자 번호를 넣지 않습니다'); // 이 약속이 바뀌면 위의 규칙도 다시 정한다

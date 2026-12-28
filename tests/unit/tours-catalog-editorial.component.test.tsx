@@ -462,12 +462,12 @@ describe('목록 전체 — Korea Editorial Concierge 문서형 셸', () => {
     const probe = (container: HTMLElement) => container.querySelector('[data-testid="probe"]') as HTMLElement;
     const cardCount = (container: HTMLElement) => container.querySelectorAll('[data-testid="tours-grid"] .tour-catalog-card').length;
 
-    it('q/region/sort URL 로 검색·지역·정렬을 복원하고 DMZ 상품 1건만 보인다', () => {
+    it('q/region/sort URL 로 검색·지역·정렬을 복원하고 DMZ·파주 상품 2건만 보인다', () => {
       const { container } = renderAt('/tours?q=DMZ&region=DMZ&sort=price-asc');
       expect((container.querySelector('input[type="search"]') as HTMLInputElement).value).toBe('DMZ');
       expect(container.querySelector('[data-testid="tours-region-rail"] button[aria-pressed="true"]')?.textContent).toContain('DMZ');
       expect((container.querySelector('select') as HTMLSelectElement).value).toBe('price-asc');
-      expect(cardCount(container)).toBe(1);
+      expect(cardCount(container)).toBe(2); // DMZ·파주 투어, 마장호수 투어(글에 DMZ 비교가 있다)
     });
 
     it('알 수 없는 region/sort 는 All/default 로 안전하게 처리한다', () => {
@@ -481,7 +481,7 @@ describe('목록 전체 — Korea Editorial Concierge 문서형 셸', () => {
       expect(chips.filter((button) => button.getAttribute('aria-pressed') === 'true')).toEqual([allChip]);
       expect((container.querySelector('select') as HTMLSelectElement).value).toBe('default');
       expect(cardCount(container)).toBeGreaterThan(1);
-      expect(container.querySelector('[data-testid="tours-results-count"] strong')?.textContent).toBe('12');
+      expect(container.querySelector('[data-testid="tours-results-count"] strong')?.textContent).toBe('13');
     });
 
     it('검색 입력은 history 를 쌓지 않고(replace) 다른 parameter 를 유지한다', () => {
@@ -515,7 +515,7 @@ describe('목록 전체 — Korea Editorial Concierge 문서형 셸', () => {
         expect(search().get('region')).toBe(region);
         expect(search().get('sort')).toBe(sort);
         expect(input().value).toBe(q);
-        if (q === 'DMZ') expect(cardCount(container)).toBe(1);
+        if (q === 'DMZ') expect(cardCount(container)).toBe(2);
         if (q === '') expect(cardCount(container)).toBeGreaterThan(0);
       };
       ['D', 'DM', 'DMZ'].forEach((value) => fireEvent.change(input(), { target: { value } }));

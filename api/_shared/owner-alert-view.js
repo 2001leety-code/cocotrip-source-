@@ -22,19 +22,23 @@ const str = (v) => (typeof v === 'string' ? v : '');
 
 /** 손님 글 → 우리 이름표. 앞에 있는 것이 제목이 된다. 건강·종교처럼 민감한 이름표는 만들지 않는다. */
 const TOPICS = [
+  ['비행기 지연', /\bflight\b.{0,40}\b(?:delay|late\b)|\bdelayed\b.{0,40}\b(?:flight|landing|arrival)|(?:비행기|항공편).{0,12}(?:지연|늦|연착)|(?:飛行機|フライト|便).{0,10}(?:遅|遅延)|航班.{0,8}(?:延误|延誤|晚点)/i],
   ['취소·환불', /\bcancel|\brefund|취소|환불|キャンセル|返金|取消|退款/i],
   ['놓고 내린 물건', /\blost\b|\bleft (?:my|our|it|something)\b|분실|두고 내|놓고 내|忘れ物|落とし物|遗失|遗忘|落在/i],
   ['날짜·시간 변경', /\breschedul|\b(?:change|move|postpone)\b.{0,30}\b(?:date|time|day|booking|reservation|pick-?up)\b|변경|바꾸|変更|改期|更改/i],
+  ['만나는 곳', /\bmeeting (?:point|place|spot)|\bwhere (?:do|should|will|can|shall) (?:we|i) (?:meet|wait|go)\b|만나는 (?:곳|장소)|어디서 (?:만나|기다)|待ち合わせ|集合場所|集合地点|在哪里?(?:见面|等)/i],
   ['공항 픽업', /\bairport\b|공항|空港|机场|機場|接机|接機|\bICN\b|\bGMP\b/i],
   ['공연 이동', /\bconcert|\bk-?pop\b|콘서트|공연|コンサート|ライブ|演唱会|演唱會/i],
   ['스키장', /\bski\b|\bskiing\b|\bsnowboard|\bski resort|스키|スキー|滑雪/i],
   ['투어', /\btours?\b|\bday trip|\bsightseeing|투어|관광|ツアー|観光|旅游|一日游|\bDMZ\b/i],
   ['차량 대절', /\bcharter|\bprivate (?:car|van|driver|transfer|vehicle)|\bminibus\b|차터|대절|전세|貸切|チャーター|包车|包車/i],
   ['요금·견적', /\bprices?\b|\bpricing\b|\bcosts?\b|\bquot(?:e|ation)|\bhow much\b|요금|가격|얼마|견적|料金|値段|いくら|見積|价格|價格|多少钱|报价|费用/i],
+  ['영수증', /\breceipts?\b|\btax invoice\b|영수증|세금계산서|領収|收据|收據|发票|發票/i],
   ['결제', /\bpay(?:ment|ing)?\b|\bpaypal\b|\bcredit card|결제|입금|支払|決済|付款|支付/i],
   ['카시트', /\b(?:car|child|baby|infant|booster|toddler)[ -]?seats?\b|\bbooster\b|카시트|유아용? ?시트|チャイルドシート|ベビーシート|儿童座椅|安全座椅|兒童座椅/i],
   ['짐', /\bluggage|\bsuitcases?\b|\bbaggage|수하물|캐리어|짐(?=[이을은도 ]|$)|荷物|スーツケース|行李/i],
   ['기사님', /\bdrivers?\b|기사님|ドライバー|運転手|司机/i],
+  ['가이드·통역', /\b(?:tour )?guides?\b|\binterpret(?:er|ing)\b|가이드|통역|ガイド|通訳|导游|導遊|翻译/i],
   ['예약 확인', /\bbooking|\breserv(?:e|ation)|\bconfirm|예약|予約|预订|預訂|预约/i],
 ];
 export function guestTopics(text, max = 3) {
@@ -144,7 +148,6 @@ function tripLine(b, now) {
   return join(day && time ? `${day} ${time}` : day, route(b.pickupLocation, b.dropoffLocation), people(b.paxCount, b.passengers));
 }
 const bookingPath = (ref) => (/^[\w-]{1,80}$/.test(str(ref)) ? `/admin/all-bookings?focus=${ref}` : '/admin/all-bookings');
-const READ = '눌러서 읽어 보세요.';
 
 export function bookingView(id, b, now, pending = false) {
   const waits = pending && str(b.status).toUpperCase() !== 'CONFIRMED';
@@ -165,12 +168,21 @@ export function moodView(id, b, now) {
  * detail = 글 속 지역·인원도 말해도 되는 길(왓츠앱은 안 된다).
  * 손님이 자유롭게 쓴 글의 날짜는 읽지 않는다: 생년월일·여권 날짜와 여행 날짜를 글만 보고 확실히 가를 수 없다. 날짜는 예약·견적 신청서의 날짜 칸에서만.
  */
-function guestTextView(name, text, path, detail) {
-  const [first, ...rest] = guestTopics(text);
+function guestTextView(name, text, path, detail, todo) {
+  const [first, ...others] = guestTopics(text);
+  const rest = others.filter((topic) => topic !== '예약 확인'); // "booking" 이라는 말은 거의 모든 글에 있다
   const words = ownWords(text);
   const facts = detail ? [area(words), peopleInText(words)].filter(Boolean).join(', ') : '';
-  return make(first ? `${name} · ${first}` : `새 ${name}`, lines(facts ? `글에 적힌 것: ${facts}` : '', rest.length ? `함께 물은 것: ${rest.join(', ')}` : '') || READ, path);
+  return make(join(name, first), lines(facts ? `글에 적힌 것: ${facts}` : '', rest.length ? `함께 물은 것: ${rest.join(', ')}` : '',
+    first ? todo : `${detail ? language(words) : ''}무엇을 원하시는지는 알림에서 고르지 못했어요. ${todo}`), path);
 }
+/** 무슨 일인지 못 골랐을 때 읽을 준비라도 되게. 모르면 빈 글. */
+function language(text) {
+  const hangul = (text.match(/[가-힣]/g) || []).length; // 영어 글 속 우리 회사 이름을 한국어로 세지 않는다
+  const name = hangul && hangul * 2 > (text.match(/[a-z]/gi) || []).length ? '한국어' : /[ぁ-んァ-ヶ]/.test(text) ? '일본어' : /[一-龥]/.test(text) ? '중국어' : /\b(?:the|you|hello|hi|is|we|i)\b/i.test(text) ? '영어' : '';
+  return name ? `${name}로 온 글이에요. ` : '';
+}
+const REPLY_TODO = '읽고 답장해 주세요.';
 const QUOTES = { bus: '대형버스', tour_custom: '맞춤 투어', charter: 'AI 일정 차량' };
 export function quoteView(id, q, now) {
   const wizard = q.wizardSnapshot && typeof q.wizardSnapshot === 'object' ? q.wizardSnapshot : {};
@@ -179,24 +191,29 @@ export function quoteView(id, q, now) {
   const topics = guestTopics(q.details);
   return make(join('견적 문의', kind), lines(
     join(days, route(wizard.origin || wizard.address, wizard.destinationCustom || wizard.destinationKey || q.region), people(q.pax)),
-    topics.length ? `물은 것: ${topics.join(', ')}` : '') || READ, `/admin/claims?focus=${id}`);
+    topics.length ? `물은 것: ${topics.join(', ')}` : '', '견적을 보내 주세요.'), `/admin/claims?focus=${id}`);
 }
 export function ticketView(_id, t) {
   const topics = guestTopics(t.issue);
   return make(join(['high', 'urgent', 'critical'].includes(str(t.priority)) ? '급한 손님 문의' : '손님 문의', topics[0]),
-    topics.length > 1 ? `함께 적힌 것: ${topics.slice(1).join(', ')}` : READ, '/admin/ops?tab=review');
+    lines(topics.length > 1 ? `함께 적힌 것: ${topics.slice(1).join(', ')}` : '', topics.length ? '확인하고 답해 주세요.' : '무엇을 원하시는지는 알림에서 고르지 못했어요. 확인하고 답해 주세요.'), '/admin/ops?tab=review');
 }
 const NOT_TEXT = { image: '사진', video: '동영상', audio: '음성', document: '파일', location: '위치', contacts: '연락처', sticker: '스티커' };
 export function inboxView(id, m) {
   const path = `/admin/ai-center?inbox=${id}`;
   if (m.channel === 'instagram') {
-    return m.kind === 'text' ? guestTextView('인스타그램 쪽지', m.text, path, false) : make('인스타그램 쪽지', '글이 아니라 다른 것을 보내셨어요. 인스타그램에서 확인해 주세요.', path);
+    return m.kind === 'text' ? guestTextView('인스타그램 쪽지', m.text, path, false, REPLY_TODO) : make('인스타그램 쪽지', '글이 아니라 다른 것을 보내셨어요. 인스타그램에서 확인해 주세요.', path);
   }
-  if (m.channel !== 'whatsapp') return guestTextView('메일', `${str(m.subject)}\n${str(m.text)}`, path, true);
+  if (m.channel !== 'whatsapp') {
+    // 손님 메일이 아니면 받을 때 나누며 지어 둔 우리 문장이 있다(mail-sort.js).
+    const own = m.mailSort && typeof m.mailSort === 'object' && m.mailSort.version === 1 && str(m.mailSort.title) ? make(m.mailSort.title, str(m.mailSort.body), path) : null;
+    return own || guestTextView(/^\s*(?:re|답장|回复|返信)\s*:/i.test(str(m.subject)) ? '메일 답장' : '메일 문의', `${str(m.subject)}\n${str(m.text)}`, path, true,
+      m.mailSort?.hint === 'pitch' ? `제휴나 영업 이야기일 수도 있어요. ${REPLY_TODO}` : REPLY_TODO);
+  }
   const other = Object.hasOwn(NOT_TEXT, str(m.kind)) ? NOT_TEXT[m.kind] : '';
-  return other ? make(`왓츠앱 문의 · ${other}`, '글이 아니라 다른 것을 보내셨어요. 눌러서 확인해 주세요.', path) : guestTextView('왓츠앱 문의', m.text, path, false);
+  return other ? make(`왓츠앱 문의 · ${other}`, '글이 아니라 다른 것을 보내셨어요. 눌러서 확인해 주세요.', path) : guestTextView('왓츠앱 문의', m.text, path, false, REPLY_TODO);
 }
-export const chatView = (id, text) => guestTextView('사이트 채팅', text, `/admin/ai-center?chat=${encodeURIComponent(id)}`, true);
+export const chatView = (id, text) => guestTextView('사이트 채팅', text, `/admin/ai-center?chat=${encodeURIComponent(id)}`, true, '대화를 확인해 주세요.');
 
 // ── 급한 일(owner_alerts) ──
 const ALERT_TITLE = { cancellation: '예약 취소', refund: '취소·환불', payment_issue: '결제 확인', booking_change: '예약 변경', driver_unassigned: '기사님 미정' };
@@ -276,7 +293,7 @@ export const OWNER_VIEW_FIELDS = Object.freeze({
   mood_bookings: ['date', 'startTime', 'breakdown'],
   charter_inquiries: ['vehicle', 'eventDate', 'pax', 'region', 'wizardSnapshot', 'details'],
   cs_tickets: ['priority', 'issue'],
-  external_inbox_messages: ['channel', 'kind', 'subject', 'text'],
+  external_inbox_messages: ['channel', 'kind', 'subject', 'text', 'mailSort'],
   messages: ['from', 'text', 'ts'],
 });
 
