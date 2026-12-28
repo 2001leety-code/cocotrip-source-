@@ -214,6 +214,19 @@
   ],
   "headers": [
     {
+      "source": "/__/(.*)",
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
       "source": "/sw.js",
       "headers": [
         {
@@ -294,6 +307,14 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/__/auth/:file",
+      "destination": "https://planning-with-ai-a0801.firebaseapp.com/__/auth/:file"
+    },
+    {
+      "source": "/__/firebase/init.json",
+      "destination": "https://planning-with-ai-a0801.firebaseapp.com/__/firebase/init.json"
+    },
     {
       "source": "/api/meta-oauth-callback/",
       "destination": "/api/meta-oauth-callback"
