@@ -150,12 +150,17 @@ const DevTransitTest = import.meta.env.DEV
 import { MobileBottomNav, MobileBottomSpacer } from '@/components/MobileBottomNav';
 import { CommandPaletteProvider } from '@/components/CommandPalette';
 // 비-critical UI는 lazy로 분리해서 first paint 줄임 (Suspense fallback=null 허용 — popup/toast는 보이지 않다가 로드 완료되면 등장).
-const ChatWidget = lazy(() => import('@/components/ChatWidget').then(m => ({ default: m.ChatWidget })));
-const PWAUpdatePrompt = lazy(() => import('@/components/PWAUpdatePrompt').then(m => ({ default: m.PWAUpdatePrompt })));
-const CookieBanner = lazy(() => import('@/components/CookieBanner'));
-const OnboardingCouponModal = lazy(() => import('@/components/OnboardingCouponModal').then(m => ({ default: m.OnboardingCouponModal })));
-const ConnectEmailPrompt = lazy(() => import('@/components/ConnectEmailPrompt').then(m => ({ default: m.ConnectEmailPrompt })));
-const AgeConfirmPrompt = lazy(() => import('@/components/AgeConfirmPrompt').then(m => ({ default: m.AgeConfirmPrompt })));
+// Beside the page, never instead of it: a missing file of one of these used to put the error screen over the whole
+// page, and Google keeps what it sees then (2026-12-28). It is left out this time and asked for on the next visit.
+type AnyComponent = Awaited<ReturnType<Parameters<typeof lazy>[0]>>['default'];
+const extra = <C extends AnyComponent>(load: () => Promise<{ default: C }>) =>
+  lazy(() => load().catch(() => ({ default: (() => null) as unknown as C })));
+const ChatWidget = extra(() => import('@/components/ChatWidget').then(m => ({ default: m.ChatWidget })));
+const PWAUpdatePrompt = extra(() => import('@/components/PWAUpdatePrompt').then(m => ({ default: m.PWAUpdatePrompt })));
+const CookieBanner = extra(() => import('@/components/CookieBanner'));
+const OnboardingCouponModal = extra(() => import('@/components/OnboardingCouponModal').then(m => ({ default: m.OnboardingCouponModal })));
+const ConnectEmailPrompt = extra(() => import('@/components/ConnectEmailPrompt').then(m => ({ default: m.ConnectEmailPrompt })));
+const AgeConfirmPrompt = extra(() => import('@/components/AgeConfirmPrompt').then(m => ({ default: m.AgeConfirmPrompt })));
 import { handleRedirectResult } from '@/lib/firebase-auth';
 import { usePageMeta } from '@/hooks/usePageMeta';
 // ChatFAB 제거됨 — 텔레그램 봇으로 대체
