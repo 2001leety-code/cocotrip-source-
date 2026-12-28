@@ -229,10 +229,14 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
     });
   }, [rows, counted, exchangeRate]);
 
-  const priced = enriched.filter((row) => !paidUnknown(row)); // 네 합계와 표의 합계 줄은 이 예약만 센다
-  const { totalRev, totalCost, totalProfit, avgMargin } = summarizeSettlement(priced);
+  const { totalRev, totalCost } = summarizeSettlement(enriched);
+  const priced = enriched.filter((row) => !paidUnknown(row)); // 순이익과 마진은 받은 돈을 아는 예약으로만
+  const { totalProfit, avgMargin } = summarizeSettlement(priced);
   const unknownCount = enriched.length - priced.length;
-  const unknownNote = bookingState === 'live' && unknownCount > 0 ? `받은 돈이 안 적힌 예약 ${unknownCount}건은 비용까지 합계에서 뺐어요. 회계 엑셀에는 0원으로 적혀요.` : null;
+  const unknownNote = bookingState === 'live' && unknownCount > 0 ? `받은 돈이 안 적힌 예약 ${unknownCount}건은 순이익과 마진에서 뺐어요. 회계 엑셀에는 0원으로 적혀요.` : null;
+  const leftWord = bookingState === 'live' && unknownCount > 0 ? ` (${unknownCount}건 뺌)` : '';
+  /** 받은 돈을 아는 예약이 하나도 없다. 매출과 순이익을 0원이라고 하지 않는다. */
+  const noneKnown = unknownCount > 0 && !priced.some((row) => !row.closed);
   const noRate = !(exchangeRate > 0);
   const wonUnknown = noRate && rows.some(needsRate);
   // 회계 엑셀은 결제한 때의 환율이 없는 예약을 지금 환율로 어림한다(accountingExport.ts).
@@ -280,10 +284,10 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
   }
 
   const kpis = [
-    { label: '총 매출', value: wonUnknown ? RATE_NEEDED : shown(bookingState, `${totalRev.toLocaleString()}원`), icon: DollarSign, color: 'text-blue-400', bg: 'bg-blue-400/10' },
+    { label: '총 매출', value: noneKnown && !totalRev ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : shown(bookingState, `${totalRev.toLocaleString()}원`), icon: DollarSign, color: 'text-blue-400', bg: 'bg-blue-400/10' },
     { label: '총 비용', value: shown(allState, `${totalCost.toLocaleString()}원`), icon: Receipt, color: 'text-orange-400', bg: 'bg-orange-400/10' },
-    { label: '순이익', value: wonUnknown ? RATE_NEEDED : shown(allState, `${totalProfit.toLocaleString()}원`), icon: totalProfit >= 0 ? TrendingUp : TrendingDown, color: totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400', bg: totalProfit >= 0 ? 'bg-emerald-400/10' : 'bg-red-400/10' },
-    { label: '평균 마진율', value: wonUnknown ? RATE_NEEDED : shown(allState, `${avgMargin}%`), icon: TrendingUp, color: 'text-purple-400', bg: 'bg-purple-400/10' },
+    { label: `순이익${leftWord}`, value: noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : shown(allState, `${totalProfit.toLocaleString()}원`), icon: totalProfit >= 0 ? TrendingUp : TrendingDown, color: totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400', bg: totalProfit >= 0 ? 'bg-emerald-400/10' : 'bg-red-400/10' },
+    { label: `평균 마진율${leftWord}`, value: noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : shown(allState, `${avgMargin}%`), icon: TrendingUp, color: 'text-purple-400', bg: 'bg-purple-400/10' },
   ];
 
   const exportButton = (
@@ -329,7 +333,7 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
     return (
       <ShortProfit month={month} onMonth={(step) => setMonth(shiftMonth(month, step))} loading={loading} rows={enriched} bookingState={bookingState} costState={costState} allState={allState}
         problem={error ? `예약을 못 읽었어요. 없다는 뜻이 아니에요. ${error}` : costState === 'failed' ? '비용을 못 읽었어요. 확인할 때까지 비용과 순이익, 회계 엑셀을 잠가 둬요.' : null} onRetry={retry}
-        unknownNote={unknownNote} totals={{ revenue: totalRev, cost: totalCost, profit: totalProfit, margin: avgMargin }} rate={exchangeRate} rateWord={noRate ? (rateAsked ? '환율을 못 받았어요' : '환율 확인 중') : `1달러 ${exchangeRate.toLocaleString('ko-KR')}원${rateSource ? ` (${rateDay ? `${rateDay}에 ` : ''}받음)` : ''}`}
+        unknownNote={unknownNote} noneKnown={noneKnown} leftWord={leftWord} totals={{ revenue: totalRev, cost: totalCost, profit: totalProfit, margin: avgMargin }} rate={exchangeRate} rateWord={noRate ? (rateAsked ? '환율을 못 받았어요' : '환율 확인 중') : `1달러 ${exchangeRate.toLocaleString('ko-KR')}원${rateSource ? ` (${rateDay ? `${rateDay}에 ` : ''}받음)` : ''}`}
         wonUnknown={wonUnknown} askRate={noRate && rateAsked && (wonUnknown || exportLocked)} onRate={(rate) => { setExchangeRate(rate); setRateSource(null); }} exportButton={exportButton}
         editing={{ saved: (id) => costs.get(id) || EMPTY_COST, id: costState === 'live' ? editingId : null, draft: editDraft, saving, start: startEdit, change: editCell, save: saveCosts, stop: () => setEditingId(null) }} />
     );
@@ -506,15 +510,15 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
             <tfoot>
               <tr className="bg-[#181b22] border-t border-white/15">
                 <td colSpan={3} className="p-3 text-xs text-gray-400 font-bold">합계</td>
-                <td data-label="매출(원)" className="p-3 text-right text-blue-400 font-bold">{wonUnknown ? RATE_NEEDED : priced.reduce((s, r) => s + r.revenueKRW, 0).toLocaleString()}</td>
-                <td data-label="추가 요금" className="p-3 text-right text-orange-300 font-bold">{shown(costState, `+${priced.reduce((s, r) => s + r.overtimeKRW, 0).toLocaleString()}`)}</td>
-                <td data-label="기사비" className="p-3 text-right text-red-300 font-bold">{shown(costState, `-${priced.reduce((s, r) => s + r.driverFee, 0).toLocaleString()}`)}</td>
-                <td data-label="유류·톨·주차" className="p-3 text-right text-red-300/70 font-bold">{shown(costState, `-${priced.reduce((s, r) => s + r.fuelCost + r.tollCost + r.parkingCost, 0).toLocaleString()}`)}</td>
-                <td data-label="식비·기타" className="p-3 text-right text-red-300/50 font-bold">{shown(costState, `-${priced.reduce((s, r) => s + r.mealCost + r.otherCost, 0).toLocaleString()}`)}</td>
+                <td data-label="매출(원)" className="p-3 text-right text-blue-400 font-bold">{noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : enriched.reduce((s, r) => s + r.revenueKRW, 0).toLocaleString()}</td>
+                <td data-label="추가 요금" className="p-3 text-right text-orange-300 font-bold">{shown(costState, `+${enriched.reduce((s, r) => s + r.overtimeKRW, 0).toLocaleString()}`)}</td>
+                <td data-label="기사비" className="p-3 text-right text-red-300 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.driverFee, 0).toLocaleString()}`)}</td>
+                <td data-label="유류·톨·주차" className="p-3 text-right text-red-300/70 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.fuelCost + r.tollCost + r.parkingCost, 0).toLocaleString()}`)}</td>
+                <td data-label="식비·기타" className="p-3 text-right text-red-300/50 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.mealCost + r.otherCost, 0).toLocaleString()}`)}</td>
                 <td data-label="순이익" className={`p-3 text-right font-bold text-lg ${totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {wonUnknown ? RATE_NEEDED : shown(costState, `${totalProfit >= 0 ? '+' : ''}${totalProfit.toLocaleString()}`)}
+                  {noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : shown(costState, `${totalProfit >= 0 ? '+' : ''}${totalProfit.toLocaleString()}`)}
                 </td>
-                <td data-label="마진" className="p-3 text-right text-purple-400 font-bold">{wonUnknown ? RATE_NEEDED : shown(costState, `${avgMargin}%`)}</td>
+                <td data-label="마진" className="p-3 text-right text-purple-400 font-bold">{noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : shown(costState, `${avgMargin}%`)}</td>
                 <td className="p-3 max-md:hidden"></td>
               </tr>
             </tfoot>

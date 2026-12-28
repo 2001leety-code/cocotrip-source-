@@ -83,7 +83,7 @@ function KpiCard({ title, bucket, rate }: { title: string; bucket: Bucket; rate:
 
 function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: BooksRate }) {
   const max = Math.max(1, ...daily.map((d) => d.usd));
-  const unknown = daily.reduce((s, d) => s + (d.unknown || 0), 0);
+  const sum: Bucket = daily.reduce((s, d) => ({ usd: s.usd + d.usd, count: s.count + d.count, unknown: s.unknown + (d.unknown || 0) }), { usd: 0, count: 0, unknown: 0 });
   const barW = 14;
   const gap = 4;
   const chartW = daily.length * (barW + gap);
@@ -131,7 +131,7 @@ function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: BooksRate }
         </svg>
       </div>
       <p className="text-xs text-white/55 mt-2">
-        총 {fmtUSD(daily.reduce((s, d) => s + d.usd, 0))}{rate ? ` (${booksWon(daily.reduce((s, d) => s + d.usd, 0), rate)})` : ''}{unknown > 0 && ` · ${leftOut(unknown)}`}
+        총 {bucketMoney(sum, fmtUSD)}{bucketWon(sum, rate) && ` (${bucketWon(sum, rate)})`}{sum.unknown ? ` · ${leftOut(sum.unknown)}` : ''}
       </p>
     </div>
   );

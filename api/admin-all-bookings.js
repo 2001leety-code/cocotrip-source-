@@ -71,7 +71,7 @@ const orderNumber = (ref) => `주문 ${ref}`;
 function normalizeCocotrip(id, b) {
   const productType = String(b.productType || '예약');
   // 금액이 안 적힌 것(null)과 무료 쿠폰의 0원을 나눈다.
-  const priceKRW = b.priceKRW === null || b.priceKRW === undefined || !Number.isFinite(Number(b.priceKRW)) ? null : Number(b.priceKRW);
+  const priceKRW = b.priceKRW === null || b.priceKRW === undefined || String(b.priceKRW).trim() === '' || !Number.isFinite(Number(b.priceKRW)) ? null : Number(b.priceKRW);
   const createdAtMs = toMillis(b.createdAt);
   const dateStart = b.dateStart || '';
   const detailParts = [];

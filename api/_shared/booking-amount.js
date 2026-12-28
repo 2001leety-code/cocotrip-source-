@@ -30,3 +30,12 @@ export function addBooking(bucket, booking) {
   if (usd === null) bucket.unknown = (bucket.unknown || 0) + 1;
   else bucket.usd += usd;
 }
+
+/**
+ * 예약은 있는데 금액을 아는 것이 하나도 없는 칸. 합계가 0 이어도 0원이라고 하지 않는다.
+ * @param {{ count: number, unknown?: number }} bucket
+ * @returns {boolean}
+ */
+export function allUnknown(bucket) {
+  return Boolean(bucket.unknown && bucket.unknown >= bucket.count);
+}

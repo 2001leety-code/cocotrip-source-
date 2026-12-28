@@ -19,9 +19,9 @@ const known = (state: LiveState, value: string) => (state === 'live' ? value : s
 const RATE = '환율 필요';
 
 /** 정산 짧게 보기: 네 숫자는 늘 보이고, 예약은 한 줄씩. 비용을 고치는 칸은 그 예약의 창에서만 열린다. */
-export function ShortProfit({ month, onMonth, loading, rows, bookingState, costState, allState, problem, onRetry, unknownNote, totals, rate, rateWord, wonUnknown, askRate, onRate, exportButton, editing }: {
+export function ShortProfit({ month, onMonth, loading, rows, bookingState, costState, allState, problem, onRetry, unknownNote, noneKnown, leftWord, totals, rate, rateWord, wonUnknown, askRate, onRate, exportButton, editing }: {
   month: string; onMonth: (step: number) => void; loading: boolean; rows: Row[]; bookingState: LiveState; costState: LiveState; allState: LiveState; problem: string | null; onRetry: () => void;
-  /** 받은 돈이 안 적혀 합계에서 뺀 예약이 있다는 말 */ unknownNote: string | null;
+  /** 받은 돈이 안 적혀 순이익에서 뺀 예약이 있다는 말 */ unknownNote: string | null; /** 받은 돈을 아는 예약이 하나도 없다 */ noneKnown: boolean; /** ' (2건 뺌)' 또는 빈 글 */ leftWord: string;
   totals: { revenue: number; cost: number; profit: number; margin: number }; /** 실제로 받은 환율. 0 = 모름 */ rate: number; rateWord: string;
   /** 환율이 없어 원화로 셀 수 없는 예약이 있다. 0원이나 지어낸 값을 보이지 않는다. */ wonUnknown: boolean; /** 직접 적어 주셔야 한다 */ askRate: boolean; onRate: (rate: number) => void; exportButton: ReactNode;
   editing: { /** 센 값이 아니라 저장된 값. 고치는 칸은 이것을 쓴다. */ saved: (id: string) => CostRow; id: string | null; draft: Partial<CostRow>; saving: boolean; start: (id: string) => void; change: (key: keyof CostRow, before: number, value: number) => void; save: (id: string) => Promise<void>; stop: () => void };
@@ -29,8 +29,7 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
   const [tab, setTab] = useState<'rows' | 'costs'>('rows');
   const [openId, setOpenId] = useState<string | null>(null);
   const open = rows.find((row) => row.bookingId === openId);
-  const counted = rows.filter((row) => !paidUnknown(row)); // 위 합계와 같은 예약만
-  const sums = COSTS.map(([key, name]) => ({ key, name, sum: counted.reduce((all, row) => all + row[key], 0) }));
+  const sums = COSTS.map(([key, name]) => ({ key, name, sum: rows.reduce((all, row) => all + row[key], 0) }));
   const most = Math.max(1, ...sums.map((item) => item.sum));
   const blind = (row: Row) => !(rate > 0) && needsRate(row);
   /** 원화 대신 보일 말. 없으면 원화로 보인다. */
@@ -54,10 +53,10 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
       {unknownNote && <ShortWarn>{unknownNote}</ShortWarn>}
       <StaleNote state={problem ? 'failed' : bookingState} hasOld={!loading} />
       <div className="cs-four border-t border-white/[0.12]">
-        <div><span>매출</span><b>{wonUnknown ? RATE : known(bookingState, won(totals.revenue))}</b></div>
+        <div><span>매출</span><b>{noneKnown && !totals.revenue ? AMOUNT_UNKNOWN : wonUnknown ? RATE : known(bookingState, won(totals.revenue))}</b></div>
         <div><span>비용{unpaid > 0 && <em className="not-italic text-amber-200"> ({unpaid}건 안 적음)</em>}</span><b>{known(allState, won(totals.cost))}</b></div>
-        <div><span>순이익</span><b className={!wonUnknown && allState === 'live' && totals.profit < 0 ? 'is-minus' : ''}>{wonUnknown ? RATE : known(allState, signed(totals.profit))}</b></div>
-        <div><span>평균 마진</span><b>{wonUnknown ? RATE : known(allState, `${totals.margin}%`)}</b></div>
+        <div><span>순이익{leftWord && <em className="not-italic text-amber-200">{leftWord}</em>}</span><b className={!wonUnknown && !noneKnown && allState === 'live' && totals.profit < 0 ? 'is-minus' : ''}>{noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE : known(allState, signed(totals.profit))}</b></div>
+        <div><span>평균 마진{leftWord && <em className="not-italic text-amber-200">{leftWord}</em>}</span><b>{noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE : known(allState, `${totals.margin}%`)}</b></div>
       </div>
       <ShortTabs label="정산 보기" value={tab} onChange={setTab} tabs={[{ key: 'rows', label: `예약 ${known(bookingState, `${rows.length}건`)}` }, { key: 'costs', label: '비용 합계' }]} />
       {tab === 'rows' && (
@@ -75,13 +74,14 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
         <ShortNote title="환율과 계산" label={rateWord}>
           <p>결제한 날의 원화 금액이나 환율이 적혀 있으면 그것을 쓰고, 없는 옛 예약에만 아래 환율을 씁니다.</p>
           <label className="mt-3 flex min-h-[44px] items-center justify-between gap-3"><span>1달러에 몇 원</span><input type="number" inputMode="numeric" className="cs-field" value={rate || ''} onChange={(event) => onRate(Number(event.target.value))} /></label>
+          <p>매출과 비용에는 적어 둔 돈이 모두 들어갑니다. 받은 돈이 안 적힌 예약은 얼마 남았는지 알 수 없어 순이익과 마진에서만 뺍니다.</p>
           <p>회계 엑셀은 세무사께 드리는 자료입니다. 거래한 날 환율로 만들고, 비용을 확인하지 못한 동안은 만들 수 없습니다.</p>
         </ShortNote>
       </div>
       {open && (
         <ReadSheet title={productName(open.tourName)} onClose={close}>
           {open.closed && <p className="pb-3 text-sm font-semibold text-amber-200">취소·환불: 매출 0원, 적어 둔 비용만</p>}
-          <ShortFacts rows={editing.id === open.bookingId ? [['손님', `${open.customer} · ${open.date}`]] : [['이용일', open.date], ['손님', open.customer], ['예약번호', open.bookingId], ['받은 돈', paidUnknown(open) ? '안 적혀 있어요' : blind(open) ? money(open.tourPriceUSD, 2) : `${won(open.revenueKRW)} (${money(open.tourPriceUSD, 2)})`], ['순이익', instead(open) || known(costState, noCost(open) ? `${signed(open.netProfit)} (비용 안 적음)` : `${signed(open.netProfit)} · 마진 ${open.margin}%`)]]} />
+          <ShortFacts rows={editing.id === open.bookingId ? [['손님', `${open.customer} · ${open.date}`]] : [['이용일', open.date], ['손님', open.customer], ['예약번호', open.bookingId], ['받은 돈', paidUnknown(open) ? '안 적혀 있어요' : blind(open) ? money(open.tourPriceUSD, 2) : open.wonOnly ? won(open.revenueKRW) : `${won(open.revenueKRW)} (${money(open.tourPriceUSD, 2)})`], ['순이익', instead(open) || known(costState, noCost(open) ? `${signed(open.netProfit)} (비용 안 적음)` : `${signed(open.netProfit)} · 마진 ${open.margin}%`)]]} />
           {editing.id === open.bookingId ? (
             <form onSubmit={(event) => { event.preventDefault(); void editing.save(open.bookingId); }}>
               {COSTS.map(([key, name]) => (

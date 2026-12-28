@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
 import { Van } from '@/components/glance/Feel';
-import { bucketMoney, leftOut } from '@/lib/booksRate';
+import { AMOUNT_UNKNOWN, bucketMoney, leftOut } from '@/lib/booksRate';
 import { still } from '@/lib/pressFeel';
 import { amountAt, money, salesSummary, whenAt, type MonthSales } from '@/lib/controlGlance';
 
@@ -73,14 +73,14 @@ export function SalesRoad({ sales, play }: { sales: MonthSales; play: boolean })
         <div>
           <p className="cg-label">{picked === null ? `${month}월 매출` : `${month}월 ${picked + 1}일 매출`}{picked === null && sum.unknown > 0 && <span className="text-amber-200"> ({leftOut(sum.unknown)})</span>}</p>
           <p className="cg-money">
-            {day ? dayMoney : <Amount value={sum.total} daily={sales.daily} play={play} />}
+            {day ? dayMoney : sum.blank ? AMOUNT_UNKNOWN : <Amount value={sum.total} daily={sales.daily} play={play} />}
           </p>
         </div>
         {day ? (
           <div className="text-right">
             <p className="cg-strong">예약 {day.count}건</p>
             {day.unknown ? <p className="cg-label text-amber-200">{leftOut(day.unknown)}</p> : null}
-            <p className="cg-label">{day.last ? `지난달 ${(picked || 0) + 1}일은 ${money(day.last.usd, 2)}` : `지난달에는 ${(picked || 0) + 1}일이 없어요`}</p>
+            <p className="cg-label">{day.last ? `지난달 ${(picked || 0) + 1}일은 ${bucketMoney(day.last, (usd) => money(usd, 2))}` : `지난달에는 ${(picked || 0) + 1}일이 없어요`}</p>
           </div>
         ) : (
           <div className={`text-right ${play ? 'cg-after-drive' : ''}`}>

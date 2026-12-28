@@ -257,10 +257,12 @@ export default function AdminAnalytics() {
     const thisAvg = priced(thisSum) > 0 ? thisRevUSD / priced(thisSum) : 0;
     const prevAvg = priced(prevSum) > 0 ? prevRevUSD / priced(prevSum) : 0;
 
-    const revTrend = formatTrend(thisRevUSD, prevRevUSD);
+    /** 한쪽이라도 금액을 다 알지 못하면 늘었는지 줄었는지 말하지 않는다. 이번 달 것은 아래 left 가 말한다. */
+    const moneyTrend = (now: number, before: number) => (thisSum.unknown ? { trend: '', isUp: null } : prevSum.unknown ? { trend: '지난달 금액은 다 몰라요', isUp: null } : formatTrend(now, before));
+    const revTrend = moneyTrend(thisRevUSD, prevRevUSD);
     const cntTrend = formatTrend(thisCount, prevCount);
     const aiTrend = formatTrend(thisAiPct, prevAiPct);
-    const avgTrend = formatTrend(thisAvg, prevAvg);
+    const avgTrend = moneyTrend(thisAvg, prevAvg);
 
     return [
       {
@@ -414,7 +416,7 @@ export default function AdminAnalytics() {
             <div key={idx} className="rounded-xl border border-white/[0.08] bg-[#181b22] p-4">
               <p className="text-[13px] text-slate-300">{kpi.label}</p>
               <p className="mt-1 text-xl font-bold tabular-nums text-white">{live ? kpi.value : unknownText}</p>
-              {live && <p className={`mt-1 flex items-center gap-1 text-[13px] ${kpi.isUp === null ? 'text-slate-400' : kpi.isUp ? 'text-emerald-300' : 'text-rose-300'}`}>
+              {live && kpi.trend && <p className={`mt-1 flex items-center gap-1 text-[13px] ${kpi.isUp === null ? 'text-slate-400' : kpi.isUp ? 'text-emerald-300' : 'text-rose-300'}`}>
                 {kpi.isUp === null ? null : kpi.isUp ? <ArrowUpRight className="h-4 w-4" aria-hidden="true" /> : <ArrowDownRight className="h-4 w-4" aria-hidden="true" />}
                 {kpi.trend}
               </p>}

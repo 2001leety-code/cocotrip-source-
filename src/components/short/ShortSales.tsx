@@ -4,7 +4,7 @@ import type { DailyEntry, RecentEntry, SalesResponse } from '@/pages/AdminSales'
 import { AffiliatePerformance } from '@/components/admin/AffiliatePerformance';
 import { ReadSheet } from '@/components/glance/Sheet';
 import { PagedRows, ShortFacts, ShortNote, ShortRow, ShortTabs } from '@/components/short/ShortParts';
-import { booksRateNote, booksWon, bucketMoney, leftOut, wonFirst, type BooksRate } from '@/lib/booksRate';
+import { booksRateNote, booksWon, bucketMoney, bucketWon, leftOut, wonFirst, type BooksRate } from '@/lib/booksRate';
 import { money } from '@/lib/controlGlance';
 
 type Tab = 'daily' | 'product' | 'recent' | 'partner';
@@ -30,7 +30,7 @@ function Chart({ daily, rate, period }: { daily: DailyEntry[]; rate: BooksRate; 
     <div className="cs-chart">
       <div className="cs-bar">
         <p className="min-w-0 text-[15px] font-semibold text-white" aria-live="polite">{at ? dayName(at.date) : '모두'} {bucketMoney(seen, dollars)}
-          <span className="block text-[13px] font-normal text-slate-400">{[`예약 ${seen.count}건`, leftOut(seen.unknown), !at && rate ? `참고 ${booksWon(total, rate)}` : ''].filter(Boolean).join(' · ')}</span></p>
+          <span className="block text-[13px] font-normal text-slate-400">{[`예약 ${seen.count}건`, leftOut(seen.unknown), !at && bucketWon(seen, rate) ? `참고 ${bucketWon(seen, rate)}` : ''].filter(Boolean).join(' · ')}</span></p>
         {period}
       </div>
       <div className="cs-bars mt-2" role="slider" tabIndex={0} aria-label="날짜 고르기" aria-valuemin={1} aria-valuemax={daily.length} aria-valuenow={picked === null ? daily.length : picked + 1}

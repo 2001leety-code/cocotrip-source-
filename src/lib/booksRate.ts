@@ -1,3 +1,5 @@
+import { allUnknown } from '../../api/_shared/booking-amount.js';
+
 /**
  * 관리자 화면의 참고 원화 (2026-12-26). 서버(api/_exchange-rate.js getBooksRate)가 실제로 받은 환율만 쓴다.
  * 못 받았으면 null 이고, 그때는 원화를 지어내지 않고 달러만 보인다.
@@ -22,10 +24,10 @@ export interface MoneyBucket { usd: number; count: number; unknown?: number }
 export const AMOUNT_UNKNOWN = '금액 모름';
 
 /** 그 칸의 금액. 예약이 있는데 모두 금액을 모르면 0원이라고 하지 않는다. */
-export const bucketMoney = (bucket: MoneyBucket, format: (usd: number) => string): string => (bucket.unknown && bucket.unknown >= bucket.count ? AMOUNT_UNKNOWN : format(bucket.usd));
+export const bucketMoney = (bucket: MoneyBucket, format: (usd: number) => string): string => (allUnknown(bucket) ? AMOUNT_UNKNOWN : format(bucket.usd));
 
 /** 그 옆에 다는 원화 참고 금액. 모두 금액을 모르면 ₩0 이라고 하지 않고 비운다. */
-export const bucketWon = (bucket: MoneyBucket, rate: BooksRate): string => (rate && !(bucket.unknown && bucket.unknown >= bucket.count) ? booksWon(bucket.usd, rate) : '');
+export const bucketWon = (bucket: MoneyBucket, rate: BooksRate): string => (rate && !allUnknown(bucket) ? booksWon(bucket.usd, rate) : '');
 
 /** "달러 금액 모름 1건 뺌". 뺀 것이 없으면 빈 글. 원화만 적힌 예약도 달러 합계에는 못 넣으므로 '달러' 라고 말한다. */
 export const leftOut = (unknown: number | undefined): string => (unknown ? `달러 ${AMOUNT_UNKNOWN} ${unknown}건 뺌` : '');

@@ -107,6 +107,19 @@ describe('어제 한 장', () => {
   });
 });
 
+describe('아침 텔레그램', () => {
+  it('a day and a month whose amounts are all unknown are not $0.00', async () => {
+    const { buildMessage } = await import('../../api/_crons/morning-briefing.js');
+    const mail = (docs: Row[]) => String(buildMessage(aggregateMorningBriefing({ bookingDocs: docs.map((row) => ({ ...row, createdAt: at('2026-12-27T03:00:00Z') })) } as never, { now: new Date(NOW) } as never), 1450, null, null, null, [], null, {}));
+    const none = mail([HAND, WON]);
+    expect(none).toContain('어제 매출 <b>금액 모름</b> · 2건(달러 금액 모름 2건 뺌)');
+    expect(none).toContain('이번달 금액 모름(2건)');
+    expect(none).not.toMatch(/\$0\.00|₩0/);
+    expect(mail([PAID, HAND])).toContain('어제 매출 <b>$100.00</b> · 2건(달러 금액 모름 1건 뺌)');
+    expect(mail([PAID])).not.toContain('모름');
+  });
+});
+
 describe('통계', () => {
   it.each(['long', 'short'] as const)('%s view: the average is over the amounts we know', async (view) => {
     h.store.bookings = [PAID, HAND, WON];
@@ -118,20 +131,33 @@ describe('통계', () => {
 });
 
 describe('정산', () => {
-  const load = async () => { const { default: ProfitSettlement } = await import('../../src/components/admin/ProfitSettlement'); return { default: ProfitSettlement as React.ComponentType }; };
-  it.each(['long', 'short'] as const)('%s view: a booking with no amount leaves the totals with its costs', async (view) => {
+  const load = (short: boolean) => async () => { const { default: ProfitSettlement } = await import('../../src/components/admin/ProfitSettlement'); return { default: () => <ProfitSettlement short={short} /> }; };
+  it.each(['long', 'short'] as const)('%s view: a booking with no amount leaves the profit, and its written costs stay in the costs', async (view) => {
     h.store.bookings = [PAID, HAND, WON];
-    h.store.booking_costs = [{ id: 'PAID', driverFee: 45000 }, { id: 'HAND', driverFee: 70000 }];
-    await show(load, view);
-    await waitFor(() => expect(text()).toContain('받은 돈이 안 적힌 예약 1건은 비용까지 합계에서 뺐어요. 회계 엑셀에는 0원으로 적혀요.'));
-    expect(text()).toContain('400,000원'); // 145,000 + 300,000 - 45,000. 전에는 330,000
-    expect(text()).not.toContain('330,000');
-    expect(text()).not.toContain('115,000'); // 표의 합계 줄도 같은 예약만 센다
-    if (view === 'long') expect(screen.getByText('Guest WON').closest('tr')).not.toHaveTextContent('$0');
+    h.store.booking_costs = [{ id: 'PAID', driverFee: 45000 }, { id: 'HAND', driverFee: 70000, overtimeKRW: 20000 }];
+    await show(load(view === 'short'), view);
+    await waitFor(() => expect(text()).toContain('받은 돈이 안 적힌 예약 1건은 순이익과 마진에서 뺐어요. 회계 엑셀에는 0원으로 적혀요.'));
+    expect(text()).toContain(view === 'long' ? '순이익 (1건 뺌)400,000원' : '순이익 (1건 뺌)+₩400,000'); // 145,000 + 300,000 - 45,000. 전에는 350,000
+    expect(text()).toContain(view === 'long' ? '총 비용115,000원' : '₩115,000'); // 45,000 + 70,000. 적어 둔 기사비는 사라지지 않는다
+    expect(text()).toContain('465,000'); // 받은 돈을 아는 445,000 + 추가 수금 20,000
+    if (view === 'long') { expect(screen.getByText('Guest WON').closest('tr')).not.toHaveTextContent('$0'); return; }
+    fireEvent.click(screen.getByText(/Guest WON/)); // 원화만 적힌 예약의 창
+    const sheet = () => screen.getByRole('dialog').textContent;
+    expect(sheet()).toContain('₩300,000');
+    expect(sheet()).not.toContain('$0');
+  });
+  it.each(['long', 'short'] as const)('%s view: when no amount is known, the month did not earn 0 won', async (view) => {
+    h.store.bookings = [HAND];
+    h.store.booking_costs = [{ id: 'HAND', driverFee: 70000 }];
+    await show(load(view === 'short'), view);
+    await waitFor(() => expect(text()).toMatch(/순이익 \(1건 뺌\)금액 모름/));
+    expect(text()).toMatch(/매출금액 모름/);
+    expect(text()).toContain('70,000');
+    expect(text()).not.toMatch(/-₩?70,000원?평균/);
   });
   it('says nothing when every amount is known', async () => {
     h.store.bookings = [PAID, WON];
-    await show(load, 'long');
+    await show(load(false), 'long');
     await waitFor(() => expect(text()).toContain('445,000'));
     expect(text()).not.toMatch(/금액 모름|뺐어요/);
   });
@@ -154,7 +180,10 @@ describe('오늘', () => {
   it('the month says how many bookings its sum leaves out', () => {
     const base = { today: 2, last: [{ usd: 5, count: 1 }], month: '2026-12', daysInMonth: 31 };
     const got = salesSummary({ ...base, daily: [{ usd: 10, count: 1 }, { usd: 0, count: 2, unknown: 2 }] } as never);
-    expect(got).toMatchObject({ total: 10, unknown: 2 });
+    expect(got).toMatchObject({ total: 10, unknown: 2, blank: false, diffText: '' }); // 다 모르면 지난달과 비교하지 않는다
+    expect(got.note).toContain('비교 못 해요');
+    expect(salesSummary({ ...base, daily: [{ usd: 0, count: 1, unknown: 1 }] } as never).blank).toBe(true);
+    expect(salesSummary({ ...base, daily: [{ usd: 10, count: 1 }], last: [{ usd: 0, count: 1, unknown: 1 }] } as never).diffText).toBe('');
   });
 });
 

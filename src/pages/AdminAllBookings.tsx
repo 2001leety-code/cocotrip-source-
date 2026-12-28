@@ -126,6 +126,13 @@ function bookingKRW(b: { kind: string; amountKRW: number | null }): string {
   return b.amountKRW !== null && (Number(b.amountKRW) || b.kind === 'pending') ? formatKRW(b.amountKRW) : '원화 금액 없음';
 }
 
+/** 직접 돌려줄 금액을 말하는 한 문장. 금액을 모르면 얼마인지 먼저 찾으라고 한다. */
+function sendBack(b: BookingItem): string {
+  const usd = formatUSD(b.priceUSD);
+  const amount = Number(b.amountKRW) ? bookingKRW(b) + (usd ? ` (${usd})` : '') : usd || (b.amountKRW === null || b.kind !== 'pending' ? '' : bookingKRW(b));
+  return amount ? `${amount}을 PayPal이나 은행에서 직접 돌려주세요.` : '받은 금액이 안 적혀 있어요. 통장이나 PayPal 기록에서 금액을 먼저 확인하고 직접 돌려주세요.';
+}
+
 /** 큰 글씨로 보일 금액과 곁들일 금액. PayPal 은 달러로 받는다. */
 function priceOf(b: BookingItem): { main: string; other: string } {
   const usd = formatUSD(b.priceUSD);
@@ -662,7 +669,7 @@ function DispatchCancelModal({
   const submitShort = async () => {
     if (!reason.trim()) return;
     let byHand = false;
-    const did = await act.run(async () => { const result = await ask(); byHand = result.ok && (result.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual-pending'; return byHand ? { ...result, keep: booking.amountKRW ?? undefined } : result; });
+    const did = await act.run(async () => { const result = await ask(); byHand = result.ok && (result.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual-pending'; return byHand ? { ...result, keep: booking.amountKRW === null ? undefined : booking.amountKRW } : result; });
     if (!did || !did.ok) return;
     setStamped(byHand ? 'byHand' : 'done');
     onDone(byHand ? 'byHand' : 'back');
@@ -690,7 +697,7 @@ function DispatchCancelModal({
       onDone(byHand ? 'byHand' : 'back');
       onClose();
       // 이어지는 목록 읽기가 실패해도 놓치지 않게, 닫아야 사라지는 창으로 말한다.
-      if (byHand) alert(`취소와 손님 메일만 됐습니다. 돈은 아직 나가지 않았습니다.\n\n${booking.bookingRef}, ${bookingKRW(booking)}을 PayPal이나 은행에서 직접 돌려주세요. 보낸 뒤 결제 화면에서 "직접 송금했어요"를 눌러 주세요.`);
+      if (byHand) alert(`취소와 손님 메일만 됐습니다. 돈은 아직 나가지 않았습니다.\n\n${booking.bookingRef}: ${sendBack(booking)} 보낸 뒤 결제 화면에서 "직접 송금했어요"를 눌러 주세요.`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : '오류');
     } finally {
@@ -708,7 +715,7 @@ function DispatchCancelModal({
           <p className="cs-tag">{booking.bookingRef}</p>
           {stamped && <Stamp text={stamped === 'byHand' ? '취소만 함' : '취소, 전액 환불'} tone="back" />}
         </div>
-        {stamped === 'byHand' && <div role="alert" className="cs-warns"><p>돈은 아직 안 나갔어요. 취소와 손님 메일만 됐어요.</p><p>{bookingKRW(booking)}을 PayPal이나 은행에서 직접 돌려주세요. 이미 보내셨으면 결제 화면의 취소 갈래에서 "직접 송금했어요"를 눌러 주세요.</p></div>}
+        {stamped === 'byHand' && <div role="alert" className="cs-warns"><p>돈은 아직 안 나갔어요. 취소와 손님 메일만 됐어요.</p><p>{sendBack(booking)} 이미 보내셨으면 결제 화면의 취소 갈래에서 "직접 송금했어요"를 눌러 주세요.</p></div>}
         <div className="cs-warns">
           {isPaypal ? <p>PayPal로 전액이 돌아가요. 아래 이유는 손님께 전달돼요.</p>
             : <p>우리 쪽 사정으로 취소하는 것이라 취소 정책과 상관없이 전액 환불돼요. 아래 이유는 손님 메일에 그대로 실려요. 결제 번호가 없는 예약은 취소와 메일만 되고, 돈은 직접 돌려주셔야 해요.</p>}
