@@ -44,7 +44,9 @@ function routeStopCount(breakdown) {
   const destination = typeof value.destination === 'string' ? value.destination.trim() : '';
   const waypoints = value.waypoints === undefined || value.waypoints === null ? [] : value.waypoints;
   if (!Array.isArray(waypoints) || waypoints.some((waypoint) => typeof waypoint !== 'string' || !waypoint.trim())) return null;
-  if (!origin && !destination && waypoints.length === 0) return 0;
+  // 출발·도착이 둘 다 없으면 경로가 없는 예약이다. 경유지만 남은 옛 예약(2026-12-29 이전 mood-book)도
+  // 부담률은 0칸으로 저장됐으므로 0 으로 읽는다. 그 한 건 때문에 포털 전체가 안 열리던 것을 막는다.
+  if (!origin && !destination) return 0;
   if (!origin || !destination) return null;
   return waypoints.length + 2;
 }
@@ -192,7 +194,8 @@ function normalizedSettlementApproval(booking) {
   if (
     !Number.isSafeInteger(value.bookedAmountKRW)
     || value.bookedAmountKRW < 0
-    || value.bookedAmountKRW !== booking.amountKRW
+    // 거둬들인 제안은 그때 금액의 기록일 뿐이다. 그 뒤 예약 금액을 바꾸면 달라지는 것이 맞다.
+    || (value.status !== 'withdrawn' && value.bookedAmountKRW !== booking.amountKRW)
     || !Number.isSafeInteger(value.finalAmountKRW)
     || value.finalAmountKRW < 0
     || !Number.isSafeInteger(value.deltaKRW)

@@ -9,7 +9,7 @@ vi.mock('../../src/lib/authFetch', () => ({ authFetch: (...args: unknown[]) => a
 const { MoodTopupModal } = await import('../../src/components/admin/MoodTopupModal');
 
 afterEach(cleanup);
-beforeEach(() => authFetchMock.mockReset());
+beforeEach(() => { authFetchMock.mockReset(); });
 
 describe('MoodTopupModal lifecycle', () => {
   it('loads balance when opened, resets draft on reopen, and never submits while editing', async () => {
@@ -39,5 +39,34 @@ describe('MoodTopupModal lifecycle', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('결과를 모르는 충전은 창을 닫았다 열어도 같은 번호로 다시 보내고, 성공하면 새 번호를 쓴다', async () => {
+    const keys: string[] = [];
+    let failing = true;
+    authFetchMock.mockImplementation(async (url: string, init?: { body: string }) => {
+      if (url === '/api/mood-data') return { ok: true, status: 200, json: async () => ({ ok: true, data: { clientId: 'mood', client: { name: 'MOOD', balanceKRW: 1100000 } } }) };
+
+      keys.push(JSON.parse(init!.body).idempotencyKey);
+      if (failing) throw new TypeError('network');
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: { balanceKRW: 1150000 } }) };
+    });
+    const view = render(<MoodTopupModal open onClose={vi.fn()} />);
+    const press = async () => {
+      await waitFor(() => expect(screen.getByPlaceholderText('예: 1100000')).toBeEnabled());
+      fireEvent.change(screen.getByPlaceholderText('예: 1100000'), { target: { value: '50000' } });
+      fireEvent.click(screen.getByRole('button', { name: '충전하기' }));
+    };
+    await press();
+    await waitFor(() => expect(screen.getByText(/연결이 끊겨/)).toBeInTheDocument());
+    view.rerender(<MoodTopupModal open={false} onClose={vi.fn()} />);
+    view.rerender(<MoodTopupModal open onClose={vi.fn()} />);
+    failing = false;
+    await press();
+    await waitFor(() => expect(screen.getByText(/충전 완료/)).toBeInTheDocument());
+    await press();
+    await waitFor(() => expect(keys).toHaveLength(3));
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
   });
 });

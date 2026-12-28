@@ -187,7 +187,9 @@ export function MoodReceiptModal({ booking, onClose }: MoodReceiptModalProps) {
   const distanceSurchargeKRW = Number(bd.distanceSurchargeKRW || 0);
   const tollKRW = Number(bd.tollKRW || 0);
   const hasBreakdown = bd.baseKRW != null || bd.km != null; // 레거시(상세 미기록) 구분
-  const km = Number(bd.km || 0);
+  // 공항 변경분은 예전에 km 자리에 전체 거리가 들어갔다. 요금이 붙은 우회 거리가 따로 있으면 그것을 쓴다.
+  const detourKm = (bd as { airportDetourKm?: number }).airportDetourKm;
+  const km = Number((booking.serviceType === 'airport' && typeof detourKm === 'number' ? detourKm : bd.km) || 0);
   const bookedAmountKRW = Number(booking.amountKRW || 0);
   const amountKRW = settled && typeof booking.finalAmountKRW === 'number'
     ? booking.finalAmountKRW

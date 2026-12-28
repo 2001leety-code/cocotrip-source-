@@ -862,6 +862,9 @@ export function MoodSettlementApprovalPanel({
       )}
 
       {changesRequested && isAdmin && (
+        <button type="button" onClick={() => { void respond('withdraw'); }} disabled={submitting} className={`mt-3 w-full rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.input, border: palette.border, color: palette.dim }}>{submitting ? '처리 중…' : '제안 거두기 (잔액 변화 없음)'}</button>
+      )}
+      {changesRequested && isAdmin && (
         <button type="button" onClick={() => onEdit && onEdit(approval.mode)} className={`mt-3 w-full rounded-xl px-3 text-xs font-black ${touchButtonClass}`} style={{ background: palette.gradient, color: '#fff' }}>요청 내용 반영해 다시 편집</button>
       )}
 

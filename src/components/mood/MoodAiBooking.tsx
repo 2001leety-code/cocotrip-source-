@@ -14,6 +14,7 @@
  * 다크 톤(#0a0412 / #181b22, 포인트 #EA537E · #7C5CFC). 운영자 전용이라 한국어 단일.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { moodBookingErrorMessage, moodPriceChangeMessage, readMoodPriceChange } from '@/lib/moodBookingErrors';
 import { authFetch } from '@/lib/authFetch';
 import { MoodRouteMap } from '@/components/MoodRouteMap';
 import { MoodCourseShareEditor } from '@/components/mood/MoodCourseShareEditor';
@@ -638,6 +639,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
         bookingRequestRef.current = { signature, key };
       }
       body.idempotencyKey = bookingRequestRef.current.key;
+      if (estimate.ok) body.expectedAmountKRW = estimate.amountKRW;
 
       const res = await authFetch('/api/mood-book', {
         method: 'POST',
@@ -653,7 +655,14 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
         });
         onBooked();
       } else {
-        setBookMsg({ kind: 'err', text: json?.error || `예약 실패 (${res.status})` });
+        const priceChange = readMoodPriceChange(json);
+        if (priceChange) {
+          if (serviceType === 'airport') setAirportDetourKm(priceChange.km);
+          else { setRouteKm(priceChange.km); setRouteToll(priceChange.tollKRW); }
+          setBookMsg({ kind: 'err', text: moodPriceChangeMessage(priceChange.amountKRW) });
+        } else {
+          setBookMsg({ kind: 'err', text: moodBookingErrorMessage(json?.error, `예약 실패 (${res.status})`) });
+        }
       }
     } catch (e) {
       setBookMsg({ kind: 'err', text: e instanceof Error ? e.message : '예약 실패' });
@@ -661,7 +670,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
       bookingInFlightRef.current = false;
       setBooking(false);
     }
-  }, [bookingComplete, onViewStatus, canBook, bookingBlocked, bookingBlockStatus, visibleStops, flightNote, clientId, serviceType, airportCode, airportDirection, date, startTime, durationHours, isFixedPrice, courseMoodPercentages, onBooked]);
+  }, [bookingComplete, onViewStatus, canBook, bookingBlocked, bookingBlockStatus, visibleStops, flightNote, clientId, serviceType, airportCode, airportDirection, date, startTime, durationHours, isFixedPrice, courseMoodPercentages, estimate, onBooked]);
 
   return (
     <div className="mood-surface rounded-2xl p-5 flex flex-col gap-4" style={{ background: C.card, border: C.cardBorder }}>

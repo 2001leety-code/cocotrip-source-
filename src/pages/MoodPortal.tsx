@@ -23,6 +23,8 @@ import { signInWithGoogle } from '@/lib/firebase-auth';
 import { authFetch } from '@/lib/authFetch';
 import { signalAppReady } from '@/lib/appReady';
 import { maxConcurrentCount } from '@/lib/moodOverlap';
+import { hasMoodBookingStarted } from '@/lib/moodBookingDates';
+import { moodBookingErrorMessage, moodPriceChangeMessage, readMoodPriceChange } from '@/lib/moodBookingErrors';
 import { MoodRouteMap } from '@/components/MoodRouteMap';
 import { MoodAiBooking } from '@/components/mood/MoodAiBooking';
 import { MoodQuoteBuilder } from '@/components/mood/MoodQuoteBuilder';
@@ -983,6 +985,10 @@ function Portal() {
         .map((s) => s.trim())
         .filter(Boolean);
       const hasCompleteRoute = !!origin.trim() && !!destination.trim();
+      if (wp.length && !hasCompleteRoute) {
+        setFormMsg({ kind: 'err', text: moodBookingErrorMessage('ROUTE_ENDPOINTS_REQUIRED', '') });
+        return;
+      }
       const routeSchedule = hasCompleteRoute
         ? manualScheduleForRoute(manualRouteSchedule, waypoints, startTime)
         : undefined;
@@ -1025,7 +1031,7 @@ function Portal() {
       const res = await authFetch('/api/mood-book', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...bookingPayload, idempotencyKey: bookingRequestRef.current.key }),
+        body: JSON.stringify({ ...bookingPayload, expectedAmountKRW: estimate, idempotencyKey: bookingRequestRef.current.key }),
       });
       const json = await res.json().catch(() => ({}));
       if (json?.ok) {
@@ -1036,7 +1042,15 @@ function Portal() {
         });
         await loadData(data.clientId);
       } else {
-        setFormMsg({ kind: 'err', text: json?.error || `예약 실패 (${res.status})` });
+        const priceChange = readMoodPriceChange(json);
+        if (priceChange) {
+          // 서버가 방금 잰 값으로 화면 금액을 맞춘다. 다시 누르면 이 금액으로 확인한다.
+          if (serviceType === 'airport') setAirportDetourKm(priceChange.km);
+          else setRoute((current) => (current ? { ...current, km: priceChange.km, tollKRW: priceChange.tollKRW } : current));
+          setFormMsg({ kind: 'err', text: moodPriceChangeMessage(priceChange.amountKRW) });
+        } else {
+          setFormMsg({ kind: 'err', text: moodBookingErrorMessage(json?.error, `예약 실패 (${res.status})`) });
+        }
       }
     } catch (e) {
       setFormMsg({ kind: 'err', text: e instanceof Error ? e.message : '예약 실패' });
@@ -1044,7 +1058,7 @@ function Portal() {
       bookingInFlightRef.current = false;
       setSubmitting(false);
     }
-  }, [data, manualBookingComplete, date, startTime, durationHours, serviceType, airportDirection, airportCode, origin, destination, waypoints, manualRouteSchedule, influencerName, bookingNote, courseMoodPercentages, loadData]);
+  }, [data, manualBookingComplete, date, startTime, durationHours, serviceType, airportDirection, airportCode, origin, destination, waypoints, manualRouteSchedule, influencerName, bookingNote, courseMoodPercentages, estimate, loadData]);
 
   // (충전/광고사 생성 핸들러는 어드민 전용 → /mood 에서 제거. 어드민 관리자 화면으로 이관.)
 
@@ -1094,7 +1108,7 @@ function Portal() {
       });
       const json = await res.json().catch(() => ({}));
       if (!json?.ok) {
-        setCancelMsg({ kind: 'err', text: json?.error || `취소 실패 (${res.status})` });
+        setCancelMsg({ kind: 'err', text: moodBookingErrorMessage(json?.error, `취소 실패 (${res.status})`) });
         return;
       }
       setCancelMsg({ kind: 'ok', text: `취소 완료 — ${formatKRW(json.refundKRW)} 환불, 잔액 ${formatKRW(json.balanceKRW)}` });
@@ -2327,7 +2341,7 @@ function Portal() {
                           >
                             같은 내용으로 새 예약
                           </button>
-                          {b.status === 'confirmed' && !hasOpenSettlementProposal && !hasOpenBookingChange && (
+                          {b.status === 'confirmed' && !hasOpenSettlementProposal && !hasOpenBookingChange && (data?.isAdmin || !hasMoodBookingStarted(b.date, b.startTime)) && (
                             <button
                               type="button"
                               onClick={() => { setCancelConfirmId((id) => (id === b.id ? null : b.id)); setCancelMsg(null); }}
@@ -2363,6 +2377,7 @@ function Portal() {
                             <p className="text-[11px]" style={{ color: '#fca5a5' }}>
                               이 예약을 취소하면 <b style={{ color: C.text }}>{formatKRW(b.amountKRW)}</b>이 잔액으로 환불됩니다.
                               배차도 함께 취소돼요. 되돌릴 수 없습니다.
+                              {hasMoodBookingStarted(b.date, b.startTime) && <b className="mt-1 block" style={{ color: C.text }}>이미 시작 시각이 지난 예약이에요. 실제로 운행했는지 먼저 확인해 주세요.</b>}
                             </p>
                             <div className="flex gap-2">
                               <button
