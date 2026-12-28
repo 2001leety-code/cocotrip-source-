@@ -87,9 +87,9 @@ describe('회사 메일', () => {
   ])('%s %s %s', (ring, sender, subject, labels) => expect(sort(sender, subject, '', labels)).toMatchObject({ ring, group: expect.not.stringMatching(/^guest$/) }));
 
   it('판매 사이트 예약은 종류와 투어 날짜를 말한다', () => {
-    expect(shown(GYG, 'Booking - S1 - GYG000', 'Your offer has been booked: Fake Tour Fake Tour Reference number GYGFAKE1 Date January 5, 2027, 9:00 AM Fake Guest')).toMatchObject({ title: '겟유어가이드 · 새 예약', body: '투어 날짜: 2027년 1월 5일(화)\n판매 사이트에서 확정하고 기사님을 정해 주세요.' });
-    expect(shown(GYG, 'A booking has been canceled')).toMatchObject({ title: '겟유어가이드 · 예약 취소' });
-    expect(shown(GYG, 'Booking detail change: S1')).toMatchObject({ title: '겟유어가이드 · 예약 변경' });
+    expect(shown(GYG, 'Booking - S1 - GYGFAKE1', 'Your offer has been booked: Fake Tour Fake Tour Reference number GYGFAKE1 Date January 5, 2027, 9:00 AM Fake Guest')).toMatchObject({ title: '겟유어가이드 · 새 예약', body: '투어 날짜: 2027년 1월 5일(화)\n판매 사이트에서 확정하고 기사님을 정해 주세요.' });
+    expect(shown(GYG, 'A booking has been canceled', 'Tour: Fake Date: January 5, 2027, 9:00 AM')).toEqual(expect.objectContaining({ title: '겟유어가이드 · 취소 관련 메일이 왔어요', body: '투어 날짜: 2027년 1월 5일(화)\n우리 예약이 정말 취소됐는지 판매 사이트에서 먼저 확인해 주세요.' }));
+    expect(shown(GYG, 'Booking detail change: S1')).toMatchObject({ title: '겟유어가이드 · 변경 관련 메일이 왔어요' });
   });
   it('코드, 링크, 메일 주소, 이름, 거래처 이름을 싣지 않고 링크를 누르라고 하지 않는다', () => {
     const said = [
@@ -146,10 +146,9 @@ describe('사람이 쓴 메일인지 먼저 본다', () => {
     expect(sort(GUEST, 'Automatic reply: hello', '', INBOX, { autoSubmitted: true }).ring).toBe('later');
     expect(sort(GUEST, 'Automatic reply: hello').ring).toBe('now');
   });
-  it('판매 사이트 손님의 물음을 예약 취소라고 하지 않고, 틀에 맞는 메일만 취소라고 한다', () => {
+  it('판매 사이트 손님의 물음을 예약 취소라고 하지 않는다', () => {
     expect(shown('x <abc123@reply.getyourguide.com>', 'Is my booking cancelled?')?.title).toBe('겟유어가이드 · 답할 글이 왔어요');
-    expect(shown(GYG, 'Booking cancellation policy update')?.title).not.toContain('예약 취소');
-    for (const subject of ['A booking has been canceled - S1 - GYGFAKE1', 'GYGFAKE1 was cancelled']) expect(shown(GYG, subject)?.title).toBe('겟유어가이드 · 예약 취소');
+        for (const subject of ['A booking has been canceled - S1 - GYGFAKE1', 'GYGFAKE1 was cancelled']) expect(shown(GYG, subject)?.title).toBe('겟유어가이드 · 취소 관련 메일이 왔어요');
     expect(sort(GYG, 'Booking - S1 - GYGFAKE1', '', PROMO).ring).toBe('now');
   });
 });
@@ -175,7 +174,8 @@ describe('메일의 글과 날짜를 옮기지 않는다', () => {
 });
 
 // 2026-12-28 PC 2차 검사: 취소되지 않은 예약을 "예약 취소"라고 하면 살아 있는 예약에서 기사님을 뺀다.
-describe('끝난 취소만 취소라고 한다', () => {
+// 3차 검사: 항공권 취소, "취소 확인 필요"도 같은 말로 떴다. 그래서 어떤 제목에도 취소됐다고 단정하지 않고 기사님 이야기를 하지 않는다.
+describe('취소됐다고 단정하지 않는다', () => {
   const SHOPS = [GYG, 'x <no-reply@klook.com>', 'x <noreply@kkday.com>', 'x <bookings@viator.com>', 'x <noreply@trip.com>', 'x <noreply@booking.com>'];
   it.each([
     'New message from traveler: My flight was cancelled', '고객 문의: 예약 취소되나요?', 'Traveler: booking was cancelled by mistake', 'You have a new message: Booking canceled', 'Customer question about booking cancellation',
@@ -183,24 +183,69 @@ describe('끝난 취소만 취소라고 한다', () => {
   ])('손님이 쓴 글: %s', (subject) => {
     for (const shop of SHOPS) for (const labels of [INBOX, PROMO]) expect(shown(shop, subject, '', labels), shop).toMatchObject({ title: expect.stringMatching(/ · 답할 글이 왔어요$/), body: expect.not.stringContaining('기사님') });
   });
-  it.each([
+  const CANCELS = [
+    '항공권 예약 취소 안내', 'Cancellation confirmation required', 'Flight booking cancelled', '호텔 예약 취소 완료', 'Your hotel reservation has been cancelled', '열차 승차권 취소 안내', 'Cancel anytime: your booking options', '무료 취소 기한 안내',
     'Booking cancellation request', 'Booking cancellation requested by customer', 'Request to cancel booking GYGFAKE1', 'Can this booking be cancelled?', 'Your booking was not cancelled', 'Your booking will be cancelled if you do not confirm',
-    'Booking GYGFAKE1 cannot be cancelled', "Booking wasn't cancelled", 'Reservation change request', 'How to cancel a booking', 'Please cancel booking GYGFAKE1', '예약 취소 요청', '예약 취소 부탁드립니다', '예약이 취소되지 않았습니다', '예약 변경 요청', '예약 취소 가능 여부', '예약 취소 예정 안내', '일정 변경 요청',
-    'Booking cancellation failed', 'Avoid booking cancellations', 'Booking cancellation pending',
-  ])('아직 끝나지 않은 이야기: %s', (subject) => {
-    for (const shop of SHOPS) {
-      const view = shown(shop, subject);
-      expect(view?.title, shop).not.toMatch(/예약 (?:취소|변경)$/);
-      expect(view?.body, shop).not.toContain('기사님과');
-      expect(sort(shop, subject).ring).toBe('now');
+    'Booking GYGFAKE1 cannot be cancelled', "Booking wasn't cancelled", 'How to cancel a booking', 'Please cancel booking GYGFAKE1', '예약 취소 요청', '예약 취소 부탁드립니다', '예약이 취소되지 않았습니다', '예약 취소 가능 여부', '예약 취소 예정 안내',
+    'Booking cancellation failed', 'Avoid booking cancellations', 'Booking cancellation pending', 'Booking cancellation policy update', 'My flight was cancelled', '予約キャンセルのお知らせ', '订单取消通知',
+    'A booking has been canceled - S1 - GYGFAKE1', 'GYGFAKE1 was cancelled', 'Booking canceled - GYGFAKE1', 'Booking cancelled', 'Your booking has been cancelled', 'Reservation cancelled: 12345', 'Canceled Booking: Tue (#FAKE-1)',
+    'Booking cancellation confirmation', 'Cancellation of booking GYGFAKE1', '[Klook] Booking cancelled', '예약이 취소되었습니다', '[KKday] 예약 취소 안내', '예약 취소 완료', '예약 취소',
+  ];
+  it.each(CANCELS)('%s', (subject) => {
+    for (const shop of SHOPS) for (const labels of [INBOX, PROMO]) {
+      const view = shown(shop, subject, '', labels);
+      expect(view, shop).toMatchObject({ title: expect.stringMatching(/ · 취소 관련 메일이 왔어요$/), body: '우리 예약이 정말 취소됐는지 판매 사이트에서 먼저 확인해 주세요.' });
     }
   });
-  it.each([
-    'A booking has been canceled - S1 - GYGFAKE1', 'GYGFAKE1 was cancelled', 'Booking canceled - GYGFAKE1', 'Booking cancelled', 'Your booking has been cancelled', 'Reservation cancelled: 12345', 'Cancelled booking', 'Canceled Booking: Tue (#FAKE-1)', 'Booking cancellation confirmation', 'Cancellation confirmed', 'Cancellation of booking GYGFAKE1',
-    'Booking 123456 has been cancelled', '[Klook] Booking cancelled', '예약이 취소되었습니다', '[KKday] 예약 취소 안내', '예약 취소 완료', '예약 취소',
-  ])('끝난 취소: %s', (subject) => { for (const shop of SHOPS) expect(shown(shop, subject)?.title, shop).toMatch(/ · 예약 취소$/); });
-  it.each(['Amended Booking: Tue (#FAKE-1)', 'Booking detail change: - S1 - GYGFAKE1', 'Your booking has been changed', '예약이 변경되었습니다'])('끝난 변경: %s', (subject) => expect(shown(GYG, subject)?.title).toBe('겟유어가이드 · 예약 변경'));
-  it.each(['Booking - S1 - GYGFAKE1', 'New booking: GYGFAKE1', 'New booking request', '새 예약이 접수되었습니다'])('새 예약: %s', (subject) => expect(shown(GYG, subject)?.title).toBe('겟유어가이드 · 새 예약'));
+  it('어디서 온 무슨 메일이든 취소·변경이면 기사님을 빼라거나 정하라고 하지 않는다', () => {
+    const CHANGES = ['Amended Booking: Tue (#FAKE-1)', 'Booking detail change: - S1 - GYGFAKE1', 'Your booking has been changed', '예약이 변경되었습니다', 'Reservation change request', '일정 변경 요청', '예약 변경 요청', '항공권 예약 변경 안내'];
+    for (const subject of CHANGES) for (const shop of SHOPS) expect(shown(shop, subject), subject).toMatchObject({ title: expect.stringMatching(/ · 변경 관련 메일이 왔어요$/) });
+    for (const subject of [...CANCELS, ...CHANGES]) for (const sender of [...SHOPS, GUEST, 'x <abc@reply.getyourguide.com>', 'x <noreply@fakeforms.example>', 'x <service@intl.paypal.com>', 'x <info@city.go.kr>']) {
+      expect(JSON.stringify(shown(sender, subject, 'booking cancelled')), `${sender} ${subject}`).not.toMatch(/기사님(?:과|을)|빼 주세요|예약 취소"/);
+    }
+  });
+  it('새 예약이라고 말하는 것은 겟유어가이드 새 예약 메일의 제목 전체가 맞을 때뿐이다', () => {
+    expect(shown(GYG, 'Booking - S1 - GYGFAKE1')?.title).toBe('겟유어가이드 · 새 예약');
+    for (const subject of ['New booking: GYGFAKE1', 'New booking request', '새 예약이 접수되었습니다', '항공권 예약 확정 안내']) for (const shop of SHOPS) {
+      expect(shown(shop, subject), subject).toMatchObject({ title: expect.stringMatching(/ · 예약 관련 메일이 왔어요$/), body: '새 예약인지 판매 사이트에서 먼저 확인해 주세요.' });
+    }
+    expect(shown('x <noreply@trip.com>', 'Booking - S1 - GYGFAKE1')?.title).not.toContain('새 예약');
+  });
+});
+
+describe('헷갈리면 조용히 두지 않는다 (3차 검사)', () => {
+  it('관공서와 판매 사이트의 공용 주소에서 온 문의', () => {
+    for (const words of ['단체 할인 문의', '행사 할인 문의드립니다', '직원 워크숍 버스 할인', '쿠폰 관련 문의', '설문 참여자 이동 차량', '세일 기간 단체 투어 되나요']) for (const labels of [INBOX, PROMO]) for (const sender of ['x <info@city.go.kr>', 'x <help@visit.go.kr>', 'x <info@klook.com>']) {
+      expect(sort(sender, words, '', labels).ring, `${sender} ${words}`).toBe('now');
+    }
+    expect(sort('x <info@city.go.kr>', '단체 할인 문의', '', PROMO, { listHeader: true }).ring).toBe('now');
+  });
+  it('판매 사이트 기계 주소로 온 손님 글은 광고함에 들어가도 울린다', () => {
+    for (const words of ['My flight was cancelled', 'We are at gate 5', 'I left my bag in the van', '늦을 것 같아요', 'Where do we meet', '航班延误了', 'Running late']) for (const shop of [GYG, 'x <noreply@klook.com>', 'x <no-reply@kkday.com>']) for (const listHeader of [true, false]) {
+      expect(sort(shop, words, '', PROMO, { listHeader }).ring, words).toBe('now');
+      expect(sort(shop, 'x', words, PROMO, { listHeader }).ring, words).toBe('now');
+    }
+    expect(sort('x <news@sup.getyourguide.com>', 'Winter tips for hosts', '', PROMO).ring).toBe('list');
+  });
+  it('Survey 제목의 문의 양식', () => {
+    for (const subject of ['Survey', 'survey results', '설문', 'Form']) for (const words of ['My flight was cancelled', 'we landed', '2시간 늦어요', 'Cancel please', '取消', 'We will be there at 9', '짐을 두고 내렸어요', 'x']) for (const listHeader of [true, false]) for (const labels of [INBOX, PROMO]) {
+      expect(sort('x <noreply@fakeforms.example>', subject, words, labels, { listHeader }).ring, `${subject} ${words}`).toBe('now');
+    }
+  });
+  it('지원사업 낱말이 든 행사 문의', () => {
+    for (const words of ['정부지원사업 행사 셔틀', '정부지원사업 참가자 숙소 이동', '지원사업 견학 45인승', '정책자금 설명회 손님 모시기', '지원금 받은 단체 투어']) expect(sort('x <kim@fake-agency.example>', words).ring, words).toBe('now');
+    for (const words of ['정책자금 상담 안내', '2027년 소상공인 지원사업 신청 공고', '제휴 제안 드립니다']) expect(sort('x <kim@fake.example>', words).ring, words).toBe('later');
+  });
+  it('PayPal 이 돈을 달라는 것은 들어왔다고 하지 않는다', () => {
+    const asks = [['Money request from Fake Shop', 'Fake Shop sent you a money request for $50.00 USD'], ['Fake Guest requested $50.00 USD', ''], ['Invoice from Fake Shop', 'Fake Shop sent you an invoice for $20.00 USD'], ['Reminder: payment request', 'has sent you a payment request'],
+      ['돈을 요청했습니다', 'Fake Shop 님이 $50.00 USD 송금을 요청했습니다'], ['Your payment is on hold', 'You received a payment of $10 USD. It is on hold'], ['Payment reversed', 'You received a payment that was reversed'], ['Refund', 'has sent you a refund of $5']];
+    for (const [subject, text] of asks) for (const labels of [INBOX, PROMO]) {
+      const one = sort('PayPal <service@intl.paypal.com>', subject, text, labels);
+      expect(one.ring, subject).toBe('now');
+      expect(JSON.stringify(one), subject).not.toContain('들어왔다');
+    }
+    expect(shown('PayPal <service@intl.paypal.com>', 'Money request from Fake Shop')).toMatchObject({ title: 'PayPal · 돈 이야기가 왔어요', body: '들어온 돈인지, 보내 달라는 돈인지 PayPal을 직접 열어 확인해 주세요.' });
+  });
 });
 
 describe('기계나 공용 주소를 거쳐 온 손님 글', () => {
