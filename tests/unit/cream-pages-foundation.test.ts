@@ -78,7 +78,8 @@ describe('parts a screenshot leaves out', () => {
     expect(read('src/main.tsx')).toContain("if (HOME_V3) document.head.insertAdjacentHTML('beforeend', '<style>::selection{background:#3b3a38;color:#fff}</style>')");
     expect(sheet).not.toMatch(/::selection/); // a scoped one costs a second style for every element
     expect(sheet).toMatch(/html:has\(#root \.ec-cream\) :is\(body, #root\) \{ background: #f4efe7; \}/);
-    expect(read('src/main.tsx')).toMatch(/if \(HOME_V3\) document\.querySelector\('meta\[name="theme-color"\]'\)/);
+    expect(read('index.html')).toContain('<meta name="theme-color" content="#2b2a28" />');
+    expect(read('vite.config.ts')).toContain("theme_color: '#2b2a28'");
   });
 });
 

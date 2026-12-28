@@ -55,6 +55,21 @@ export function syncAdminMark(user: { email: string | null } | null): void {
   window.dispatchEvent(new Event(ADMIN_MARK_EVENT));
 }
 
+function phoneLanguage(): string {
+  try { return navigator.language; } catch { return ''; }
+}
+
+/**
+ * True when the page already speaks the phone's language, so a browser that translates it can only spoil it.
+ * The first HTML is English for everyone; Chrome set to "always translate English" decided on that, and then rewrote our
+ * own Korean once more ("전세차량" became "전세숫자", owner's phone, 2026-12-28). index.html asks the same thing before the
+ * first paint. Traditional Chinese phones are left alone: the site only has Simplified.
+ */
+export function speaksPhoneLanguage(language: Language, phone = phoneLanguage()): boolean {
+  const tag = String(phone).toLowerCase();
+  return language !== 'en' && tag.startsWith(language) && !/^zh-(tw|hk|mo|hant)/.test(tag);
+}
+
 /** Tells the open page at once, in this tab and in the others. */
 export function subscribeAdminMark(onChange: () => void): () => void {
   window.addEventListener(ADMIN_MARK_EVENT, onChange);

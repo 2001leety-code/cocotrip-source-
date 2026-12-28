@@ -42,7 +42,7 @@ describe('ManifestSwitcher', () => {
 
     await waitFor(() => {
       expect(manifest.getAttribute('href')).toBe('/manifest-owner-controller.webmanifest');
-      expect(apple.getAttribute('href')).toBe('/icons/icon-192.png');
+      expect(apple.getAttribute('href')).toBe('/icons/control-192.png');
     });
   });
 
