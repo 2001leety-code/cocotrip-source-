@@ -14,7 +14,7 @@ import { forgetReadAgain } from '@/lib/readAgain';
 void React;
 type Row = { id: string; data: Record<string, unknown> };
 const filled = JSON.parse(readFileSync('tests/fixtures/control-filled-20261228.json', 'utf8')) as { now: number; api: Record<string, { status: number; body: unknown }>; store: Record<string, Row[]> };
-const seen = vi.hoisted(() => ({ calls: 0, fail: false, wait: 0, store: {} as Record<string, { id: string; data: Record<string, unknown> }[]> }));
+const seen = vi.hoisted(() => ({ calls: 0, reads: 0, fail: false, wait: 0, store: {} as Record<string, { id: string; data: Record<string, unknown> }[]> }));
 const auth = vi.hoisted(() => ({ user: { email: 'admin@example.test', uid: 'admin', displayName: null, getIdToken: async () => 'token', getIdTokenResult: async () => ({ claims: {}, authTime: new Date().toISOString() }) }, loading: false, error: null, signOut: async () => undefined }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }));
 vi.mock('@/lib/firebase', () => ({ db: {}, auth: {}, storage: {} }));
@@ -24,7 +24,7 @@ vi.mock('sonner', () => { const say = () => { seen.calls += 1; }; return { Toast
 vi.mock('firebase/firestore', () => {
   const time = (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms), seconds: Math.floor(ms / 1000), nanoseconds: 0 });
   const live = (value: unknown): unknown => (Array.isArray(value) ? value.map(live) : value && typeof value === 'object' ? ('__ts' in value ? time((value as { __ts: number }).__ts) : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, live(item)]))) : value);
-  const snap = (name: string) => { if (seen.fail) throw new Error('permission-denied'); const docs = (seen.store[name] || []).map((row) => ({ id: row.id, ref: { name, id: row.id }, exists: () => true, data: () => live(row.data) })); return { docs, size: docs.length, empty: !docs.length, forEach: (each: (d: unknown) => void) => docs.forEach(each), metadata: { fromCache: false } }; };
+  const snap = (name: string) => { seen.reads += 1; if (seen.fail) throw new Error('permission-denied'); const docs = (seen.store[name] || []).map((row) => ({ id: row.id, ref: { name, id: row.id }, exists: () => true, data: () => live(row.data) })); return { docs, size: docs.length, empty: !docs.length, forEach: (each: (d: unknown) => void) => docs.forEach(each), metadata: { fromCache: false } }; };
   const one = (ref: { name: string; id: string }) => { const row = (seen.store[ref.name] || []).find((item) => item.id === ref.id); return { id: ref.id, exists: () => Boolean(row), data: () => (row ? live(row.data) : undefined) }; };
   const wrote = async () => { seen.calls += 1; return { id: 'new' }; };
   return {
@@ -32,7 +32,7 @@ vi.mock('firebase/firestore', () => {
     doc: (_db: unknown, ...path: string[]) => ({ name: path.slice(0, -1).join('/'), id: path[path.length - 1] }), Timestamp: { fromDate: (d: Date) => time(d.getTime()), now: () => time(Date.now()), fromMillis: time },
     addDoc: wrote, updateDoc: wrote, setDoc: wrote, deleteDoc: wrote, writeBatch: () => ({ set: () => undefined, update: () => undefined, delete: () => undefined, commit: wrote }),
     getDoc: async (ref: { name: string; id: string }) => one(ref), getDocFromServer: async (ref: { name: string; id: string }) => one(ref), getDocs: async (source: { name: string }) => snap(source.name), getDocsFromServer: async (source: { name: string }) => snap(source.name), getCountFromServer: async (source: { name: string }) => ({ data: () => ({ count: snap(source.name).size }) }),
-    onSnapshot: (source: { name: string }, ...rest: unknown[]) => { const [next, failed] = rest.filter((item) => typeof item === 'function') as ((s: unknown) => void)[]; let on = true; queueMicrotask(() => { if (on) act(() => { if (seen.fail) failed?.(new Error('permission-denied')); else next(snap(source.name)); }); }); return () => { on = false; }; },
+    onSnapshot: (source: { name: string }, ...rest: unknown[]) => { seen.reads += 1; const [next, failed] = rest.filter((item) => typeof item === 'function') as ((s: unknown) => void)[]; let on = true; queueMicrotask(() => { if (on) act(() => { if (seen.fail) failed?.(new Error('permission-denied')); else next(snap(source.name)); }); }); return () => { on = false; }; },
     runTransaction: async (_db: unknown, work: (tx: unknown) => Promise<unknown>) => { seen.calls += 1; return work({ get: async (ref: { name: string; id: string }) => one(ref), set: () => undefined, update: () => undefined, delete: () => undefined }); },
   };
 });
@@ -77,7 +77,7 @@ let where = '';
 function Where() { const at = useLocation(); useLayoutEffect(() => { where = at.pathname + at.search + at.hash; }, [at]); return null; }
 const outside = { opened: 0, copied: 0, asked: 0, scrolled: 0, saved: 0 };
 
-type Item = { box: string; tag: string; label: string; row: boolean; el: HTMLElement };
+type Item = { box: string; tag: string; label: string; row: boolean; el: HTMLElement; /** 이름이 같아도 다른 곳으로 가는 링크는 다른 것으로 센다 */ key: string };
 const words = (text: string | null) => (text || '').replace(/\s+/g, ' ').trim();
 const blanks = (root: HTMLElement) => [...root.querySelectorAll<HTMLInputElement>('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), textarea')].filter((el) => !el.closest('dialog:not([open]), [hidden]') && !el.readOnly && !el.matches(':disabled') && !el.closest('details:not([open])'));
 const wordFor = (el: HTMLInputElement) => ({ email: 'mia@example.com', number: '3', date: '2027-01-05', time: '09:00', 'datetime-local': '2027-01-05T09:00', month: '2026-12', tel: '01000001234', url: 'https://example.com/a.jpg' } as Record<string, string>)[el.type] || (/이메일|메일|@/.test(`${el.placeholder}${el.getAttribute('aria-label')}`) ? 'mia@example.com' : '시험으로 적은 글');
@@ -89,8 +89,8 @@ function reach(): Item[] {
   const found = [...root.querySelectorAll<HTMLElement>('button, a[href], summary, select')].filter((el) => {
     const folded = el.closest('details:not([open])');
     return !el.closest('[inert], [hidden], [aria-hidden=true], dialog:not([open])') && (!folded || (el.tagName === 'SUMMARY' && el.parentElement === folded && !folded.parentElement?.closest('details:not([open])')));
-  }).map((el) => ({ box: box.replace(/[\d,.:/]+/g, '#'), tag: el.tagName, label: words(el.getAttribute('aria-label') || el.textContent).slice(0, 80), row: /\bcs-row\b/.test(el.className), el }));
-  return blanks(root).length ? [...found, { box: found[0]?.box || '', tag: 'FILL', label: '칸 채우기', row: false, el: root }] : found;
+  }).map((el) => ({ box: box.replace(/[\d,.:/]+/g, '#'), tag: el.tagName, label: words(el.getAttribute('aria-label') || el.textContent).slice(0, 80), row: /\bcs-row\b/.test(el.className), el, key: '' })).map((item) => ({ ...item, key: `${item.label}¦${item.el.getAttribute('href') || ''}` }));
+  return blanks(root).length ? [...found, { box: found[0]?.box || '', tag: 'FILL', label: '칸 채우기', row: false, el: root, key: '칸 채우기' }] : found;
 }
 const sign = (item: Item) => [item.box, item.tag, item.row ? '줄' : item.label.replace(/[\d,.:/]+/g, '#')].join('¦');
 const off = (el: HTMLElement) => el.matches(':disabled, [aria-disabled=true]');
@@ -137,9 +137,10 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { outside.copied += 1; } } });
   Object.defineProperty(navigator, 'share', { configurable: true, value: async () => { outside.copied += 1; } });
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
-    seen.calls += 1;
+    seen.calls += 1; seen.reads += 1;
     if (seen.fail) { await new Promise((next) => { setTimeout(next, seen.wait); }); return new Response(JSON.stringify({ ok: false, error: '못 읽음' }), { status: 500, headers: { 'Content-Type': 'application/json' } }); }
     const method = init.method || 'GET'; const url = String(input).replace(/^https?:\/\/[^/]+/, '');
+    if (/[?&]planId=/.test(url) && !filled.api[`${method} ${url}`]) return new Response(JSON.stringify({ ok: false, error: 'Plan not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
     const told = filled.api[`${method} ${url}`] || (method === 'GET' || url.startsWith('/api/admin-dispatch-members') ? Object.entries(filled.api).find(([key]) => key.split('?')[0] === `GET ${url.split('?')[0]}`)?.[1] : undefined) || { status: 200, body: { ok: true, data: {} } };
     return new Response(JSON.stringify(told.body), { status: told.status, headers: { 'Content-Type': 'application/json' } });
   }));
@@ -147,6 +148,8 @@ beforeEach(() => {
 });
 afterEach(async () => { cleanup(); forgetJobs(); forgetReadAgain(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); await new Promise((next) => { setTimeout(next, 30); }); });
 
+/** 다시 읽는 단추가 없는 화면. 열 때 읽는 것이 없거나(플랜 찾기, 쿠폰 보내기), 늘 이어서 듣거나, 다시 열라고 글로 말한다. */
+const ALWAYS_LIVE = ['플랜 찾기', '쿠폰 보내기', '기사 연락', '배차 시간표', '방문과 결제', '전체 메뉴'];
 const DEEP = 3;
 /** 이 이름의 화면들을 눌러 본다. 오래 걸려 시험 파일 셋이 나눠 부른다. */
 export function pressScreens(part: number, of: number) {
@@ -155,13 +158,13 @@ export function pressScreens(part: number, of: number) {
       const Page = await load();
       const met = new Map<string, Set<string>>(); const dead: string[] = []; let pressed = 0;
       const line: Item[][] = []; const rows = _name === '결정할 일' ? 20 : 2; // 카드 종류마다 갈 곳이 달라 결정할 일은 줄을 다 연다
-      const add = (way: Item[]) => { for (const item of reach()) { const key = sign(item); const names = met.get(key) || new Set<string>(); if (off(item.el) || names.has(item.label) || names.size >= (item.row ? rows : 1)) continue; met.set(key, names.add(item.label)); line.push([...way, item]); } };
+      const add = (way: Item[]) => { for (const item of reach()) { const key = sign(item); const names = met.get(key) || new Set<string>(); if (off(item.el) || names.has(item.key) || names.size >= (item.row || (item.tag === 'A' && rows > 2) ? rows : 1)) continue; met.set(key, names.add(item.key)); line.push([...way, item]); } };
       await open(Page, path); add([]);
       expect(line.length, '단추가 하나도 안 보임').toBeGreaterThan(0);
       while (line.length) {
         const way = line.shift()!; await open(Page, path);
         let last: Item | undefined;
-        for (const step of way) { last = reach().find((item) => sign(item) === sign(step) && item.label === step.label) || reach().find((item) => sign(item) === sign(step)); if (!last || step === way[way.length - 1]) break; await touch(last); }
+        for (const step of way) { last = reach().find((item) => sign(item) === sign(step) && item.key === step.key) || reach().find((item) => sign(item) === sign(step)); if (!last || step === way[way.length - 1]) break; await touch(last); }
         if (!last) continue; // 앞 단추를 누른 뒤의 자료가 달라져 다시 못 찾은 것
         const name = way.map((item) => item.label.slice(0, 30)).join(' > '); const here = where;
         if (last.tag === 'A') {
@@ -184,14 +187,43 @@ export function pressScreens(part: number, of: number) {
       const Page = await load(); seen.fail = true; await open(Page, path);
       const again = () => reach().filter((item) => item.tag === 'BUTTON' && /다시 (읽기|불러오기|확인)|새로고침/.test(item.label) && !off(item.el));
       const quiet: string[] = [];
+      expect(again().length > 0, '다시 읽는 단추가 있나').toBe(!ALWAYS_LIVE.includes(_name));
       for (let i = 0; i < again().length && i < 4; i += 1) {
         await open(Page, path); const item = again()[i]; if (!item) break;
-        const before = document.body.innerHTML; seen.wait = 60;
+        const before = document.body.innerHTML; const reads = seen.reads; seen.wait = 60;
         await act(async () => { fireEvent.click(item.el, { detail: 0 }); }); await breathe(10); // 서버가 답하기 전. 손가락을 뗀 바로 그때 무엇이든 달라져 있어야 한다.
         if (document.body.innerHTML === before) quiet.push(item.label);
+        if (seen.reads === reads) quiet.push(`${item.label}: 읽으러 가지 않음`);
         seen.wait = 0; await breathe(80);
       }
       expect(quiet).toEqual([]);
     }, 30_000);
+  });
+}
+
+/** '결정할 일'에서 '보러 가기'를 누르면 정말 그 예약, 그 플랜이 열리는가. 주소만 맞고 딴것이 열리면 남의 예약을 고친다. */
+export function followCards() {
+  describe('보러 가기의 끝', () => {
+    it('카드와 챙길 일의 주소마다 그 번호가 열리거나, 못 찾았다고 말한다', async () => {
+      const Decisions = await SCREENS[0][2](); const goes = new Set<string>();
+      for (const tab of [0, 1]) {
+        await open(Decisions, '/admin/decisions'); await touch(reach().filter((item) => /(확인할|챙길) 일/.test(item.label) && item.el.closest('[role=tablist], .cs-tabs'))[tab]);
+        const rows = reach().filter((item) => item.row).length;
+        for (let i = 0; i < rows; i += 1) {
+          await open(Decisions, '/admin/decisions'); await touch(reach().filter((item) => /(확인할|챙길) 일/.test(item.label) && item.el.closest('[role=tablist], .cs-tabs'))[tab]); await touch(reach().filter((item) => item.row)[i]);
+          for (const item of reach()) { const href = item.el.getAttribute('href') || ''; if (item.tag === 'A' && /[?](focus|find)=/.test(href)) goes.add(href); }
+        }
+      }
+      expect(goes.size).toBeGreaterThan(3);
+      const wrong: string[] = [];
+      for (const href of goes) {
+        const [path, id] = href.split(/[?]\w+=/); const Page = await SCREENS.find((screen) => screen[1] === path)![2]();
+        const known = path === '/admin/plans' ? Boolean(filled.api[`GET /api/admin-plan-lookup?planId=${id}`]) : JSON.stringify(filled.api['GET /api/admin-all-bookings?limit=200'].body).includes(`"${id}"`);
+        await open(Page, href);
+        const box = document.querySelector('dialog[open]'); const said = document.body.textContent || '';
+        if (known ? !box?.textContent?.includes(id) : Boolean(box) || !/못 찾|not found|없/.test(said)) wrong.push(`${href}: ${words(box ? box.textContent : said).slice(0, 80)}`);
+      }
+      expect(wrong).toEqual([]);
+    }, 60_000);
   });
 }

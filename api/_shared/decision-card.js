@@ -15,13 +15,28 @@ const str = (value) => (typeof value === 'string' ? value : '');
 /** 감시 작업이 텔레그램과 함께 쓰려고 &lt; 처럼 적어 둔 것을 되돌린다. */
 const plain = (value) => str(value).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
+/** 챙길 일의 묶음마다 처리하는 화면(api/_crons/operator-todo-reminder.js groupOperatorTodo 의 key). */
+const TODO_SCREEN = {
+  refundRequests: '/admin/all-bookings', couponWarnings: '/admin/payments', unprocessedBookings: '/admin/reconciliation', stale: '/admin/reconciliation',
+  charterInquiries: '/admin/claims', cs_tickets: '/admin/ops?tab=review', plan_complaints: '/admin/plans', users: '/admin/coupons',
+};
+
+/** 번호 하나를 바로 여는 주소. 번호가 없거나 주소에 못 넣는 글자가 있으면 ''. 화면에 줄여 보이는 번호 말고 온 번호를 넣는다. */
+export const bookingAt = (id) => (ID.test(str(id)) ? `/admin/all-bookings?focus=${id}` : '');
+export const planAt = (id) => (ID.test(str(id)) ? `/admin/plans?find=${id}` : '');
+
+/** 챙길 일 한 줄을 바로 여는 주소. 바로 못 열면 ''. */
+export const todoLink = (group, i) => { const to = str(group.links && group.links[i]); return /^\/admin\/(?:all-bookings\?focus|plans\?find)=[\w-]{1,120}$/.test(to) ? to : ''; };
+/** 묶음 전체를 보는 화면. 줄마다 바로 여는 단추가 다 있으면 두지 않는다: 빈 찾기 화면만 열려 어느 것을 보러 왔는지 잃는다. */
+export const todoScreen = (group) => (group.lines.length > 0 && group.lines.every((_, i) => todoLink(group, i)) ? '' : TODO_SCREEN[group.key] || '');
+
 /** 이 카드가 가리키는 것을 볼 수 있는 화면. 없으면 ''. */
 export function decisionLink(card) {
   const key = str(card && card.dedupeKey);
   const order = /^(?:overcharge|integrity)-(.+)$/.exec(key);
-  if (order && ID.test(order[1])) return `/admin/all-bookings?focus=${order[1]}`;
+  if (order && ID.test(order[1])) return bookingAt(order[1]);
   const plan = /^plan-stuck-(.+)$/.exec(key);
-  if (plan && ID.test(plan[1])) return `/admin/plans?find=${plan[1]}`;
+  if (plan && ID.test(plan[1])) return planAt(plan[1]);
   const link = str(card && card.link);
   const screen = /^\/admin\/([a-z-]+)(?:[?#].*)?$/.exec(link);
   return screen && CARD_SCREENS.includes(screen[1]) ? link : '';
@@ -50,17 +65,21 @@ export function plainDecision(card) {
     const recent = card.recent;
     const now = !recent ? '지금도 나는지는 못 읽었어요.'
       : recent.count === 0 ? `지난 ${recent.days}일 동안은 한 번도 안 났어요.`
-        : `지난 ${recent.days}일 동안 ${recent.count}번${recent.more ? ' 넘게' : ''} 났어요. 마지막은 ${when(recent.lastAtMs)}이에요. 계속 나면 클로드에게 말해 주세요.`;
+        : `지난 ${recent.days}일 동안 ${recent.more ? '적어도 ' : ''}${recent.count}번 났어요. 마지막은 ${when(recent.lastAtMs)}이에요. 계속 나면 클로드에게 말해 주세요.`;
     return { title: surgeName(card.title), summary: `하루에 여러 번 났어요.${times ? ` 그날 ${times[1]}번` : ''}`, says: [surgeSay(surgeKeyOf(card)), now].filter(Boolean), link, calm: Boolean(recent) && recent.count === 0 };
   }
   if (/^overcharge-/.test(str(card.dedupeKey))) {
     const paid = /청구 ₩([\d,]+) > 정가 ₩([\d,]+) \(\+₩([\d,]+)\)/.exec(summary);
-    return { title: '정가보다 더 받은 예약', summary: paid ? `받은 돈 ${won(paid[1])}, 정가 ${won(paid[2])}. ${won(paid[3])} 더 받았어요.` : summary, says: ['예약을 열어 금액을 먼저 봐 주세요. 잘못 더 받은 것이면 예약이나 결제 화면에서 돌려드릴 수 있어요.'], link, calm: false };
+    return { title: '정가보다 크게 적힌 예약', summary: paid ? `예약에 적힌 돈 ${won(paid[1])}, 정가 ${won(paid[2])}. ${won(paid[3])} 커요.` : summary, says: ['예약에 적힌 돈을 가격표와 견준 것이에요. 실제로 받은 돈은 PayPal에서 먼저 봐 주세요.', '예약 화면의 환불은 예약을 취소하고 전부 돌려줘요. 더 받은 만큼만 돌려드릴 때는 누르지 마세요.'], link, calm: false };
   }
-  if (/^integrity-/.test(str(card.dedupeKey))) return { title: '받은 돈이 0원으로 적힌 예약', summary: /결제액/.test(summary) ? '확정된 예약인데 금액이 비어 있어요.' : summary, says: ['예약을 열어 실제로 받은 돈을 봐 주세요.'], link, calm: false };
+  if (/^integrity-/.test(str(card.dedupeKey))) {
+    // 감시 작업은 달러 금액만 본다. 비었거나 글자인 것도 0 으로 적으므로 0 이라고 못 박지 않고, 돈을 안 낸 손님이라고도 하지 않는다.
+    const usd = /\(\$(-?\d[\d.]*)\)/.exec(summary);
+    return { title: '달러 금액을 확인할 예약', summary: !usd ? summary : Number(usd[1]) < 0 ? `확정된 예약인데 달러 금액이 -$${usd[1].slice(1)}로 적혀 있어요.` : '확정된 예약인데 달러 금액이 0이거나 비어 있어요.', says: ['적힌 것이 잘못됐을 수 있어요. 돈을 안 내셨다는 뜻은 아니에요. 실제로 받은 돈은 PayPal에서 봐 주세요.'], link, calm: false };
+  }
   if (card.type === 'plan-stuck') {
     const minutes = /(\d+)분/.exec(title);
-    return { title: '돈을 냈는데 플랜이 안 나왔어요', summary: `만들기 시작하고 ${minutes ? `${minutes[1]}분이` : '오래'} 지났을 때 찾았어요.`, says: ['플랜을 열어 지금은 나왔는지 봐 주세요.'], link, calm: false };
+    return { title: '플랜이 아직 안 나왔어요', summary: `만들기 시작하고 ${minutes ? `${minutes[1]}분이` : '오래'} 지났을 때 찾았어요.`, says: ['돈을 낸 손님일 수 있어요. 플랜을 열어 지금은 나왔는지, 결제했는지 봐 주세요.'], link, calm: false };
   }
   return { title, summary, says: [], link, calm: false };
 }

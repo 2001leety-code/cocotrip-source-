@@ -432,6 +432,13 @@ export default function AdminAllBookings() {
           </div>
         )}
 
+        {/* 알림이나 결정할 일에서 누른 예약이 목록(출처마다 최근 200건)에 없다. 말하지 않으면 맨 위의 다른 예약을 그것으로 안다. */}
+        {focusId && items && !error && !filtered.some(isFocused) && (
+          <div role="alert" className="rounded-xl border border-amber-500/25 bg-amber-500/[0.08] px-3 py-2.5 text-[13px] leading-5 text-amber-100">
+            누르신 예약 {focusId}을 목록에서 못 찾았습니다. 아래는 다른 예약입니다.
+          </div>
+        )}
+
         {/* 리스트 */}
         {error ? (
           <div className="text-center py-12">

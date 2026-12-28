@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import type { User } from 'firebase/auth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ShortDecisions } from '@/components/short/ShortDecisions';
-import { plainDecision } from '../../api/_shared/decision-card.js';
+import { plainDecision, todoLink, todoScreen } from '../../api/_shared/decision-card.js';
 import { askServer, type Did } from '@/lib/didIt';
 import { useShortView } from '@/lib/shortView';
 
@@ -31,6 +31,8 @@ export interface TodoGroup {
   label: string;
   count: number;
   lines: string[];
+  /** 줄마다 바로 여는 주소. lines 와 순서가 같다 */
+  links?: string[];
 }
 
 const cardStyle = { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.10)' };
@@ -103,9 +105,13 @@ function TodoSection({ todos }: { todos: ReturnType<typeof useTodo> }) {
             <summary className="flex min-h-[44px] cursor-pointer items-center text-[15px] font-semibold text-white">{g.label} {g.count}건</summary>
             <ul className="mt-2 space-y-1">
               {g.lines.map((line, i) => (
-                <li key={i} className="text-[12px] text-white/60 break-all">{line}</li>
+                <li key={i} className="flex items-center justify-between gap-3 text-[13px] text-slate-300">
+                  <span className="min-w-0 break-all">{line}</span>
+                  {todoLink(g, i) && <Link to={todoLink(g, i)} aria-label={`${line} 보러 가기`} className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl bg-violet-500/25 px-4 font-semibold text-violet-100">보러 가기</Link>}
+                </li>
               ))}
             </ul>
+            {todoScreen(g) && <Link to={todoScreen(g)} className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-violet-500/25 px-4 text-[15px] font-semibold text-violet-100">보러 가기</Link>}
           </details>
         ))}
       </div>

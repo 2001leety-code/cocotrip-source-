@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { PlainDecision, TodoGroup } from '@/pages/AdminDecisions';
+import { todoLink, todoScreen } from '../../../api/_shared/decision-card.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { GoButton, Stamp } from '@/components/glance/Feel';
 import { ReadSheet, Sheet } from '@/components/glance/Sheet';
@@ -10,12 +11,6 @@ import type { Did } from '@/lib/didIt';
 import { isGoing } from '@/lib/jobs';
 
 type Tab = 'ask' | 'todo' | 'draft';
-
-/** 챙길 일의 묶음마다 처리하는 화면(api/_crons/operator-todo-reminder.js groupOperatorTodo 의 key). */
-const TODO_SCREEN: Record<string, string> = {
-  refundRequests: '/admin/all-bookings', couponWarnings: '/admin/payments', unprocessedBookings: '/admin/reconciliation', stale: '/admin/reconciliation',
-  charterInquiries: '/admin/claims', cs_tickets: '/admin/ops?tab=review', plan_complaints: '/admin/plans', users: '/admin/coupons',
-};
 
 /**
  * 결정할 일 짧게 보기: 사이트가 찾아서 알린 것은 종이로, 챙길 일과 저절로 쌓이는 맛집 글은 옆 갈래.
@@ -89,7 +84,7 @@ export function ShortDecisions({ items, drafts, words, loading, error, onReload,
           )}
         </Sheet>
       )}
-      {group && <ReadSheet title={todos.busy || todos.problem ? group.label : `${group.label} ${group.count}건`} onClose={() => setGroupKey(null)}>{!todos.busy && todos.problem && <div role="alert" className="cs-warns"><p>새로 못 읽은 것이 있어요. 아래는 앞서 읽은 것일 수 있어요.</p></div>}{todos.busy ? <p role="status" className="cs-read">새로 읽는 중이에요.</p> : group.count === 0 && !todos.problem && <p className="cs-read">이제 남은 것이 없어요.</p>}{!todos.busy && group.count > 0 && <ul className="cs-read">{group.lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}</ul>}{TODO_SCREEN[group.key] && <Link to={TODO_SCREEN[group.key]} className="cg-button is-filled mt-3 w-full">보러 가기</Link>}</ReadSheet>}
+      {group && <ReadSheet title={todos.busy || todos.problem ? group.label : `${group.label} ${group.count}건`} onClose={() => setGroupKey(null)}>{!todos.busy && todos.problem && <div role="alert" className="cs-warns"><p>새로 못 읽은 것이 있어요. 아래는 앞서 읽은 것일 수 있어요.</p></div>}{todos.busy ? <p role="status" className="cs-read">새로 읽는 중이에요.</p> : group.count === 0 && !todos.problem && <p className="cs-read">이제 남은 것이 없어요.</p>}{!todos.busy && group.count > 0 && <ul className="cs-read">{group.lines.map((line, i) => { const to = todoLink(group, i); return <li key={i} className={to ? 'flex items-center justify-between gap-3 py-1' : 'break-words'}>{to ? <><span className="min-w-0 break-words">{line}</span><Link to={to} aria-label={`${line} 보러 가기`} className="cg-button shrink-0">보러 가기</Link></> : line}</li>; })}</ul>}{!todos.busy && group.key === 'plan_complaints' && group.lines.some((_, i) => !todoLink(group, i)) && <p className="cs-read mt-2">단추가 없는 줄은 플랜 번호를 못 읽은 신고예요.</p>}{todoScreen(group) && <Link to={todoScreen(group)} className="cg-button is-filled mt-3 w-full">보러 가기</Link>}</ReadSheet>}
     </div>
   );
 }

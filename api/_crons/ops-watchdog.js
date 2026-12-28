@@ -42,7 +42,7 @@ function ymd(ms) {
 }
 
 /** finding → 의사결정 큐 카드 (멱등 dedupeKey). */
-function cardFor(f, dateLabel) {
+export function cardFor(f, dateLabel) {
   if (f.kind === 'plan-stuck') return { type: 'plan-stuck', title: `🚨 결제 후 plan 미생성 — ${f.ageMin}분+`, summary: esc(f.msg), dedupeKey: `plan-stuck-${f.planId}` };
   if (f.kind === 'overcharge') return { type: 'payment-audit', title: `결제 금액 초과 — ${esc(f.productType)}`, summary: esc(f.msg), dedupeKey: `overcharge-${f.orderID}` };
   if (f.kind === 'integrity') return { type: 'payment-audit', title: `결제액 이상 — ${esc(f.productType)}`, summary: esc(f.msg), dedupeKey: `integrity-${f.orderID}` };

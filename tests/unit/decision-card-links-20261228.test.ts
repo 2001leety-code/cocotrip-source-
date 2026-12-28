@@ -1,7 +1,8 @@
 // '결정할 일'의 '보러 가기'가 눌러도 그대로이던 일(2026-12-28 운영자 화면): 카드의 갈 곳이 결정할 일 자신이었다.
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CARD_SCREENS, decisionLink, plainDecision, surgeKeyOf } from '../../api/_shared/decision-card.js';
+import { CARD_SCREENS, bookingAt, decisionLink, plainDecision, planAt, surgeKeyOf, todoLink, todoScreen } from '../../api/_shared/decision-card.js';
+import { checkPaymentInvariants, checkStuckStreamingPlans } from '../../api/_shared/opsWatchdogChecks.js';
 import { surgeSay } from '../../api/_shared/error-surge-names.js';
 
 const DAY = 86_400_000;
@@ -24,6 +25,8 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
   }),
 }));
 const { default: handler } = await import('../../api/admin-decisions.js');
+const { cardFor } = await import('../../api/_crons/ops-watchdog.js');
+const { groupOperatorTodo } = await import('../../api/_crons/operator-todo-reminder.js');
 const ask = async () => { let body = ''; await handler({ method: 'GET', url: '/api/admin-decisions', headers: {} } as never, { writeHead: () => undefined, end: (b: string) => { body = b; } } as never); return JSON.parse(body).items as { recent?: { days: number; count: number; more: boolean; lastAtMs: number } | null }[]; };
 
 describe('카드가 가리키는 곳', () => {
@@ -70,11 +73,46 @@ describe('카드의 말', () => {
   });
   it('결제와 플랜 카드에는 코드용 이름과 그림 글자, 풀리지 않은 기호가 없다', () => {
     const over = plainDecision({ type: 'payment-audit', title: '결제 금액 초과 — charter_dmz', summary: '7AB12 청구 ₩200,000 &gt; 정가 ₩150,000 (+₩50,000)', dedupeKey: 'overcharge-7AB12' });
-    expect(over).toMatchObject({ title: '정가보다 더 받은 예약', summary: '받은 돈 ₩200,000, 정가 ₩150,000. ₩50,000 더 받았어요.' });
+    expect(over).toMatchObject({ title: '정가보다 크게 적힌 예약', summary: '예약에 적힌 돈 ₩200,000, 정가 ₩150,000. ₩50,000 커요.' });
+    // 예약 화면의 환불은 전액 환불뿐이다. 차액을 거기서 돌려주라고 하지 않는다.
+    expect(over.says.join(' ')).toContain('전부 돌려줘요');
+    expect(over.says.join(' ')).not.toMatch(/돌려드릴 수 있어요/);
     const stuck = plainDecision({ type: 'plan-stuck', title: '🚨 결제 후 plan 미생성 — 45분+', summary: 'plan x 45분째 streaming', dedupeKey: 'plan-stuck-x' });
     expect(JSON.stringify(stuck)).not.toMatch(/🚨|streaming|미생성/);
     expect(stuck.summary).toContain('45분');
     expect(plainDecision({ type: 'ops', title: '🚦 교통 서비스', summary: 'a &lt; b' })).toMatchObject({ title: '교통 서비스', summary: 'a < b', link: '' });
+  });
+});
+
+describe('감시 작업이 만든 카드에서 갈 곳까지', () => {
+  type Card = { title: string; dedupeKey: string };
+  const paid = (amountUSD: unknown) => checkPaymentInvariants([{ id: 'ORD-1_a', orderID: 'ORD-1_a', status: 'CONFIRMED', productType: 'charter_dmz', amountUSD, amountKRW: 150000 }], {} as never).findings.map((f: unknown) => plainDecision({ ...(cardFor(f, '2026-12-28') as Card), link: '/admin/decisions' }));
+  it('달러 금액이 음수면 그 숫자를 그대로, 비었거나 글자면 0이거나 비었다고 말한다. 돈을 안 냈다고 하지 않는다', () => {
+    expect(paid('-5')[0]).toMatchObject({ link: '/admin/all-bookings?focus=ORD-1_a', title: '달러 금액을 확인할 예약', summary: '확정된 예약인데 달러 금액이 -$5로 적혀 있어요.' });
+    for (const amount of [0, undefined, 'abc']) { const [card] = paid(amount); expect(card.summary).toBe('확정된 예약인데 달러 금액이 0이거나 비어 있어요.'); expect(`${card.title}${card.summary}`).not.toMatch(/0원/); }
+    expect(paid('100')).toEqual([]);
+  });
+  it('안 나온 플랜은 그 플랜으로 가고, 돈을 냈다고 못 박지 않는다', () => {
+    const { findings } = checkStuckStreamingPlans([{ id: 'plan_ABCDEFGHIJ1234567890', status: 'streaming', _streaming_started_at: 1 }], { nowMs: 3_600_000 });
+    const card = plainDecision(cardFor(findings[0], '2026-12-28') as Card);
+    expect(card.link).toBe('/admin/plans?find=plan_ABCDEFGHIJ1234567890');
+    expect(card.title).not.toContain('돈을');
+  });
+});
+
+describe('챙길 일에서 바로 여는 줄', () => {
+  it('신고는 줄여 보이는 번호가 아니라 온 번호로 그 플랜을 연다', () => {
+    const [group] = groupOperatorTodo({ plan_complaints: [{ complaintId: 'pc1', planId: 'ABCDEFGHIJ123456', go: planAt('ABCDEFGHIJ1234567890'), reason: 'x', ageHours: 30 }, { complaintId: 'pc2', planId: '', go: planAt(''), reason: 'y', ageHours: 40 }] });
+    expect(group.links).toEqual(['/admin/plans?find=ABCDEFGHIJ1234567890', '']);
+    expect([todoLink(group, 0), todoLink(group, 1)]).toEqual(group.links);
+    expect(todoScreen(group)).toBe('/admin/plans'); // 못 여는 줄이 있으면 찾는 화면은 남긴다
+    expect(todoScreen({ ...group, lines: group.lines.slice(0, 1) })).toBe('');
+  });
+  it('이상한 번호와 바깥 주소로는 가지 않고, 옛 서버의 답도 읽는다', () => {
+    for (const id of ['a/b', 'a?b', '', undefined, null, 'a b']) { expect(planAt(id)).toBe(''); expect(bookingAt(id)).toBe(''); }
+    expect(todoLink({ key: 'x', lines: ['a'], links: ['https://example.com'] }, 0)).toBe('');
+    expect(todoLink({ key: 'x', lines: ['a'] }, 0)).toBe('');
+    expect(todoScreen({ key: 'couponWarnings', lines: ['a'] })).toBe('/admin/payments');
   });
 });
 

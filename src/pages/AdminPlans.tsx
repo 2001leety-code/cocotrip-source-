@@ -54,6 +54,8 @@ export default function AdminPlans() {
   const [searchEmail, setSearchEmail] = useState('');
   const [searchPlanId, setSearchPlanId] = useState('');
   const [searchLoading, setSearchLoading] = useState(false);
+  /** 찾기의 차례. 먼저 부른 것이 늦게 와서 나중에 찾은 손님의 플랜을 덮지 않게 한다. */
+  const turn = useRef(0);
   const [plans, setPlans] = useState<PlanSummary[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<PlanDetail | null>(null);
   const [creditDelta, setCreditDelta] = useState<number>(1);
@@ -97,6 +99,7 @@ export default function AdminPlans() {
 
   const handleSearchByEmail = async () => {
     if (!user || !searchEmail.trim()) return;
+    const mine = turn.current += 1;
     setSearchLoading(true);
     setSelectedPlan(null);
     try {
@@ -105,20 +108,22 @@ export default function AdminPlans() {
         headers: { Authorization: `Bearer ${idToken}` },
       });
       const json = await res.json();
+      if (mine !== turn.current) return;
       if (!json.ok) throw new Error(json.error || 'Search failed');
       setPlans(json.data.plans || []);
       if ((json.data.plans || []).length === 0) {
         toast.info('해당 이메일의 플랜 없음');
       }
     } catch (err) {
-      toast.error('검색 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+      if (mine === turn.current) toast.error('검색 실패: ' + (err instanceof Error ? err.message : 'unknown'));
     } finally {
-      setSearchLoading(false);
+      if (mine === turn.current) setSearchLoading(false);
     }
   };
 
   const handleSelectPlan = async (planId: string) => {
     if (!user) return;
+    const mine = turn.current += 1;
     setSearchLoading(true);
     try {
       const idToken = await user.getIdToken();
@@ -126,12 +131,13 @@ export default function AdminPlans() {
         headers: { Authorization: `Bearer ${idToken}` },
       });
       const json = await res.json();
+      if (mine !== turn.current) return;
       if (!json.ok) throw new Error(json.error || 'Lookup failed');
       setSelectedPlan(json.data);
     } catch (err) {
-      toast.error('상세 조회 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+      if (mine === turn.current) toast.error('상세 조회 실패: ' + (err instanceof Error ? err.message : 'unknown'));
     } finally {
-      setSearchLoading(false);
+      if (mine === turn.current) setSearchLoading(false);
     }
   };
 
