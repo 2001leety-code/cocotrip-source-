@@ -90,62 +90,28 @@ describe('sitemap ↔ 색인 manifest 일치', () => {
     expect(new Set(locs).size).toBe(locs.length);
   });
 
-  it('lastmod 는 실제 콘텐츠 변경일만 반영하고 수정하지 않은 페이지의 날짜는 유지한다', () => {
-    const changed = [
-      '/guide',
-      '/guide/2026-korea-winter-guide-skiing-ice',
-      '/guide/gyeongju-koreas-open-air-museum-guide',
-      '/guide/how-weak-won-makes-korea-cheaper-for',
-      '/guide/kpop-big-4-hq-tour-seoul-hybe-sm-jyp-yg',
-      '/guide/best-temple-stays-in-korea-2026-guide',
-      '/guide/korea-sim-card-vs-esim-vs-pocket-wifi',
-      '/guide/seoul-k-beauty-shopping-2026-olive',
-      '/guide/incheon-to-seoul-late-night-arex-bus-t',
-      '/tours',
-      '/tours/seoul-city-full-day',
-      '/tours/incheon-ganghwa-tour',
-      '/tours/dmz-paju-tour',
-      '/tours/gyeongju-day-tour',
-      '/tours/busan-day-tour',
-      '/region/paju',
-      '/region/ganghwa',
-      '/region/busan',
-      '/region/danyang',
-      '/region/incheon',
-      '/region/gyeongju',
-      '/region/jeonju',
-    ].map((path) => `https://cocotripkr.com${path}`);
-
-    const updatedOnOctober5 = new Set([
-      '/guide',
-      '/guide/gyeongju-koreas-open-air-museum-guide',
-      '/guide/best-temple-stays-in-korea-2026-guide',
-      '/guide/seoul-k-beauty-shopping-2026-olive',
-      '/tours/seoul-city-full-day',
-      '/tours/incheon-ganghwa-tour',
-      '/tours/gyeongju-day-tour',
-      '/region/paju',
-      '/region/ganghwa',
-      '/region/busan',
-      '/region/danyang',
-      '/region/incheon',
-      '/region/gyeongju',
-      '/region/jeonju',
-    ]);
-    const updatedOnDecember20 = new Set([
-      '/guide/2026-korea-winter-guide-skiing-ice',
-      '/guide/kpop-big-4-hq-tour-seoul-hybe-sm-jyp-yg',
-    ]);
-    const dateOf = (path: string) => {
-      if (updatedOnDecember20.has(path)) return '2026-12-20';
-      return updatedOnOctober5.has(path) ? '2026-10-05' : '2026-08-29';
-    };
-    expect(lastmods).toEqual(changed.map((url) => [url, dateOf(new URL(url).pathname)]));
-
-    for (const guide of guidesIndex.filter((item) => dateOf(`/guide/${item.slug}`) !== '2026-08-29')) {
+  // 날짜를 이 시험에 베껴 두지 않는다. 글을 고칠 때마다 두 곳을 고치게 되고, 사이트맵만 옛날 날짜로 남는다.
+  it('가이드의 lastmod 는 글의 updated 와 같고, 목록은 그중 가장 늦은 날이다', () => {
+    const dates = new Map(lastmods);
+    for (const guide of guidesIndex) {
       const document = JSON.parse(read('src', 'content', 'guides', `${guide.slug}.json`));
-      expect(guide.updated).toBe(dateOf(`/guide/${guide.slug}`));
-      expect(document.updated).toBe(guide.updated);
+      expect(document.updated, guide.slug).toBe(guide.updated);
+      expect(dates.get(guideCanonicalUrl(guide.slug)), guide.slug).toBe(guide.updated);
+    }
+    expect(dates.get(guideCanonicalUrl())).toBe(guidesIndex.map((guide) => guide.updated).sort().at(-1));
+  });
+
+  it('투어와 지역 페이지는 모두 고친 날이 있다 (비면 구글이 다시 볼 까닭을 모른다)', () => {
+    const dates = new Map(lastmods);
+    const missing = locs.filter((loc) => /\/(tours|region)(\/|$)/.test(loc) && !dates.has(loc));
+    expect(missing).toEqual([]);
+  });
+
+  it('lastmod 는 진짜 날짜이고 앞날이 아니다', () => {
+    const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); // 한국 날짜
+    for (const [loc, date] of lastmods) {
+      expect(new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10), loc).toBe(date);
+      expect(date <= today, `${loc} ${date}`).toBe(true);
     }
   });
 

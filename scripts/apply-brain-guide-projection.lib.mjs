@@ -51,7 +51,7 @@ function sitemapGuideCount(sitemap, canonicalUrl) {
   return (sitemap.match(new RegExp(`<loc>${escaped}</loc>`, 'g')) || []).length;
 }
 
-function appendGuideToSitemap(sitemap, canonicalUrl) {
+function appendGuideToSitemap(sitemap, canonicalUrl, updated) {
   if (sitemapGuideCount(sitemap, canonicalUrl) !== 0) {
     throw projectionError(`sitemap already contains ${canonicalUrl}`);
   }
@@ -62,8 +62,12 @@ function appendGuideToSitemap(sitemap, canonicalUrl) {
     if (line.includes(`${GUIDE_CANONICAL_BASE}/`)) lastGuide = index;
   });
   if (lastGuide === -1) throw projectionError('sitemap has no existing /guide/<slug> entry');
-  lines.splice(lastGuide + 1, 0, `  <url><loc>${canonicalUrl}</loc></url>`);
-  return lines.join(newline);
+  lines.splice(lastGuide + 1, 0, `  <url><loc>${canonicalUrl}</loc><lastmod>${updated}</lastmod></url>`);
+  // The list page changed too: its date is the newest date of its guides (sitemap-canonical-consistency.test.ts).
+  return lines.join(newline).replace(
+    new RegExp(`(<loc>${GUIDE_CANONICAL_BASE.replaceAll('.', '\\.')}</loc><lastmod>)([^<]+)`),
+    (_, tag, date) => tag + (updated > date ? updated : date),
+  );
 }
 
 /** Exact public guide document produced from one already-validated Brain manifest. */
@@ -347,7 +351,7 @@ function applyBrainGuideProjectionLocked({ root, expectedDoc, afterCommitStep })
     }
 
     const repairedSitemap = sitemapCount === 0
-      ? appendGuideToSitemap(sitemapRaw, canonicalUrl)
+      ? appendGuideToSitemap(sitemapRaw, canonicalUrl, expectedDoc.updated)
       : sitemapRaw;
     const repairFiles = [];
     if (!indexFull) repairFiles.push({ path: indexPath, original: indexRaw, next: serializeIndex(localDocs) });
@@ -364,7 +368,7 @@ function applyBrainGuideProjectionLocked({ root, expectedDoc, afterCommitStep })
   }
 
   const nextIndex = serializeIndex([...localDocs, expectedDoc]);
-  const nextSitemap = appendGuideToSitemap(sitemapRaw, canonicalUrl);
+  const nextSitemap = appendGuideToSitemap(sitemapRaw, canonicalUrl, expectedDoc.updated);
   commitProjectionFilesAtomically(projectRoot, [
     { path: guidePath, original: null, next: JSON.stringify(expectedDoc) },
     { path: indexPath, original: indexRaw, next: nextIndex },
