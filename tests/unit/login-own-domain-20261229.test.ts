@@ -18,17 +18,15 @@ describe('sign-in helper on our own domain', () => {
   it('passes the helper through before the catch-all 404, without a redirect', () => {
     const at = (source: string) => vercel.rewrites.findIndex((rule) => rule.source === source);
     expect(vercel.rewrites[at('/__/auth/:file')].destination).toBe(`https://${HELPER_HOST}/__/auth/:file`);
-    expect(vercel.rewrites[at('/__/firebase/init.json')].destination).toBe(`https://${HELPER_HOST}/__/firebase/init.json`);
     const catchAll = vercel.rewrites.findIndex((rule) => rule.destination === '/api/not-found');
     expect(at('/__/auth/:file')).toBeLessThan(catchAll);
-    expect(at('/__/firebase/init.json')).toBeLessThan(catchAll);
     // A 302 breaks the flow (Firebase docs), so no redirect may take these paths.
     expect(vercel.redirects.some((rule) => rule.source.startsWith('/__'))).toBe(false);
   });
 
   it('passes nothing else of the helper host through', () => {
     const passed = vercel.rewrites.filter((rule) => rule.destination.includes(HELPER_HOST)).map((rule) => rule.source);
-    expect(passed).toEqual(['/__/auth/:file', '/__/firebase/init.json']);
+    expect(passed).toEqual(['/__/auth/:file']);
   });
 
   it('is never stored by the CDN and stays out of search', () => {
