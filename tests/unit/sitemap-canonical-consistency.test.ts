@@ -93,7 +93,9 @@ describe('sitemap ↔ 색인 manifest 일치', () => {
   it('lastmod 는 실제 콘텐츠 변경일만 반영하고 수정하지 않은 페이지의 날짜는 유지한다', () => {
     const changed = [
       '/guide',
+      '/guide/korea-in-may-and-june',
       '/guide/2026-korea-winter-guide-skiing-ice',
+      '/guide/best-cherry-blossom-spots-in-korea-2026',
       '/guide/gyeongju-koreas-open-air-museum-guide',
       '/guide/how-weak-won-makes-korea-cheaper-for',
       '/guide/kpop-big-4-hq-tour-seoul-hybe-sm-jyp-yg',
@@ -117,7 +119,6 @@ describe('sitemap ↔ 색인 manifest 일치', () => {
     ].map((path) => `https://cocotripkr.com${path}`);
 
     const updatedOnOctober5 = new Set([
-      '/guide',
       '/guide/gyeongju-koreas-open-air-museum-guide',
       '/guide/best-temple-stays-in-korea-2026-guide',
       '/guide/seoul-k-beauty-shopping-2026-olive',
@@ -136,7 +137,13 @@ describe('sitemap ↔ 색인 manifest 일치', () => {
       '/guide/2026-korea-winter-guide-skiing-ice',
       '/guide/kpop-big-4-hq-tour-seoul-hybe-sm-jyp-yg',
     ]);
+    const updatedOnDecember28 = new Set([
+      '/guide',
+      '/guide/korea-in-may-and-june',
+      '/guide/best-cherry-blossom-spots-in-korea-2026',
+    ]);
     const dateOf = (path: string) => {
+      if (updatedOnDecember28.has(path)) return '2026-12-28';
       if (updatedOnDecember20.has(path)) return '2026-12-20';
       return updatedOnOctober5.has(path) ? '2026-10-05' : '2026-08-29';
     };

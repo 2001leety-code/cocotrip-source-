@@ -48,6 +48,7 @@ export const GUIDE_TOPICS: Record<string, readonly GuideTopic[]> = {
   'best-autumn-foliage-spots-in-korea-2026': ['season', 'outdoors'],
   '2026-jeju-island-without-car-whats': ['region', 'transport'],
   'best-cherry-blossom-spots-in-korea-2026': ['season', 'outdoors'],
+  'korea-in-may-and-june': ['season', 'outdoors'],
   'gyeongju-koreas-open-air-museum-guide': ['region', 'culture'],
   'seoul-cafe-guide-2026-best': ['food', 'seoul'],
   'how-to-ace-your-first-k-pop-concert-in': ['kculture'],
