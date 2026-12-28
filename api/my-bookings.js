@@ -12,7 +12,7 @@
  */
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
-import { getRuntimeFlags } from './_shared/runtime-flags.js';
+import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 import { BOOKING_LINK_FLAG, viewTokenFor } from './_shared/booking-view-link.js';
 import { captureError } from './_shared/sentry.js';
 import { paidUSDShown, refundShown, refundShownUSD, refundWaiting } from './_shared/refund-view.js';
@@ -184,7 +184,7 @@ export default async function handler(req, res) {
     }
 
     // 2026-12-29: 켜져 있으면 PDF 받기 대신 보기 전용 화면(/booking/view)을 여는 단추. 못 읽으면 꺼짐 = PDF.
-    const linkOn = (await getRuntimeFlags(db))[BOOKING_LINK_FLAG] === true;
+    const linkOn = await getFailClosedRuntimeFlag(db, BOOKING_LINK_FLAG); // 캐시 없이 — 끄면 바로 꺼진다
 
     const now = new Date();
     const shape = (id, stored, cartReadOnly) => {

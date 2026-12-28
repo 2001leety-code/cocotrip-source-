@@ -63,6 +63,33 @@ describe('/booking/view', () => {
     expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body)).toEqual({ viewToken: 'TOKEN-2' });
   });
 
+  it('the same link opened again in the same tab loads again instead of waiting forever', async () => {
+    go('#t=TOKEN-1');
+    await screen.findByText('09:30');
+    fetchMock.mockResolvedValue(answer(200, { ...DATA, time: '11:15' }));
+    window.location.hash = '#t=TOKEN-1';
+    fireEvent(window, new HashChangeEvent('hashchange'));
+    expect(await screen.findByText('11:15')).toBeTruthy();
+    expect(screen.queryByText(copy.loading)).toBeNull();
+  });
+
+  it('offline on return: keeps the booking and says from when it is; back online it is current again', async () => {
+    const now = vi.spyOn(Date, 'now');
+    go('#t=TOKEN-1');
+    await screen.findByText('09:30');
+    fetchMock.mockRejectedValue(new Error('offline'));
+    now.mockReturnValue(new Date().getTime() + 3600_000);
+    fireEvent(window, new Event('focus'));
+    expect((await screen.findByText(/could not check for updates/)).textContent).toMatch(/\d{2}:\d{2}/);
+    expect(screen.getByText('09:30')).toBeTruthy();
+    fetchMock.mockResolvedValue(answer(200, { ...DATA, state: 'canceled', time: undefined }));
+    now.mockReturnValue(new Date().getTime() + 7200_000);
+    fireEvent(window, new Event('focus'));
+    expect(await screen.findByText(copy.canceled)).toBeTruthy();
+    expect(screen.queryByText(/could not check for updates/)).toBeNull();
+    now.mockRestore();
+  });
+
   it.each([[401, copy.invalid], [410, copy.closed], [500, copy.error]])('%s is said in plain words', async (status, say) => {
     fetchMock.mockResolvedValue(answer(status));
     go('#t=TOKEN-1');

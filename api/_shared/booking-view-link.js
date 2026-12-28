@@ -11,7 +11,7 @@
  * 한 번만 열리는 링크로 만들지 않는다: 메일 보안 프로그램이 먼저 열면 손님이 못 연다.
  */
 import { createSignedToken, verifySignedToken } from './hmac-sign.js';
-import { tourDateEndKstMs, isCalendarDate } from './calendar-date.js';
+import { tourDateEndKstMs, isCalendarDate, shiftedTourEnd } from './calendar-date.js';
 import { tripEndYmd } from './privacy-retention.js';
 import { currentDeployment, matchGuestEnvironment } from './booking-access.js';
 import { isNoRideBooking } from './booking-details.js';
@@ -31,11 +31,24 @@ const CLOCK_SKEW_MS = 60_000;
 const maybeLong = (b) => ['charter_multiday', 'charter_custom_estimate'].includes(String(b.productType || '').replace(/-/g, '_'))
   || /(?:^| \| )Last day: /.test(String(b.memo || ''));
 
+/**
+ * 여행의 마지막 날. 칸(tourEndDate)이 없으면 차터 화면이 메모에 적은 "Last day: …"(charterGuestMemo.ts)를 쓴다.
+ * 메모는 날짜를 바꿔도 그대로라, 처음 날짜(modifications 의 첫 from)부터 옮긴 만큼 같이 옮긴다. 하루짜리이거나 모르면 ''.
+ */
+export function tripLastDay(b) {
+  const ok = (d) => isCalendarDate(d) && d > b.tourDate && Date.parse(d) - Date.parse(b.tourDate) <= 30 * DAY_MS;
+  if (ok(b.tourEndDate)) return b.tourEndDate;
+  const memoDay = /(?:^| \| )Last day: (\d{4}-\d{2}-\d{2})(?= \| |$)/.exec(String(b.memo || ''))?.[1] || '';
+  const moved = (Array.isArray(b.modifications) ? b.modifications : []).find((m) => m?.changes?.tourDate?.from);
+  const last = moved ? shiftedTourEnd({ tourDate: moved.changes.tourDate.from, tourEndDate: memoDay }, b.tourDate) : memoDay;
+  return ok(last) ? last : '';
+}
+
 /** 이 예약의 보기 링크가 닫히는 때(ms). 여행 날짜를 모르면 null. */
 export function viewClosesAtMs(booking) {
   const b = booking || {};
   if (!isCalendarDate(b.tourDate)) return null;
-  const end = tourDateEndKstMs(tripEndYmd(b.tourDate, [b.tourEndDate, maybeLong(b) ? null : b.tourDate]));
+  const end = tourDateEndKstMs(tripEndYmd(b.tourDate, [tripLastDay(b) || null, maybeLong(b) ? null : b.tourDate]));
   return end === null ? null : end + VIEW_DAYS_AFTER_TOUR * DAY_MS;
 }
 

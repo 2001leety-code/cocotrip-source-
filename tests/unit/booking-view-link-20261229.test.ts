@@ -109,6 +109,13 @@ describe('POST /api/booking-view', () => {
     expect(r.body).not.toMatch(/SECRET|secret|9999-8888|321|456789|Payer Person/);
   });
 
+  it('예약 번호가 없으면 PayPal 주문 번호를 대신 보이지 않는다', async () => {
+    s.db = createFakeFirestore({ [PATH]: booking({ bookingRef: '' }) });
+    const r = await open();
+    expect(r.json.data.bookingRef).toBe('');
+    expect(r.body).not.toContain(ID);
+  });
+
   it.each([
     ['CANCELED', { status: 'CANCELED' }, 'canceled'],
     ['REFUNDED', { status: 'REFUNDED' }, 'canceled'],
@@ -177,6 +184,9 @@ describe('닫히는 때와 링크를 만들 수 있는 예약', () => {
     ['하루', {}, '2027-03-17'],
     ['여러 날, 마지막 날 있음', { productType: 'charter_multiday', tourEndDate: '2027-03-12' }, '2027-03-19'],
     ['여러 날, 마지막 날 모름 = 첫날 + 14일로 본다', { productType: 'charter_multiday' }, '2027-03-31'],
+    ['여러 날, 마지막 날이 메모에만', { productType: 'charter_multiday', memo: 'Last day: 2027-03-12 | Stay: Seoul' }, '2027-03-19'],
+    ['메모의 마지막 날은 바꾼 날짜만큼 같이 옮긴다', { productType: 'charter_multiday', tourDate: '2027-03-20', memo: 'Last day: 2027-03-12', modifications: [{ changes: { tourDate: { from: '2027-03-10', to: '2027-03-15' } } }, { changes: { tourDate: { from: '2027-03-15', to: '2027-03-20' } } }] }, '2027-03-29'],
+    ['메모의 마지막 날이 말이 안 되면 모르는 것', { productType: 'charter_multiday', memo: 'Last day: 2027-09-12' }, '2027-03-31'],
     ['날짜 모름', { tourDate: '' }, null],
   ])('%s', (_n, over, last) => { expect(day(viewClosesAtMs(booking(over)))).toBe(last); });
 
@@ -244,6 +254,13 @@ describe('GET /api/my-bookings', () => {
     __resetRuntimeFlagsCache();
     return call(myBookings, undefined, 'GET');
   };
+  it('끈 뒤 스위치를 못 읽으면 꺼짐으로 본다(앞서 읽은 켜짐을 다시 쓰지 않는다)', async () => {
+    await list(true);
+    const real = s.db.collection.bind(s.db);
+    s.db.collection = (name: string) => { if (name === 'admin_config') throw new Error('down'); return real(name); };
+    const r = await call(myBookings, undefined, 'GET');
+    expect('viewToken' in r.json.data.bookings[0]).toBe(false);
+  });
   it('켜짐 = 보기 토큰, 꺼짐 = 칸 자체가 없음', async () => {
     const on = await list(true);
     if (on.status !== 200) throw new Error(on.body);

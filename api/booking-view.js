@@ -8,7 +8,7 @@
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { AUTH_REQUIRED_MESSAGE, matchGuestEnvironment } from './_shared/booking-access.js';
-import { verifyBookingViewToken, viewClosesAtMs } from './_shared/booking-view-link.js';
+import { tripLastDay, verifyBookingViewToken, viewClosesAtMs } from './_shared/booking-view-link.js';
 import { asGuestSees } from './_shared/refund-request.js';
 import { dispatchRefusal } from './_shared/dispatch-eligibility.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
@@ -17,7 +17,7 @@ import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-l
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { concertVanGuestRows, isConcertVanReturn } from './_shared/concert-van.js';
 import { isAirportBooking, isMeetingPointBooking, isNoRideBooking, MEETING_POINT, MEETING_POINT_TIME, MEETING_POINT_NOTES, PICKUP_NOTES } from './_shared/booking-details.js';
-import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
+import { kstDatePlusDays } from './_shared/calendar-date.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -93,9 +93,9 @@ export default async function handler(req, res) {
       ok: true,
       data: {
         state,
-        bookingRef: str(booking.bookingRef) || token.payload.oid,
+        bookingRef: str(booking.bookingRef), // 없으면 그 줄을 안 보인다 — 문서 id 는 PayPal 주문 번호라 대신 쓰지 않는다
         tourDate: booking.tourDate,
-        ...(isCalendarDate(booking.tourEndDate) && booking.tourEndDate > booking.tourDate ? { tourEndDate: booking.tourEndDate } : {}),
+        ...(tripLastDay(booking) ? { tourEndDate: tripLastDay(booking) } : {}),
         closesOn: kstDatePlusDays(closesAt),
         ...(state === 'confirmed' ? {
           time: timeOf(booking),

@@ -56,6 +56,10 @@ function longDate(ymd: string, language: Language, last?: string): string {
   return last ? day.formatRange(at(ymd), at(last)) : day.format(at(ymd));
 }
 
+/** 이 화면을 본 시각(손님 폰의 시각). */
+const clock = (at: Date, language: Language) =>
+  new Intl.DateTimeFormat(LOCALE[language], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
+
 async function load(viewToken: string): Promise<{ phase: Phase; booking?: BookingView }> {
   try {
     const res = await fetch('/api/booking-view', {
@@ -77,23 +81,34 @@ async function load(viewToken: string): Promise<{ phase: Phase; booking?: Bookin
 export default function BookingViewPage() {
   const { language, t, changeLanguage } = useLanguage();
   const copy = BOOKING_VIEW_COPY[language];
-  const [token, setToken] = useState(takeToken);
+  // 객체에 담는다: 같은 링크를 다시 열어도 새 값이라 아래 effect 가 다시 읽는다(글자만 두면 '불러오는 중'에서 멈춘다).
+  const [opened, setOpened] = useState(() => ({ token: takeToken() }));
+  const { token } = opened;
   const [phase, setPhase] = useState<Phase>(() => (token ? 'loading' : 'invalid'));
   const [booking, setBooking] = useState<BookingView | null>(null);
   const [notice, setNotice] = useState('');
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+  const [stale, setStale] = useState(false); // 다시 읽지 못함 = 보이는 예약이 지금 것이 아닐 수 있다
   const seq = useRef(0);
 
   usePageMeta({ title: copy.title, description: copy.title, robots: 'noindex, nofollow' });
 
-  /** quiet = 돌아온 탭의 조용한 새로 읽기: 인터넷이 끊겼으면 보이던 예약을 그대로 둔다. */
+  function show(r: { phase: Phase; booking?: BookingView }) {
+    setBooking(r.booking || null);
+    setPhase(r.phase);
+    setStale(false);
+    setCheckedAt(new Date());
+  }
+
+  /** quiet = 돌아온 탭의 조용한 새로 읽기: 인터넷이 끊겼으면 보이던 예약을 그대로 두고 언제 것인지 말한다. */
   async function refresh(viewToken: string, quiet = false) {
     seq.current += 1;
     const mine = seq.current;
     if (!quiet) setPhase('loading');
     const r = await load(viewToken);
-    if (seq.current !== mine || (quiet && r.phase === 'error')) return;
-    setBooking(r.booking || null);
-    setPhase(r.phase);
+    if (seq.current !== mine) return;
+    if (quiet && r.phase === 'error') setStale(true);
+    else show(r);
   }
 
   useEffect(() => {
@@ -102,12 +117,10 @@ export default function BookingViewPage() {
     seq.current += 1;
     const mine = seq.current;
     load(token).then((r) => {
-      if (!live || seq.current !== mine) return;
-      setBooking(r.booking || null);
-      setPhase(r.phase);
+      if (live && seq.current === mine) show(r);
     });
     return () => { live = false; };
-  }, [token]);
+  }, [opened, token]);
 
   // 같은 탭에서 다른 예약의 링크를 열면 주소의 # 뒤만 바뀐다 → 앞 예약이 남지 않게 다시 읽는다.
   useEffect(() => {
@@ -117,7 +130,8 @@ export default function BookingViewPage() {
       setBooking(null);
       setNotice('');
       setPhase(next ? 'loading' : 'invalid');
-      setToken(next);
+      setStale(false);
+      setOpened({ token: next });
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -197,6 +211,7 @@ export default function BookingViewPage() {
 
             {phase === 'ready' && booking && words && (
               <>
+                {stale && checkedAt && <p className="booking-view-stale" role="status">{copy.stale(clock(checkedAt, language))}</p>}
                 {!confirmed && <p className="booking-view-say">{booking.state === 'canceled' ? copy.canceledBody : copy.checkingBody}</p>}
                 <p className="booking-view-when">
                   <CalendarDays size={22} aria-hidden="true" />
