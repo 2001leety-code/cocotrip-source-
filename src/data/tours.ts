@@ -1302,8 +1302,10 @@ const TOURS_RAW: Tour[] = [
     startTime: '09:00',
     vehicleType: 'Staria',
     maxPax: 7,
-    thumbnail: '', // 마장호수를 직접 찍은 사진이 아직 없어 사진 없이 둔다(운영자 2026-12-22 "직접 찍은 사진만"). 사진이 오면 images 첫 장과 같이 넣는다.
-    images: [],
+    thumbnail: '/Type1_마장호수 출렁다리_황성훈_3332708.webp', // 한국관광공사 공공누리 1유형, 운영자가 고름(2026-12-28). 근거 = docs/TOUR-STOP-PHOTO-KOGL.md
+    images: [
+      '/Type1_마장호수 출렁다리_황성훈_3332708.webp',
+    ],
     tags: ['New', 'Nature'],
     highlights: [
       { icon: 'CalendarX', text: closedDayNote('charter_majang') as I18nString },

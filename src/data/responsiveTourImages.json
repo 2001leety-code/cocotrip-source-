@@ -2058,23 +2058,6 @@
         ]
       }
     },
-    "/brand/flower-mark-512.png": {
-      "variants": [
-        {
-          "width": 32,
-          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-32.webp"
-        },
-        {
-          "width": 64,
-          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-64.webp"
-        },
-        {
-          "width": 96,
-          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-96.webp"
-        }
-      ],
-      "avif": {}
-    },
     "/city-thumbs/seoul-landmark.jpg": {
       "variants": [
         {
@@ -2576,6 +2559,137 @@
           }
         ]
       }
+    },
+    "/Type1_마장호수 출렁다리_황성훈_3332708.webp": {
+      "variants": [
+        {
+          "width": 128,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-128.webp"
+        },
+        {
+          "width": 192,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-192.webp"
+        },
+        {
+          "width": 256,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-256.webp"
+        },
+        {
+          "width": 384,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-384.webp"
+        },
+        {
+          "width": 512,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-512.webp"
+        },
+        {
+          "width": 768,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-768.webp"
+        },
+        {
+          "width": 1024,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-1024.webp"
+        },
+        {
+          "width": 1280,
+          "src": "/responsive-tour-images/majang-lake-9b65a544dc12-1280.webp"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-256.avif"
+          },
+          {
+            "width": 360,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-360.avif"
+          },
+          {
+            "width": 480,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-480.avif"
+          },
+          {
+            "width": 512,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-512.avif"
+          },
+          {
+            "width": 768,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-768.avif"
+          },
+          {
+            "width": 1024,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-1024.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/responsive-tour-images/majang-lake-b0f8787532c1-original-1280.avif"
+          }
+        ],
+        "wide": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-256.avif"
+          },
+          {
+            "width": 360,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-360.avif"
+          },
+          {
+            "width": 480,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-480.avif"
+          },
+          {
+            "width": 512,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-512.avif"
+          },
+          {
+            "width": 768,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-768.avif"
+          },
+          {
+            "width": 1024,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-1024.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/responsive-tour-images/majang-lake-61ba06d15d1d-wide-1280.avif"
+          }
+        ]
+      }
+    },
+    "/brand/flower-mark-512.png": {
+      "variants": [
+        {
+          "width": 32,
+          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-32.webp"
+        },
+        {
+          "width": 64,
+          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-64.webp"
+        },
+        {
+          "width": 96,
+          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-96.webp"
+        }
+      ],
+      "avif": {}
     }
   }
 }

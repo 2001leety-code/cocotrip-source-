@@ -3,6 +3,7 @@
  * 잠그는 것: 팔기 전에는 화면·사이트맵·상담 값에 안 나오고 서버가 주문을 안 받음, 값은 가격표 한 칸, 시각이 앞뒤가 맞음, 쉬는 날.
  * 팔기 시작하는 날: 가격표 두 벌에서 on_sale 을 지우고 사이트맵·seoRoutes 에 더한 뒤, 아래 '팔기 전' 묶음을 지우고 new-tour-courses 시험의 COURSES 에 한 줄 넣는다.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import spec from '../../src/data/pricing_spec.json';
@@ -11,6 +12,7 @@ import { checkCourseDate } from '../../api/_shared/course-season.js';
 import { resolveKrwAmount } from '../../api/_shared/resolve-line-item.js';
 import { customerServiceLabel } from '../../api/_shared/customer-labels.js';
 import { TOUR_ID_BY_EN_TITLE } from '../../api/_shared/tour-closure.js';
+import { isKoglType1Photo } from '../../src/lib/koglPhotos';
 import { TOUR_STOPS, bookingStops } from '../../api/_shared/stop-notes.js';
 
 const ID = 'tour-majang-lake';
@@ -48,6 +50,13 @@ describe('초안 화면', () => {
     expect(resolveKrwAmount(spec, SKU, 7, 1, undefined)).toBe(343200);
     expect(tour.priceFrom).toBe(254);
     expect(tour.durationHours).toBe(price.hours);
+  });
+  it('대표 사진은 한국관광공사 1유형 마장호수 사진 한 장이다(운영자가 고름)', async () => {
+    const tour = (await load('1')).TOURS.find((t) => t.id === ID)!;
+    expect(tour.images).toEqual([tour.thumbnail]);
+    expect(tour.thumbnail).toContain('마장호수');
+    expect(isKoglType1Photo(tour.thumbnail)).toBe(true);
+    expect(createHash('md5').update(readFileSync(`public${tour.thumbnail}`)).digest('hex')).toBe('1ec7d6235cf677529ffeba8c5a93d95e');
   });
   it('시각이 앞뒤가 맞고 토요일 오후 길(79분)로도 8시간 안에 돌아온다', async () => {
     const tour = (await load('1')).TOURS.find((t) => t.id === ID)!;
