@@ -151,7 +151,7 @@ const RULES = [
   ['subject', /개인정보|이용약관|\bterms\b|privacy|legal/i, () => say('later', '약관·개인정보 안내')],
 ];
 /** 판매 사이트의 예약 소식. 손님 이름과 예약번호는 읽지 않는다. */
-const GUEST_WROTE = '손님 글이 왔어요';
+const GUEST_WROTE = '답할 글이 왔어요'; // 손님일 수도, 그 회사 담당자일 수도 있다
 const SHOP_RULES = [
   [/was cancel?led|booking has been cancel?led|(?:booking|reservation|order).{0,20}cancel|예약 ?취소|주문 ?취소/i, '예약 취소', '기사님과 일정에서도 빼 주세요.'],
   [/detail change|booking has (?:been )?changed|(?:booking|reservation).{0,20}(?:changed|updated|modified)|예약 ?변경/i, '예약 변경', '바뀐 날짜와 인원을 확인해 주세요.'],
@@ -270,7 +270,7 @@ export function mailDigestView(sorts) {
   for (const sort of later) { const line = mailSortLine(sort) || '그 밖의 안내'; counts.set(line, (counts.get(line) || 0) + 1); }
   const rows = [...counts].map(([line, n]) => `${cut(line, 40)}${n > 1 ? ` ${n}통` : ''}`);
   const more = [...counts.values()].slice(DIGEST_LINES).reduce((sum, n) => sum + n, 0);
-  const listed = quiet.length - later.length;
+  const listed = quiet.filter((sort) => sort.ring === 'list' && sort.group !== 'own').length;
   return { title: `급하지 않은 메일 ${later.length}통`,
     body: [...rows.slice(0, DIGEST_LINES), more ? `그 밖에 ${more}통` : '', listed ? `광고·소식 ${listed}통은 목록에만 있어요.` : ''].filter(Boolean).join('\n'), path: '/admin/ai-center' };
 }

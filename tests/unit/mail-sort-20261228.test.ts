@@ -52,7 +52,7 @@ describe('손님을 놓치지 않는다', () => {
   });
   it('판매 사이트를 거쳐 온 손님 글은 광고나 안내로 세지 않는다', () => {
     const relay = sort('Fake <customer-ab12@reply.getyourguide.com>', 'Reminder about tomorrow');
-    expect(relay).toMatchObject({ ring: 'now', group: 'guest', title: '겟유어가이드 · 손님 글이 왔어요' });
+    expect(relay).toMatchObject({ ring: 'now', group: 'guest', title: '겟유어가이드 · 답할 글이 왔어요' });
     expect(isGuestMail(relay)).toBe(true);
     expect(sort(GYG, 'Reminder: action needed for your booking').ring).toBe('now');
   });
@@ -122,7 +122,7 @@ describe('하루 한 번 모은 알림', () => {
   const ad = { version: 1, ring: 'list', group: 'ad', line: '광고' };
   it('볼 것이 없으면 없다', () => { expect(mailDigestView([])).toBeNull(); expect(mailDigestView([ad, ad, undefined])).toBeNull(); });
   it('같은 것은 묶고, 넘치면 몇 통인지 말하고, 문을 지난다', () => {
-    const view = mailDigestView([later('가 · 청구'), later('가 · 청구'), ...['나', '다', '라', '마', '바', '사'].map(later), ad, { version: 1, ring: 'now', group: 'guest' }]);
+    const view = mailDigestView([later('가 · 청구'), later('가 · 청구'), ...['나', '다', '라', '마', '바', '사'].map(later), ad, { version: 1, ring: 'list', group: 'own', line: '우리가 보낸 메일' }, { version: 1, ring: 'now', group: 'guest' }]);
     expect(view).toEqual({ title: '급하지 않은 메일 8통', body: '가 · 청구 2통\n나\n다\n라\n마\n그 밖에 2통\n광고·소식 1통은 목록에만 있어요.', path: '/admin/ai-center' });
     expect(safeOwnerView(mailDigestView(Array.from({ length: 300 }, (_, i) => later(`${i} ${'가'.repeat(55)}`))))).not.toBeNull();
   });
