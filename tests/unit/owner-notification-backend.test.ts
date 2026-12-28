@@ -504,23 +504,24 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
       f.mail('bill-1', EPOCH + 400_000, later); f.mail('bill-2', EPOCH + 500_000, later); f.mail('ad', EPOCH + 600_000, ad);
       f.mail('elsewhere', EPOCH + 600_000, later, { accountId: 'other@example.invalid' });
       f.setNow(EPOCH + DAY - 60_000); await f.run(); expect(f.send).not.toHaveBeenCalled();
-      f.setNow(EPOCH + DAY + 60_000); await f.run(); f.setNow(EPOCH + DAY + 400_000); await f.run();
+      f.setNow(EPOCH + DAY + 60_000); await f.run(); expect(f.send).not.toHaveBeenCalled(); // 09:01: mail stamped 08:59 may still be landing
+      f.setNow(EPOCH + DAY + 130_000); await f.run(); f.setNow(EPOCH + DAY + 430_000); await f.run();
       expect(f.said()).toEqual([expect.objectContaining({ title: '급하지 않은 메일 2통', body: '가짜 서비스 · 청구 안내 2통\n광고·소식 1통은 목록에만 있어요.' })]);
       f.mail('ad-2', EPOCH + DAY + 500_000, ad);
-      f.setNow(EPOCH + 2 * DAY + 60_000); await f.run(); expect(f.send).toHaveBeenCalledTimes(1);
+      f.setNow(EPOCH + 2 * DAY + 180_000); await f.run(); expect(f.send).toHaveBeenCalledTimes(1);
     });
     it('a digest that cannot be queued waits for the next run and is told once', async () => {
       const f = await mailbox();
       f.mail('bill', EPOCH + 400_000, later);
       f.setNow(EPOCH + DAY - 60_000); await f.run();
-      f.setNow(EPOCH + DAY + 60_000); f.setFailEventCommit(true); expect(await f.run()).toMatchObject({ ok: true, digest: 'RETRY' }); expect(f.send).not.toHaveBeenCalled();
+      f.setNow(EPOCH + DAY + 180_000); f.setFailEventCommit(true); expect(await f.run()).toMatchObject({ ok: true, digest: 'RETRY' }); expect(f.send).not.toHaveBeenCalled();
       f.setFailEventCommit(false); f.setNow(EPOCH + DAY + 360_000); await f.run(); f.setNow(EPOCH + DAY + 660_000); await f.run();
       expect(f.send).toHaveBeenCalledTimes(1);
     });
     it('after a long stop it looks back three days at most', async () => {
       const f = await mailbox();
       f.mail('ancient', EPOCH + 400_000, later, { expiresAtMs: EPOCH + 30 * DAY }); f.mail('recent', EPOCH + 9 * DAY, later);
-      f.setNow(EPOCH + 10 * DAY + 60_000); await f.run();
+      f.setNow(EPOCH + 10 * DAY + 180_000); await f.run();
       expect(f.said().map((said) => said.title)).toEqual(['급하지 않은 메일 1통']);
     });
   });

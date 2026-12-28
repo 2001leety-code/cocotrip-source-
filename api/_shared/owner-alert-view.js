@@ -207,7 +207,8 @@ export function inboxView(id, m) {
   if (m.channel !== 'whatsapp') {
     // 손님 메일이 아니면 받을 때 나누며 지어 둔 우리 문장이 있다(mail-sort.js).
     const own = m.mailSort && typeof m.mailSort === 'object' && m.mailSort.version === 1 && str(m.mailSort.title) ? make(m.mailSort.title, str(m.mailSort.body), path) : null;
-    return own || guestTextView(/^\s*(?:re|답장|回复|返信)\s*:/i.test(str(m.subject)) ? '메일 답장' : '메일 문의', `${str(m.subject)}\n${str(m.text)}`, path, true, REPLY_TODO);
+    return own || guestTextView(/^\s*(?:re|답장|回复|返信)\s*:/i.test(str(m.subject)) ? '메일 답장' : '메일 문의', `${str(m.subject)}\n${str(m.text)}`, path, true,
+      m.mailSort?.hint === 'pitch' ? `제휴나 영업 이야기일 수도 있어요. ${REPLY_TODO}` : REPLY_TODO);
   }
   const other = Object.hasOwn(NOT_TEXT, str(m.kind)) ? NOT_TEXT[m.kind] : '';
   return other ? make(`왓츠앱 문의 · ${other}`, '글이 아니라 다른 것을 보내셨어요. 눌러서 확인해 주세요.', path) : guestTextView('왓츠앱 문의', m.text, path, false, REPLY_TODO);

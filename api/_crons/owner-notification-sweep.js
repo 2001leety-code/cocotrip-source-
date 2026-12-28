@@ -29,7 +29,9 @@ const SETTLE_MS = 30_000;
 const OWNER_SOURCE_SCHEMA_VERSION = 2;
 const DAY_MS = 86_400_000;
 const DIGEST_LOOKBACK_MS = 3 * DAY_MS;
-const DIGEST_LIMIT = 300;
+const DIGEST_LIMIT = 1000;
+const DIGEST_SETTLE_MS = 2 * 60_000; // A mail stamped just before 09:00 may still be on its way into the store.
+const DIGEST_READ_MS = 4_000; // A slow read must not hold back the other alerts of this run.
 
 class OwnerSourceError extends Error {
   constructor(code) { super(code); this.code = code; }
@@ -170,13 +172,16 @@ export const digestDueAt = (ms) => Math.floor(ms / DAY_MS) * DAY_MS;
  * queues the alert, and a failed run leaves it where it was, so nothing is told twice or lost.
  */
 async function queueMailDigest(db, control, config, device, configs, now, token) {
-  const due = digestDueAt(now());
+  const due = digestDueAt(now() - DIGEST_SETTLE_MS);
   const through = control.state.mailDigestThroughMs;
   if (Number.isSafeInteger(through) && through >= due) return;
   let event = null;
   if (Number.isSafeInteger(through)) {
-    const rows = await db.collection('external_inbox_messages').where('receivedAtMs', '>=', Math.max(through, due - DIGEST_LOOKBACK_MS) + 1)
+    const read = db.collection('external_inbox_messages').where('receivedAtMs', '>=', Math.max(through, due - DIGEST_LOOKBACK_MS) + 1)
       .where('receivedAtMs', '<=', due).orderBy('receivedAtMs', 'desc').select('channel', 'accountId', 'receivedAtMs', 'mailSort').limit(DIGEST_LIMIT).get();
+    let timer;
+    const rows = await Promise.race([read, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('DIGEST_READ_SLOW')), DIGEST_READ_MS); })])
+      .finally(() => clearTimeout(timer));
     const view = mailDigestView(rows.docs.map((doc) => doc.data())
       .filter((row) => row.channel === 'email' && companyGmailInboxConfigForAccount(configs, row.accountId)?.ready).map((row) => row.mailSort));
     if (view) event = { kind: 'inquiry', eventKey: ownerHash('mail-digest', due), view };

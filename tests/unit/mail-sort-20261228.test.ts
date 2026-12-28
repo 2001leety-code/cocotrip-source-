@@ -28,7 +28,7 @@ describe('손님을 놓치지 않는다', () => {
     ['제휴 문의드립니다', '차에 와이파이가 있나요?', INBOX, {}],
     ['newsletter', 'I want to cancel, refund please', PROMO, { listHeader: true }],
     ['', '', INBOX, {}],
-  ])('%s', (subject, text, labels, reply) => expect(sort(GUEST, subject, text, labels, reply)).toEqual({ version: 1, ring: 'now', group: 'guest' }));
+  ])('%s', (subject, text, labels, reply) => expect(sort(GUEST, subject, text, labels, reply)).toMatchObject({ ring: 'now', group: 'guest' }));
 
   it('관공서 사람이 물어도 손님이다', () => expect(sort('가짜 주무관 <fake@city.go.kr>', '행사 차량 견적 변경 안내').group).toBe('guest'));
   it('보낸 사람을 못 읽거나 값이 이상해도 울린다', () => {
@@ -46,8 +46,8 @@ describe('손님을 놓치지 않는다', () => {
     expect(sort(TIKTOK, 'Survey', '', PROMO, {}, true)).toMatchObject({ ring: 'now', body: expect.stringContaining('업무문의') });
   });
   it('모르는 곳의 자동 메일: 묻는 말이 있으면 울리고, 광고면 조용하다', () => {
-    expect(shown('Form <noreply@fakeforms.example>', 'New survey response', 'I need a quote for my trip')).toMatchObject({ title: 'fakeforms.example에서 온 메일', body: expect.stringContaining('손님 문의인지') });
-    expect(sort('Shop <noreply@fakeshop.example>', 'Winter sale: 30% off').ring).toBe('list');
+    expect(shown('Form <noreply@fakeforms.example>', 'New survey response', 'I need a quote for my trip')).toMatchObject({ title: 'fakeforms.example에서 온 메일', body: expect.stringContaining('손님 문의를 옮겨 준') });
+    expect(sort('Shop <noreply@fakeshop.example>', 'Winter sale: 30% off', '', PROMO, { listHeader: true }).ring).toBe('list');
     expect(sort('Shop <noreply@fakeshop.example>', 'Something odd').ring).toBe('now');
   });
   it('판매 사이트를 거쳐 온 손님 글은 광고나 안내로 세지 않는다', () => {
@@ -78,24 +78,23 @@ describe('회사 메일', () => {
     ['now', TIKTOK, 'Action required by December 30, 2026', INBOX],
     ['later', TIKTOK, 'Action required by March 31, 2027', INBOX],
     ['later', 'Google <sc-noreply@google.com>', '페이지 색인 생성 문제', INBOX],
-    ['later', '홈택스 <x@hometax.go.kr>', '전자세금계산서 발급 가짜상사', INBOX],
+    ['later', '홈택스 <hometaxadmin@hometax.go.kr>', '전자세금계산서 발급 가짜상사', INBOX],
     ['later', 'Mail <mailer-daemon@googlemail.com>', 'Delivery Status Notification (Delay)', INBOX],
     ['later', '가짜 <sales@fake-agency.co.kr>', '제휴 제안 드립니다', INBOX],
-    ['later', GUEST, 'Automatic reply: hello', INBOX],
     ['list', 'Namecheap <support@namecheap.com>', 'Domain renewal sale', PROMO],
     ['list', 'Viator <info@e.viator.com>', 'Up to 20% off', PROMO],
     ['list', 'CocoTrip <help@cocotripkr.com>', '시험', INBOX],
   ])('%s %s %s', (ring, sender, subject, labels) => expect(sort(sender, subject, '', labels)).toMatchObject({ ring, group: expect.not.stringMatching(/^guest$/) }));
 
   it('판매 사이트 예약은 종류와 투어 날짜를 말한다', () => {
-    expect(shown(GYG, 'Booking - S1 - GYG000', 'Your offer has been booked: Date: January 5, 2027 9:00 AM Fake Guest')).toMatchObject({ title: '겟유어가이드 · 새 예약', body: '투어 날짜: 2027년 1월 5일(화)\n판매 사이트에서 확정하고 기사님을 정해 주세요.' });
+    expect(shown(GYG, 'Booking - S1 - GYG000', 'Your offer has been booked: Fake Tour Fake Tour Reference number GYGFAKE1 Date January 5, 2027, 9:00 AM Fake Guest')).toMatchObject({ title: '겟유어가이드 · 새 예약', body: '투어 날짜: 2027년 1월 5일(화)\n판매 사이트에서 확정하고 기사님을 정해 주세요.' });
     expect(shown(GYG, 'A booking has been canceled')).toMatchObject({ title: '겟유어가이드 · 예약 취소' });
     expect(shown(GYG, 'Booking detail change: S1')).toMatchObject({ title: '겟유어가이드 · 예약 변경' });
   });
   it('코드, 링크, 메일 주소, 이름, 거래처 이름을 싣지 않고 링크를 누르라고 하지 않는다', () => {
     const said = [
       sort('Fake <noreply@tm.openai.com>', 'Your ChatGPT code is 123456', 'code 123456 https://evil.example'),
-      sort('홈택스 <x@hometax.go.kr>', '전자세금계산서 발급 가짜상사'),
+      sort('홈택스 <hometaxadmin@hometax.go.kr>', '전자세금계산서 발급 가짜상사'),
       sort('Pay <service@paypal.com>', '가짜손님 님이 결제하셨습니다', 'fake@example.com'),
       sort('SK <noreply@skopenapi.com>', '이용 안내 fake@example.com https://evil.example 0000000000'),
       sort(GYG, 'Booking - S1 - GYGFAKE1', 'Your offer has been booked: Fake Guest'),
@@ -115,6 +114,76 @@ describe('회사 메일', () => {
     expect(dateIn('by December 9, 2026')).toBe('2026-12-09'); expect(dateIn('on 3 May 2027')).toBe('2027-05-03');
     expect(dateIn('2027년 3월 31일')).toBe('2027-03-31'); expect(dateIn('2027-01-02')).toBe('2027-01-02'); expect(dateIn('Dec 9')).toBe('');
   });
+});
+
+// 2026-12-28 PC 검사에서 나온 여섯 가지와, 같은 꼴로 더 지어낸 것들.
+describe('사람이 쓴 메일인지 먼저 본다', () => {
+  const PEOPLE = ['홍길동 <gildong@kakao.com>', 'Jane <jane@naver.com>', 'x <a.b@hanmail.net>', 'x <jane.doe@fake-agency.example>', 'x <info@fake-agency.example>', 'x <sales@fake-agency.example>',
+    'x <gildong.hong@kakaocorp.com>', 'x <jane.doe@klook.com>', 'x <abc123@reply.getyourguide.com>', 'x <customer-9@m.booking.com>', 'x <fake.123@guest.booking.com>', 'x <kim@korea.go.kr>'];
+  const WORDS = ['쿠폰 적용 후 취소 가능한가요?', '공항 픽업 문의', '여수엑스포역 픽업 문의', '부재중 전화 확인했습니다, 예약 취소 부탁드립니다', 'Re: Coupon for my booking', 'What is your cancellation policy for this booking?',
+    'B2B 여행사인데 5월 3일 기사 딸린 밴 요금을 보내 주세요', '제휴 제안 드렸던 여행사입니다. 45인승 버스 견적 부탁드려요', '정부지원사업 손님 20명 모시고 방문합니다', 'Partnership: need a van for our group on May 3', 'I want to introduce our company and book 3 vans',
+    'Survey team visiting Seoul, driver needed', 'FAM tour group of 12, airport pickup', 'We are invited to an expo, how much is a minibus?', '할인 되나요', '의견을 듣고 싶어요, 투어 일정 관련', '만족도 조사 행사 참가자 차량', 'Reminder: my flight lands at 7', '영수증 부탁드립니다',
+    'Invoice please', '비밀번호 말고 예약 코드: 12345', 'Booking confirmation code 12345', 'Your driver was late', '予約の変更をお願いします', '航班延误了', '見積もりをお願いします', 'Deal with my luggage?', 'Newsletter guest: cancel my booking', 'My partner and I arrive Friday', 'Jisoo Seo, hotel transfer'];
+  it('사람이 쓴 문의는 어떤 낱말이 있어도 울리고, 답을 기다리는 문의로 센다', () => {
+    for (const sender of PEOPLE) for (const words of WORDS) for (const labels of [INBOX, PROMO, ['INBOX', 'CATEGORY_UPDATES']]) for (const where of ['subject', 'text']) {
+      const one = where === 'subject' ? sort(sender, words, '', labels) : sort(sender, '안녕하세요', words, labels);
+      expect(one, `${sender} ${words}`).toMatchObject({ ring: 'now', group: 'guest' });
+      expect(isGuestMail(one)).toBe(true);
+    }
+  });
+  it('문의 양식이 옮겨 준 글도 울린다', () => {
+    for (const words of WORDS) expect(sort('Form <noreply@fakeforms.example>', 'New form entry', words).ring, words).toBe('now');
+    expect(sort('Form <noreply@fakeforms.example>', '영수증', '航班延误了').ring).toBe('now');
+  });
+  it('판매 사이트의 공용 주소에서 사람이 물어도 울린다', () => {
+    for (const sender of ['x <info@klook.com>', 'x <help@kkday.com>', 'x <support@trip.com>']) for (const words of WORDS) expect(sort(sender, words).ring, words).toBe('now');
+  });
+  it('영업 글 같은 손님 메일은 울리면서 그럴 수도 있다고만 말한다', () => {
+    expect(shown('x <a@fake-agency.example>', '제휴 제안', '45인승 버스 견적 부탁드려요')).toMatchObject({ title: '메일 문의 · 요금·견적', body: expect.stringContaining('제휴나 영업 이야기일 수도 있어요. 읽고 답장해 주세요.') });
+    expect(shown('x <a@fake.example>', 'My partner and I arrive Friday')?.body).not.toContain('영업');
+  });
+  it('자동 답장은 머리글이 자동이라고 할 때만 조용하다', () => {
+    expect(sort(GUEST, 'Automatic reply: hello', '', INBOX, { autoSubmitted: true }).ring).toBe('later');
+    expect(sort(GUEST, 'Automatic reply: hello').ring).toBe('now');
+  });
+  it('판매 사이트 손님의 물음을 예약 취소라고 하지 않고, 틀에 맞는 메일만 취소라고 한다', () => {
+    expect(shown('x <abc123@reply.getyourguide.com>', 'Is my booking cancelled?')?.title).toBe('겟유어가이드 · 답할 글이 왔어요');
+    expect(shown(GYG, 'Booking cancellation policy update')?.title).not.toContain('예약 취소');
+    for (const subject of ['A booking has been canceled - S1 - GYGFAKE1', 'GYGFAKE1 was cancelled']) expect(shown(GYG, subject)?.title).toBe('겟유어가이드 · 예약 취소');
+    expect(sort(GYG, 'Booking - S1 - GYGFAKE1', '', PROMO).ring).toBe('now');
+  });
+});
+
+describe('메일의 글과 날짜를 옮기지 않는다', () => {
+  const SECRET = ['홍길동', 'Hong Gildong', 'https://evil.example/a', 'evil.example', '4321', '87654321', 'gildong@example.com', '010-0000-0000', '가짜상사'];
+  const SENDERS = [GUEST, INSTA, TIKTOK, GYG, 'x <gildong@kakao.com>', 'x <noreply@kakaocorp.com>', 'x <skopenapi@skopenapi.com>', 'x <sc-noreply@google.com>', 'x <no-reply@accounts.google.com>', 'x <service@intl.paypal.com>',
+    'x <noreply@fakeforms.example>', 'x <abc@reply.getyourguide.com>', 'x <mailer-daemon@googlemail.com>', 'x <hometaxadmin@hometax.go.kr>', 'x <service@tosspayments.com>'];
+  const FRAMES = ['%s 공항 픽업 장소', '%s 일회용 번호 확인', '%s 종료 안내', '%s 청구 안내', '%s new login', 'New booking %s', 'New message from %s', '%s paid your invoice', 'Action required %s', '%s 비밀번호 변경', 'payment failed %s', '%s'];
+  it('이름, 링크, 번호, 메일 주소가 저장하는 문장과 폰에 뜨는 글에 나오지 않는다', () => {
+    for (const sender of SENDERS) for (const frame of FRAMES) for (const secret of SECRET) for (const labels of [INBOX, PROMO]) {
+      const words = frame.replace('%s', secret);
+      expect(JSON.stringify([sort(sender, words, words, labels), shown(sender, words, words, labels)]), `${sender} ${words}`).not.toContain(secret);
+    }
+  });
+  it('생년월일을 투어 날짜나 기한으로 말하지 않는다', () => {
+    const births = ['Date of birth: March 1, 2024', 'Birth Date: March 1, 2024', 'Child 2024년 3월 1일생', 'Passport expiry Date: March 1, 2031', '2024-03-01', 'DOB March 1, 2027'];
+    for (const birth of births) for (const sender of ['x <abc@reply.getyourguide.com>', GUEST, 'x <noreply@fakeforms.example>']) for (const subject of ['Booking - S1 - GYGFAKE1', 'Reminder', birth]) {
+      expect(JSON.stringify([sort(sender, subject, birth), shown(sender, subject, birth)]), `${sender} ${subject}`).not.toMatch(/\d월 \d/);
+    }
+    for (const birth of births.slice(0, 5)) for (const subject of ['Booking - S1 - GYGFAKE1', 'Reminder']) expect(JSON.stringify(sort(GYG, subject, birth))).not.toMatch(/\d월 \d/);
+  });
+});
+
+describe('들어온 돈과 서비스 소식', () => {
+  it.each([
+    ['PayPal <service@intl.paypal.com>', 'Fake Guest paid your invoice', ''], ['PayPal <service@intl.paypal.com>', 'Fake Payout', 'view details of the money you received'],
+    ['PayPal <service@intl.paypal.com>', 'Invoice paid', 'Your invoice (0001) has been paid'], ['PayPal <service@intl.paypal.com>', 'x', '님이 $42.00 USD의 금액을 보냈습니다. 받은 금액'],
+  ])('%s %s 는 바로 울린다', (sender, subject, text) => expect(sort(sender, subject, text)).toMatchObject({ ring: 'now', title: 'PayPal · 돈이 들어왔다고 해요' }));
+  it.each([
+    ['later', 'PayPal <service@intl.paypal.com>', "We're transferring money to your bank", 'transferring money from PayPal to your bank', INBOX], ['list', 'PayPal <noreply@news.paypal.com>', 'Get paid fast with links', '', PROMO],
+    ['now', 'x <service@intl.paypal.com>', '계정에 전화번호를 추가했습니다.', '', INBOX], ['now', 'x <mail@taxsave.go.kr>', '[답변완료] 문의가 처리되었습니다', '', INBOX], ['now', 'x <skopenapi@skopenapi.com>', '[SK open API] API 사용량  100% 알림', '', INBOX],
+    ['now', 'x <do-not-reply@notification.getyourguide.com>', 'Deadline extended to fix your quality issues', '', INBOX], ['now', 'x <news@sup.getyourguide.com>', 'Action needed: reset your 2-factor authentication', '', INBOX],
+  ])('%s %s %s', (ring, sender, subject, text, labels) => expect(sort(sender, subject, text, labels).ring).toBe(ring));
 });
 
 describe('하루 한 번 모은 알림', () => {
