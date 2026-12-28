@@ -258,6 +258,7 @@ describe('adminSalesAggregate — 최근 20건 (recent)', () => {
       productLabel: 'pickup',
       paxCount: 2,
       amountUSD: 9.9,
+      amountKRW: null,
       status: 'PAID',
       customerEmail: 'guest@example.com',  // payerEmail 폴백
       createdAt: '2026-06-15T03:00:00.000Z',
@@ -292,7 +293,7 @@ describe('adminSalesAggregate — 엣지 케이스', () => {
     expect(r.excluded).toEqual({ adminBypass: 0, canceled: 0 });
   });
 
-  it('amountUSD 누락/빈문자/NaN → 0 으로 처리 (count 는 됨)', () => {
+  it('amountUSD 누락/빈문자/NaN → 모르는 금액: 0원으로 섞지 않고 몇 건인지 센다 (count 는 됨)', () => {
     const rawAll = [
       booking({ orderID: 'PAY-1', _createdAtMs: ms('2026-06-15T01:00:00Z') }),               // amountUSD 누락
       booking({ orderID: 'PAY-2', amountUSD: '', _createdAtMs: ms('2026-06-15T02:00:00Z') }),  // 빈 문자
@@ -300,7 +301,7 @@ describe('adminSalesAggregate — 엣지 케이스', () => {
       booking({ orderID: 'PAY-4', amountUSD: '9.90', _createdAtMs: ms('2026-06-15T04:00:00Z') }),
     ];
     const r = aggregateAdminSales(rawAll, { now: NOW, days: 30 });
-    expect(r.kpi.today).toEqual({ usd: 9.9, count: 4 }); // 3건은 0 USD 지만 count 됨
+    expect(r.kpi.today).toEqual({ usd: 9.9, count: 4, unknown: 3 });
   });
 
   it('amountUSD 가 number 타입이어도 처리 (parseFloat 호환)', () => {

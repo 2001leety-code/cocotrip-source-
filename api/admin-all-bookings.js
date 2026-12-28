@@ -70,7 +70,8 @@ const orderNumber = (ref) => `주문 ${ref}`;
 // AdminPayments 와 동일 컬렉션. 상품명·금액·고객 정보 보유.
 function normalizeCocotrip(id, b) {
   const productType = String(b.productType || '예약');
-  const priceKRW = Number(b.priceKRW) || 0;
+  // 금액이 안 적힌 것(null)과 무료 쿠폰의 0원을 나눈다.
+  const priceKRW = b.priceKRW === null || b.priceKRW === undefined || String(b.priceKRW).trim() === '' || !Number.isFinite(Number(b.priceKRW)) ? null : Number(b.priceKRW);
   const createdAtMs = toMillis(b.createdAt);
   const dateStart = b.dateStart || '';
   const detailParts = [];

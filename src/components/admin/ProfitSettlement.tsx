@@ -4,13 +4,15 @@ import { collection, query, where, doc, runTransaction, serverTimestamp } from '
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 // 손익 산수(매출/비용/순이익/마진/환율)는 순수 함수로 추출 — byte-identical (test/admin-financial-coverage).
-import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, needsRate } from '@/lib/profitSettlement';
+import { type CostRow, EMPTY_COST, enrichBooking, paidUnknown, summarizeSettlement, needsRate } from '@/lib/profitSettlement';
+import { AMOUNT_UNKNOWN } from '@/lib/booksRate';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { LoadFailed } from '@/components/admin/LoadFailed';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { ShortProfit } from '@/components/short/ShortProfit';
 import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { isClosedBooking, shownStatus } from '../../../api/_shared/admin-cancelled.js';
+import { recordedUSD } from '../../../api/_shared/booking-amount.js';
 
 export interface BookingRow {
   bookingId: string;
@@ -21,6 +23,10 @@ export interface BookingRow {
   // 회계 엑셀(거래일 환율 기준)용 — capture 시점 저장값 (PR #425). 구버전 booking 은 미보유 가능.
   capturedExchangeRate?: number;
   amountKRW?: number;
+  /** 받은 돈이 어디에도 안 적혔다. tourPriceUSD 는 0 이지만 0원이라는 뜻이 아니다 */
+  paidUnknown?: boolean;
+  /** 원화로만 적힌 예약. 달러 칸에 $0 이라고 하지 않는다 */
+  wonOnly?: boolean;
   status?: string;
   paymentMethod?: string;
   closed: boolean; // 취소·전액 환불. 매출은 0원이고, 운영자가 적어 둔 금액이 있을 때만 줄을 보인다
@@ -121,12 +127,15 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
         snap.forEach((d) => {
           const data = d.data();
           const closed = isClosedBooking(data);
+          const usd = recordedUSD(data);
           list.push({
             bookingId: d.id,
             tourName: data.productType || '예약',
             date: (data.tourDate || '').slice(0, 10),
             customer: data.bookerName || data.payerName || data.userEmail || '-',
-            tourPriceUSD: closed ? 0 : parseFloat(String(data.amountUSD || 0)), // 돌려준 돈은 매출이 아니다
+            tourPriceUSD: closed || usd === null ? 0 : usd, // 돌려준 돈은 매출이 아니다
+            wonOnly: !closed && usd === null,
+            paidUnknown: !closed && usd === null && !(Number(data.amountKRW) > 0),
             // 회계 엑셀용 거래일 환율/원화 (capturePaypalOrder.js 저장값, PR #425). 없으면 export 가 현재 환율로 추정.
             capturedExchangeRate: Number(data.capturedExchangeRate) || undefined,
             amountKRW: closed ? undefined : Number(data.amountKRW) || undefined,
@@ -220,7 +229,14 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
     });
   }, [rows, counted, exchangeRate]);
 
-  const { totalRev, totalCost, totalProfit, avgMargin } = summarizeSettlement(enriched);
+  const { totalRev, totalCost } = summarizeSettlement(enriched);
+  const priced = enriched.filter((row) => !paidUnknown(row)); // 순이익과 마진은 받은 돈을 아는 예약으로만
+  const { totalProfit, avgMargin } = summarizeSettlement(priced);
+  const unknownCount = enriched.length - priced.length;
+  const unknownNote = bookingState === 'live' && unknownCount > 0 ? `받은 돈이 안 적힌 예약 ${unknownCount}건은 순이익과 마진에서 뺐어요. 회계 엑셀에는 0원으로 적혀요.` : null;
+  const leftWord = bookingState === 'live' && unknownCount > 0 ? ` (${unknownCount}건 뺌)` : '';
+  /** 받은 돈을 아는 예약이 하나도 없다. 매출과 순이익을 0원이라고 하지 않는다. */
+  const noneKnown = unknownCount > 0 && !priced.some((row) => !row.closed);
   const noRate = !(exchangeRate > 0);
   const wonUnknown = noRate && rows.some(needsRate);
   // 회계 엑셀은 결제한 때의 환율이 없는 예약을 지금 환율로 어림한다(accountingExport.ts).
@@ -268,10 +284,10 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
   }
 
   const kpis = [
-    { label: '총 매출', value: wonUnknown ? RATE_NEEDED : shown(bookingState, `${totalRev.toLocaleString()}원`), icon: DollarSign, color: 'text-blue-400', bg: 'bg-blue-400/10' },
+    { label: '총 매출', value: noneKnown && !totalRev ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : shown(bookingState, `${totalRev.toLocaleString()}원`), icon: DollarSign, color: 'text-blue-400', bg: 'bg-blue-400/10' },
     { label: '총 비용', value: shown(allState, `${totalCost.toLocaleString()}원`), icon: Receipt, color: 'text-orange-400', bg: 'bg-orange-400/10' },
-    { label: '순이익', value: wonUnknown ? RATE_NEEDED : shown(allState, `${totalProfit.toLocaleString()}원`), icon: totalProfit >= 0 ? TrendingUp : TrendingDown, color: totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400', bg: totalProfit >= 0 ? 'bg-emerald-400/10' : 'bg-red-400/10' },
-    { label: '평균 마진율', value: wonUnknown ? RATE_NEEDED : shown(allState, `${avgMargin}%`), icon: TrendingUp, color: 'text-purple-400', bg: 'bg-purple-400/10' },
+    { label: `순이익${leftWord}`, value: noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : shown(allState, `${totalProfit.toLocaleString()}원`), icon: totalProfit >= 0 ? TrendingUp : TrendingDown, color: totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400', bg: totalProfit >= 0 ? 'bg-emerald-400/10' : 'bg-red-400/10' },
+    { label: `평균 마진율${leftWord}`, value: noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : shown(allState, `${avgMargin}%`), icon: TrendingUp, color: 'text-purple-400', bg: 'bg-purple-400/10' },
   ];
 
   const exportButton = (
@@ -317,7 +333,7 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
     return (
       <ShortProfit month={month} onMonth={(step) => setMonth(shiftMonth(month, step))} loading={loading} rows={enriched} bookingState={bookingState} costState={costState} allState={allState}
         problem={error ? `예약을 못 읽었어요. 없다는 뜻이 아니에요. ${error}` : costState === 'failed' ? '비용을 못 읽었어요. 확인할 때까지 비용과 순이익, 회계 엑셀을 잠가 둬요.' : null} onRetry={retry}
-        totals={{ revenue: totalRev, cost: totalCost, profit: totalProfit, margin: avgMargin }} rate={exchangeRate} rateWord={noRate ? (rateAsked ? '환율을 못 받았어요' : '환율 확인 중') : `1달러 ${exchangeRate.toLocaleString('ko-KR')}원${rateSource ? ` (${rateDay ? `${rateDay}에 ` : ''}받음)` : ''}`}
+        unknownNote={unknownNote} noneKnown={noneKnown} leftWord={leftWord} totals={{ revenue: totalRev, cost: totalCost, profit: totalProfit, margin: avgMargin }} rate={exchangeRate} rateWord={noRate ? (rateAsked ? '환율을 못 받았어요' : '환율 확인 중') : `1달러 ${exchangeRate.toLocaleString('ko-KR')}원${rateSource ? ` (${rateDay ? `${rateDay}에 ` : ''}받음)` : ''}`}
         wonUnknown={wonUnknown} askRate={noRate && rateAsked && (wonUnknown || exportLocked)} onRate={(rate) => { setExchangeRate(rate); setRateSource(null); }} exportButton={exportButton}
         editing={{ saved: (id) => costs.get(id) || EMPTY_COST, id: costState === 'live' ? editingId : null, draft: editDraft, saving, start: startEdit, change: editCell, save: saveCosts, stop: () => setEditingId(null) }} />
     );
@@ -332,6 +348,7 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
         <LoadFailed title="비용을 읽지 못했습니다." detail="비용과 순이익, 회계 엑셀은 비용을 확인할 때까지 잠가 둡니다." onRetry={retry} />
       )}
       <StaleNote state={error || costState === 'failed' ? 'failed' : bookingState} hasOld={!loading} />
+      {unknownNote && <p role="status" className="text-[13px] leading-5 text-amber-200">{unknownNote}</p>}
 
       <div className="flex flex-wrap items-center gap-3">
         {/* Month nav */}
@@ -428,8 +445,8 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
                         {row.closed && <div className="text-xs text-amber-300">취소·환불: 매출 0원, 적어 둔 비용만</div>}
                       </div>
                     </td>
-                    <td data-label="매출(달러)" className="p-3 text-right text-gray-300">${row.tourPriceUSD.toFixed(0)}</td>
-                    <td data-label="매출(원)" className="p-3 text-right text-blue-400 font-medium">{noRate && needsRate(row) ? RATE_NEEDED : row.revenueKRW.toLocaleString()}</td>
+                    <td data-label="매출(달러)" className="p-3 text-right text-gray-300">{paidUnknown(row) ? AMOUNT_UNKNOWN : row.wonOnly ? '-' : `$${row.tourPriceUSD.toFixed(0)}`}</td>
+                    <td data-label="매출(원)" className="p-3 text-right text-blue-400 font-medium">{paidUnknown(row) ? AMOUNT_UNKNOWN : noRate && needsRate(row) ? RATE_NEEDED : row.revenueKRW.toLocaleString()}</td>
                     <td data-label="추가 요금" className="p-3 text-right text-orange-300">
                       {isEditing ? (
                         <input type="number" {...cell('overtimeKRW')} className="w-20 bg-[#111318] border border-white/15 rounded px-1 py-0.5 text-xs text-right" />
@@ -458,10 +475,10 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
                       ) : shown(costState, (row.mealCost + row.otherCost) > 0 ? `-${(row.mealCost + row.otherCost).toLocaleString()}` : '-')}
                     </td>
                     <td data-label="순이익" className={`p-3 text-right font-bold ${row.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                      {noRate && needsRate(row) ? RATE_NEEDED : shown(costState, `${row.netProfit >= 0 ? '+' : ''}${row.netProfit.toLocaleString()}`)}
+                      {paidUnknown(row) ? AMOUNT_UNKNOWN : noRate && needsRate(row) ? RATE_NEEDED : shown(costState, `${row.netProfit >= 0 ? '+' : ''}${row.netProfit.toLocaleString()}`)}
                     </td>
                     <td data-label="마진" className={`p-3 text-right font-medium text-xs ${row.margin >= 40 ? 'text-emerald-400' : row.margin >= 20 ? 'text-yellow-400' : 'text-red-400'}`}>
-                      {noRate && needsRate(row) ? RATE_NEEDED : shown(costState, `${row.margin}%`)}
+                      {paidUnknown(row) ? AMOUNT_UNKNOWN : noRate && needsRate(row) ? RATE_NEEDED : shown(costState, `${row.margin}%`)}
                     </td>
                     <td className="p-3 max-md:block max-md:px-0 max-md:pb-0 max-md:pt-2">
                       {isEditing ? (
@@ -493,15 +510,15 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
             <tfoot>
               <tr className="bg-[#181b22] border-t border-white/15">
                 <td colSpan={3} className="p-3 text-xs text-gray-400 font-bold">합계</td>
-                <td data-label="매출(원)" className="p-3 text-right text-blue-400 font-bold">{wonUnknown ? RATE_NEEDED : enriched.reduce((s, r) => s + r.revenueKRW, 0).toLocaleString()}</td>
+                <td data-label="매출(원)" className="p-3 text-right text-blue-400 font-bold">{noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : enriched.reduce((s, r) => s + r.revenueKRW, 0).toLocaleString()}</td>
                 <td data-label="추가 요금" className="p-3 text-right text-orange-300 font-bold">{shown(costState, `+${enriched.reduce((s, r) => s + r.overtimeKRW, 0).toLocaleString()}`)}</td>
                 <td data-label="기사비" className="p-3 text-right text-red-300 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.driverFee, 0).toLocaleString()}`)}</td>
                 <td data-label="유류·톨·주차" className="p-3 text-right text-red-300/70 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.fuelCost + r.tollCost + r.parkingCost, 0).toLocaleString()}`)}</td>
                 <td data-label="식비·기타" className="p-3 text-right text-red-300/50 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.mealCost + r.otherCost, 0).toLocaleString()}`)}</td>
                 <td data-label="순이익" className={`p-3 text-right font-bold text-lg ${totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {wonUnknown ? RATE_NEEDED : shown(costState, `${totalProfit >= 0 ? '+' : ''}${totalProfit.toLocaleString()}`)}
+                  {noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : shown(costState, `${totalProfit >= 0 ? '+' : ''}${totalProfit.toLocaleString()}`)}
                 </td>
-                <td data-label="마진" className="p-3 text-right text-purple-400 font-bold">{wonUnknown ? RATE_NEEDED : shown(costState, `${avgMargin}%`)}</td>
+                <td data-label="마진" className="p-3 text-right text-purple-400 font-bold">{noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : shown(costState, `${avgMargin}%`)}</td>
                 <td className="p-3 max-md:hidden"></td>
               </tr>
             </tfoot>

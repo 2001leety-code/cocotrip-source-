@@ -11,6 +11,7 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ShortReconciliation } from '@/components/short/ShortReconciliation';
 import { ShortWarn } from '@/components/short/ShortParts';
 import { useShortView } from '@/lib/shortView';
+import { wonFirst } from '@/lib/booksRate';
 
 /** 서버 판정(api/_shared/booking-notification-state.js) — 후보는 이 둘뿐. */
 type CandidateState = 'failed' | 'unknown';
@@ -102,7 +103,7 @@ function CandidateCard({ b, locked, onReplay }: { b: SuspectBooking; locked: boo
     <li className="space-y-2 px-5 py-4 text-[13px] leading-5 text-slate-300 [word-break:keep-all]" title={b.lastFailureReason || undefined}>
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 text-[15px] font-bold text-white">{b.productLabel}</p>
-        <p className="shrink-0 text-[15px] font-bold text-emerald-300">{b.amountKRW == null ? '금액 기록 없음' : `₩${b.amountKRW.toLocaleString('ko-KR')}`}</p>
+        <p className="shrink-0 text-[15px] font-bold text-emerald-300">{wonFirst(b)}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {b.state === 'unknown'
@@ -451,7 +452,7 @@ export default function AdminReconciliation() {
                     <span className="text-xs font-mono text-slate-300">{b.bookingRef || b.bookingId.slice(0, 12)}</span>
                     <span>{b.productLabel}</span>
                     <span className="text-xs text-slate-300">{b.tourDate || '-'}</span>
-                    <span className="font-bold text-emerald-300">₩{(b.amountKRW || 0).toLocaleString('ko-KR')}</span>
+                    <span className="font-bold text-emerald-300">{wonFirst(b)}</span>
                   </li>
                 ))}
               </ul>

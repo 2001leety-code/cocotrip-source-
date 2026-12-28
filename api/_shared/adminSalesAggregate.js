@@ -19,6 +19,7 @@
  */
 import { isAdminBypassBooking } from './admin-bypass-detector.js';
 import { productDisplayLabel } from './pricing.js';
+import { addBooking, recordedUSD } from './booking-amount.js';
 
 // KST 자정 오프셋. KST 달력일(UTC 필드로 표현) → 실 UTC epoch 경계 = Date.UTC(Y,M,D,...) − 9h.
 // (morningBriefingAggregate.js 의 kstYesterdayWindow 와 동일 SSOT 로직 — off-by-9h trap 회피.)
@@ -100,14 +101,12 @@ export function aggregateAdminSales(rawAll, { now, days }) {
   };
 
   const sumBucket = (rows) => {
-    let usd = 0, count = 0;
+    const bucket = { usd: 0, count: 0 };
     for (const b of rows) {
       if (b.status === 'CANCELED') continue;  // 취소 제외
-      const a = parseFloat(b.amountUSD || '0') || 0;
-      usd += a;
-      count++;
+      addBooking(bucket, b);
     }
-    return { usd: Math.round(usd * 100) / 100, count };
+    return { ...bucket, usd: Math.round(bucket.usd * 100) / 100 };
   };
 
   const kpi = {
@@ -128,10 +127,7 @@ export function aggregateAdminSales(rawAll, { now, days }) {
     if (!b._createdAtMs) continue;
     const key = isoKstDay(b._createdAtMs);  // 실 UTC epoch → KST 달력일 (KST 00:00~09:00 도 오늘로)
     const entry = dailyMap.get(key);
-    if (entry) {
-      entry.usd += parseFloat(b.amountUSD || '0') || 0;
-      entry.count++;
-    }
+    if (entry) addBooking(entry, b);
   }
   const daily = Array.from(dailyMap.values())
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -144,8 +140,7 @@ export function aggregateAdminSales(rawAll, { now, days }) {
     if (!inWindow(b, monthStartMs)) continue;
     const cat = classifyProduct(b.productType);
     if (!byProductMap[cat]) byProductMap[cat] = { usd: 0, count: 0 };
-    byProductMap[cat].usd += parseFloat(b.amountUSD || '0') || 0;
-    byProductMap[cat].count++;
+    addBooking(byProductMap[cat], b);
   }
   for (const k of Object.keys(byProductMap)) {
     byProductMap[k].usd = Math.round(byProductMap[k].usd * 100) / 100;
@@ -162,7 +157,8 @@ export function aggregateAdminSales(rawAll, { now, days }) {
       productType: b.productType || '',
       productLabel: b.productType ? productDisplayLabel(b.productType) : '',
       paxCount: b.paxCount || 0,
-      amountUSD: parseFloat(b.amountUSD || '0') || 0,
+      amountUSD: recordedUSD(b), // null = 금액을 모른다
+      amountKRW: Number(b.amountKRW) > 0 ? Number(b.amountKRW) : null,
       status: b.status || 'UNKNOWN',
       customerEmail: b.userEmail || b.payerEmail || '',
       createdAt: b._createdAtMs ? new Date(b._createdAtMs).toISOString() : null,
