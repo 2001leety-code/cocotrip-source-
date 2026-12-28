@@ -99,7 +99,7 @@ describe('남이섬 투어: 보이는 값 = 청구하는 값 = ₩405,000 / US$3
 });
 
 describe('다른 상품은 그대로', () => {
-  it('다른 투어 11개', () => {
+  it('다른 투어 12개', () => {
     const before: Record<string, [number, number, string | null]> = {
       'tour-seoul-city': [350_000, 259, 'charter_seoul_city'],
       'tour-seoul-night': [79_650, 59, 'tour_seoul_night'], // 2026-12-24 운영자가 정한 값
@@ -113,6 +113,7 @@ describe('다른 상품은 그대로', () => {
       'tour-gyeongju-busan': [486_000, 360, 'charter_gyeongju_busan'],
       'tour-suwon-folk-village': [405_000, 300, 'charter_suwon'], // 2026-12-24 운영자가 정한 값
       'tour-winter-snow': [416_000, 308, 'charter_winter_snow'],
+      'tour-majang-lake': [343_200, 254, 'charter_majang'], // 2026-12-28 운영자가 정한 값
     };
     expect(TOURS.map((tour) => tour.id).sort()).toEqual([...Object.keys(before), nami.id].sort());
     for (const [id, [krw, usd, product]] of Object.entries(before)) {
