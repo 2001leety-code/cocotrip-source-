@@ -201,7 +201,7 @@ const STR = {
     cancelFeeTitle: '⚠ 취소 수수료 100%', cancelFeeDesc: '사용일 24시간 전 이후 — 환불 불가',
     trust1: '단일요금, 모든 서비스 투명하게', trust1Sub: '팁·통행료 포함',
     trust2: '항공편 지연 시 무료 대기', trust2Sub: '도착 후 약 90분간 무료 대기',
-    trust3: '영어·한국어 가능 기사 · 평일 지원', trust3Sub: '노쇼·지각 시 보상 보장',
+    trust3: '영어·한국어 가능 기사 · 평일 지원', trust3Sub: '기사 문제는 저희가 바로 확인',
   },
   en: {
     freeCancel24h: '✓ Free cancellation until 24h before use',
@@ -244,7 +244,7 @@ const STR = {
     cancelFeeTitle: '⚠ 100% cancellation fee', cancelFeeDesc: 'Within 24h of use — non-refundable',
     trust1: 'One transparent price', trust1Sub: 'Tips & tolls included',
     trust2: 'Free waiting for flight delays', trust2Sub: 'Up to ~90 minutes free waiting after arrival',
-    trust3: 'English/Korean-speaking drivers · Weekday support', trust3Sub: 'Compensation guaranteed for no-show or lateness',
+    trust3: 'English/Korean-speaking drivers · Weekday support', trust3Sub: 'We look into any driver problem right away',
   },
   ja: {
     freeCancel24h: '✓ ご利用日の24時間前まで無料キャンセル',
@@ -287,7 +287,7 @@ const STR = {
     cancelFeeTitle: '⚠ キャンセル料100%', cancelFeeDesc: 'ご利用24時間前以降 — 返金不可',
     trust1: '単一料金・すべて透明', trust1Sub: 'チップ・通行料込み',
     trust2: 'フライト遅延時は無料待機', trust2Sub: '到着後約90分間無料待機',
-    trust3: '英語・韓国語対応ドライバー・平日サポート', trust3Sub: 'ノーショー・遅刻時は補償保証',
+    trust3: '英語・韓国語対応ドライバー・平日サポート', trust3Sub: 'ドライバーの問題はすぐに当社が確認',
   },
   zh: {
     freeCancel24h: '✓ 使用日前24小时可免费取消',
@@ -330,7 +330,7 @@ const STR = {
     cancelFeeTitle: '⚠ 取消手续费100%', cancelFeeDesc: '使用前24小时内 — 不可退款',
     trust1: '一口价，全程透明', trust1Sub: '含小费·过路费',
     trust2: '航班延误免费等候', trust2Sub: '抵达后约90分钟免费等候',
-    trust3: '英语·韩语司机·工作日支持', trust3Sub: '爽约·迟到有补偿保障',
+    trust3: '英语·韩语司机·工作日支持', trust3Sub: '司机方面的问题，我们马上核实',
   },
 } satisfies Record<DialLang, unknown>;
 type FormStrings = (typeof STR)['ko'];
