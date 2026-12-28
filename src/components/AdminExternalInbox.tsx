@@ -369,14 +369,20 @@ function InboxContent({
     }, 0);
     return () => window.clearTimeout(timer);
   }, [listReady, openId]);
+  // 알림에서 고른 글은 지금 추려 둔 목록(메일만, 찾은 말)에 없어도 찾는다. 가려져 있으면 추린 것을 풀고 연다.
   const target = openId && openId !== "mail"
-    ? filteredMessages.find((item) => item.id === openId)
+    ? data?.messages.find((item) => item.id === openId)
     : undefined;
+  const targetHidden = Boolean(target) && !filteredMessages.some((item) => item.id === openId);
   useEffect(() => {
     if (!target || openedId.current === openId) return;
     const timer = window.setTimeout(() => {
       openedId.current = openId;
       if (selectedRef.current === openId || !discardOk()) return;
+      if (targetHidden) {
+        setChannelFilter("all");
+        setQuery("");
+      }
       void show(target);
       // The opened inquiry decides its page, so its row is drawn a moment later.
       window.setTimeout(

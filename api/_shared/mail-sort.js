@@ -294,10 +294,12 @@ function sortOne({ subject, text, labels, flags, address, now }) {
   if (machine && service) {
     const sorted = fromService(service, mail);
     // info@, help@ 은 사람이 쓰기도 한다. 뉴스레터 틀이 아니고 묻는 말이 있으면, Gmail 이 광고로 나눴어도 조용히 하지 않는다.
-    const asked = !robot && !listed && !BULK_SENDER.test(address) && sorted.ring !== 'now' && (service.shop || service.people ? INQUIRY : TRADE).test(full);
+    // opendata@ 은 활용 조사도 보내고 담당자가 문의도 보낸다. 조사·소식 제목일 때만 단체 발송으로 본다.
+    const massSender = BULK_SENDER.test(address) && !(/^opendata@/.test(address) && !NEWS.test(subject));
+    const asked = !robot && !listed && !massSender && sorted.ring !== 'now' && (service.shop || service.people ? INQUIRY : TRADE).test(full);
     // 기계 주소나 뉴스레터 틀로 온 것도, 손님이 쓴 것 같은 말이 있으면 조용히 하지 않는다.
     const quiet = sorted.ring !== 'now';
-    const guesty = quiet && (service.shop || service.people) && (ASKS.test(full) || LATE.test(full) || PERSON.test(full) || (service.people && !BULK_SENDER.test(address) && INQUIRY.test(full)));
+    const guesty = quiet && (service.shop || service.people) && (ASKS.test(full) || LATE.test(full) || PERSON.test(full) || (service.people && !massSender && INQUIRY.test(full)));
     if (quiet && service.forms && FORM_REPLY.test(subject)) return done('now', 'service', `${service.name} · 새 메일`, `${service.name}에서 온 메일`, '문의 양식에 새 답이 온 것일 수 있어요. 열어서 확인해 주세요.');
     return asked || guesty
       ? done('now', 'service', `${service.name} · 새 메일`, `${service.name}에서 온 메일`, '손님이나 담당자가 물은 글일 수 있어요. 열어서 확인해 주세요.') : sorted;
