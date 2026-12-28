@@ -8,6 +8,7 @@ import { BookingStatusTimeline } from '@/components/BookingStatusTimeline';
 import { useAuth } from '@/hooks/useAuth';
 import { needsEmailConnection, requestEmailConnection } from '@/lib/connectEmail';
 import { bookingPlace, bookingService, bookingVehicle } from '@/lib/bookingTravelLabel';
+import type { Language } from '@/i18n';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
 import { translations } from '@/i18n';
@@ -24,6 +25,8 @@ interface Booking {
   bookingRef: string;
   status: 'CONFIRMED' | 'CANCELED' | 'MODIFIED' | 'COMPLETED' | string;
   productType: string;
+  /** 손님이 동의한 다른 길의 이름(DMZ 투어에서 오두산이 쉬는 날). 옛 응답엔 없음. */
+  routeLabels?: Record<Language, string> | null;
   tourDate: string;
   /** 손님이 보는 픽업 시각(HH:MM KST, 없으면 ''). */
   displayPickupTime?: string;
@@ -69,6 +72,10 @@ interface Booking {
     luggage?: { small?: number; medium?: number; large?: number };
   };
 }
+
+/** 예약 이름 + 동의한 다른 길. */
+const bookingName = (b: Pick<Booking, 'productType' | 'routeLabels'>, language: Language) =>
+  [bookingService(b.productType, language, prettyProductLabel(b.productType, language)), b.routeLabels?.[language]].filter(Boolean).join(' · ');
 
 type BookingLoadResult = { bookings: Booking[]; error: string | null };
 
@@ -298,7 +305,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
                 <StatusBadge status={b.status} partial={b.refundPartial} pending={b.refundPending || b.seatPending} i18n={i18n} copy={translations[language].bookingManage} />
                 <span className="text-[11px] text-white/55 font-mono">{b.bookingRef}</span>
               </div>
-              <p className="text-white text-sm font-medium customer-booking-card-title">{bookingService(b.productType, language, prettyProductLabel(b.productType, language))}</p>
+              <p className="text-white text-sm font-medium customer-booking-card-title">{bookingName(b, language)}</p>
               <p className="text-white/50 text-xs mt-0.5 customer-booking-card-meta">
                 {[b.tourDate, bookingDisplayTime(b.displayPickupTime)].filter(Boolean).join(' ')} · {b.paxCount}{i18n.maxUnit} · {bookingVehicle(b.vehicleType, language)}
               </p>
@@ -530,7 +537,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           authorPhotoURL={user.photoURL || ''}
           targetType={reviewTarget.productType.startsWith('charter') ? 'charter' : 'tour'}
           targetId={reviewTarget.productType}
-          productLabel={`${bookingService(reviewTarget.productType, language, prettyProductLabel(reviewTarget.productType, language))} · ${reviewTarget.tourDate}`}
+          productLabel={`${bookingName(reviewTarget, language)} · ${reviewTarget.tourDate}`}
           onSuccess={() => {
             setReviewedBookingIds(prev => new Set(prev).add(reviewTarget.id));
           }}
@@ -760,7 +767,7 @@ function BookingDetailModal({
               labels={{ confirmed: i18n.statusConfirmed, completed: i18n.statusCompleted, canceled: i18n.statusCanceled }}
             />
           </div>}
-          <DetailRow label={fallback.service} value={bookingService(booking.productType, language, prettyProductLabel(booking.productType, language))} />
+          <DetailRow label={fallback.service} value={bookingName(booking, language)} />
           <DetailRow label={fallback.date} value={[booking.tourDate, bookingDisplayTime(booking.displayPickupTime)].filter(Boolean).join(' ') || '-'} />
           {/* 서울 나이트투어 = 손님 호텔 픽업이 아니라 집합 장소(src/lib/meetingPoint.ts). 호텔 칸이 비어도 보인다. */}
           {isMeetingPointProduct(booking.productType)

@@ -25,6 +25,7 @@ import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { canMoveSeat, orderSlotBindingState, seatDayRef, withConfirmedSeat } from './_shared/slot-capacity.js';
 import { seatlessTourRef, withTourSeats } from './_shared/tour-closure.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
+import { bookedSwap } from './_shared/closed-days.js';
 import { asGuestSees } from './_shared/refund-request.js';
 import { dispatchRefusal } from './_shared/dispatch-eligibility.js';
 
@@ -202,6 +203,8 @@ export default async function handler(req, res) {
         // 자리가 다 찬 시간에 들어온 결제 — 운영자가 받을지 정하기 전에는 "확정"이라고 하지 않는다.
         seatPending: data.status === 'CONFIRMED' && (data.seatUnconfirmed === true || data.checksPending === true),
         productType: data.productType,
+        // 오두산이 쉬는 날 손님이 동의한 다른 길의 이름(4개 언어). 없으면 null — 메일·바우처·예약 관리와 같은 기록.
+        routeLabels: bookedSwap(data)?.label || null,
         // 2026-12-14: 추정가 예약 정산 배지(MyBookingsTab) — 표식 또는 상품 코드, 취소된 예약은 정산할 운행이 없어 빼기.
         requiresReconciliation: bookingShowsReconciliation(data),
         tourDate,

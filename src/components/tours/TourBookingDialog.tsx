@@ -16,6 +16,9 @@ import { normalizeProfilePhone, isEmptyVal } from '@/lib/profilePrefill';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar as CalendarPicker } from '@/components/ui/calendar';
+import { ja as calendarJa } from 'react-day-picker/locale/ja';
+import { ko as calendarKo } from 'react-day-picker/locale/ko';
+import { zhCN as calendarZh } from 'react-day-picker/locale/zh-CN';
 import { Calendar, Users, Languages, Plus, Minus, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import pricingSpec from '@/data/pricing_spec.json';
 import { getTourProductType, getTourPriceKRW } from '@/data/tours';
@@ -223,6 +226,9 @@ const DRIVER_LANG_LABELS: Record<DriverLanguage, Record<Language, string>> = {
   zh: { ko: '중국어', en: 'Chinese',  ja: '中国語', zh: '中文' },
 };
 
+/** 달력의 달·요일 이름과 읽어 주는 말. 영어는 달력 기본값. */
+const CALENDAR_LOCALE = { ko: calendarKo, en: undefined, ja: calendarJa, zh: calendarZh };
+
 interface Props {
   tour: Tour;
   language: Language;
@@ -346,7 +352,8 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   useWizardPersistence(persistKey, persistValues, step);
 
   // Firestore tour_availability cache (월별). 비어있으면 mock fallback.
-  const [calendarMonth, setCalendarMonth] = useState<Date>(new Date());
+  // 기억해 둔 날짜가 있으면 그 달부터 — 달력도, 그 달의 마감 자료도.
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => dateFromIso(initialSnap?.date ?? '') ?? new Date());
   const [firestoreCache, setFirestoreCache] = useState<Map<string, AvailabilityEntry>>(new Map());
 
   useEffect(() => {
@@ -460,6 +467,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   const isShared = isSharedTour(tour);
   const [openNearDates, setOpenNearDates] = useState<string[]>([]);
   const [calendarOpened, setCalendarOpened] = useState(0);
+  const [calendarShown, setCalendarShown] = useState(false);
   const sharedTourClosed = (iso: string) => isSharedTourNearDate(productType, iso) && pax < (tour.minPax ?? 1) && !openNearDates.includes(iso);
   const sharedDateBlocked = sharedTourClosed(date);
   const availability = useMemo(() => {
@@ -474,7 +482,11 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   const swap = courseSwap(productType, date);
   const [swapAgreedDate, setSwapAgreedDate] = useState('');
   const swapAgreed = !!swap && swapAgreedDate === date;
+  // 창을 새로 열면 날짜와 단계는 기억하지만 동의는 (약관처럼) 기억하지 않는다. 동의 없이 결제·장바구니 단추를 보이지 않고 1단계 물음으로 돌려보낸다.
+  if (step === 2 && swap && !swapAgreed) setStep(1);
   const langKey = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
+  /** 손님이 지금 예약하는 것의 이름. 다른 길에 동의했으면 그 길까지. */
+  const bookedName = `${tour.title[language] || tour.title.en}${swap && swapAgreed ? ` · ${swap.label[langKey]}` : ''}`;
   const availabilityMsg = availability.reason ? REASON_LABELS[availability.reason][langKey] : '';
 
   // Step 1 → 2 gate: must have a date + availability before showing contact form.
@@ -664,7 +676,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             <p id={`${step1LabelId}-date`} className="flex items-center gap-1.5 text-[11px] text-white/55 uppercase tracking-wider mb-1.5">
               <Calendar className="w-3.5 h-3.5" />{labels.date}
             </p>
-            <Popover onOpenChange={(open) => { if (open) setCalendarOpened((n) => n + 1); }}>
+            <Popover open={calendarShown} onOpenChange={(open) => { setCalendarShown(open); if (open) setCalendarOpened((n) => n + 1); }}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
@@ -690,8 +702,15 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                 <CalendarPicker
                   mode="single"
                   selected={dateFromIso(date)}
-                  onSelect={(d) => { setDate(isoFromDate(d)); setSwapAgreedDate(''); if (d) trackDateSelect('tour'); }}
+                  onSelect={(d) => {
+                    // 고르면 닫는다(달력이 바로 아래 물음을 가린다). 고른 날을 다시 누르면 그대로 두고 닫는다.
+                    setCalendarShown(false);
+                    if (!d) return;
+                    setDate(isoFromDate(d)); setSwapAgreedDate(''); trackDateSelect('tour');
+                  }}
+                  month={calendarMonth}
                   onMonthChange={setCalendarMonth}
+                  locale={CALENDAR_LOCALE[langKey]}
                   disabled={(d) => {
                     const iso = isoFromDate(d);
                     // 마감(lib/bookingCutoff: 투어 8h · 전세차량 1h) 이내 날짜는 선택 불가 — 서버와 동일 판정.
@@ -910,7 +929,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
         {step === 2 && (
         <BookingInfoForm
           eyebrow={labels.step2Title}
-          title={tour.title[language] || tour.title.en}
+          title={bookedName}
           dateText={dateText}
           paxText={paxText}
           thumbnailUrl={tour.thumbnail}
@@ -1085,7 +1104,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                       // 🔴 슬롯 정원 — 4필드 전부이거나 전무(tourSlotBody). 백엔드가 이 값들로 잠근다.
                       ...cartSlotFields,
                     }}
-                    displayName={`${tour.title[language] || tour.title.en}${swap && swapAgreed ? ` · ${swap.label[langKey]}` : ''} (${date})`}
+                    displayName={`${bookedName} (${date})`}
                     thumbnailUrl={tour.thumbnail}
                     priceKRW={totalKRW}
                     priceUSD={expectedUSD}

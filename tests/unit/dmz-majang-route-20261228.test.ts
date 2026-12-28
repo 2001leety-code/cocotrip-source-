@@ -69,13 +69,14 @@ describe('오두산만 쉬는 날', () => {
     const { items } = await fetchRouteChecks(createFakeFirestore({
       'bookings/ASK': row, 'bookings/AGREED': { ...row, ...agreed(day) }, 'bookings/CANCELED': { ...row, status: 'CANCELED' },
       'bookings/PAST': { ...row, tourDate: '2026-12-21' }, 'bookings/SETTLED': { ...row, dispatchMemo: '길 확정: 마장호수' }, 'bookings/WAITING': { ...row, dispatchMemo: '마장호수 답변 기다리는 중, 길 확정 전' },
+      'bookings/WAITING2': { ...row, dispatchMemo: '길 확정: 답변 대기' }, 'bookings/SETTLED2': { ...row, dispatchMemo: '길 확정: 답변 대기\n길 확정: 마장호수' },
       'bookings/COMBO': { ...row, productType: 'combo_airport_dmz' }, 'bookings/OTHER': { ...row, productType: 'charter_seoul_city' },
     }));
     expect([...items].sort((a, b) => a.bookingRef.localeCompare(b.bookingRef))).toEqual([
-      { bookingRef: 'ASK', tourDate: day, kind: 'ask' }, { bookingRef: 'COMBO', tourDate: day, kind: 'closed' }, { bookingRef: 'WAITING', tourDate: day, kind: 'ask' },
+      { bookingRef: 'ASK', tourDate: day, kind: 'ask' }, { bookingRef: 'COMBO', tourDate: day, kind: 'closed' }, { bookingRef: 'WAITING', tourDate: day, kind: 'ask' }, { bookingRef: 'WAITING2', tourDate: day, kind: 'ask' },
     ]);
     const [group] = groupOperatorTodo({ routeChecks: items });
-    expect(group).toMatchObject({ key: 'routeChecks', count: 3 });
+    expect(group).toMatchObject({ key: 'routeChecks', count: 4 });
     expect(group.lines.find((l: string) => l.startsWith('COMBO'))).not.toMatch(/마장호수로 가도/);
     expect(group.lines.find((l: string) => l.startsWith('ASK'))).toContain('마장호수로 가도 되는지');
   });

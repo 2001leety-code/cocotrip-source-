@@ -348,8 +348,8 @@ async function fetchOverdueCharterInquiries(db) {
 // ── (h) 투어나 들르는 곳이 쉬는 날의 예약 ──────────
 const ROUTE_PAGE_SIZE = 200;
 const ROUTE_MAX_PAGES = 20;
-/** 운영자가 손님과 정한 뒤 배차 메모에 적는 말. "답변 기다리는 중" 같은 메모로는 빠지지 않는다. */
-const ROUTE_SETTLED = /길\s*확정\s*[:：]\s*\S/;
+/** 운영자가 손님과 정한 뒤 배차 메모에 적는 말. "답변 기다리는 중"이나 "길 확정: 답변 대기" 같은 메모로는 빠지지 않는다. */
+const ROUTE_SETTLED = /길\s*확정\s*[:：]\s*(?!\s|.*(?:대기|기다|미정|아직|확인\s*중))\S/;
 const ROUTE_ASK = {
   ask: '오두산이 쉬는 날. 손님께 마장호수로 가도 되는지 여쭤 주세요',
   closed: '투어가 쉬는 날. 손님과 다른 날이나 다른 코스를 정해 주세요',
