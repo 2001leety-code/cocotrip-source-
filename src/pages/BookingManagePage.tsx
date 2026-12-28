@@ -362,6 +362,7 @@ export default function BookingManagePage() {
           bookingID={booking.bookingID}
           bookingRef={booking.bookingRef}
           currentDate={booking.tourDate}
+          productType={booking.productType}
           tourTime={bookingDisplayTime(booking.displayPickupTime, booking.tourTime)}
           language={language}
           auth={{ kind: 'guest', manageToken }}

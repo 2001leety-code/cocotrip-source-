@@ -41,7 +41,7 @@ const BRAND_GOLD = '#C4956A';
  * Build the voucher HTML. Booking fields are escaped (PR #421 helper)
  * because this is real user input rendered into Chromium → PDF.
  */
-function buildVoucherHtml(booking, qrDataUrl) {
+export function buildVoucherHtml(booking, qrDataUrl) {
   // 2026-12-13 (총괄): 차·기사가 없는 상품(AI 플래너, 메일과 같은 판정)은 픽업·시각·하차·차량 줄과
   // 기사·픽업 안내(기사 연락·10분 전 준비·호텔 로비 이름표)를 뺀다. 다른 상품의 바우처는 글자 하나 안 바뀐다.
   const noRide = isNoRideBooking(booking);

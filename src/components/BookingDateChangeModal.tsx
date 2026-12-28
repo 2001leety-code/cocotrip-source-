@@ -18,6 +18,8 @@ import { sharedTourRejectText } from '@/lib/sharedTour';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
+import { courseSwap } from '../../api/_shared/closed-days.js';
+import { CourseSwapCard } from '@/components/tours/CourseSwapCard';
 import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/cream-booking-manage.css';
 
@@ -38,6 +40,8 @@ interface Props {
   bookingID: string;
   bookingRef: string;
   currentDate: string;
+  /** 새 날짜에 코스 한 곳이 쉬면 다른 길을 묻는다(closed-days.js courseSwap). */
+  productType?: string;
   tourTime?: string;
   language: Language;
   auth: DateChangeAuth;
@@ -76,7 +80,7 @@ function errorText(copy: Copy, code: string): string {
 }
 
 export function BookingDateChangeModal({
-  bookingID, bookingRef, currentDate, tourTime, language, auth, onClose, onSaved, onReload, closed = false, returnFocusTo,
+  bookingID, bookingRef, currentDate, productType, tourTime, language, auth, onClose, onSaved, onReload, closed = false, returnFocusTo,
 }: Props) {
   const copy = translations[language].bookingDateChange;
   const [date, setDate] = useState('');
@@ -89,11 +93,13 @@ export function BookingDateChangeModal({
   const [tooSoonAt, setTooSoonAt] = useState('');
   const min = kstDatePlusDays(1);
   const max = kstDatePlusDays(365);
-  const unchanged = !date || date === currentDate;
+  const swap = date === currentDate ? null : courseSwap(productType, date);
+  const [swapAgreed, setSwapAgreed] = useState(false); // 날짜를 바꾸면 다시 묻는다
+  const unchanged = !date || date === currentDate || (!!swap && !swapAgreed);
 
   function post(): Promise<Response> {
     // language = 지금 화면 언어(손님이 읽는 언어) — 서버가 변경 확인 메일 언어로 쓴다.
-    const body = { bookingID, changes: { tourDate: date }, fromDate: currentDate, requestId, language, ...(newStart ? { acceptStartTime: newStart } : {}) };
+    const body = { bookingID, changes: { tourDate: date }, fromDate: currentDate, requestId, language, ...(newStart ? { acceptStartTime: newStart } : {}), ...(swap && swapAgreed ? { courseSwap: swap.id } : {}) };
     if (auth.kind === 'member') {
       return authFetch('/api/modifyBooking', {
         method: 'POST',
@@ -187,10 +193,14 @@ export function BookingDateChangeModal({
               min={min}
               max={max}
               disabled={submitting} // 답이 오기 전에 날짜를 바꾸면 앞 날짜의 답(안내·확인 시각)이 새 날짜에 붙는다
-              onChange={(e) => { setDate(e.target.value); setErrorCode(''); setNewStart(''); setTooSoonAt(''); }}
+              onChange={(e) => { setDate(e.target.value); setErrorCode(''); setNewStart(''); setTooSoonAt(''); setSwapAgreed(false); }}
               className="w-full px-3 py-2 rounded-lg border border-white/10 bg-white/[0.03] text-white/85 text-sm outline-none focus:border-[#B668FC]/50 disabled:opacity-40"
             />
           </label>
+          {swap && !closed && (
+            <CourseSwapCard swap={swap} language={language} agreed={swapAgreed} labelId={`swap-${requestId}`} disabled={submitting}
+              onYes={() => setSwapAgreed(true)} onNo={() => { setSwapAgreed(false); setDate(''); setErrorCode(''); setNewStart(''); setTooSoonAt(''); }} />
+          )}
           {date && date === currentDate && <p className="text-amber-300 text-xs">{copy.bdcSameDate}</p>}
           <ul className="list-disc pl-5 text-white/60 text-xs space-y-1">
             {/* 출발 시각이 달라진다고 알리는 동안엔 "시간대 그대로" 줄을 함께 보이지 않는다 */}

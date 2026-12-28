@@ -48,6 +48,8 @@ export interface CartItemBooking {
   pickupTime?: string;
   vehicleType?: string;
   memo?: string;
+  /** 오두산이 쉬는 날 다른 길에 동의했을 때 그 길의 id (api/_shared/closed-days.js courseSwap). */
+  courseSwap?: string;
   // 🔴 2026-07-18 차터 옵션 청구 — backend resolve-line-item(charter-extras)이 spec 재계산 가산 키.
   options?: { licensedGuide?: boolean; airportPicket?: boolean; childSeat?: boolean; night?: boolean };
   /** 2026-12-16 공항(airport_·ICN)만 — 고른 짐 개수(0 포함)와 T1/T2. 가격 키 아님. cartAirportDetails 로만 만든다. */
