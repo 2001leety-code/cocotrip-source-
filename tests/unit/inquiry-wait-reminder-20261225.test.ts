@@ -382,6 +382,10 @@ describe('손님 문의가 아닌 것', () => {
   it.each([{ autoSubmitted: true }, { listHeader: true }, { noReply: true }, { recipient: 'cocotripkr@gmail.com' }, { recipient: 'help@cocotripkr.com' }])('자동·뉴스레터·우리 메일 %j', async (gmailReply) => {
     w.mail('m1', NOON, { gmailReply }); await w.at(NOON + 20 * MIN); expect(w.send).not.toHaveBeenCalled(); expect(w.gmail).not.toHaveBeenCalled();
   });
+  it('나눌 때 손님 메일이 아니라고 한 메일은 기다리는 문의로 세지 않고, 손님 메일이나 나눈 기록이 없는 메일은 센다', async () => {
+    w.mail('m1', NOON, { mailSort: { version: 1, ring: 'now', group: 'service', line: '가짜 서비스' } }); await w.at(NOON + 20 * MIN); expect(w.send).not.toHaveBeenCalled();
+    w.mail('m2', NOON, { mailSort: { version: 1, ring: 'now', group: 'guest' } }, 'thread2'); await w.at(NOON + 21 * MIN); expect(w.send).toHaveBeenCalledTimes(1);
+  });
   it.each(['SPAM', 'TRASH', 'CATEGORY_PROMOTIONS', 'CATEGORY_UPDATES', 'SENT'])('Gmail 이 %s 로 나눈 메일', async (label) => {
     w.mail('m1', NOON); w.threads.get('thread1')![0].labelIds.push(label); await w.at(NOON + 20 * MIN); expect(w.send).not.toHaveBeenCalled();
   });
