@@ -10,13 +10,14 @@ import App from './App.tsx'
 import { initGA } from './lib/analytics'
 import { bootPostHog } from './lib/posthog'
 import { hasAnalyticsConsent, onConsentChange } from './lib/consent'
-import { initSentry } from './lib/sentry'
+import { captureException, initSentry } from './lib/sentry'
 import { captureStayCodeFromUrl } from './lib/stayCode'
 import { clearExpiredWizardSnapshots } from './hooks/useWizardPersistence'
 import { startPrerenderReadySignal } from './lib/prerenderReady.mjs'
 import { exposeBuildIdentifier, exposeNavigationDiagnostic } from './lib/buildIdentity'
 import { whenFullCssLoaded, whenPageCodeLoaded } from './lib/fullCssReady'
 import { loadPage } from './lib/firstPage'
+import { keepStaticPage } from './lib/keepStaticPage'
 import { HOME_V3 } from './lib/homeV3Flag'
 
 // 공개 커밋 식별자만 노출한다. 고객 데이터·비밀값은 포함하지 않고 화면에도 표시하지 않는다.
@@ -125,7 +126,13 @@ function RevealRoot() {
 const opened = location.pathname;
 const admin = opened.startsWith('/admin');
 if (admin) loadPage(opened)?.catch(() => {});
-void Promise.all([whenFullCssLoaded(), HOME_V3 && !admin && whenPageCodeLoaded(() => loadPage(opened))]).then(() => {
+void Promise.all([whenFullCssLoaded(), HOME_V3 && !admin && whenPageCodeLoaded(() => loadPage(opened))]).then(([, pageCodeFailed]) => {
+  // 이 쪽의 코드를 못 받았다(새 배포로 옛 파일이 사라졌거나, 구글이 파일 하나를 건너뜀). 그대로 그리면 다 나와 있던
+  // 굽기 화면이 어느 주소에서나 똑같은 오류 화면으로 바뀌고, 구글은 그것을 색인한다. 굽기 화면을 남긴다.
+  if (pageCodeFailed && keepStaticPage()) {
+    captureException(new Error(`Page code did not load: ${opened}`), { staticPageKept: true });
+    return;
+  }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <RevealRoot />

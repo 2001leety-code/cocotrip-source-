@@ -193,6 +193,7 @@ describe('approved Brain guide atomic projection', () => {
     expect(index.map((item: { slug: string }) => item.slug)).toContain(doc.slug);
     expect(JSON.stringify(index)).not.toContain('queueId');
     expect(afterFirst.sitemap.match(/seoul-rainy-day-guide-2026/g)).toHaveLength(1);
+    expect(afterFirst.sitemap).toContain(`<loc>https://cocotripkr.com/guide/${doc.slug}</loc><lastmod>${doc.updated}</lastmod>`);
 
     expect(applyBrainGuideProjection({ root, manifest: manifest() })).toEqual({
       status: 'unchanged',

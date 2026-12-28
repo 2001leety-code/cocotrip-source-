@@ -72,10 +72,12 @@ describe('가이드 대표 원문 메타 배선', () => {
   });
 
   it('sitemap과 본문 loader가 있는 상세는 로딩부터 ready까지 self-canonical + index를 유지한다', async () => {
-    const canonical = 'https://cocotripkr.com/guide/best-seoul-street-food-markets-2026';
+    // 다른 시험이 아직 안 받은 글이어야 "불러오는 중"부터 본다(받아 둔 글은 바로 ready 다).
+    routeParams.slug = 'seoul-cafe-guide-2026-best';
+    const canonical = 'https://cocotripkr.com/guide/seoul-cafe-guide-2026-best';
     render(<GuideDetailPage />);
     expect(usePageMetaMock.mock.calls[0][0]).toEqual(expect.objectContaining({
-      title: 'Seoul Night Markets & Street Food 2026: Gwangjang, Myeongdong, Mangwon',
+      title: 'Seoul Cafe Guide 2026: Best Neighborhoods & What to Know',
       ogUrl: canonical,
       contentSha256: undefined,
       robots: 'index, follow',

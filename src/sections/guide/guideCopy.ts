@@ -94,6 +94,8 @@ export interface GuideCopy {
     topics: string;
     /** 다른 글로 잇는 섹션의 이름표. 관계를 주장하는 문장이 아니라 제목 한 줄이다. */
     related: string;
+    /** Heading over our tours on the same subject. */
+    tours: string;
     error: { title: string; body: string; retry: string };
     notFound: { title: string; body: string; cta: string };
   };
@@ -126,6 +128,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
       loading: 'Loading this guide',
       topics: 'Topics',
       related: 'Related guides',
+      tours: 'Tours that go with this guide',
       error: {
         title: 'This guide did not load',
         body: 'Check your connection and try again.',
@@ -164,6 +167,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
       loading: '가이드를 불러오는 중',
       topics: '주제',
       related: '관련 가이드',
+      tours: '이 글과 어울리는 투어',
       error: {
         title: '가이드를 불러오지 못했어요',
         body: '연결 상태를 확인한 뒤 다시 시도해 주세요.',
@@ -202,6 +206,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
       loading: 'ガイドを読み込んでいます',
       topics: 'トピック',
       related: '関連ガイド',
+      tours: 'この記事とあわせて楽しめるツアー',
       error: {
         title: 'ガイドを読み込めませんでした',
         body: '接続を確認して、もう一度お試しください。',
@@ -240,6 +245,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
       loading: '正在载入指南',
       topics: '主题',
       related: '相关指南',
+      tours: '适合搭配本指南的行程',
       error: {
         title: '未能载入该指南',
         body: '请检查网络连接后重试。',
