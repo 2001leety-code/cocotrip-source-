@@ -161,12 +161,13 @@ describe('기사님께 가는 글', () => {
     }
   });
   it('오두산이 쉬는 날의 DMZ 투어는 마장호수 길로 알리고, 날짜를 옮기면 길도 바뀐다', () => {
-    const dmz = { productType: 'charter_dmz', memo: 'Tour: DMZ & Paju Day Tour | 2 pax' };
+    const agreed = { courseSwapAgreed: { id: 'majang', date: '2027-01-04' } }; // 손님이 1월 4일에 동의한 기록
+    const dmz = { ...agreed, productType: 'charter_dmz', memo: 'Tour: DMZ & Paju Day Tour | 2 pax' };
     expect(ids({ ...dmz, tourDate: '2027-01-04' })).toEqual(['imjingak', 'peace-gondola', 'paju-outlet', 'majang-lake']);
     expect(stopNoteMessages(bookingStops({ ...dmz, tourDate: '2027-01-04' }), 'ORD1', '2027-01-04').join()).toMatch(/마장호수 출렁다리<\/b>/);
     for (const tourDate of ['2027-01-05', '2027-03-03']) expect(ids({ ...dmz, tourDate })).toContain('odusan-observatory');
     // 공항 콤보는 다른 길을 묻지 않는다
-    expect(ids({ productType: 'combo_airport_dmz', tourDate: '2027-01-04' })).toContain('odusan-observatory');
+    expect(ids({ productType: 'combo_airport_dmz', tourDate: '2027-01-04', ...agreed })).toContain('odusan-observatory');
   });
   it('자동, 수동 배차가 같은 글을 보낸다', async () => {
     seed(city);

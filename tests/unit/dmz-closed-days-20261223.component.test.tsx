@@ -17,10 +17,10 @@ import type { WizardState } from '../../src/components/charter/types';
 
 void React;
 
-const state = vi.hoisted(() => ({ snapshots: 0 }));
+const state = vi.hoisted(() => ({ snapshots: 0, saved: {} as Record<string, unknown> }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
   initAdminDb: () => ({ collection: () => ({ doc: () => ({
-    set: async () => { state.snapshots += 1; },
+    set: async (data: Record<string, unknown>) => { state.snapshots += 1; state.saved = data; },
     get: async () => ({ exists: false, data: () => ({}) }),
   }) }) }),
 }));
@@ -111,7 +111,17 @@ describe('오두산만 쉬는 날은 다른 길을 묻는다 (2026-12-28)', () =
       expect((await post(createPaypalOrder, order('2027-01-04', over))).body.code).toBe('DATE_CLOSED');
     }
     expect((await post(createPaypalOrder, order('', { bookingDate: '2027-01-04' }))).body.code).toBe('DATE_CLOSED');
-    expect((await post(createPaypalOrder, order('2027-01-04', { courseSwap: 'majang' }))).body.code).not.toBe('DATE_CLOSED');
+    // 동의한 날짜와 길을 주문에 남긴다. 예약과 안내는 이 기록만 따른다. 물을 일이 없는 날은 보내도 안 남긴다.
+    expect((await post(createPaypalOrder, order('2027-01-04', { courseSwap: 'majang' }))).status).toBe(200);
+    expect(state.saved.courseSwapAgreed).toEqual({ id: 'majang', date: '2027-01-04' });
+    expect((await post(createPaypalOrder, order('2027-01-05', { courseSwap: 'majang' }))).status).toBe(200);
+    expect(state.saved).not.toHaveProperty('courseSwapAgreed');
+  });
+  it('공항+DMZ 묶음의 안내는 다른 길을 권하지 않고, 월요일에 쉰다고 말한다', () => {
+    const combo = closedDayNote('combo_airport_dmz')!;
+    for (const text of Object.values(combo)) expect(text).not.toMatch(/마장|Majang|馬場|马场/);
+    expect(combo.en).toContain('does not run on Mondays or the day after a Monday holiday');
+    expect(closedDayNote('charter_dmz')!.en).toContain('we offer Majang Lake instead');
   });
 });
 

@@ -52,7 +52,7 @@ const MOOD_SERVICE_LABEL = { vehicle: '차량', airport: '공항', manager: '매
 const NOT_RUNNING = new Set(['CANCELED', 'CANCELLED', 'REFUNDED']);
 const TODO_SOURCE_LABEL = {
   couponWarnings: '수동 환불 대상', cs_tickets: '미답변 문의', plan_complaints: '일정 신고', users: '가입 쿠폰',
-  unprocessedBookings: '바우처 누락', refundRequests: '환불 요청', charterInquiries: '차터 문의',
+  unprocessedBookings: '바우처 누락', refundRequests: '환불 요청', charterInquiries: '차터 문의', routeChecks: '길 확인할 예약',
 };
 
 /**

@@ -38,7 +38,7 @@ import {
   currentDeployment, retireGuestLinks,
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
-import { courseSwap, isClosedDay } from './_shared/closed-days.js';
+import { agreedSwap, courseSwap, isClosedDay } from './_shared/closed-days.js';
 import { addDays, hasBlockedDay, listBlockedDays, tripExtraDays } from './_shared/day-blocks.js';
 import { isCalendarDate, kstDatePlusDays, shiftedTourEnd } from './_shared/calendar-date.js';
 import { canMoveSeat, transferConfirmedSlot } from './_shared/slot-capacity.js';
@@ -392,6 +392,7 @@ export default async function handler(req, res) {
     if (swap && body.courseSwap !== swap.id) {
       return send(res, 409, { ..._err('Odusan Observatory is closed that day. Please confirm the alternative route.', 'COURSE_SWAP'), courseSwap: swap.id });
     }
+    const swapAgreed = agreedSwap(productType, newDate, body.courseSwap);
     if (isClosedDay(productType, newDate, { swapAgreed: true })) {
       return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_CLOSED'));
     }
@@ -461,6 +462,8 @@ export default async function handler(req, res) {
     const bookingPatch = {
       ...otherChanges,
       tourDate: newDate,
+      // 다른 길 동의는 그 날짜에만. 다른 날로 옮기면 지운다 → 되돌아와도 다시 묻는다.
+      ...(swapAgreed ? { courseSwapAgreed: swapAgreed } : booking.courseSwapAgreed ? { courseSwapAgreed: FieldValue.delete() } : {}),
       ...(booking.bookingDate !== undefined ? { bookingDate: newDate } : {}),
       ...(booking.tourEndDate ? { tourEndDate: shiftedTourEnd(booking, newDate) } : {}),
       modifications: FieldValue.arrayUnion({
@@ -563,7 +566,7 @@ export default async function handler(req, res) {
       ? `좌석 이전: ${bindingState.binding.tourId} / ${bindingState.binding.slotId} / ${bindingState.binding.pax}명`
       : isMeetingPointBooking({ productType }) ? `좌석: 기록 없음 — 두 날짜의 나이트투어 인원을 확인해 주세요 (이 예약 ${Number(booking.paxCount) || '?'}명)` : '좌석: 슬롯 없음(차터)';
     const alertDateChange = (sheetLine) => notifyTelegram(
-      `🟡 [예약 날짜 변경]\n${refLabel}\n고객: ${requestedBy}\n날짜: ${booking.tourDate} → ${newDate}\n${seatLine}\n${sheetLine}`
+      `🟡 [예약 날짜 변경]\n${refLabel}\n고객: ${requestedBy}\n날짜: ${booking.tourDate} → ${newDate}\n${swap ? `길: ${swap.label.ko} (손님이 동의함)\n` : ''}${seatLine}\n${sheetLine}`
     );
     const sheetSync = await sheetDateSyncOn(db); // 꺼짐·읽기 실패 = 지금처럼 직접 고쳐 달라는 줄
     const operatorAlerts = [sheetSync // 메일과 나란히 보내고 응답 전에 기다린다
@@ -579,7 +582,7 @@ export default async function handler(req, res) {
       // 회원 예약인데 계정 메일이 비어 있으면(전화 가입) 결제자(남의 PayPal 일 수 있다)가 아니라 이 계정의 메일로 보낸다.
       booking: { ...booking, ...started, tourDate: newDate, userEmail: booking.userEmail || (isGuest ? '' : actor.email) },
       bookingID,
-      label: customerServiceLabel({ productType, memo: booking.memo, tourDate: newDate }, mailLanguage),
+      label: customerServiceLabel({ productType, memo: booking.memo, tourDate: newDate, courseSwapAgreed: swapAgreed }, mailLanguage),
       oldDate: booking.tourDate,
       newDate,
       manageUrl,

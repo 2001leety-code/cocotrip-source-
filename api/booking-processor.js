@@ -290,7 +290,7 @@ async function sendManageLinkSeparately({ orderID, bookingRef, storedBooking, la
     const mail = buildManageLinkEmail({
       language,
       bookingRef,
-      label: customerServiceLabel({ productType: storedBooking.productType, memo: storedBooking.memo, tourDate: storedBooking.tourDate }, language),
+      label: customerServiceLabel({ productType: storedBooking.productType, memo: storedBooking.memo, tourDate: storedBooking.tourDate, courseSwapAgreed: storedBooking.courseSwapAgreed }, language),
       tourDate: storedBooking.tourDate,
       manageUrl,
       firstSend: true,
@@ -550,6 +550,7 @@ const originalHandler = async (event) => {
     exchangeRate,
     couponApplied: couponApplied || '없음',
     memo: enhancedMemo,
+    courseSwapAgreed: (storedBooking && storedBooking.courseSwapAgreed) || null, // 손님이 동의한 다른 길 — 메일·바우처·배차 글이 읽는다
     airport: airport || null,
     concertVan,
     // 2026-12-14 (web-10-12): 추정가 상품이면 글에 표식이 없어도 참 — 결제 첫 메일·바우처·지갑·옛 재시도 문서 모두 한 곳에서.

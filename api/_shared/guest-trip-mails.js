@@ -118,7 +118,7 @@ export function tripFacts(booking, lang) {
   const guests = Number(booking.paxCount);
   return {
     ref: line(booking.bookingRef || booking.orderID, 60),
-    product: line(customerServiceLabel({ productType: booking.productType, memo: booking.memo, tourDate: booking.tourDate }, lang), 120),
+    product: line(customerServiceLabel({ productType: booking.productType, memo: booking.memo, tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed }, lang), 120),
     date: line(booking.tourDate, 10),
     time: back ? '' : (meet ? MEETING_POINT_TIME : bookingPickupTime(booking) || ''),
     placeLabel: meet ? MEETING_POINT[pickLang(lang)].label : t.pickup,

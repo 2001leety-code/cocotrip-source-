@@ -113,7 +113,7 @@ function tourFromMemo(memo, code) {
  */
 export function customerServiceLabel(booking, language = 'en') {
   const name = serviceName(booking, language);
-  const swap = bookedSwap(booking); // tourDate 를 넘긴 곳만: 오두산이 쉬는 날의 DMZ 투어는 다른 길로 간다
+  const swap = bookedSwap(booking); // tourDate 와 courseSwapAgreed(손님 동의 기록)를 넘긴 곳만
   return swap ? `${name} · ${swap.label[pickLang(language)]}` : name;
 }
 

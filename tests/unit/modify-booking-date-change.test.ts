@@ -184,6 +184,14 @@ describe('closed day (closed-days.js, 2026-12-23)', () => {
     expect(JSON.stringify(db.__dump())).toBe(before);
     expect((await call(memberChange({ changes: { tourDate: swapDay }, courseSwap: 'majang' }), BEARER)).statusCode).toBe(200);
     expect(mailSpy.mock.calls[0][0].label).toMatch(/Majang Lake instead of Odusan|마장호수|馬場湖|马场湖/);
+    expect(db.__dump()[PATH].courseSwapAgreed).toEqual({ id: 'majang', date: swapDay });
+  });
+  it('moving away from the agreed day removes the agreement, so coming back asks again', async () => {
+    const open = ahead.find((d) => !isClosedDay('charter_dmz', d) && d !== FROM)!;
+    db = createFakeFirestore(tourDocs(member({ productType: 'charter_dmz', courseSwapAgreed: { id: 'majang', date: FROM } })));
+    expect((await call(memberChange({ changes: { tourDate: open } }), BEARER)).statusCode).toBe(200);
+    expect(db.__dump()[PATH].courseSwapAgreed).toBeUndefined();
+    expect(mailSpy.mock.calls[0][0].label).not.toMatch(/Majang/);
   });
 });
 

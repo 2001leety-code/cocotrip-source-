@@ -95,6 +95,14 @@ const CLOSED_RULES = Object.freeze({
   },
 });
 
+/** 공항+DMZ 묶음은 시간이 달라 다른 길을 묻지 않는다 → 오두산이 쉬는 날은 모두 쉰다. 그래서 안내도 따로 적는다. */
+const COMBO_DMZ_NOTE = Object.freeze({
+  ko: { text: '공항과 DMZ 파주 투어를 묶은 상품은 월요일과 월요일 공휴일 다음 날(오두산 휴관), 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일(2027년 1월 18~20일)에 쉽니다', pick: '. 다른 날을 골라 주세요' },
+  en: { text: 'The airport and DMZ package does not run on Mondays or the day after a Monday holiday, when Odusan is closed, on weekday public holidays, January 1, over the Seollal and Chuseok holidays, or on the gondola inspection days (January 18–20, 2027)', pick: '. Please pick another day' },
+  ja: { text: '空港とDMZのセットは、烏頭山が休みの月曜日と月曜が祝日の翌日、平日の祝日、1月1日、ソルラルと秋夕の連休、ゴンドラ点検日（2027年1月18〜20日）は休みです', pick: '。別の日をお選びください' },
+  zh: { text: '机场与DMZ组合行程在乌头山休息的周一和周一假日的次日、工作日的公众假日、1月1日、春节和中秋假期以及缆车检修日（2027年1月18～20日）休息', pick: '，请选择其他日期' },
+});
+
 /** 결제 코드 → 휴무 규칙. */
 const PRODUCT_CLOSED_RULE = Object.freeze({
   charter_dmz: 'dmz',
@@ -170,7 +178,7 @@ function odusanClosed(dateISO) {
 
 /**
  * 이 날 오두산만 쉬어서 다른 길로 갈 수 있으면 그 길, 아니면 null. 공휴일·설·추석·1월 1일·곤돌라 점검일(3·6·9·12월 월요일)은 null(그대로 쉼).
- * 예약에 적힌 동의가 아니라 날짜로 정한다 → 날짜를 옮기면 기사님 안내와 메일의 길도 함께 바뀐다.
+ * 손님께 물어볼 길이 있는지만 말한다. 예약 하나가 실제로 그 길로 가는지는 bookedSwap(동의 기록)이 말한다.
  * @param {string|null|undefined} productType
  * @param {string|null|undefined} dateISO
  */
@@ -184,8 +192,31 @@ export function courseSwap(productType, dateISO) {
   return at.getUTCDay() === 1 && (at.getUTCMonth() + 1) % 3 === 0 ? null : swap;
 }
 
-/** 예약 하나가 그날 가는 다른 길(기사님 안내·메일·바우처). 저장된 예약은 productType·tourDate 로 적힌다. */
-export const bookedSwap = (booking) => courseSwap((booking || {}).productType || (booking || {}).product, (booking || {}).tourDate);
+/**
+ * 손님이 동의한 길의 기록(예약 문서의 courseSwapAgreed 칸). 그날 그 길을 물을 수 있고 손님이 보낸 id 가 맞을 때만 만든다.
+ * 서버만 쓴다: 주문 스냅샷(createPaypalOrder) → 예약(capturePaypalOrder), 장바구니 줄(cart-capture), 날짜 변경(modifyBooking).
+ * @returns {{ id: string, date: string }|null}
+ */
+export function agreedSwap(productType, dateISO, swapId) {
+  const swap = courseSwap(productType, dateISO);
+  return swap && swap.id === swapId ? { id: swap.id, date: dateISO } : null;
+}
+
+/** 예약 하나가 그날 가는 다른 길(기사님 안내·메일·바우처). 손님이 바로 그 날짜, 그 길에 동의한 기록이 있을 때만. 상품과 날짜만으로 길을 바꾸지 않는다. */
+export function bookedSwap(booking) {
+  const b = booking || {};
+  const swap = courseSwap(b.productType || b.product, b.tourDate);
+  const agreed = b.courseSwapAgreed;
+  return swap && agreed && agreed.id === swap.id && agreed.date === b.tourDate ? swap : null;
+}
+
+/** 오두산이 쉬는 날인데 동의 기록이 없는 예약(묻기 전에 받은 예약, 수동 예약). 어느 길로 갈지 운영자가 손님께 여쭤야 한다. */
+export function needsRouteCheck(booking) {
+  const b = booking || {};
+  // 공항 묶음은 이제 그날 안 팔지만, 막기 전에 받은 예약이 있을 수 있다.
+  const onOdusanRoute = ['charter_dmz', 'combo_airport_dmz'].includes(normalized(b.productType || b.product));
+  return onOdusanRoute && Boolean(courseSwap('charter_dmz', b.tourDate)) && !bookedSwap(b);
+}
 
 /**
  * 이 상품이 그 날 쉬는가? 날짜 형식이 틀리면 false(형식 검사는 다른 곳의 몫).
@@ -221,8 +252,9 @@ export function isClosedDay(productType, dateISO, { swapAgreed = false } = {}) {
 export function closedDayNote(productType, { pickAnother = true } = {}) {
   const rule = ruleFor(productType);
   if (!rule) return null;
+  const note = normalized(productType) === 'combo_airport_dmz' ? COMBO_DMZ_NOTE : rule.note;
   const say = ({ text, pick }) => (pickAnother ? text + pick : text);
-  return { ko: say(rule.note.ko), en: say(rule.note.en), ja: say(rule.note.ja), zh: say(rule.note.zh) };
+  return { ko: say(note.ko), en: say(note.en), ja: say(note.ja), zh: say(note.zh) };
 }
 
 /**

@@ -690,7 +690,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                 <CalendarPicker
                   mode="single"
                   selected={dateFromIso(date)}
-                  onSelect={(d) => { setDate(isoFromDate(d)); if (d) trackDateSelect('tour'); }}
+                  onSelect={(d) => { setDate(isoFromDate(d)); setSwapAgreedDate(''); if (d) trackDateSelect('tour'); }}
                   onMonthChange={setCalendarMonth}
                   disabled={(d) => {
                     const iso = isoFromDate(d);
@@ -1085,7 +1085,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                       // 🔴 슬롯 정원 — 4필드 전부이거나 전무(tourSlotBody). 백엔드가 이 값들로 잠근다.
                       ...cartSlotFields,
                     }}
-                    displayName={`${tour.title[language] || tour.title.en} (${date})`}
+                    displayName={`${tour.title[language] || tour.title.en}${swap && swapAgreed ? ` · ${swap.label[langKey]}` : ''} (${date})`}
                     thumbnailUrl={tour.thumbnail}
                     priceKRW={totalKRW}
                     priceUSD={expectedUSD}
