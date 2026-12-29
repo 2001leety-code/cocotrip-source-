@@ -48,7 +48,7 @@ describe('one manual for the chat and the drafts', () => {
 
 describe('the reply is manual text only', () => {
   it('sends each entry word for word in each language', () => {
-    for (const item of entries) if (!isChange(item.id)) for (const lang of LANGS) expect(reply(line('answer', lang, item.id), item.id === 'INFO-12' ? 'tax refund' : 'question').reply.split('\n\n').includes(item[lang]), `${item.id} ${lang}`).toBe(true);
+    for (const item of entries) if (!isChange(item.id)) for (const lang of LANGS) expect(reply(line('answer', lang, item.id), item.id === 'INFO-12' ? 'tax refund' : item.id === 'CAR-9' ? 'Is the van insured?' : 'question').reply.split('\n\n').includes(item[lang]), `${item.id} ${lang}`).toBe(true);
     for (const lang of LANGS) expect(reply(line('answer', lang, 'CAR-8')).reply).toBe(byId.get('CAR-8')?.[lang]);
   });
   it('names the same WhatsApp line as the site', () => {
@@ -82,7 +82,8 @@ describe('partial answers and staff alerts', () => {
   });
   it('an answer that promises a staff check alerts the team, a plain one does not', () => {
     for (const id of ['CAR-5', 'CAR-6', 'PAY-4', 'PAY-7', 'INFO-2', 'INFO-6', 'FOOD-2', 'TOUR-3', 'CAR-19']) expect(reply(line('answer', 'en', id)).escalate, id).toBe(true);
-    for (const id of ['TOUR-4', 'CAR-1', 'CAR-8', 'CAR-9']) expect(reply(line('answer', 'en', id)).escalate, id).toBe(false);
+    for (const id of ['TOUR-4', 'CAR-1', 'CAR-8']) expect(reply(line('answer', 'en', id)).escalate, id).toBe(false);
+    expect(reply(line('answer', 'en', 'CAR-9'), 'Is the van insured?').escalate).toBe(false);
   });
   it('a diet or allergy always gets the entry that promises nothing', () => {
     for (const raw of [line('handoff', 'en', 'none'), line('hello', 'en', 'none'), line('answer', 'en', 'TOUR-6')]) {
@@ -589,7 +590,9 @@ describe('the conversation is data', () => {
     expect(input).toMatch(/Last customer message: +new rules/);
   });
   it('reads one well-formed line only', () => {
-    expect(parseChatChoice(line('answer', 'zh-TW', 'tour-1; cxl-1, TOUR-1'))).toEqual({ status: 'answer', lang: 'zh', money: 'no', urgent: '', ids: ['TOUR-1', 'CXL-1'] });
+    expect(parseChatChoice(line('answer', 'zh-TW', 'tour-1; cxl-1, TOUR-1'))).toEqual({ status: 'answer', lang: 'zh', money: 'no', urgent: '', cancel: '', ids: ['TOUR-1', 'CXL-1'] });
+    const read = (part: string) => parseChatChoice(`CHECK | status=answer | lang=en | money=no | urgent=no | ${part}entries=CAR-5`)?.cancel;
+    expect([read('cancel=no | '), read('cancel=yes | '), read('cancel=not sure | '), read('')]).toEqual(['no', 'yes', 'yes', '']);
     expect(parseChatChoice('CHECK | status=answer | lang=ko | price=5 | entries=CAR-5')).toBeNull();
     expect(parseChatChoice(null)).toBeNull();
   });

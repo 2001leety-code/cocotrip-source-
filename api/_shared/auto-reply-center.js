@@ -175,7 +175,7 @@ async function askManual({ question, personal, earlier, earlierForAi, today = fa
     const raw = finishedModelText(result);
     let answer = fromChoice(raw);
     // Without the model's own word on money the answer would tell about wrong charges and the shop's tax as well.
-    const again = (status, ids) => fromChoice(['CHECK', `status=${status}`, `lang=${answer.language}`, `money=${parseChatChoice(raw)?.money || ''}`, `urgent=${parseChatChoice(raw)?.urgent || ''}`, `entries=${ids.join(',') || 'none'}`].join(' | '));
+    const again = (status, ids) => fromChoice(['CHECK', `status=${status}`, `lang=${answer.language}`, `money=${parseChatChoice(raw)?.money || ''}`, `urgent=${parseChatChoice(raw)?.urgent || ''}`, `cancel=${parseChatChoice(raw)?.cancel || ''}`, `entries=${ids.join(',') || 'none'}`].join(' | '));
     const onTheDay = today || isOnTheDay(question);
     const aboutTheDriver = answer.entries.some(id => ABOUT_THE_DRIVER.has(id));
     if (!answer.escalate) {

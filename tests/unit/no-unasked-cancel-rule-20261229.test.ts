@@ -143,7 +143,7 @@ describe('묻지 않은 취소 안내는 0번', () => {
     expect(typhoon.reply).toContain('24시간');
   });
   // PC 의 세 번째 검사 (2026-12-29). [글, 언어, AI 가 고른 번호, 앞 글]
-  const picked = (customerText: string, lang: string, ids: string, earlier: string[] = [], status = 'answer', money = 'yes') => composeChatReply({ raw: `CHECK | status=${status} | lang=${lang} | money=${money} | urgent=no | entries=${ids}`, entries, customerText, earlier, brief: true });
+  const picked = (customerText: string, lang: string, ids: string, earlier: string[] = [], status = 'answer', money = 'yes', cancel = '') => composeChatReply({ raw: `CHECK | status=${status} | lang=${lang} | money=${money} | urgent=no | ${cancel && `cancel=${cancel} | `}entries=${ids}`, entries, customerText, earlier, brief: true });
   it('공항, 픽업, 기사, 비용이라는 낱말이 있어도 못 온다, 돌려 달라, 날짜를 옮긴다는 글에는 기한이 나가고 담당자에게 간다', () => {
     for (const [text, lang, ids] of [['내일 공항 픽업 예약했는데 이용 못 할 것 같아요.', 'ko', 'CXL-1'], ["We can't make the airport pickup tomorrow.", 'en', 'CXL-1'], ['My passport expired. Can I get my tour fee back?', 'en', 'CXL-1'], ['공항 픽업비를 쿠폰으로 돌려받을 수 있나요?', 'ko', 'CXL-1'],
       ['Can we move our tour to Friday instead? Same driver please.', 'en', 'CHG-1'], ['Can we move our tour to May 15?', 'en', 'CHG-1'], ['날짜를 바꿔 주세요. 안 되면 예약 없던 걸로 해 주세요.', 'ko', 'CHG-1,CXL-1']]) {
@@ -224,10 +224,10 @@ describe('묻지 않은 취소 안내는 0번', () => {
       expect(one.korean, `${text} | ${ids}`).toMatch(/24시간/);
       expect(one.escalate, text).toBe(true);
     }
-    // 번호를 못 골랐고 손님 글에도 취소, 환불, 날짜라는 분명한 말이 없으면 안내 없이 담당자가 읽는다. 돈 표시(money=yes)만으로는 이체했다는 글과 가를 수 없다.
-    for (const [text, lang] of [['We picked a different company for the airport ride, sorry', 'en'], ['I just sent the bank transfer. Please check.', 'en'], ['Do you accept Visa cards?', 'en'], ['Could you turn on the AC please', 'en'], ['방금 계좌이체했어요. 확인 부탁드립니다.', 'ko'], ['에어컨 좀 틀어 주세요', 'ko'], ['엔진 소리가 이상해요', 'ko'],
+    // 번호도 못 고르고 취소가 아니라고 적었으면(cancel=no) 안내 없이 담당자가 읽는다.
+    for (const [text, lang] of [['I just sent the bank transfer. Please check.', 'en'], ['Do you accept Visa cards?', 'en'], ['Could you turn on the AC please', 'en'], ['방금 계좌이체했어요. 확인 부탁드립니다.', 'ko'], ['에어컨 좀 틀어 주세요', 'ko'], ['엔진 소리가 이상해요', 'ko'],
       ['ビザカードは使えますか？', 'ja'], ['さっき振り込みました。確認お願いします。', 'ja'], ['エアコンをつけてください', 'ja'], ['可以用Visa卡吗？', 'zh'], ['刚刚转账了，请确认。', 'zh'], ['请开一下空调', 'zh']] as Array<[string, Lang]>) for (const status of ['handoff', 'answer']) for (const money of ['yes', 'no']) {
-      const one = picked(text, lang, 'none', [], status, money);
+      const one = picked(text, lang, 'none', [], status, money, 'no');
       expect(`${one.korean}\n${one.reply}`, `${text} | ${status} ${money}`).not.toMatch(/24시간 ?(?:이상|전)|취소|환불|cancel|キャンセル|取消/i);
       expect(one.escalate, text).toBe(true);
     }
@@ -272,6 +272,37 @@ describe('묻지 않은 취소 안내는 0번', () => {
     // 견적을 들은 뒤의 예약금, 치료비까지 묻는 보험은 담당자에게 간다.
     expect(picked('예약금만 먼저 내도 되나요?', 'ko', 'PAY-8', ['어제 공항 픽업은 80불이라고 하셨죠?'], 'answer', 'no').escalate).toBe(true);
     expect(picked('치료비도 차 보험으로 다 나오나요?', 'ko', 'CAR-9', [], 'answer', 'no').escalate).toBe(true);
+  });
+  // PC 의 일곱 번째 검사 (2026-12-29): 낱말을 더하는 대신 AI 가 취소 글인지를 직접 적는다(cancel=yes/no).
+  it('AI 가 취소 글이라고 적으면 말투와 번호에 상관없이 기한이 나가고, 아니라고 적으면 나가지 않는다', () => {
+    const YES: Array<[string, Lang]> = [['결제한 공항 픽업을 이용 못 합니다. 수수료가 얼마인가요?', 'ko'], ["We can no longer attend tomorrow's tour. Is there a fee?", 'en'], ['여권이 만료됐어요. 투어에 낸 8만 원을 돌려받을 수 있나요?', 'ko'], ["We can't enter Korea. What happens to our airport pickup?", 'en'],
+      ["I'm pregnant and need to pull out of Friday's tour. Is there a fee?", 'en'], ['죄송한데 다른 업체로 하기로 했어요', 'ko'], ['We picked a different company for the airport ride, sorry', 'en'], ["Hey, bad news, my dad passed away and we're flying home tonight. The tour is on the 14th.", 'en'], ['비가 많이 온다니 그냥 호텔에서 쉬려고요', 'ko'],
+      ['別の会社にお願いすることにしました', 'ja'], ['体調が悪くて明日は無理そうです', 'ja'], ['我们已经找了别的车，接机就算了', 'zh'], ['后天的行程我不参加了，要扣多少钱？', 'zh'], ['몇 시까지 말씀드리면 돈을 안 내나요?', 'ko'], ['Can we move it back a week with the same driver?', 'en']];
+    for (const [text, lang] of YES) for (const [ids, status] of [['none', 'handoff'], ['none', 'thanks'], ['none', 'hello'], ['CXL-1', 'answer'], ['CHG-1', 'answer'], ['CHG-3', 'answer'], ['PAY-1', 'answer'], ['PAY-1', 'partial']]) for (const money of ['yes', 'no']) {
+      const one = picked(text, lang, ids, [], status, money, 'yes');
+      expect(one.korean, `${text} | ${ids} ${status} ${money}`).toMatch(/24시간/);
+      expect(one.escalate, `${text} | ${ids}`).toBe(true);
+    }
+    const NO: Array<[string, Lang, string]> = [['차량 내 Wi-Fi를 왜 이용할 수 없나요?', 'ko', 'CAR-8'], ['예약할 때 카드 결제는 이용할 수 없나요?', 'ko', 'PAY-11'], ['예약금을 방금 계좌이체했어요. 언제까지 확인해 주실 수 있나요?', 'ko', 'none'], ['이미 결제했는데 예약 확인 메일을 다시 받을 수 있나요?', 'ko', 'none'],
+      ['I paid the deposit. Can I send the balance later?', 'en', 'none'], ['Can we have 3 instead of 2 guests?', 'en', 'CHG-3'], ['Can we change our pickup tomorrow to 10:30?', 'en', 'none'], ['今回の空港見送りは何時ですか？', 'ja', 'none'], ['我们不去景福宫，只去北村可以吗？', 'zh', 'none'], ['We can\'t find our guide\'s phone number', 'en', 'none'],
+      ['엔진 소리가 이상해요', 'ko', 'none'], ['What should we wear in January?', 'en', 'none'], ['降りるホテルを変えたいです', 'ja', 'none'], ['Can I get my bag back, and how much would it cost to send it by courier?', 'en', 'CAR-12']];
+    for (const [text, lang, ids] of NO) for (const status of ids === 'none' ? ['handoff', 'partial'] : ['answer', 'partial', 'handoff']) for (const money of ['yes', 'no']) {
+      const one = picked(text, lang, ids, [], status, money, 'no');
+      expect(`${one.korean}\n${one.undeliveredKorean}`, `${text} | ${status} ${money}`).not.toMatch(/24시간 ?(?:이상|전)|취소하시|취소는/);
+    }
+    // 취소, 환불이라는 말이 글에 있으면 AI 가 아니라고 적어도 나간다.
+    for (const text of ['예약 취소하고 싶어요', '환불 받을 수 있나요?']) expect(picked(text, 'ko', 'none', [], 'handoff', 'yes', 'no').korean).toMatch(/24시간/);
+    expect(picked('비가 와도 투어를 하나요?', 'ko', 'CXL-1', [], 'answer', 'yes', 'no').korean).not.toMatch(CANCEL);
+    // 적지 않았으면(예전 답, AI 오류) 지금 사이트처럼 돈 이야기나 취소가 섞인 글에는 나간다.
+    for (const text of ['결제한 공항 픽업을 이용 못 합니다. 수수료가 얼마인가요?', '여권이 만료됐어요. 투어에 낸 8만 원을 돌려받을 수 있나요?', '죄송한데 다른 업체로 하기로 했어요']) expect(picked(text, 'ko', 'none', [], 'handoff', 'yes').korean, text).toMatch(/24시간/);
+    expect(picked('여권이 만료됐어요. 투어에 낸 8만 원을 돌려받을 수 있나요?', 'ko', 'CXL-1').korean).toMatch(/24시간/);
+  });
+  it('차가 보험에 들었는지만 물었을 때만 담당자 없이 끝난다', () => {
+    const asks = (text: string, lang: Lang) => picked(text, lang, 'CAR-9', [], 'answer', 'no', 'no');
+    for (const [text, lang] of [['차 보험 되나요?', 'ko'], ['차량은 보험에 가입되어 있나요?', 'ko'], ['Are your vehicles insured?', 'en'], ['Do your cars have insurance?', 'en'], ['車は保険に入っていますか？', 'ja'], ['请问车辆有没有保险？', 'zh']] as Array<[string, Lang]>) expect(asks(text, lang).escalate, text).toBe(false);
+    for (const [text, lang] of [['치료 비용도 다 자동차 보험이 되나요?', 'ko'], ['저희 짐도 보험 되나요?', 'ko'], ['사고 나면 보험 되나요?', 'ko'], ['If we crash, who pays?', 'en'], ['Are our bags insured too?', 'en'], ['車の保険は治療も入っていますか？', 'ja'], ['车的保险包括我们吗？', 'zh']] as Array<[string, Lang]>) {
+      expect(asks(text, lang), text).toMatchObject({ escalate: true, entries: ['CAR-9'] });
+    }
   });
   it('네 언어가 아닌 글은 AI 가 고른 것을 믿는다', () => {
     expect(composeChatReply({ raw: 'CHECK | status=answer | lang=de | money=yes | urgent=no | entries=CXL-1', entries, customerText: 'Ich möchte stornieren', brief: true }).korean).toContain('24시간');

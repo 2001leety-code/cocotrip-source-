@@ -214,7 +214,7 @@ describe('the AI marks what is urgent', () => {
   }) as { reply: string; korean: string; note: string; escalate: boolean; urgent: boolean; help?: string };
 
   it('the instruction asks for it, and only a clear no is a no', () => {
-    expect(buildChatInstruction(entries)).toContain('| money=<money> | urgent=<urgent> | entries=<ids>');
+    expect(buildChatInstruction(entries)).toContain('| money=<money> | urgent=<urgent> | cancel=<cancel> | entries=<ids>');
     const read = (part: string) => parseChatChoice(`CHECK | status=answer | lang=en | money=no | ${part}entries=CAR-9`)?.urgent;
     expect([read('urgent=no | '), read('urgent=yes | '), read('urgent=maybe | '), read('urgent=not sure | '), read('urgent= | '), read('')]).toEqual(['no', 'yes', 'yes', 'yes', '', '']);
   });
