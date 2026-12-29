@@ -3,7 +3,7 @@
 // 화면은 $5, $10, $25와 1년이라고 했는데 서버는 5%, 10%, 15%와 90일을 주고, 결제는 10%까지만 깎았다.
 import React from 'react';
 import { readFileSync } from 'node:fs';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { translations } from '../../src/i18n';
@@ -93,7 +93,7 @@ it('코인을 달러로 바꿔 적지 않는다 (마이페이지 첫 탭, 머리
   expect(badge.container.textContent).not.toMatch(/≈|24\.50/);
 });
 
-it('포인트와 쿠폰이 온 뒤에야 저장된 일정을 부른다', () => {
+it('포인트와 쿠폰이 온 뒤에야 저장된 일정을 부른다', async () => {
   s.language = 'en';
   s.loading = true;
   const tree = () => <MemoryRouter initialEntries={['/mypage']}><MyPage /></MemoryRouter>;
@@ -103,8 +103,8 @@ it('포인트와 쿠폰이 온 뒤에야 저장된 일정을 부른다', () => {
   s.loading = false;
   page.rerender(tree());
   expect(screen.queryByTestId('mypage-loading')).toBeNull();
-  expect(s.getDocs).toHaveBeenCalledTimes(1);
-  expect(s.getDocs).toHaveBeenCalledWith('users/made-up/plans'); // 플랜 문서가 아니라 짧은 목록
+  await waitFor(() => expect(s.getDocs).toHaveBeenCalled());
+  expect(s.getDocs.mock.calls[0]).toEqual(['users/made-up/plans']); // 플랜 문서가 아니라 짧은 목록
 });
 
 it('바꾸고 나면 새 쿠폰 옆에 받았다는 표시가 뜨고 코드가 복사된다', async () => {

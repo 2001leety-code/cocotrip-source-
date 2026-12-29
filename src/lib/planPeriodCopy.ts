@@ -141,6 +141,13 @@ export function editEndedLine(plan: Record<string, unknown> | null | undefined, 
   return periodCopy(language).editEnded(periodDate(plan.editUntilYmd, language));
 }
 
+/** 운영자 보기의 한 줄. 운영자만 보는 글이라 한국어 하나다. */
+export function operatorLine(plan: Record<string, unknown> | null | undefined, nowMs = Date.now()): string {
+  const until = periodDate(plan?.viewUntilYmd, 'ko');
+  if (isPlanClosed(plan, nowMs)) return `운영자 보기예요. 손님에게는 ${until}까지 보였고 지금은 닫혀 있어요. 여기서는 고칠 수 없어요.`;
+  return `운영자 보기예요. 손님도 ${until ? `${until}까지 ` : ''}볼 수 있어요. 여기서는 고칠 수 없어요.`;
+}
+
 /** 내 일정 목록의 짧은 기한 글. 기한이 없으면 null. */
 export function listPeriod(row: Record<string, unknown>, language: string, nowMs = Date.now()): { text: string; closed: boolean } | null {
   const period = readPlanPeriod(row);

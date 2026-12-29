@@ -10,7 +10,7 @@ import {
   UserRoundX,
 } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { collection, query, orderBy, getDocs } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { useLoyalty, type Coupon, type LoyaltyInfo, type PointLog, type TierType } from '@/hooks/useLoyalty';
@@ -49,6 +49,7 @@ import { useCharterPlanPerk } from '@/hooks/useCharterPlanPerk';
 import { CHARTER_PLAN_PERK_SOURCE, charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
 import { listedTripTitle } from '../../api/_shared/diet-dishes.js';
 import { isPlanClosed } from '../../api/_shared/plan-access.js';
+import { readMyPlanRows, rowCreatedMs } from '@/lib/myPlanRows';
 import { WHATSAPP_URL } from '@/lib/contact';
 
 const TIER_EMOJI: Record<TierType, string> = {
@@ -248,24 +249,24 @@ export default function MyPage() {
   // Mirrors what MobileHome does so the dashboard reflects the same state
   // without a re-prompt. All effects are no-ops when user isn't signed in.
   const [nextTrip, setNextTrip] = useState<{ title: string; dday: number; date: string } | null>(null);
-  const [recentPlans, setRecentPlans] = useState<{ id: string; title: string; date: string }[]>([]);
+  const [recentPlans, setRecentPlans] = useState<{ id: string; title: string; date: string; cover?: string }[]>([]);
   const [weather, setWeather] = useState<{ temp: string; desc: string; icon: string; city: string } | null>(null);
 
-  // 짧은 목록(users/{uid}/plans)만 읽는다. 플랜 문서를 통째로 받으면 느리고(2026-12-27, 한 계정에서 25초),
-  // 기한이 지난 플랜까지 읽혀서 보안 규칙이 목록 읽기를 막는다. 포인트와 쿠폰이 먼저 온 뒤에 부른다.
+  // 짧은 목록을 읽는다(까닭 = readMyPlanRows. 2026-12-27, 통째로 받던 때 한 계정에서 25초). 포인트와 쿠폰이 먼저 온 뒤에 부른다.
   useEffect(() => {
     if (fixture || !user || loading) return;
+    let gone = false;
     (async () => {
       try {
-        const snap = await getDocs(query(collection(db, 'users', user.uid, 'plans'), orderBy('createdAt', 'desc')));
+        const rows = (await readMyPlanRows(user.uid)).sort((a, b) => rowCreatedMs(b) - rowCreatedMs(a));
+        if (gone) return;
         const now = Date.now();
         let nearest: { title: string; dday: number; date: string } | null = null;
-        const plans: { id: string; title: string; date: string }[] = [];
-        snap.forEach((d) => {
-          const data = d.data();
+        const plans: { id: string; title: string; date: string; cover?: string }[] = [];
+        rows.forEach((data) => {
           const sd = data.startDate || '';
           const title = listedTripTitle(data, language) || 'Korea Trip';
-          if (!isPlanClosed(data, now)) plans.push({ id: d.id, title, date: sd }); // 닫힌 플랜은 전체 목록에서만
+          if (!isPlanClosed(data, now)) plans.push({ id: data.id, title, date: sd }); // 닫힌 플랜은 전체 목록에서만
           if (sd) {
             const diff = Math.ceil((new Date(sd).getTime() - now) / 86400000);
             if (diff >= 0 && (!nearest || diff < nearest.dday)) {
@@ -273,12 +274,20 @@ export default function MyPage() {
             }
           }
         });
-        setRecentPlans(plans.slice(0, 3));
+        const recent = plans.slice(0, 3);
+        setRecentPlans(recent);
         setNextTrip(nearest);
+        // 사진은 목록에 없다. 보이는 세 플랜만 하나씩 읽어 나중에 채운다.
+        const covers = await Promise.all(recent.map(async ({ id }) => {
+          const it = (await getDoc(doc(db, 'plans', id)).catch(() => null))?.data()?.itinerary;
+          return it?.cover_image || it?.days?.[0]?.stops?.[0]?.photo_ref;
+        }));
+        if (!gone && covers.some(Boolean)) setRecentPlans(recent.map((p, i) => ({ ...p, cover: covers[i] })));
       } catch {
         /* silent */
       }
     })();
+    return () => { gone = true; };
   }, [fixture, user, loading, language]);
 
   // 회원가입 직후 웰컴 모달은 App.tsx GlobalWidgets 의 OnboardingCouponModal 이
@@ -555,7 +564,11 @@ export default function MyPage() {
                   {displayedRecentPlans.map((p) => (
                     <Link key={p.id} to={`/my-plans/${p.id}`} onClick={() => haptic('tap')} className="mypage-editorial-plan-card">
                       <div className="mypage-editorial-plan-cover">
-                        <Sparkles className="mypage-editorial-icon-faint w-6 h-6" />
+                        {p.cover && p.cover.startsWith('http') ? (
+                          <img src={p.cover} alt={p.title} loading="lazy" />
+                        ) : (
+                          <Sparkles className="mypage-editorial-icon-faint w-6 h-6" />
+                        )}
                       </div>
                       <div className="mypage-editorial-plan-body">
                         <p className="mypage-editorial-plan-title">{p.title}</p>

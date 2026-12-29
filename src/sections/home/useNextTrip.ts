@@ -37,15 +37,12 @@ export function useNextTrip(): NextTrip | null {
     let cancelled = false;
     (async () => {
       try {
-        const [{ collection, getDocs }, { db }] = await Promise.all([
-          import('firebase/firestore'), import('@/lib/firebase.js'),
-        ]);
+        const { readMyPlanRows } = await import('@/lib/myPlanRows');
         if (cancelled) return;
-        const snap = await getDocs(collection(db, 'users', uid, 'plans'));
+        const rows = await readMyPlanRows(uid);
         const now = Date.now();
         let nearest: NextTrip | null = null;
-        snap.forEach((d) => {
-          const data = d.data();
+        rows.forEach((data) => {
           const sd = data.startDate;
           if (!sd) return;
           const dday = Math.ceil((new Date(sd).getTime() - now) / 86400000);
