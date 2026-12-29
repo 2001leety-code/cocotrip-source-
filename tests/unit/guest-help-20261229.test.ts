@@ -239,6 +239,33 @@ describe('the AI marks what is urgent', () => {
   it.each(['아이가 놀다가 사라졌어요', 'My son is missing', '기사님이 안 와요', 'The driver is not here', '공항에서 30분째 기다려요', '사람이 다쳤어요', '교통사고가 났어요'])('a wrong no cannot switch off what the words say for certain: %s', text => {
     expect(ask(text, 'none', 'no').urgent).toBe(true);
   });
+  // Fourth PC check (2026-12-29, 08:40)
+  it.each(['누가 계속 따라와요. 무서워요', 'Someone keeps following me, I am scared', 'We are being followed', '知らない男がずっとついてきます', '有人一直跟着我们', '가방이 안 보여요. 누가 계속 따라와요', '낯선 사람이 쫓아와요', 'A man threatened us', '救命'])('a clear threat rings although the AI says no: %s', text => {
+    const answer = ask(text, 'none', 'no');
+    expect([answer.urgent, answer.escalate, /119|112/.test(answer.korean)]).toEqual([true, true, true]);
+  });
+  it.each(['I am scared of heights. Is the cable car safe?', '고소공포증이 있어서 무서워요. 케이블카 꼭 타야 하나요?', 'Is there a police station near the hotel?', 'Can the van follow our own car?', '日程についてきいてもいいですか'])('fear of a cable car is no threat: %s', text => {
+    expect(ask(text, 'INFO-1', 'no').urgent).toBe(false);
+  });
+  it('the driver that the AI named first stays first, with the receipt under it', () => {
+    const answer = ask('예약한 건 어제인데 기사님이 안 와요. 택시비 주나요?', 'MEET-5,HELP-11', 'yes');
+    expect(answer.help).toBe('MEET-5');
+    expect(answer.korean).toContain('영수증');
+  });
+  it('a payment that did not go out twice keeps the free deadline', () => {
+    for (const text of ['확인 메일이 안 와요. 두 번 결제된 건 아니에요. 내일 투어 환불은 언제까지 되나요?', 'No confirmation email. I was not charged twice. Until when can I get a refund?', '没收到确认邮件，不是重复扣款，我想退款']) expect(ask(text, 'HELP-7,CXL-1', 'no').korean).toContain(SHORT_DEADLINE.ko);
+  });
+  it('a daughter in a red jacket is no lost jacket when the AI failed', () => {
+    for (const text of ['My daughter wearing a red jacket is missing.', 'My son with the blue backpack has disappeared']) expect(chatFailureReply('en', text, [], true).korean).toContain('112');
+    expect((chatFailureReply('en', 'My daughter wearing a red jacket is missing.', [], true) as { help?: string }).help).toBe('HELP-4');
+  });
+  it('somebody hurt who names a consumer agency reads 119, and not our cancellation rule', () => {
+    for (const ids of ['HELP-1,CXL-1', 'CXL-1', 'none']) {
+      const answer = ask('투어 중 다쳤어요. 소비자원 기준으로 환불액이 얼마인가요?', ids, 'yes');
+      expect(answer.korean).toContain('119');
+      expect(answer.korean).not.toContain(loadChatEntries().find(item => item.id === 'CXL-1')!.ko.slice(0, 40));
+    }
+  });
   it('without its mark, or without a line that can be read, whatever goes to our team rings', () => {
     expect(ask('Do you sell umbrellas?', 'none', null).urgent).toBe(true);
     expect(ask('Do you sell umbrellas?', 'none', 'no').urgent).toBe(false);

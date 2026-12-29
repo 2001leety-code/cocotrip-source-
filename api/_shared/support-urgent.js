@@ -47,7 +47,12 @@ const GONE = rx(
 );
 // "아이와 가방이 없어졌어요": the person stands in the same list as the thing, so nothing is taken out.
 const WITH_PERSON = new RegExp(`(?:${PERSON_KO}(?:와|과|랑|이랑|하고|도|,)|${PERSON_JA}(?:と|も|、)|${PERSON_ZH}(?:和|跟|与|與|、|连|還有|还有)|\\b${PERSON_EN},? (?:and|with) (?:\\w+ )?)[^.!?。]{0,6}$`, 'iu');
-const withoutLostThings = text => text.replace(LOST_THING, (hit, ...rest) => (WITH_PERSON.test(text.slice(0, rest.find(Number.isInteger))) ? hit : ' '));
+// "My daughter wearing a red jacket is missing": the jacket only tells who she is.
+const WEARING = new RegExp(`\\b${PERSON_EN},? (?:who |is )*(?:wearing|wears?|wore|in|with|carrying|holding)\\b[^.,!?]{0,24}$`, 'iu');
+const withoutLostThings = text => text.replace(LOST_THING, (hit, ...rest) => {
+  const before = text.slice(0, rest.find(Number.isInteger));
+  return WITH_PERSON.test(before) || (new RegExp(`^${THING_EN}\\b`, 'iu').test(hit) && WEARING.test(before)) ? hit : ' ';
+});
 // ── 다시 찾은 사람 ──
 const FOUND = rx(
   `\\bfound (?:him|her|them|(?:my|our|the) (?:\\w+ ){0,2}${PERSON_EN}\\b(?!'s))`, `\\b(?:${PERSON_EN}|he|she|they)\\b (?:is|are|was|were|has been|have been) (?:now |just |finally |already )?(?:found|back|safe)\\b`,
@@ -138,8 +143,14 @@ export const realTrouble = text => soundsLikeTrouble(onlyRealTrouble(text));
 // "Where does the driver wait when we land tomorrow?" holds the same words as a guest who stands there. A coming day or an "if" is a plan.
 const ANOTHER_DAY = /\btomorrow\b|\bnext (?:day|week|month)\b|내일|모레|다음 ?(?:주|달)|明日|明後日|来週|明天|后天|後天|下周|下週/iu;
 const PLAN = /\btomorrow\b|\bday after\b|\bnext (?:day|week|month)\b|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\b(?:if|in case|will|would|when we|can i|can we|could we)\b|내일|모레|다음 ?(?:주|달|날)|[월화수목금토일]요일|면 ?(?:어|되|되나|요|[?？])|나요|(?:明日|明後日|来週|曜日|たら|場合)|明天|后天|後天|下周|下週|星期|周[一二三四五六日]|如果/iu;
-/** Words that switch the alarm on whatever the AI said: a person is gone, the driver has not come, or the guest has waited long. */
-export const surelyUrgent = text => { const own = plain(text); return personMissing(own) || Boolean(driverMissing(own)) || (longWait(own) && !ANOTHER_DAY.test(own)); };
+// Somebody is after the guest. Fear alone is not here: "I am scared of heights" is a plain question.
+const CLEAR_THREAT = rx(
+  '\\b(?:(?:is|are|keeps?|been|was|were) (?:still )?(?:following|chasing|stalking)|followed|chased|attack(?:ed|ing)|threaten(?:ed|ing)|robbed|kidnapped|assaulted|harass(?:ed|ing)) (?:us|me|my|our)\\b', '\\b(?:i|we)(?:\'?m|\'?re| am| are| was| were)(?: being| getting)? (?:followed|chased|threatened|attacked|robbed|stalked|harassed|assaulted)\\b', '\\b(?:has|have|with) a (?:knife|gun)\\b',
+  '(?:누가|누군가|사람이|남자가|여자가|모르는|낯선|이상한)[^.!?]{0,16}(?:따라(?:와|오|다)|쫓아|위협|협박|때리|때렸|붙잡|끌고)|(?:자꾸|계속) ?(?:따라|쫓아)(?:와|오)|흉기|살려 ?주|납치', '(?:誰か|人|男|女).{0,10}(?:つけ(?:て|られ)|ついて(?:く|き)|追いかけ|脅)|後をつけられ|襲われ|刃物|助けて(?:くだ|！|!|$)|誘拐',
+  '(?:有人|男人|女人|陌生人).{0,8}(?:跟着|跟著|跟踪|跟蹤|追|威胁|威脅|打)|一直(?:跟着|跟著|跟踪|跟蹤)|被(?:跟踪|跟蹤|威胁|威脅|抢|搶|绑架|綁架)|救命',
+);
+/** Words that switch the alarm on whatever the AI said: somebody is after the guest, a person is gone, the driver has not come, or the guest has waited long. */
+export const surelyUrgent = text => { const own = plain(text); return has(CLEAR_THREAT, own) || personMissing(own) || Boolean(driverMissing(own)) || (longWait(own) && !ANOTHER_DAY.test(own)); };
 /** Words that a plan can hold as well. They count unless the AI has read the message and says that it is not urgent. mayWait = the caller's own list says that a guest may be standing there now. */
 export const maybeUrgentWords = (text, { mayWait = false } = {}) => {
   const own = plain(text);

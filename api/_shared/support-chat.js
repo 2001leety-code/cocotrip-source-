@@ -449,6 +449,8 @@ const ANOTHER_DAY = /\btomorrow\b|\bnext (?:day|week|month)|(?:mon|tues|wednes|t
 const COMPLAINT_OR_TAXI = new Set(['HELP-8', 'HELP-11']);
 // Only money that went out twice. "I paid and looked in the spam folder twice" is none: there the free cancellation may still be open.
 const DOUBLE_PAID = /\bcharged? (?:me |us |my card )?(?:twice|two times|double)\b|\bdouble[- ]?(?:charg|pay|paid)\w*|\bpaid (?:it |for (?:it|this) |you |the \w+ )?twice\b|(?:두 ?번|이중|중복)(?:으로)? ?(?:이나 ?)?(?:결제|빠져|나갔|청구|출금)|(?:결제|청구|출금)(?:가|이)? ?(?:두 ?번|이중|중복)|二重(?:に)?(?:請求|決済|引き落)|2回(?:請求|決済|引き落)|(?:扣|付|刷|收)(?:款|了|钱|錢|费|費)?.{0,2}(?:两次|兩次|2次)|(?:重复|重複)(?:扣|付|收)/iu;
+// "It was not charged twice" and "두 번 결제된 건 아니에요" say the opposite.
+const paidTwice = text => { const hit = DOUBLE_PAID.exec(text); return Boolean(hit) && !/^[^.!?。]{0,8}(?:아니|아닌|않|ではな|ではあり|じゃな)/u.test(text.slice(hit.index + hit[0].length)) && !/(?:\bnot|n't|\bnever|不是|没有?|沒有?|안) ?(?:\w+ ){0,2}$/iu.test(text.slice(0, hit.index)); };
 /**
  * Which HELP entry fits. A danger that the AI named is never replaced by another entry. Then a danger that the words name, then what the list for ill and hurt
  * people hears, then the other words, then the AI's own pick, then a guest who waits. said = the AI's urgent: after its "no" the words for a missing person or
@@ -466,6 +468,7 @@ function findHelp({ text, ids, danger, unwell, waiting, calm, back, lost, recent
   // Something was lost and somebody is followed or threatened: 119, 112 and our team come first, the entry about lost things under them.
   const picked = ids.find(id => isHelp(id) && id !== EMERGENCY_ENTRY && !(id === LOST_ENTRY && (back || realTrouble(text) || urgent === 'yes')));
   if (danger) return '';
+  if (picked === 'MEET-5' && urgent === 'yes') return picked; // the AI named the driver first
   const found = words && !(words === LOST_ENTRY && urgent === 'yes') ? words : picked;
   // "The driver is late. This is unacceptable": whoever still waits needs the driver first, and staff rings at night too (PC check, 2026-12-29).
   if (COMPLAINT_OR_TAXI.has(found)) {
@@ -505,7 +508,8 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
   const tax = (ids.includes(TAX_ENTRY) || text.search(TAX_REFUND) !== -1) && byId.has(TAX_ENTRY);
   // A cancellation named in the message always brings our whole rule, under the tax answer too. Beside a tax refund the words "refund" and "change" do
   // not: they are the shop's as often as ours, and OWN_CANCEL under the tax answer tells both halves of our rule and where to cancel.
-  const changes = ids.some(id => /^(?:CXL|CHG)-/.test(id)) || CANCEL_WORDS.test(text) || (asksRefundOrChange(text) && !tax);
+  // Beside a consumer agency's rule ours stays out: a person weighs it.
+  const changes = !NAMES_A_RULE.test(text) && (ids.some(id => /^(?:CXL|CHG)-/.test(id)) || CANCEL_WORDS.test(text) || (asksRefundOrChange(text) && !tax));
   const back = asksBack(text) && !tax;
   const dietary = DIETARY.test(text);
   const givenMoney = namesGivenMoney(text, choice);
@@ -519,7 +523,7 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
     const inDanger = IN_DANGER.has(helpId);
     const others = inDanger || !known || !['answer', 'partial'].includes(choice.status) ? [] : ids.filter(id => !isHelp(id) && id !== QUOTE_ENTRY && id !== TAX_ENTRY && !/^(?:CXL|CHG)-/.test(id)).slice(0, 2);
     if (dietary && !inDanger && byId.has(FOOD_ENTRY) && !others.includes(FOOD_ENTRY)) others.push(FOOD_ENTRY);
-    const wantsBack = helpId === 'HELP-7' ? CANCEL_WORDS.test(text) || ((changes || back) && !DOUBLE_PAID.test(text)) : helpId === LOST_ENTRY ? changes : changes || back || (!inDanger && BAD_WEATHER.test(text));
+    const wantsBack = helpId === 'HELP-7' ? CANCEL_WORDS.test(text) || ((changes || back) && !paidTwice(text)) : helpId === LOST_ENTRY ? changes : changes || back || (!inDanger && BAD_WEATHER.test(text));
     const taxi = helpId === 'MEET-5' && /\btaxi\b|택시|タクシー|出租车|出租車|打车|打車|的士/iu.test(text);
     // "Nobody has come for 40 minutes, and no confirmation mail either": the guest who stands there reads about the driver first.
     const alone = helpId === 'HELP-7' && (waiting || (calm && judged !== 'no' && driverMissing(text)));
