@@ -38,9 +38,14 @@ async function ask(createModel, systemInstruction, input, { json = false, maxOut
   return reason && reason !== 'STOP' ? '' : result.response.text().trim();
 }
 
+// 가림 처리로 글이 달라지면 먼저 편집 화면에 돌려준다. 확인 뒤에는 한 글자도 바꾸지 않는다.
+export function prepareTeachInput(question, said) {
+  return { question: inside(withoutContacts(question)).slice(0, 2000), said: inside(said).slice(0, 4000) };
+}
+
 /** @returns {Promise<{ empty: boolean, oneGuest: boolean, ask: string, askEn: string, answer: Record<string, string> } | null>} 한 언어라도 빠졌으면 null */
 export async function writeForEveryone({ question, said, createModel }) {
-  const raw = await ask(createModel, WRITE_RULES, `<question>\n${inside(withoutContacts(question)).slice(0, 2000)}\n</question>\n<answer>\n${inside(said).slice(0, 4000)}\n</answer>`, { json: true, maxOutputTokens: 4000 });
+  const raw = await ask(createModel, WRITE_RULES, `<question>\n${question}\n</question>\n<answer>\n${said}\n</answer>`, { json: true, maxOutputTokens: 4000 });
   let made = null;
   try { made = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/gi, '')); } catch { return null; }
   if (made?.empty === true) return { empty: true, oneGuest: false, ask: '', askEn: '', answer: { ko: '', en: '', ja: '', zh: '' } };

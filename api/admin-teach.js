@@ -3,9 +3,9 @@
  *
  *   GET                         → { enabled, more, questions, taught }
  *   GET ?chat=세션 | ?inbox=문서 → { enabled, question }     방금 답한 글에 가르칠 질문이 있으면 그 하나, 없으면 null
- *   POST { action: 'make', key?, question?, said, inputTicks? } → 낯선 단어는 먼저 확인한다. 네 언어 글과 한글 뜻, 검사 결과를 돌려준다. 저장하지 않는다
+ *   POST { action: 'make', key?, question?, said, confirmed: {question, said}, inputTicks? } → 확인한 글만 AI에 보낸다. 저장하지 않는다
  *   POST { action: 'save', draftId, key?, item, ticks, use, replacements?: [{id, revision}] } → 태윤 님이 확인한 글을 저장한다. 검사를 처음부터 다시 한다
- *   POST { action: 'switch', id, on } · { action: 'edit', id, revision, item, ticks, replacements?: [{id, revision}] } · { action: 'delete', id, revision } · { action: 'skip', key } · { action: 'try', question }
+ *   POST { action: 'switch', id, on, revision } · { action: 'edit', id, revision, item, ticks, replacements?: [{id, revision}] } · { action: 'delete', id, revision } · { action: 'skip', key } · { action: 'try', question, confirmed: {question} }
  *
  * 손님께 아무것도 보내지 않는다. 봇이 쓰는지는 스위치 learned_answers_enabled 가 정하고, 꺼져 있어도 미리 가르쳐 둘 수 있다.
  */
@@ -18,7 +18,7 @@ import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 import { loadChatEntries } from './_shared/support-chat.js';
 import { TEACH_LANGUAGES, checkInput, checkTaught, inputBlocks } from './_shared/teach-checks.js';
 import { hasOpenGap, listTeachQuestions, publicQuestion, teachRef, teachSource } from './_shared/teach-questions.js';
-import { compareWithAll, koreanMeaning, writeForEveryone } from './_shared/teach-writer.js';
+import { compareWithAll, koreanMeaning, prepareTeachInput, writeForEveryone } from './_shared/teach-writer.js';
 
 export const maxDuration = 60;
 export const config = { runtime: 'nodejs' };
@@ -75,11 +75,16 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
       const { blocks } = checks;
       if (source?.closed) blocks.push({ code: 'TOPIC', say: source.closed });
       if (blocks.length) return [200, { data: { blocks, ticks: [], item: null } }];
+      if (body.confirmed?.question !== question || body.confirmed?.said !== said) return notConfirmed;
+      const prepared = prepareTeachInput(question, said);
+      if (prepared.question !== question || prepared.said !== said) {
+        return [200, { data: { blocks: [], ticks: [], item: null, prepared } }];
+      }
       if (unticked(checks, body.inputTicks).length) return [200, { data: { ...checks, item: null } }];
       const made = await writeForEveryone({ question, said, createModel });
       if (!made) return [503, { code: 'MAKE_FAILED' }];
       if (made.empty) return [200, { data: { blocks: [{ code: 'NO_ANSWER', say: '이 글에는 다른 손님께도 드릴 답이 없어요. 답을 직접 적어 주세요' }], ticks: [], item: null } }];
-      const context = { names: source ? source.names : [], said, oneGuest: made.oneGuest };
+      const context = { names: source ? source.names : [], originalQuestion: question, said, oneGuest: made.oneGuest };
       const first = checkTaught(made, context);
       const draft = { ask: made.ask, askEn: made.askEn, answer: made.answer, meaning: null };
       // 이미 막힌 글은 뜻을 되짚지 않는다: 고쳐서 다시 만들 글이다.
@@ -110,6 +115,7 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
         if (!row.exists) return [404, { code: 'ANSWER_GONE' }];
         const data = row.data();
         if (data.kind !== 'answer') return invalid;
+        if (body.on && body.revision !== (data.revision || 0)) return conflict;
         if (body.on === data.on) return success(body.id, data, auth);
         if (body.on) {
           const item = readItem(data);
@@ -150,7 +156,10 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
       if (!filled(body.question, 1000)) return [400, { code: 'INVALID_REQUEST' }];
       const blocks = inputBlocks([body.question]);
       if (blocks.length) return [422, { code: 'BLOCKED', data: { blocks } }];
-      const turn = { question: body.question.trim(), personal: false, earlier: [], earlierForAi: [] };
+      if (body.confirmed?.question !== body.question) return notConfirmed;
+      const { question } = prepareTeachInput(body.question, '');
+      if (question !== body.question) return [422, { code: 'NOT_CONFIRMED', data: { prepared: { question } } }];
+      const turn = { question, personal: false, earlier: [], earlierForAi: [] };
       const manual = await decideAnswer(turn, { createModel, recordUsage: () => undefined, short: true });
       if (/AI 오류로 답하지 못함/.test(manual.note)) return [503, { code: 'AI_FAILED' }];
       const answer = await withLearned(manual, { db, question: turn.question, createModel, trying: true });
@@ -197,6 +206,7 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
 }
 
 const invalid = [400, { code: 'INVALID_REQUEST' }];
+const notConfirmed = [422, { code: 'NOT_CONFIRMED' }];
 const conflict = [409, { code: 'CHANGED' }];
 const tooMany = [409, { code: 'TOO_MANY' }];
 const success = (id, data, auth) => [200, { data: { taught: publicTaught(id, data, auth.uid) } }];

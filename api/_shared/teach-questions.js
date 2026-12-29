@@ -34,7 +34,7 @@ async function chatReply(db, sessionId, questionId) {
     const sent = timeMs(data.ts);
     const at = data.from === 'admin' ? replyStart(data, sent) : sent;
     return { ...data, id: doc.id, at, sent };
-  }).filter(message => message.from !== 'ai')
+  }).filter(message => message.from !== 'ai' || !message.staffNeeded)
     .sort((a, b) => a.at - b.at || Number(a.from === 'customer') - Number(b.from === 'customer'));
   const mine = [];
   let open = [];
@@ -45,6 +45,10 @@ async function chatReply(db, sessionId, questionId) {
     if (!message.at || message.at > message.sent) { mine.length = 0; break; }
     if (message.from === 'customer') {
       open.push(message.id);
+      owner = '';
+    } else if (message.from === 'ai') {
+      // 담당자에게 넘기는 안내는 위에서 제외했다. 여러 질문이 겹치면 어느 글에 답했는지 단정하지 않는다.
+      if (open.length === 1) open = [];
       owner = '';
     } else if (message.from === 'admin') {
       if (open.length) owner = complete && open.length === 1 ? open[0] : '';

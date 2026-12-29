@@ -4,9 +4,9 @@ import { askServer, type Did } from '@/lib/didIt';
 export type TeachLanguage = 'ko' | 'en' | 'ja' | 'zh';
 export interface TeachQuestion { key: string; source: 'chat' | 'whatsapp' | 'email' | 'instagram'; createdAtMs: number; question: string; original: string; partly: boolean; reply: string; /** 배우지 않는 이야기면 그 까닭 */ closed: string }
 export interface TeachItem { ask: string; askEn: string; answer: Record<TeachLanguage, string>; meaning: Record<'en' | 'ja' | 'zh', string> | null }
-export interface TeachSay { code: string; key?: string; say: string }
+export interface TeachSay { code: string; key?: string; say: string; sentences?: string[] }
 export interface TeachOther { id: string; revision?: number; ask: string; ko: string }
-export interface TeachDraft { blocks: TeachSay[]; ticks: TeachSay[]; item: TeachItem | null; compared?: boolean; against?: TeachOther[]; same?: TeachOther[] }
+export interface TeachDraft { blocks: TeachSay[]; ticks: TeachSay[]; item: TeachItem | null; prepared?: { question: string; said: string }; compared?: boolean; against?: TeachOther[]; same?: TeachOther[] }
 export interface Taught { id: string; revision: number; ask: string; askEn: string; answer: Record<TeachLanguage, string>; meaning: Record<'en' | 'ja' | 'zh', string>; on: boolean; /** manual = 매뉴얼을 고쳐 달라고 남긴 글. 봇은 쓰지 않는다 */ kind: 'answer' | 'manual'; mine: boolean;
   taughtAtMs: number; updatedAtMs: number; used: number; lastUsedAtMs: number | null; log: { atMs: number; what: string }[] }
 export interface TeachList { enabled: boolean; more: boolean; questions: TeachQuestion[]; taught: Taught[] }

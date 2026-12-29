@@ -3,6 +3,24 @@ import { GoButton, Stamp } from '@/components/glance/Feel';
 import { FOREIGN, isLearned, isTeachDraft, teach, teachTrouble, type Taught, type TeachDraft, type TeachItem, type TeachOther, type TeachQuestion } from '@/lib/botTeach';
 import '@/styles/control-teach.css';
 
+export function PrivacyTick({ checked, disabled, onCheck }: { checked: boolean; disabled: boolean; onCheck: (checked: boolean) => void }) {
+  return <label className="ct-tick"><input type="checkbox" checked={checked} disabled={disabled} onChange={event => onCheck(event.target.checked)} />손님 이름, 날짜, 연락처가 없어요</label>;
+}
+
+function CompareAnswers({ item }: { item: TeachItem }) {
+  return (
+    <div className="ct-compare">
+      <b>한국어</b><p>{item.answer.ko}</p>
+      {FOREIGN.map(([lang, name]) => (
+        <div key={lang}>
+          <b>{name}</b><b>한국어 뜻</b>
+          <p lang={lang === 'zh' ? 'zh-CN' : lang}>{item.answer[lang]}</p><p>{item.meaning?.[lang]}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** 세 언어의 한글 뜻. 누르면 손님이 받을 글이 그 아래 보인다. */
 export function Meanings({ item }: { item: Pick<TeachItem, 'answer' | 'meaning'> }) {
   return (
@@ -29,25 +47,47 @@ export function TeachFlow({ token, question, taught, enabled, onDone, onSkip, on
   const [draft, setDraft] = useState<TeachDraft | null>(null);
   const [draftId, setDraftId] = useState('');
   const [ticks, setTicks] = useState<string[]>([]);
+  const [confirmed, setConfirmed] = useState<{ question: string; said: string } | null>(null);
   const [busy, setBusy] = useState<'' | 'make' | 'save' | 'skip'>('');
   const [trouble, setTrouble] = useState('');
   const [stamp, setStamp] = useState('');
   const left = draft?.ticks.filter(tick => !ticks.includes(tick.key || tick.code)).length || 0;
-  const ready = said.trim() !== '' && ask.trim() !== '' && !left;
-  const resetChecks = () => { setDraft(null); setTicks([]); setTrouble(''); };
-  const confirmations = draft?.ticks.map(tick => {
-    const key = tick.key || tick.code;
+  const ready = said.trim() !== '' && ask.trim() !== '' && !left && confirmed?.question === ask && confirmed.said === said;
+  const resetChecks = () => { setDraft(null); setTicks([]); setConfirmed(null); setTrouble(''); };
+  const compare = draft?.ticks.some(tick => tick.code === 'NUMBER_CHECK');
+  const confirmations = [...new Set(draft?.ticks.map(tick => tick.code))].map(code => {
+    const group = draft?.ticks.filter(tick => tick.code === code) || [];
+    const keys = group.map(tick => tick.key || tick.code);
+    const checked = keys.every(key => ticks.includes(key));
+    const sentences = [...new Set(group.flatMap(tick => tick.sentences || []))];
     return (
-      <label key={key} className="ct-tick"><input type="checkbox" checked={ticks.includes(key)} disabled={Boolean(busy)} onChange={(event) => setTicks((now) => (event.target.checked ? [...now, key] : now.filter(value => value !== key)))} /><span>{tick.say}</span></label>
+      <label key={code} className="ct-tick">
+        <input type="checkbox" checked={checked} disabled={Boolean(busy)} onChange={() => setTicks(now => {
+          const rest = now.filter(key => !keys.includes(key));
+          return checked ? rest : [...rest, ...keys];
+        })} />
+        <span>
+          {sentences.map(sentence => <span className="block font-normal" key={sentence}>{sentence}</span>)}
+          {code === 'NUMBER_CHECK' ? '숫자와 단위, 시간과 순서가 모두 같아요' : group.map(tick => tick.say).join(' · ')}
+        </span>
+      </label>
     );
   });
 
   const make = async () => {
+    if (!ready || busy) return;
     setBusy('make'); setTrouble('');
-    const did = await teach(token, { action: 'make', said: said.trim(), question: ask.trim(), inputTicks: ticks, ...(question ? { key: question.key } : {}), ...(taught ? { id: taught.id } : {}) });
+    const did = await teach(token, { action: 'make', said, question: ask, confirmed, inputTicks: ticks, ...(question ? { key: question.key } : {}), ...(taught ? { id: taught.id } : {}) });
     setBusy('');
     if (!did.ok || !isTeachDraft(did.json?.data)) { setTrouble(teachTrouble(did)); return; }
-    setDraft(did.json.data); setTicks([]);
+    const next = did.json.data;
+    if (next.prepared) {
+      resetChecks(); setAsk(next.prepared.question); setSaid(next.prepared.said);
+      setTrouble('AI에 보낼 글에서 일부 표현을 바꿨어요. 위 내용을 다시 확인해 주세요.');
+      return;
+    }
+    setDraft(next);
+    setTicks(next.item ? [] : ticks.filter(key => next.ticks.some(tick => tick.key === key)));
     if (!did.json.data.item) { setTrouble(did.json.data.blocks.map(block => block.say).join(' ')); return; }
     setDraftId(crypto.randomUUID());
   };
@@ -90,12 +130,17 @@ export function TeachFlow({ token, question, taught, enabled, onDone, onSkip, on
             {item.askEn && <p lang="en">{item.askEn}</p>}
             <hr />
             <p className="cs-tag">봇의 답</p>
-            <p className="cs-say">{item.answer.ko}</p>
-            {item.meaning && <Meanings item={item} />}
+            {compare ? <>
+              <CompareAnswers item={item} />
+              {said !== item.answer.ko && <p className="ct-ask">직접 쓴 답 · {said}</p>}
+            </> : <>
+              <p className="cs-say">{item.answer.ko}</p>
+              {item.meaning && <Meanings item={item} />}
+            </>}
             {stamp && <Stamp text={stamp} />}
           </div>
         )}
-        {!stamp && against.map((other) => <p key={other.id} className="ct-other"><b>{isLearned(other.id) ? '전에 배운 답' : '매뉴얼 답'}</b>{other.ko}</p>)}
+        {!stamp && against.map((other) => <div key={other.id} className="ct-other"><b>{isLearned(other.id) ? '전에 배운 답' : '매뉴얼 답'}</b>{other.ask && <p>{other.ask}</p>}<p>{other.ko}</p></div>)}
         {!stamp && !blocks.length && draft.compared === false && <p className="cs-warns">매뉴얼과 어긋나는지는 확인하지 못했어요. 다시 만들면 또 확인해요.</p>}
         {!stamp && !blocks.length && confirmations}
         {wrong}
@@ -118,12 +163,14 @@ export function TeachFlow({ token, question, taught, enabled, onDone, onSkip, on
   return (
     <>
       <h2 className="cg-sheet-title">{taught ? '배운 답 고치기' : '봇에게 가르치기'}</h2>
+      {question?.original && <p className="cg-why mt-3">참고용 한국어 뜻 · {question.question}</p>}
+      <p className="cg-why mt-3">아래 두 칸의 글을 AI에 보내요. 보내기 전에 고칠 수 있어요.</p>
       <div className="cs-paper">
-        {question?.original && <p className="ct-ask">{question.question}</p>}
         <label className="cs-tag block">{question ? '손님이 물은 것' : '손님이 물을 말'}<textarea rows={2} maxLength={1000} className="cs-field-paper" placeholder="예) 차에 우산이 있나요?" value={ask} disabled={Boolean(busy)} onChange={(event) => { resetChecks(); setAsk(event.target.value); }} /></label>
         <label className="cs-tag mt-3 block">{question && question.reply ? '내가 쓴 답' : '봇이 할 답'}<textarea rows={4} maxLength={4000} className="cs-field-paper" placeholder="한국어로 편하게 적어 주세요" value={said} disabled={Boolean(busy)} onChange={(event) => { resetChecks(); setSaid(event.target.value); }} /></label>
       </div>
       <p className="cg-why mt-3">이름, 연락처, 날짜, 예약 번호와 건강 이야기는 먼저 빼 주세요. {enabled ? '다음 화면에서 한글 뜻을 보고 정하세요.' : '스위치를 켠 뒤부터 이 답을 써요.'}</p>
+      <PrivacyTick checked={Boolean(confirmed)} disabled={Boolean(busy) || !ask.trim() || !said.trim()} onCheck={checked => setConfirmed(checked ? { question: ask, said } : null)} />
       {draft && draft.ticks.length > 0 && <p className="cg-why mt-3">AI에 보내기 전에 확인해 주세요. 사람 이름이면 위에서 빼 주세요.</p>}
       {confirmations}
       {wrong}

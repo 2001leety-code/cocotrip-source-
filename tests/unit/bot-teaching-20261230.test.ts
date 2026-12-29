@@ -76,7 +76,8 @@ describe('배우면 안 되는 것은 글을 보고 막는다', () => {
   });
   it('금액, 약속, 한 손님께만 맞을 수 있는 답은 눌러서 확인한다', () => {
     expect(codes('한복은 얼마에 빌리나요?', '보통 15,000원쯤이에요.')).toContain('OUR_PRICE');
-    expect(codes('박물관 입장권은 얼마예요?', '보통 15,000원쯤이에요.')).toContain('눌러야 MONEY');
+    const ticket = { ko: '보통 15,000원쯤이에요.', en: 'Usually around 15,000 won.', ja: '通常15,000ウォンほどです。', zh: '通常约15,000韩元。' };
+    expect(checkTaught({ ask: '박물관 입장권은 얼마예요?', answer: ticket }).ticks).toContainEqual(expect.objectContaining({ code: 'MONEY' }));
     expect(codes('물을 주나요?', '네, 물은 무료예요.')).toEqual(['눌러야 PROMISE']);
     expect(codes('물을 주나요?', '네, 있어요.', { oneGuest: true })).toEqual(['눌러야 ONE_GUEST']);
   });
@@ -206,7 +207,7 @@ function world(on = true) {
     'admin_config/runtime_flags': { learned_answers_enabled: on },
     [`chat_sessions/${s}`]: { sessionId: s, trip: { name: 'Olivia Brown' } },
     [`chat_sessions/${s}/messages/m1`]: { from: 'customer', text: 'Hi, this is Olivia. Is there an umbrella in the car?', textKo: '올리비아예요. 차에 우산이 있나요?', ts: at(100) },
-    [`chat_sessions/${s}/messages/m2`]: { from: 'ai', text: 'Our team will check this.', ts: at(101) },
+    [`chat_sessions/${s}/messages/m2`]: { from: 'ai', staffNeeded: true, text: 'Our team will check this.', ts: at(101) },
     [`chat_sessions/${s}/messages/m3`]: { from: 'admin', text: 'Yes, two umbrellas.', originalText: '네, 우산 두 개 있어요.', ts: new Date(102) },
     [`chat_sessions/${s}/messages/m4`]: { from: 'customer', text: 'Thanks', ts: at(103) },
     [`chat_sessions/${s}/messages/m5`]: { from: 'admin', text: 'Bye', ts: at(104) },
@@ -214,6 +215,8 @@ function world(on = true) {
   });
 }
 const S = `sess_${'a'.repeat(24)}`;
+const confirmedMake = (question: string, said: string) => ({ action: 'make', question, said, confirmed: { question, said } });
+const confirmedTry = (question: string) => ({ action: 'try', question, confirmed: { question } });
 const model = (over: Record<string, string> = {}) => vi.fn(async (config: { systemInstruction: string }) => ({ modelId: 'fake', generateContent: async () => {
   const kind = /Turn that into/.test(config.systemInstruction) ? 'write' : /You translate/.test(config.systemInstruction) ? 'back' : /You compare/.test(config.systemInstruction) ? 'compare' : 'other';
   const text = over[kind] || { write: JSON.stringify({ empty: false, oneGuest: false, ask: { ko: ITEM.ask, en: ITEM.askEn }, answer: ANSWER }), back: JSON.stringify({ 1: MEANING.en, 2: MEANING.ja, 3: MEANING.zh }), compare: 'COMPARE | against=none | same=none', other: YES }[kind];
@@ -246,9 +249,38 @@ describe('/api/admin-teach', () => {
     expect((await call(world(false), { url: `/api/admin-teach?chat=${S}` })).data.question).toBe(null);
     expect((await call(world(), { url: '/api/admin-teach?inbox=nope' })).data.question).toBe(null);
   });
+  it('A. 이름 후보가 없어도 확인한 질문과 답이 한 글자라도 다르면 AI를 부르지 않는다', async () => {
+    const db = world();
+    const createModel = model();
+    const make = confirmedMake(ITEM.ask, ANSWER.ko);
+    const ask = confirmedTry(ITEM.ask);
+    for (const body of [
+      { ...make, confirmed: undefined }, { ...make, confirmed: true },
+      { ...make, question: ITEM.ask + ' ' }, { ...make, said: ANSWER.ko + ' ' },
+      { ...make, question: '비가 오나요?' }, { ...make, said: '차에 있어요.' },
+      { ...ask, confirmed: undefined }, { ...ask, question: '비가 오나요?' },
+    ]) {
+      expect(await call(db, { body }, { createModel })).toMatchObject({ status: 422, code: 'NOT_CONFIRMED' });
+    }
+    expect(createModel).not.toHaveBeenCalled();
+    expect((await call(db, { body: make }, { createModel })).data.item).toEqual(ITEM);
+    expect(createModel).toHaveBeenCalled();
+  });
+  it('A. 보낼 글이 바뀌면 다시 확인받고, 확인한 질문과 답을 그대로 넘긴다', async () => {
+    const db = world();
+    const generateContent = vi.fn(async () => ({ response: { text: () => '{"empty":true}', candidates: [{ finishReason: 'STOP' }] } }));
+    const createModel = model().mockResolvedValueOnce({ modelId: 'fake', generateContent });
+    const body = confirmedMake('차에 우산이 있나요？', '  우산이 있어요.\n두 개예요. ');
+    const { data } = await call(db, { body }, { createModel });
+    expect(data).toMatchObject({ item: null, prepared: { question: ITEM.ask, said: body.said } });
+    expect((await call(db, { body: { ...body, ...data.prepared } }, { createModel })).code).toBe('NOT_CONFIRMED');
+    expect(createModel).not.toHaveBeenCalled();
+    await call(db, { body: confirmedMake(ITEM.ask, body.said) }, { createModel });
+    expect(generateContent).toHaveBeenCalledWith(`<question>\n${ITEM.ask}\n</question>\n<answer>\n${body.said}\n</answer>`);
+  });
   it('만들기는 아무것도 저장하지 않고, 글과 한글 뜻을 돌려준다', async () => {
     const db = world(); const before = JSON.stringify(db.__dump());
-    const { status, data } = await call(db, { body: { action: 'make', key: 'chat:m1', question: ITEM.ask, said: '네, 우산 두 개 있어요.' } });
+    const { status, data } = await call(db, { body: { ...confirmedMake(ITEM.ask, '네, 우산 두 개 있어요.'), key: 'chat:m1' } });
     expect(status).toBe(200);
     expect(data).toMatchObject({ blocks: [], ticks: [], item: ITEM, compared: true, against: [], same: [] });
     expect(JSON.stringify(db.__dump())).toBe(before);
@@ -256,47 +288,47 @@ describe('/api/admin-teach', () => {
   it('손님 이름이 남은 글, 숫자가 달라진 글은 막힌 까닭을 돌려주고 뜻을 더 만들지 않는다', async () => {
     const write = JSON.stringify({ oneGuest: false, ask: { ko: ITEM.ask }, answer: { ...ANSWER, en: 'Yes Olivia, 2 umbrellas.' } });
     const createModel = model({ write });
-    const { data } = await call(world(), { body: { action: 'make', key: 'chat:m1', question: ITEM.ask, said: '우산 두 개 있어요' } }, { createModel });
+    const { data } = await call(world(), { body: { ...confirmedMake(ITEM.ask, '우산 두 개 있어요'), key: 'chat:m1' } }, { createModel });
     expect(data.blocks.map((one: { code: string }) => one.code)).toEqual(['NAME']);
     expect(createModel).toHaveBeenCalledTimes(1);
   });
   it('정해진 일을 물으면 AI를 부르지 않고 막는다', async () => {
     const createModel = model();
-    const { data } = await call(world(), { body: { action: 'make', question: '취소하면 환불되나요?', said: '네 다 돼요' } }, { createModel });
+    const { data } = await call(world(), { body: confirmedMake('취소하면 환불되나요?', '네 다 돼요') }, { createModel });
     expect(data).toMatchObject({ item: null, blocks: [{ code: 'TOPIC_CHANGE' }] });
     expect(createModel).not.toHaveBeenCalled();
   });
   it('매뉴얼과 어긋나면 그 매뉴얼 글을 함께 준다. 견주지 못했으면 못 했다고 한다', async () => {
-    const against = await call(world(), { body: { action: 'make', question: '와이파이가 있나요?', said: '우산 2개' } }, { createModel: model({ compare: 'COMPARE | against=CAR-8, NOPE-1 | same=none' }) });
+    const against = await call(world(), { body: confirmedMake('와이파이가 있나요?', '우산 2개') }, { createModel: model({ compare: 'COMPARE | against=CAR-8, NOPE-1 | same=none' }) });
     expect(against.data.against).toEqual([{ id: 'CAR-8', ask: '', ko: entries.find((entry: { id: string }) => entry.id === 'CAR-8')!.ko }]);
-    expect((await call(world(), { body: { action: 'make', question: '와이파이가 있나요?', said: '우산 2개' } }, { createModel: model({ compare: 'I think it is fine' }) })).data).toMatchObject({ compared: false, against: [] });
+    expect((await call(world(), { body: confirmedMake('와이파이가 있나요?', '우산 2개') }, { createModel: model({ compare: 'I think it is fine' }) })).data).toMatchObject({ compared: false, against: [] });
   });
   it('뜻을 되짚지 못했거나 답이 없는 글이면 저장할 것을 주지 않는다', async () => {
-    expect((await call(world(), { body: { action: 'make', question: '우산 있나요?', said: '우산 2개' } }, { createModel: model({ back: '{"1":"네"}' }) }))).toMatchObject({ status: 503, code: 'MAKE_FAILED' });
-    expect((await call(world(), { body: { action: 'make', question: '우산 있나요?', said: '확인해 볼게요' } }, { createModel: model({ write: '{"empty":true}' }) })).data).toMatchObject({ item: null, blocks: [{ code: 'NO_ANSWER' }] });
+    expect((await call(world(), { body: confirmedMake('우산 있나요?', '우산 2개') }, { createModel: model({ back: '{"1":"네"}' }) }))).toMatchObject({ status: 503, code: 'MAKE_FAILED' });
+    expect((await call(world(), { body: confirmedMake('우산 있나요?', '확인해 볼게요') }, { createModel: model({ write: '{"empty":true}' }) })).data).toMatchObject({ item: null, blocks: [{ code: 'NO_ANSWER' }] });
   });
 
   it('AI가 멈추면 못 만들었다고 답하고, 손님 글은 답에 싣지 않는다', async () => {
     const createModel = vi.fn(async () => { throw new Error('Olivia umbrella'); });
-    const failed = await call(world(), { body: { action: 'make', key: 'chat:m1', question: ITEM.ask, said: '우산 2개' } }, { createModel: createModel as never });
+    const failed = await call(world(), { body: { ...confirmedMake(ITEM.ask, '우산 2개'), key: 'chat:m1' } }, { createModel: createModel as never });
     expect(failed).toEqual({ status: 503, ok: false, code: 'MAKE_FAILED' });
   });
 
   const save = { action: 'save', draftId: DRAFT, key: 'chat:m1', item: ITEM, ticks: [], use: 'answer' };
   // 질문 두 언어, 답 네 언어, 저장 가능 여부, 필요한 확인, 두 언어 모두 검색 여부
-  it.each([
+  const examples = [
     ['우산 빌릴 수 있나요?', 'Can I borrow an umbrella?', '네, 차에 우산 2개가 있어요.', 'Yes, there are 2 umbrellas in the van.', 'はい、車に傘が2本あります。', '可以，车上有2把雨伞。', true, [], true],
     ['차에 와이파이가 있나요?', 'Is there Wi-Fi in the van?', '네, 차 안에서 와이파이를 쓸 수 있어요.', 'Yes, you can use Wi-Fi in the van.', 'はい、車内でWi-Fiが使えます。', '有，车内可以使用Wi-Fi。', true, [], true],
     ['인천공항 어디서 만나나요?', 'Where do we meet at Incheon Airport?', '1층 도착장 출구 앞에서 만나요.', 'We meet you at the arrivals exit on the 1st floor.', '1階の到着出口の前でお会いします。', '在1楼到达出口前见面。', true, [], true],
     ['명동에서 짐을 맡길 수 있나요?', 'Can I store luggage in Myeongdong?', '네, 명동역 보관함을 쓰시면 돼요.', 'Yes, you can use the lockers at Myeongdong Station.', 'はい、明洞駅のロッカーを使えます。', '可以，使用明洞站的储物柜。', true, [], true],
     ['티머니 카드는 어디서 사나요?', 'Where can I buy a T-money card?', '편의점에서 살 수 있어요.', 'You can buy one at any convenience store like GS25 or CU.', 'コンビニで買えます。', '可以在便利店购买。', true, [], true],
-    ['차에 휠체어를 실을 수 있나요?', 'Can the van carry a wheelchair?', '접는 휠체어는 실을 수 있어요.', 'We can carry a folding wheelchair.', '折りたたみ車椅子は載せられます。', '可以放折叠轮椅。', false, [], false],
+    ['물은 어디서 사나요?', 'Where can I buy water?', '편의점에서 살 수 있어요.', 'You can buy water at a convenience store.', 'コンビニで買えます。', '可以在便利店买水。', true, [], true],
     ['경복궁 입장료는 얼마예요?', 'How much is the entrance fee for Gyeongbokgung Palace?', '어른은 3,000원이에요.', 'It is 3,000 won for adults.', '大人は3,000ウォンです。', '成人3,000韩元。', true, ['MONEY'], true],
     ['아이 의자가 있나요?', 'Do you have a child seat?', '네, 미리 말씀해 주시면 준비해요.', 'Yes, tell us in advance and we will prepare one.', 'はい、事前にお知らせください。', '有，请提前告诉我们。', true, [], true],
     ['차 안에서 음식을 먹어도 되나요?', 'Can we eat in the van?', '냄새가 약한 간식은 괜찮아요.', 'Light snacks are fine.', '軽いおやつは大丈夫です。', '可以吃味道不重的零食。', true, [], true],
     ['기사님이 영어를 하나요?', 'Does the driver speak English?', '간단한 영어를 해요.', 'The driver speaks basic English.', '簡単な英語を話します。', '司机会说简单的英语。', true, [], true],
     ['남이섬에 반려견을 데려갈 수 있나요?', 'Can I bring my dog to Nami Island?', '작은 강아지는 이동장에 넣으면 돼요.', 'Small dogs are fine in a carrier.', '小型犬はキャリーに入れれば大丈夫です。', '小型犬放在笼子里就可以。', true, [], true],
-    ['몇 시부터 투어를 시작할 수 있나요?', 'What time can the tour start?', '오전 7시부터 시작할 수 있어요.', 'It can start from 7 AM.', '午前7時から始められます。', '上午7点开始可以出发。', true, [], true],
+    ['몇 시부터 투어를 시작할 수 있나요?', 'What time can the tour start?', '오전 7시부터 시작할 수 있어요.', 'It can start from 7 AM.', '午前7時から始められます。', '上午7点开始可以出发。', true, ['NUMBER_CHECK'], true],
     ['픽업 때 얼마나 기다려 주나요?', 'How long will the driver wait at pickup?', '약속한 시간부터 30분까지 기다려요.', 'The driver waits up to 30 minutes after the agreed time.', '約束の時間から30分までお待ちします。', '从约定时间起最多等30分钟。', true, ['PROMISE'], true],
     ['밴에 몇 명까지 탈 수 있나요?', 'How many people fit in the van?', '손님은 7명까지 탈 수 있어요.', 'Up to seven guests can ride.', 'お客様は7名まで乗れます。', '最多可坐7位客人。', true, [], true],
     ['DMZ 투어에 여권이 필요한가요?', 'Do we need passports for the DMZ tour?', '네, 여권 원본이 꼭 있어야 해요.', 'Yes, you must bring your original passport.', 'はい、パスポートの原本が必要です。', '是的，必须携带护照原件。', true, [], true],
@@ -309,6 +341,15 @@ describe('/api/admin-teach', () => {
     ['휴대폰 충전이 되나요?', 'Can I charge my phone?', '네, 충전선이 있어요.', 'Yes, we have charging cables.', 'はい、充電ケーブルがあります。', '可以，车上有充电线。', true, [], true],
     ['짐은 몇 개까지 되나요?', 'How many suitcases can we bring?', '큰 가방은 4개까지 돼요.', 'Up to 4 large suitcases.', '大きいスーツケースは4個までです。', '大行李箱最多4个。', true, [], true],
     ['비가 와도 투어를 하나요?', 'Does the tour run in the rain?', '네, 비가 와도 해요.', 'Yes, the tour runs rain or shine.', 'はい、雨でも行います。', '是的，下雨也照常进行。', true, [], true],
+  ] as const;
+  it('두 묶음은 서로 다른 일반 문답 24건이다', () => {
+    expect(new Set(examples.map(([ask]) => ask)).size).toBe(24);
+    expect(examples.every(example => example[6])).toBe(true);
+  });
+  it.each([
+    ...examples,
+    // 건강 관련 문답은 24건에 세지 않고 계속 차단한다.
+    ['차에 휠체어를 실을 수 있나요?', 'Can the van carry a wheelchair?', '접는 휠체어는 실을 수 있어요.', 'We can carry a folding wheelchair.', '折りたたみ車椅子は載せられます。', '可以放折叠轮椅。', false, [], false],
   ] as const)('%s 저장과 손님 검색', async (ask, askEn, ko, en, ja, zh, canSave, ticks, search) => {
     const item = { ask, askEn, answer: { ko, en, ja, zh }, meaning: { en: ko, ja: ko, zh: ko } };
     const checks = checkTaught(item, { said: ko });
@@ -335,7 +376,7 @@ describe('/api/admin-teach', () => {
           generateContent: async () => ({ response: { text: () => systemInstruction.includes('You match one guest')
             ? `LEARN | fits=yes | id=${id}` : `CHECK | status=handoff | lang=${lang} | money=no | urgent=no | entries=none`, candidates: [] } }),
         }));
-        const tried = await call(db, { body: { action: 'try', question } }, { createModel: createModel as never });
+        const tried = await call(db, { body: confirmedTry(question) }, { createModel: createModel as never });
         // 공용 상담에서 먼저 사람에게 넘기면 배운 답을 찾지 않는다.
         if (['Is there Wi-Fi in the van?', 'Where can I buy a T-money card?', 'Do we need passports for the DMZ tour?'].includes(question)) {
           expect(tried.data, question).toMatchObject({ from: 'person' });
@@ -373,7 +414,7 @@ describe('/api/admin-teach', () => {
   it('질문과 직접 쓴 답의 낯선 단어를 모두 확인해야 AI를 부른다', async () => {
     const db = world();
     const createModel = model();
-    const body = { action: 'make', question: 'Where is Olivia?', said: 'Try zorvia with 2 umbrellas.' };
+    const body = confirmedMake('Where is Olivia?', 'Try zorvia with 2 umbrellas.');
     const ask = (inputTicks: string[]) => call(db, { body: { ...body, inputTicks } }, { createModel });
     const first = await ask([]);
     expect(first.data).toMatchObject({ item: null, blocks: [], ticks: [{ code: 'NAME_CHECK', key: 'NAME_CHECK:Olivia' }, { code: 'NAME_CHECK', key: 'NAME_CHECK:zorvia' }] });
@@ -407,6 +448,19 @@ describe('/api/admin-teach', () => {
       { meaning: { ...MEANING, ja: 'T2에 우산 2개가 있어요.' } },
     ]) expect(checkTaught({ ...ITEM, ...extra }).blocks).toContainEqual(expect.objectContaining({ code: 'NUMBERS' }));
   });
+  it('B. 두 수량이 네 언어에서 일치해도 숫자 확인 전에는 저장할 수 없다', async () => {
+    const db = world();
+    const answer = { ko: '우산은 2개, 가방은 3개예요.', en: '2 umbrellas and 3 bags.', ja: '傘は2本、鞄は3個です。', zh: '2把雨伞和3个包。' };
+    const item = { ask: '몇 개인가요?', answer, meaning: { en: answer.ko, ja: answer.ko, zh: answer.ko } };
+    expect(await call(db, { body: { ...save, item } })).toMatchObject({ code: 'NOT_CONFIRMED', data: { ticks: [{ code: 'NUMBER_CHECK' }] } });
+    expect((await call(db, { body: { ...save, item, ticks: ['NUMBER_CHECK'] } })).status).toBe(200);
+  });
+  it('C. 금액 없이 입장권 포함 여부만 물어도 요금 확인 전에는 저장할 수 없다', async () => {
+    const db = world();
+    const item = { ask: '박물관 입장권은 포함되나요?', answer: same('네.'), meaning: { en: '네.', ja: '네.', zh: '네.' } };
+    expect(await call(db, { body: { ...save, item } })).toMatchObject({ code: 'NOT_CONFIRMED', data: { ticks: [{ code: 'MONEY', say: '우리 요금 이야기가 아니고, 다른 곳의 값이 맞아요' }] } });
+    expect((await call(db, { body: { ...save, item, ticks: ['MONEY'] } })).status).toBe(200);
+  });
   it('불분명한 단위는 저장할 때도 네 언어를 보고 눌러야 한다', async () => {
     const db = world();
     const item = { ...ITEM, answer: { ...ANSWER, ja: '2' } };
@@ -419,10 +473,13 @@ describe('/api/admin-teach', () => {
   it('원래 질문과 직접 쓴 질문·답을 먼저 검사한다', async () => {
     const createModel = model();
     const db = world();
-    for (const bad of ['하누리님', 'Olivia', '010-0000-0000', '2026-12-15', '예약번호 CT-5555', '당뇨가 있어요']) {
+    for (const bad of ['하누리님', 'Olivia', '010-0000-0000', '2026-12-15', '예약번호 CT-5555', '당뇨가 있어요',
+      'A Park 이름으로 짐을 맡겼어요.', '12.15 인천공항에서 만나요.', '12.15 명동에서 만나요.', '15일 일정은 괜찮아요.']) {
       for (const field of ['question', 'said']) {
-        const body = { action: 'make', key: 'chat:m1', question: ITEM.ask, said: ANSWER.ko, [field]: bad };
-        expect((await call(db, { body }, { createModel })).data.item).toBeNull();
+        const body = { ...confirmedMake(field === 'question' ? bad : ITEM.ask, field === 'said' ? bad : ANSWER.ko), key: 'chat:m1' };
+        const { data } = await call(db, { body }, { createModel });
+        expect(data.item, bad).toBeNull();
+        expect(data.blocks.length, bad).toBeGreaterThan(0);
       }
     }
     expect((await call(db, { body: { action: 'make', key: 'chat:m1', said: ANSWER.ko } }, { createModel })).data.item).toBeNull();
@@ -446,7 +503,7 @@ describe('/api/admin-teach', () => {
   it('초안의 영문 질문에서 이름을 찾으면 비교와 번역도 부르지 않는다', async () => {
     const write = JSON.stringify({ oneGuest: false, ask: { ko: ITEM.ask, en: 'Is Olivia here?' }, answer: ANSWER });
     const createModel = model({ write });
-    const { data } = await call(world(), { body: { action: 'make', key: 'chat:m1', question: ITEM.ask, said: ANSWER.ko } }, { createModel });
+    const { data } = await call(world(), { body: { ...confirmedMake(ITEM.ask, ANSWER.ko), key: 'chat:m1' } }, { createModel });
     expect(data.blocks).toContainEqual(expect.objectContaining({ code: 'NAME' }));
     expect(createModel).toHaveBeenCalledTimes(1);
   });
@@ -455,7 +512,7 @@ describe('/api/admin-teach', () => {
     const db = world();
     const write = JSON.stringify({ oneGuest: false, ask: { ko: ITEM.ask, en: 'Is Zorvia Park here?' }, answer: ANSWER });
     const createModel = model({ write });
-    const body = { action: 'make', question: 'What about Ruvino?', said: ANSWER.ko, inputTicks: ['NAME_CHECK:Ruvino'] };
+    const body = { ...confirmedMake('What about Ruvino?', ANSWER.ko), inputTicks: ['NAME_CHECK:Ruvino'] };
     const first = await call(db, { body }, { createModel });
     expect(first.data).toMatchObject({ item: null, blocks: [], ticks: [{ key: 'NAME_CHECK:Ruvino' }, { key: 'NAME_CHECK:Zorvia Park' }] });
     expect(createModel).toHaveBeenCalledTimes(1);
@@ -485,6 +542,17 @@ describe('/api/admin-teach', () => {
     expect(await suggested()).toBe(ANSWER.ko);
   });
 
+  it('E. 앞 질문에 봇이 답했으면 담당자 답을 다음 질문에만 붙인다', async () => {
+    const db = world();
+    const messages = `chat_sessions/${S}/messages/`;
+    db.__set(messages + 'first', { from: 'customer', text: 'Where can I buy water?', ts: at(90) });
+    db.__set(messages + 'bot', { from: 'ai', text: 'At a convenience store.', ts: at(95) });
+    const suggested = async () => (await call(db, { url: '/api/admin-teach?chat=' + S })).data.question;
+    expect(await suggested()).toMatchObject({ key: 'chat:m1', reply: '네, 우산 두 개 있어요.' });
+    db.__patch(messages + 'bot', { staffNeeded: true });
+    expect(await suggested()).toBeNull();
+  });
+
   it('사이에 손님 글이 끼면 답을 붙이지 않는다', async () => {
     const db = world();
     db.__patch(`chat_sessions/${S}/messages/m2`, { from: 'customer' });
@@ -497,7 +565,7 @@ describe('/api/admin-teach', () => {
     const other = 'LEARN-BBBB2222';
     db.__set('learned_answers/' + other, row({ revision: 8 }));
     db.__set('learned_answers/LEARN-CCCC3333', row({ on: false }));
-    const compared = await call(db, { body: { action: 'make', id: ID, question: ITEM.ask, said: ANSWER.ko } },
+    const compared = await call(db, { body: { ...confirmedMake(ITEM.ask, ANSWER.ko), id: ID } },
       { createModel: model({ compare: 'COMPARE | against=' + ID + ',' + other + ',LEARN-CCCC3333 | same=none' }) });
     expect(compared.data.against).toEqual([{ id: other, revision: 8, ask: ITEM.ask, ko: ANSWER.ko }]);
     const edit = { action: 'edit', id: ID, revision: 4, item: { ...ITEM, ask: '우산 있나요?' }, replace: other, replaceRevision: 8 };
@@ -526,7 +594,7 @@ describe('/api/admin-teach', () => {
     for (let i = 0; i < 149; i++) db.__set('learned_answers/LEARN-' + String(i).padStart(8, '0'), row());
     const results = await Promise.all([DRAFT, DRAFT.replace(/^1/, '2')].map(draftId => call(db, { body: { ...save, key: undefined, draftId } })));
     expect(results.map(result => result.status).sort()).toEqual([200, 409]);
-    expect((await call(db, { body: { action: 'switch', id: ID, on: true } })).code).toBe('TOO_MANY');
+    expect((await call(db, { body: { action: 'switch', id: ID, on: true, revision: 0 } })).code).toBe('TOO_MANY');
     expect(learnedIn(db).filter(([, data]) => data.on)).toHaveLength(150);
   });
 
@@ -565,12 +633,22 @@ describe('/api/admin-teach', () => {
     const gap = fromManual('handoff');
     expect(await run(gap, db, `LEARN | fits=yes | id=${data.taught.id}`)).toBe(gap);
   });
+  it('D. 화면을 연 뒤 바뀐 답이나 버전을 보내지 않은 답은 켤 수 없다', async () => {
+    const db = store(true, { on: false, revision: 3 });
+    const body = { action: 'switch', id: ID, on: true };
+    const before = db.__dump();
+    for (const revision of [undefined, 2]) {
+      expect(await call(db, { body: { ...body, revision } })).toMatchObject({ status: 409, code: 'CHANGED' });
+      expect(db.__dump()).toEqual(before);
+    }
+    expect((await call(db, { body: { ...body, revision: 3 } })).data.taught).toMatchObject({ on: true, revision: 4 });
+  });
   it('끄고, 켜고, 고치고, 지운다. 누가 언제 무엇을 했는지 남는다', async () => {
     const db = store();
     expect((await call(db, { body: { action: 'switch', id: ID, on: false } })).data.taught).toMatchObject({ on: false, log: [{ atMs: 5000, what: '끔' }] });
     const gap = fromManual('handoff');
     expect(await run(gap, db)).toBe(gap);
-    await call(db, { body: { action: 'switch', id: ID, on: true } });
+    await call(db, { body: { action: 'switch', id: ID, on: true, revision: 1 } });
     const next = { ...ITEM, answer: { ko: '우산이 없어요.', en: 'No umbrellas.', ja: '傘はありません。', zh: '没有雨伞。' }, meaning: { en: '우산이 없습니다.', ja: '우산은 없습니다.', zh: '우산이 없습니다.' } };
     expect((await call(db, { body: { action: 'edit', id: ID, revision: 2, item: next, ticks: [] } })).data.taught.log.at(-1)).toEqual({ atMs: 5000, what: '고침' });
     expect((await run(gap, db)).reply).toBe('No umbrellas.');
@@ -589,7 +667,7 @@ describe('/api/admin-teach', () => {
     const replacements = [ID, 'LEARN-BBBB2222', 'LEARN-CCCC3333', 'LEARN-DDDD4444'].map((id, revision) => ({ id, revision }));
     for (const other of replacements) db.__set('learned_answers/' + other.id, row({ revision: other.revision }));
     const compare = 'COMPARE | against=CAR-8,' + replacements.map(other => other.id).join(',') + ' | same=none';
-    const made = await call(db, { body: { action: 'make', question: ITEM.ask, said: ANSWER.ko } }, { createModel: model({ compare }) });
+    const made = await call(db, { body: confirmedMake(ITEM.ask, ANSWER.ko) }, { createModel: model({ compare }) });
     expect(made.data.against.slice(1)).toMatchObject(replacements);
     const before = db.__dump();
     const stale = replacements.map(other => other.revision === 3 ? { ...other, revision: 2 } : other);
@@ -614,7 +692,7 @@ describe('/api/admin-teach', () => {
   it('물어보기는 어디서 나온 답인지 말하고 아무것도 남기지 않는다', async () => {
     const db = store(false); const before = JSON.stringify(db.__dump());
     const createModel = vi.fn(async (config: { systemInstruction: string }) => ({ modelId: 'fake', generateContent: async () => ({ response: { text: () => (/You match one/.test(config.systemInstruction) ? YES : 'CHECK | status=handoff | lang=en | money=no | urgent=no | entries=none'), candidates: [] } }) }));
-    expect((await call(db, { body: { action: 'try', question: 'Is there an umbrella in the car?' } }, { createModel: createModel as never })).data).toEqual({ from: 'learned', reply: ANSWER.en, korean: ANSWER.ko });
+    expect((await call(db, { body: confirmedTry(ITEM.askEn) }, { createModel: createModel as never })).data).toEqual({ from: 'learned', reply: ANSWER.en, korean: ANSWER.ko });
     expect(JSON.stringify(db.__dump())).toBe(before);
   });
   it('보내는 코드와 알리는 코드를 가져오지 않는다', () => {

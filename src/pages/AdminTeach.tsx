@@ -3,7 +3,7 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { GoButton, Stamp } from '@/components/glance/Feel';
 import { Sheet } from '@/components/glance/Sheet';
 import { ActStep, AllClear, PagedRows, ShortFacts, ShortNote, ShortRow, ShortTabs, ShortWarn } from '@/components/short/ShortParts';
-import { Meanings, TeachFlow } from '@/components/short/TeachFlow';
+import { Meanings, PrivacyTick, TeachFlow } from '@/components/short/TeachFlow';
 import { useAuth } from '@/hooks/useAuth';
 import { TEACH_SOURCES, isTeachList, readTeach, teach, teachTrouble, type Taught, type TeachList, type TeachQuestion } from '@/lib/botTeach';
 import { isGoing } from '@/lib/jobs';
@@ -18,13 +18,20 @@ const when = (ms: number | null) => dayTime(ms).replace('\n', ' ');
 /** 지어낸 질문으로 봇의 답을 미리 본다. 손님께 가지 않고 남지도 않는다. */
 function TryIt({ token, onClose }: { token: () => Promise<string>; onClose: () => void }) {
   const [text, setText] = useState('');
+  const [confirmed, setConfirmed] = useState('');
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState('');
   const [tried, setTried] = useState<Tried | null>(null);
   const go = async () => {
+    if (!text.trim() || confirmed !== text || busy) return;
     setBusy(true); setTrouble(''); setTried(null);
-    const did = await teach(token, { action: 'try', question: text.trim() });
+    const did = await teach(token, { action: 'try', question: text, confirmed: { question: confirmed } });
     setBusy(false);
+    const prepared = (did.json?.data as { prepared?: { question: string } } | undefined)?.prepared;
+    if (prepared) {
+      setText(prepared.question); setConfirmed(''); setTrouble('AI에 보낼 질문이 바뀌었어요. 다시 확인해 주세요.');
+      return;
+    }
     if (did.ok && did.json?.data) setTried(did.json.data as Tried); else setTrouble(teachTrouble(did));
   };
   return (
@@ -32,11 +39,12 @@ function TryIt({ token, onClose }: { token: () => Promise<string>; onClose: () =
       <h2 className="cg-sheet-title">봇에게 물어보기</h2>
       <p className="cg-why mt-1">손님께는 아무것도 가지 않아요. 어느 나라 말로 적어도 돼요.</p>
       <div className="cs-paper">
-        <label className="cs-tag block">손님인 척 물어보기<textarea rows={2} maxLength={1000} className="cs-field-paper" placeholder="예) Is there an umbrella in the car?" value={text} disabled={busy} onChange={(event) => { setText(event.target.value); setTried(null); }} /></label>
+        <label className="cs-tag block">AI에 보낼 질문<textarea rows={2} maxLength={1000} className="cs-field-paper" placeholder="예) Is there an umbrella in the car?" value={text} disabled={busy} onChange={(event) => { setText(event.target.value); setConfirmed(''); setTried(null); setTrouble(''); }} /></label>
         {tried && <div role="status"><hr /><p className="cs-tag">{FROM[tried.from]}</p><p className="cs-say whitespace-pre-wrap">{tried.korean || tried.reply}</p>{tried.korean && tried.reply !== tried.korean && <details className="ct-original"><summary>손님이 받을 글</summary><p>{tried.reply}</p></details>}</div>}
       </div>
       {trouble && <div role="alert" className="cs-warns"><p>{trouble}</p></div>}
-      <div className="cs-acts"><button type="button" className="cg-button" disabled={busy} onClick={onClose}>닫기</button><GoButton className="flex-[1.7]" busy={busy} busyText="봇이 생각하는 중" disabled={!text.trim()} onClick={() => { void go(); }}>물어보기</GoButton></div>
+      <PrivacyTick checked={Boolean(confirmed)} disabled={busy || !text.trim()} onCheck={checked => setConfirmed(checked ? text : '')} />
+      <div className="cs-acts"><button type="button" className="cg-button" disabled={busy} onClick={onClose}>닫기</button><GoButton className="flex-[1.7]" busy={busy} busyText="봇이 생각하는 중" disabled={!text.trim() || confirmed !== text} onClick={() => { void go(); }}>물어보기</GoButton></div>
     </>
   );
 }
@@ -48,7 +56,7 @@ function TaughtSheet({ item, token, stamp, onChanged, onFix, onClose, onCheck }:
   const [trouble, setTrouble] = useState('');
   const flip = async () => {
     setBusy(true); setTrouble('');
-    const did = await teach(token, { action: 'switch', id: item.id, on: !item.on });
+    const did = await teach(token, { action: 'switch', id: item.id, revision: item.revision, on: !item.on });
     setBusy(false);
     if (did.ok) onChanged((did.json?.data as { taught: Taught }).taught, item.on ? '껐어요' : '켰어요'); else setTrouble(teachTrouble(did));
   };
