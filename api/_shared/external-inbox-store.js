@@ -44,7 +44,7 @@ export function prepareExternalInboxMessage(message, { nowMs, retentionDays }) {
     || !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 90) {
     throw invalid('INBOX_POLICY_INVALID');
   }
-  if (!message || !['email', 'whatsapp', 'instagram'].includes(message.channel)) throw invalid('INBOX_CHANNEL_INVALID');
+  if (!message || !['email', 'whatsapp', 'instagram', 'line'].includes(message.channel)) throw invalid('INBOX_CHANNEL_INVALID');
   const accountId = identifier(message.accountId);
   const providerMessageId = identifier(message.providerMessageId);
   const providerThreadId = identifier(message.providerThreadId);
@@ -185,7 +185,7 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
           ignored++;
           // An excluded personal contact stays silent; START/STOP themselves are not missed questions.
           if ((messageCommand(message) === 'message' ? !NOT_A_QUESTION.has(message.kind) : message.start === true && message.text && !next.changed)
-            && current?.status !== 'blocked') unstarted.push(message.sourceAtMs <= (endedAt.get(message.sender) ?? Math.max(current?.closedAtMs || 0, alias?.closedAtMs || 0)) ? { ...message, ended: true } : message);
+            && current?.status !== 'blocked') unstarted.push(message.sourceAtMs <= (endedAt.has(message.sender) ? endedAt.get(message.sender) : Math.max(current?.closedAtMs || 0, alias?.closedAtMs || 0)) ? { ...message, ended: true } : message);
           continue;
         }
         allowed.push(prepareExternalInboxMessage({ ...message, whatsappPolicyVersion: 1, whatsappSessionId: sessionId }, { nowMs: checkedAtMs, retentionDays }));

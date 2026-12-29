@@ -90,6 +90,20 @@ describe('알림을 받은 폰에 누가 무슨 말을 썼는지 준다', () => 
     expect(ALERT_TEXT_OPEN.whatsapp).toBe('');
   });
 
+  it('라인: 한국어 뜻을 보여 주고 답장하기만 준다. 스티커와 취소한 글은 여는 곳만', async () => {
+    const LINE = { channel: 'line', accountId: '1650000001', providerMessageId: '5001', sender: `U${'a1'.repeat(16)}`, subject: '', mailSort: undefined };
+    const lineConfigs = { ...configs, line: { channel: 'line', ready: true, accountId: LINE.accountId, captureStartAtMs: 1, retentionDays: 30 } };
+    const run = async (over: any) => {
+      const { id, row } = message({ ...LINE, ...over });
+      const { db } = alertFor(inboxView(id, row), { [`external_inbox_messages/${id}`]: row, [`external_inbox_translations/${id}`]: { textKo: '내일 몇 시예요?' } });
+      return { id, answer: await ownerAlertDetail({ db } as any, config, { installationId: ID, tag: TAG, send: SEND } as any, NOW, { translate: async () => '', configs: lineConfigs, flag: async () => true } as any) as any };
+    };
+    const text = await run({ text: '明日は何時ですか？' });
+    expect(text.answer).toMatchObject({ title: '라인 손님', actions: [{ kind: 'reply', label: '답장하기', path: `/admin/ai-center?inbox=${text.id}` }] });
+    expect(text.answer.body).toMatch(/몇 시|何時/);
+    for (const over of [{ kind: 'sticker', text: '' }, { kind: 'unsent', text: '' }]) { const other = await run(over); expect(other.answer).toEqual({ open: `/admin/ai-center?inbox=${other.id}` }); }
+  });
+
   it('사이트 채팅과 견적 문의', async () => {
     const chatId = `sess_${'a'.repeat(30)}`;
     const text = 'Can we stay one more hour?';

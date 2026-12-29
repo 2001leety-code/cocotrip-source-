@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { validateSupportSession } from './whatsapp-support-sessions.js';
 
 export const EXTERNAL_INBOX_REPLY_POLICY_VERSION = 'external-inbox-reply.v1';
+/** Channels with a manual reply. Each has its own entry point, source resolver and sender. */
+export const REPLY_CHANNELS = Object.freeze(['email', 'whatsapp', 'line']);
 export const REPLY_APPROVAL_TTL_MS = 300_000;
 export const REPLY_DELIVERY_STATUSES = Object.freeze([
   'not_sent', 'approved', 'sending', 'provider_accepted', 'delivered', 'read',
@@ -49,7 +51,7 @@ function mailbox(value) {
 export function validateExternalInboxReplyRequest(request) {
   if (!exactKeys(request, REQUEST_KEYS) || typeof request.messageId !== 'string' || typeof request.key !== 'string'
     || !HEX.test(request.messageId) || !UUID.test(request.key)
-    || !['email', 'whatsapp'].includes(request.channel) || !time(request.expectedSourceAtMs)
+    || !REPLY_CHANNELS.includes(request.channel) || !time(request.expectedSourceAtMs)
     || typeof request.text !== 'string' || !request.text.trim() || request.text.length > 4000
     || textControls(request.text)) return deny('REQUEST_INVALID');
   return { ok: true, code: 'REQUEST_VALID', sendAllowed: false };
@@ -90,6 +92,18 @@ function whatsappPolicy(envelope, nowMs) {
       session.updatedAtMs, session.closedAtMs, session.lastStartMessageId, wa.lastCustomerAtMs] };
 }
 
+/** LINE delivers to somebody who is not a friend only within 7 days of their last message, and answers "accepted" also when it does not deliver. */
+const LINE_WINDOW_MS = 7 * DAY_MS;
+function linePolicy(envelope, nowMs) {
+  const line = envelope.policy.line;
+  if (!plain(line) || line.windowVerified !== true) return deny('LINE_WINDOW_UNVERIFIED');
+  if (line.blocked !== false) return deny('LINE_GUEST_BLOCKED');
+  if (!time(line.lastCustomerAtMs) || line.lastCustomerAtMs > nowMs || line.lastCustomerAtMs < envelope.sourceAtMs
+    || nowMs >= line.lastCustomerAtMs + LINE_WINDOW_MS) return deny('LINE_WINDOW_EXPIRED');
+  const windowEnd = line.lastCustomerAtMs + LINE_WINDOW_MS;
+  return { ok: true, deadline: envelope.expiresAtMs > 0 ? Math.min(envelope.expiresAtMs, windowEnd) : windowEnd, context: [line.lastCustomerAtMs] };
+}
+
 function candidate({ request, envelope, actorUid, flags, nowMs } = {}) {
   if (!plain(flags) || flags.replyEnabled !== true) return deny('REPLY_DISABLED');
   if (!time(nowMs)) return deny('NOW_INVALID');
@@ -115,7 +129,8 @@ function candidate({ request, envelope, actorUid, flags, nowMs } = {}) {
   if ((Object.hasOwn(policy, 'retention') && !retention) || (!retention && !legacyExpiry)) return deny('SOURCE_TIME_INVALID');
   if (legacyExpiry && nowMs >= legacyExpiry) return deny('SOURCE_EXPIRED');
   const deadline = retention ? (retention.status === 'closed' ? retention.deleteAfterMs : 0) : legacyExpiry;
-  const channel = envelope.channel === 'email' ? emailPolicy(envelope, deadline) : whatsappPolicy(envelope, nowMs);
+  const channel = envelope.channel === 'email' ? emailPolicy(envelope, deadline)
+    : envelope.channel === 'line' ? linePolicy(envelope, nowMs) : whatsappPolicy(envelope, nowMs);
   if (!channel.ok) return channel;
   // Explicit tuples avoid property-order ambiguity and never serialize arbitrary input objects.
   const actorHash = digest(['external-inbox-reply.actor.v1', actorUid]);

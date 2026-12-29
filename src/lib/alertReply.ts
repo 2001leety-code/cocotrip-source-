@@ -1,6 +1,6 @@
 import { isWebchatDetail, isWebchatReply } from '@/lib/adminWebchatInboxContract';
 import { isExternalInboxDetail } from '@/lib/adminExternalInboxCopy';
-import { isCompanyEmailReplyActionResult, isCompanyEmailReplyDetail, isWhatsAppDraftSuggestion, type CompanyEmailReplyDetail, type ManualReplyChannel } from '@/lib/adminCompanyEmailReply';
+import { isCompanyEmailReplyActionResult, isCompanyEmailReplyDetail, isWhatsAppDraftSuggestion, MANUAL_REPLY_ENDPOINTS, type CompanyEmailReplyDetail, type ManualReplyChannel } from '@/lib/adminCompanyEmailReply';
 import { textLanguage, type ReplyLanguage, type TokenSource } from '@/lib/replyKorean';
 
 /**
@@ -52,7 +52,7 @@ export async function loadGuest(token: TokenSource, target: AlertTarget): Promis
     return { name: '', text, language: session.language ? session.language : textLanguage(text), channel: 'chat', atMs: session.lastMessageAtMs, textKo: '' };
   }
   const { body } = await ask(token, `/api/admin-external-inbox?id=${target.id}`);
-  if (body.ok !== true || !isExternalInboxDetail(body.data) || (body.data.channel !== 'email' && body.data.channel !== 'whatsapp')) throw new Error('GUEST_UNAVAILABLE');
+  if (body.ok !== true || !isExternalInboxDetail(body.data) || body.data.channel === 'instagram') throw new Error('GUEST_UNAVAILABLE');
   const { sender, text, channel, sourceAtMs, textKo } = body.data;
   return { name: channel === 'email' ? nameOf(sender) : '', text, language: textLanguage(text), channel, atMs: sourceAtMs, textKo: textKo || '' };
 }
@@ -75,7 +75,7 @@ export async function suggestReply(token: TokenSource, id: string, channel: Manu
 const STALE = ['DRAFT_CONFLICT', 'SOURCE_EXPIRED', 'DRAFT_EXPIRED', 'RETENTION_CHANGED', 'APPROVAL_EXPIRED', 'SOURCE_CHANGED'];
 
 async function sendInbox(token: TokenSource, id: string, channel: ManualReplyChannel, atMs: number, text: string): Promise<SendResult> {
-  const endpoint = channel === 'whatsapp' ? '/api/admin-whatsapp-reply' : '/api/admin-company-email-reply';
+  const endpoint = MANUAL_REPLY_ENDPOINTS[channel];
   const read = async (): Promise<CompanyEmailReplyDetail<ManualReplyChannel> | null> => {
     const { body } = await ask(token, `${endpoint}?id=${id}`);
     return body.ok === true && isCompanyEmailReplyDetail(body.data, channel) && body.data.messageId === id ? body.data : null;

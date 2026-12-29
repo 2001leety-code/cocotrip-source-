@@ -694,6 +694,7 @@ interface AdminAiOpsCenterProps {
   /** DEV fixture only; production reply requests always use the server-authenticated endpoint. */
   previewCompanyEmailReplyTransport?: CompanyEmailReplyTransport;
   previewWhatsAppReplyTransport?: CompanyEmailReplyTransport<"whatsapp">;
+  previewLineReplyTransport?: CompanyEmailReplyTransport<"line">;
   previewWebchat?: WebchatOverview;
   previewWebchatDetails?: Record<string, WebchatDetail>;
   previewOperationalChecks?: OperationalChecksData;
@@ -718,7 +719,7 @@ function UnconnectedChannels() {
   );
 }
 
-export default function AdminAiOpsCenter({ previewData, previewFailure, previewExternalInbox, previewExternalInboxRetentionAction, previewCompanyEmailReplyTransport, previewWhatsAppReplyTransport, previewWebchat, previewWebchatDetails, previewOperationalChecks }: AdminAiOpsCenterProps = {}) {
+export default function AdminAiOpsCenter({ previewData, previewFailure, previewExternalInbox, previewExternalInboxRetentionAction, previewCompanyEmailReplyTransport, previewWhatsAppReplyTransport, previewLineReplyTransport, previewWebchat, previewWebchatDetails, previewOperationalChecks }: AdminAiOpsCenterProps = {}) {
   const { language, changeLanguage } = useLanguage();
   const copy = useOpsCopy();
   usePageMeta({ title: copy.pageTitle, description: copy.pageDescription });
@@ -926,7 +927,7 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
             {data && <InboxSummary summary={data.summary} sectionId="ops-web-inbox" failedSources={failedSources} />}
             <p className="mt-2 text-xs text-slate-400">{copy.inboxElsewhereHint}</p>
           </div>
-          <AdminExternalInbox language={language} previewMode={!serverMode} previewData={previewExternalInbox} refreshKey={lastFetchedAt} retentionAction={previewExternalInboxRetentionAction} companyEmailReplyTransport={previewCompanyEmailReplyTransport} whatsappReplyTransport={previewWhatsAppReplyTransport} openId={opened.get('inbox') || ''} />
+          <AdminExternalInbox language={language} previewMode={!serverMode} previewData={previewExternalInbox} refreshKey={lastFetchedAt} retentionAction={previewExternalInboxRetentionAction} companyEmailReplyTransport={previewCompanyEmailReplyTransport} whatsappReplyTransport={previewWhatsAppReplyTransport} lineReplyTransport={previewLineReplyTransport} openId={opened.get('inbox') || ''} />
           <AdminWebchatInbox language={language} previewMode={!serverMode} previewData={previewWebchat} previewDetails={previewWebchatDetails} openId={opened.get('chat') || ''} />
           {serverMode && fromAlert && replyToken && <AlertReplySheet key={search} {...fromAlert} token={replyToken} onClose={closeAlertReply} />}
           <AdminManualGaps language={language} previewMode={!serverMode} />

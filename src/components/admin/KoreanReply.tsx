@@ -73,7 +73,7 @@ export function KoreanReply({ value, onChange, onWriting, language, disabled, to
   const plain = !on || (empty ? language === 'ko' : !isForeign(value));
 
   const guess = !empty ? textLanguage(value) : language;
-  const written: ReplyLanguage = guess === 'ja' || guess === 'zh' ? guess : 'en';
+  const written: ReplyLanguage = guess && Object.hasOwn(LANGUAGE_NAMES, guess) ? guess as ReplyLanguage : 'en';
   const target = chosen ? chosen : written;
   const meaning = of(value);
   const writing = empty || editing;

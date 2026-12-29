@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 
 /** /api/admin-reply-korean. 한국어 뜻은 이 탭의 메모리에만 두고 어디에도 저장하지 않는다. */
-export type ReplyLanguage = 'en' | 'ja' | 'zh';
+export type ReplyLanguage = 'en' | 'ja' | 'zh' | 'tw';
 export type TokenSource = () => Promise<string>;
-export const LANGUAGE_NAMES: Record<ReplyLanguage, string> = { en: '영어', ja: '일본어', zh: '중국어' };
+export const LANGUAGE_NAMES: Record<ReplyLanguage, string> = { en: '영어', ja: '일본어', zh: '중국어', tw: '중국어(대만 번체)' };
 
 const known = new Map<string, string>();
 const MAX_KNOWN = 300;
@@ -18,6 +18,10 @@ export function rememberKorean(text: string, korean: string) {
   known.set(text, korean);
 }
 
+/** 여행 문의에 흔한 글자 가운데 번체와 간체의 모양이 다른 것(차례대로 짝). 대만과 홍콩 손님께 간체로 답하지 않으려고 센다. */
+const TRADITIONAL = /[們個這麼時間請問嗎車機場點謝歡對從會給還開關飯錢價預約團韓國灣過幾歲覺電話號碼樣邊長東兩雙訂單費發飛與為無實應該經驗讓說聽見買賣]/g;
+const SIMPLIFIED = /[们个这么时间请问吗车机场点谢欢对从会给还开关饭钱价预约团韩国湾过几岁觉电话号码样边长东两双订单费发飞与为无实应该经验让说听见买卖]/g;
+
 /** 한국어면 'ko'. api/_shared/support-manual-draft.js customerLanguage 와 같은 셈. */
 export function textLanguage(text: string): 'ko' | ReplyLanguage {
   const value = text.replace(/\S+(?:@|:\/\/)\S+/g, ' ');
@@ -25,7 +29,8 @@ export function textLanguage(text: string): 'ko' | ReplyLanguage {
   const [hangul, kana, han] = [count(/[\uAC00-\uD7A3]/g), count(/[\u3040-\u30FF]/g), count(/[\u4E00-\u9FFF]/g)];
   if (hangul + kana + han <= count(/[A-Za-zÀ-ÿ]+/g)) return 'en';
   if (hangul > kana + han) return 'ko';
-  return kana > 0 ? 'ja' : 'zh';
+  if (kana > 0) return 'ja';
+  return count(TRADITIONAL) > count(SIMPLIFIED) ? 'tw' : 'zh';
 }
 /** 옮길 것이 있는 글인가. 숫자나 그림글자만 있는 글은 옮기지 않는다. */
 export const isForeign = (text: string) => /\p{L}/u.test(text) && textLanguage(text) !== 'ko';

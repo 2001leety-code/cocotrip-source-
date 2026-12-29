@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Language } from "@/i18n";
 import { KoreanReply } from "@/components/admin/KoreanReply";
-import { rememberKorean, useReplyKoreanEnabled } from "@/lib/replyKorean";
+import { rememberKorean, textLanguage, useReplyKoreanEnabled } from "@/lib/replyKorean";
 import {
   adminCompanyEmailReplyCopy,
+  adminLineReplyCopy,
   adminWhatsAppDraftCopy,
   adminWhatsAppReplyCopy,
+  lineReplyBlockedReason,
+  MANUAL_REPLY_ENDPOINTS,
   whatsappReplyBlockedReason,
   isCompanyEmailReplyActionResult,
   isCompanyEmailReplyDetail,
@@ -38,12 +41,18 @@ interface Props<C extends ManualReplyChannel = "email"> {
   account: Account;
   channel?: C;
   transport?: CompanyEmailReplyTransport<C>;
+  /** What the guest wrote: a reply written in Korean starts in this language. */
+  guestText?: string;
   /** Reports whether the box holds text that is not the saved draft, so the inbox can ask before discarding it. */
   onDirtyChange?: (dirty: boolean) => void;
 }
 
 const buttonClass =
   "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/20 px-3 py-2 text-sm font-semibold text-slate-100 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50";
+
+/** 보내기는 노랑 (운영자 2026-12-29). 다른 채널의 단추 색은 컨트롤 색 고침(#1806)이 맡는다. */
+const SEND_CLASS =
+  "mt-2 inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#ffc917] px-4 text-base font-bold text-[#23211f] hover:bg-[#ffd447] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50";
 
 async function token(account: NonNullable<Account>, signal: AbortSignal) {
   if (signal.aborted) throw new Error("ABORTED");
@@ -118,12 +127,15 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
   account,
   transport,
   channel = "email" as C,
+  guestText,
   onDirtyChange,
 }: Props<C>) {
   const copy = channel === "whatsapp"
     ? adminWhatsAppReplyCopy[language] || adminWhatsAppReplyCopy.ko
+    : channel === "line" ? adminLineReplyCopy[language] || adminLineReplyCopy.ko
     : adminCompanyEmailReplyCopy[language] || adminCompanyEmailReplyCopy.en;
-  const endpoint = channel === "whatsapp" ? "/api/admin-whatsapp-reply" : "/api/admin-company-email-reply";
+  const line = channel === "line" ? adminLineReplyCopy[language] || adminLineReplyCopy.ko : null;
+  const endpoint = MANUAL_REPLY_ENDPOINTS[channel];
   const titleId = useId();
   const [data, setData] = useState<CompanyEmailReplyDetail<C> | null>(null);
   const loaded = data !== null;
@@ -324,7 +336,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
   // AI draft: fills the text box only. Saving, the confirmation tick and sending stay the existing human steps.
   // Email: only mail the reply policy can answer. REPLY_CONTEXT_MISSING (list, automatic, unclear headers) is a hand-written draft only.
   const draftCopy = adminWhatsAppDraftCopy[language] || adminWhatsAppDraftCopy.ko;
-  const canSuggest = Boolean(data?.canCompose && (channel === "whatsapp" || data.reason !== "REPLY_CONTEXT_MISSING"));
+  const canSuggest = Boolean(data?.canCompose && !line && (channel === "whatsapp" || data.reason !== "REPLY_CONTEXT_MISSING"));
   const [aiBusy, setAiBusy] = useState(false);
   const [aiFailed, setAiFailed] = useState(false);
   const [aiWarnings, setAiWarnings] = useState<WhatsAppDraftSuggestion["warnings"]>([]);
@@ -404,6 +416,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
   const retrying = workflow?.status === "failed_pre_send";
   const blockedReason = channel === "whatsapp"
     ? whatsappReplyBlockedReason(language, data?.reason || null)
+    : line ? lineReplyBlockedReason(language, data?.reason || null)
     : copy.unavailable;
   return (
     <section
@@ -440,7 +453,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
             {data.recipient && (
               <div>
                 <dt className="inline font-semibold">{copy.recipient}: </dt>
-                <dd className="inline break-all">{data.recipient}</dd>
+                <dd className="inline break-all">{line ? `${line.guest} (${data.recipient.slice(-4)})` : data.recipient}</dd>
               </div>
             )}
             {workflow && (
@@ -467,7 +480,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
             </div>
           ) : (
             <>
-              <KoreanReply value={draft} onChange={changeDraft} onWriting={koreanWriting} disabled={busy || aiBusy || !data.canCompose} token={koreanToken}>
+              <KoreanReply value={draft} onChange={changeDraft} onWriting={koreanWriting} disabled={busy || aiBusy || !data.canCompose} token={koreanToken} language={guestText ? textLanguage(guestText) : undefined}>
                 <label className="mt-3 block text-sm font-semibold">
                   {copy.draft}
                   <textarea
@@ -481,7 +494,8 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                 </label>
               </KoreanReply>
               <p className="mt-2 text-xs leading-5 text-slate-300">{copy.draftHint}</p>
-              {channel === "whatsapp" && !data.canSend && data.reason && (
+              {line && <p className="mt-2 text-xs leading-5 text-slate-300">{line.quota}</p>}
+              {(channel === "whatsapp" || line) && !data.canSend && data.reason && (
                 <p className="mt-2 text-sm leading-6 text-amber-100">{blockedReason}</p>
               )}
               <p className="mt-2 text-xs text-slate-300">
@@ -547,7 +561,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                   )}
                   <button
                     type="button"
-                    className={`${buttonClass} mt-2`}
+                    className={line ? SEND_CLASS : `${buttonClass} mt-2`}
                     disabled={busy || writing || uncertainLock || !confirmed}
                     onClick={() => void submit("send")}
                   >

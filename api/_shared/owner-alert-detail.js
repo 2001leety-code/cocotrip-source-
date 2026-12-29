@@ -92,7 +92,10 @@ async function inbox({ db, id, path, configs, now, translate, flag }) {
     return { title: `${who(guestName(message.sender), '손님')} ${reply ? '메일 답장' : '메일 문의'}`, body,
       actions: canReply ? [replyButton(await flag('reply_korean_enabled'), path), ...(await flag('email_ai_draft_enabled') ? [openButton('AI 초안', `${path}&draft=1`)] : [])] : [] };
   }
-  if (message.channel !== 'whatsapp' || !openNow(ALERT_TEXT_OPEN.whatsapp, now) || message.kind !== 'text') return null;
+  if (message.kind !== 'text') return null;
+  // 라인 글은 이 일까지 적은 처리방침이 시행된 뒤에만 저장된다(line-inbox.js LINE_OPEN). 저장된 글이면 보여도 된다.
+  if (message.channel === 'line') return { title: '라인 손님', body: str(message.textKo) || plain(message.text), actions: [replyButton(await flag('reply_korean_enabled'), path)] };
+  if (message.channel !== 'whatsapp' || !openNow(ALERT_TEXT_OPEN.whatsapp, now)) return null;
   // 이미 저장해 둔 번역만 쓴다. 왓츠앱 글을 AI 에 보내도 되는지는 받을 때 따로 따진다(whatsapp-message-korean.js).
   const body = str(message.textKo) || plain(message.text);
   return body ? { title: '왓츠앱 손님', body, actions: [replyButton(await flag('reply_korean_enabled'), path), openButton('AI 초안', `${path}&draft=1`)] } : null;
