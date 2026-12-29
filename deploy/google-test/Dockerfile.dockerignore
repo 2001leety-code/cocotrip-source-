@@ -1,0 +1,9 @@
+.git
+node_modules
+dist
+tests
+docs
+android-owner
+.env*
+!.env.production.local
+**/*.pem
