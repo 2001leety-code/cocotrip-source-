@@ -125,7 +125,7 @@ export default async function handler(req, res) {
   const auth = await verifyUserToken(req);
   if (!auth.ok) {
     res.writeHead(auth.status, JSON_HEADERS);
-    return res.end(JSON.stringify({ ok: false, error: auth.error }));
+    return res.end(JSON.stringify({ ok: false, error: '인증 실패' }));
   }
   const email = auth.email;
   // 미검증 이메일 토큰 차단 (defense-in-depth — mood-topup 동일).
@@ -166,10 +166,10 @@ export default async function handler(req, res) {
       return await handlePost(db, req, res, JSON_HEADERS, email);
     }
     // DELETE
-    return await handleDelete(db, req, res, JSON_HEADERS, email);
-  } catch (err) {
-    console.error('[mood-places] failed:', err.message);
-    await captureError(err, { route: '/api/mood-places', email, method });
+    return await handleDelete(db, req, res, JSON_HEADERS);
+  } catch {
+    console.error('[mood-places]', method, 'failed');
+    await captureError(new Error('MOOD_PLACES_FAILED'), { route: '/api/mood-places', method });
     res.writeHead(500, JSON_HEADERS);
     return res.end(JSON.stringify({ ok: false, error: '서버 오류' }));
   }
@@ -233,7 +233,8 @@ async function handlePost(db, req, res, JSON_HEADERS, email) {
       ? '지오코딩 미설정 (서버 키)'
       : '주소를 좌표로 변환할 수 없습니다 (주소 확인)';
     res.writeHead(status, JSON_HEADERS);
-    return res.end(JSON.stringify({ ok: false, error: errMsg, code: geo.error }));
+    const code = status === 500 ? 'NCP_NOT_CONFIGURED' : 'GEOCODING_FAILED';
+    return res.end(JSON.stringify({ ok: false, error: errMsg, code }));
   }
 
   const { lat, lng } = geo;
@@ -297,11 +298,7 @@ async function handlePost(db, req, res, JSON_HEADERS, email) {
   }
   const { docId, existingDirectorIds, savedAliases } = result;
 
-  console.log(
-    '[mood-places] POST', email, '→', docId, '|', name,
-    isDirector ? '(director)' : '', result.exists ? '(수정)' : '(신규)',
-    existingDirectorIds.length ? `| 이전 director ${existingDirectorIds.length}건 해제` : ''
-  );
+  console.log('[mood-places] POST', docId, result.exists ? '수정' : '신규');
 
   res.writeHead(200, JSON_HEADERS);
   return res.end(JSON.stringify({
@@ -321,7 +318,7 @@ async function handlePost(db, req, res, JSON_HEADERS, email) {
 }
 
 /** DELETE — { id } 또는 { name } 으로 항목 삭제. */
-async function handleDelete(db, req, res, JSON_HEADERS, email) {
+async function handleDelete(db, req, res, JSON_HEADERS) {
   let body = req.body || {};
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
 
@@ -350,7 +347,7 @@ async function handleDelete(db, req, res, JSON_HEADERS, email) {
       res.writeHead(409, JSON_HEADERS);
       return res.end(JSON.stringify({
         ok: false, error: 'AMBIGUOUS_NAME',
-        candidates: snap.docs.map((d) => ({ id: d.id, name: d.data().name, address: d.data().address })),
+        candidates: snap.docs.map((d) => ({ id: d.id })),
       }));
     }
     targetRefs = snap.docs.map((d) => d.ref);
@@ -371,7 +368,7 @@ async function handleDelete(db, req, res, JSON_HEADERS, email) {
     deletedIds.push(ref.id);
   }
 
-  console.log('[mood-places] DELETE', email, '→', deletedIds.join(', '));
+  console.log('[mood-places] DELETE', deletedIds.join(', '));
 
   res.writeHead(200, JSON_HEADERS);
   return res.end(JSON.stringify({ ok: true, data: { deletedIds } }));

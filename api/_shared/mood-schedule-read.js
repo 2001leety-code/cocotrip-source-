@@ -241,9 +241,14 @@ const HALF = '반(?!포|장|찬|납|환|송|월|여|석|지|려|차)';
 const SHORT_RANGE = new RegExp(`(${PART})?(\\s*)(?<![\\d:/.-])(\\d{1,2})\\s*[~∼～–-]\\s*(\\d{1,2})\\s*${HOUR}`, 'g');
 /** 시각을 읽기 좋게 고른다: "두시 반" → "2시 반", "9~18시" → "9시~18시", "오후 2~6시" → "오후 2시~오후 6시". */
 const digitHours = (text) => String(text || '')
+  .replace(/(?<![\d:/.-])(0?[1-9]|1[0-2])([ \t]*[~∼～–-][ \t]*\d{1,2}(?::\d{2})?[ \t]*[ap]m)\b/gi, '$1:00$2')
   // 끝에 분만 적은 범위. 줄을 넘거나 뒤의 온전한 시각을 분으로 바꾸지 않는다.
   .replace(/(?<![\d:])(0?[1-9]|1[0-2]):([0-5]\d)[ \t]*[~∼～–-][ \t]*([0-5]\d)[ \t]*([ap]m)(?![a-z\d])/gi,
-    (whole, h, a, b, part) => Number(b) > 24 && Number(b) > Number(a) ? `${h}:${a}${part}~${h}:${b}${part}` : whole)
+    (whole, h, a, b, part) => {
+      // 10:10-20am의 20은 분이다. 기존 24시간 표기인 9:00-18pm도 유지한다.
+      const minutes = Number(b) > 24 || (Number(b) > 12 && (/am/i.test(part) || a !== '00'));
+      return minutes && Number(b) > Number(a) ? `${h}:${a}${part}~${h}:${b}${part}` : whole;
+    })
   .replace(/(?<!\d)([01]?\d|2[0-3])시[ \t]*[~∼～–-][ \t]*([0-5]?\d)분/g, '$1시~$1시 $2분')
   .replace(/(?<=^|[^가-힣]|오전|오후|아침|새벽|낮|점심|저녁|밤)(열한|열두|다섯|여섯|일곱|여덟|아홉|열|한|두|세|네)\s*시(?!\s*간|적|절|작|각|름)/g, (_, w) => `${HOUR_WORDS[w]}시`)
   .replace(SHORT_RANGE, (whole, part, gap, a, b) => (Number(a) > 24 || Number(b) > 24 ? whole
@@ -315,6 +320,23 @@ const TIME_TOKEN = new RegExp(`${TIME_SOURCE}|(?<![\\d/.:])(?:[01]?\\d|2[0-4])[ 
 /** 글에 적힌 시각 표현을 나온 순서대로 뽑는다. "3시간"은 시각이 아니다. */
 export function timeTokens(text) {
   return (digitHours(text).match(TIME_TOKEN) || []).map((t) => t.trim());
+}
+
+// AI가 두 시각을 서로 다른 장소에 붙여도 원문의 범위를 함께 본다.
+export function rangeStartChoices(hint, text) {
+  const start = minutesOfDay(readScheduleTime(hint));
+  if (start === null) return null;
+  const ranges = /(?<![\d:/.])(\d{1,2}(?:\s*:\s*\d{2}|시(?:\s*\d+분)?)?)\s*(?:[~∼～–-]|부터)\s*(\d{1,2}(?::\d{2})?\s*[ap]m)\b/gi;
+  const source = digitHours(text);
+  for (const m of source.matchAll(ranges)) {
+    if (/(?:오전|오후|아침|새벽|낮|점심|저녁|밤|[ap]m)\s*$/i.test(source.slice(0, m.index))) continue;
+    const from = minutesOfDay(readScheduleTime(m[1]));
+    const to = minutesOfDay(readScheduleTime(m[2]));
+    if (from === null || from < 60 || from >= 780 || from % NOON !== start % NOON || to === null) continue;
+    const am = from % NOON, pm = am + NOON;
+    if (to > pm || to <= EARLY) return [clock(am), clock(pm)];
+  }
+  return null;
 }
 
 export const minutesOfDay = (hhmm) => {

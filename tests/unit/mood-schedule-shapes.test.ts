@@ -317,6 +317,14 @@ describe('조금만 달라도 글 전체를 넘긴다', () => {
       if (bracket.ok) expect(bracket.stops[0]).toMatchObject({ personOrPlace: '하늘샵 ' + detail, people: [] });
     }
   });
+  it('괄호까지 맞는 별명을 먼저 찾고, 지점을 사람으로 읽지 않는다', () => {
+    const branch = { key: 'east', name: '하늘샵 동쪽점', aliases: ['하늘샵 성수'], address: '성수동 8' };
+    const pick = (word: string) => readByShape('09:00 하늘샵(' + word + ') 픽업', { todayIso, places: [...places, branch] });
+    expect(pick('성수')).toMatchObject({ ok: true, stops: [{ placeKey: 'east', people: [] }] });
+    expect(pick('모래')).toMatchObject({ ok: false });
+    expect(success('09:00 하늘샵(잠실) 픽업').stops[0]).toMatchObject({ people: [], searchGuessed: true });
+    expect(success('09:00 하늘샵(하나) drop').stops[0].people).toEqual(['하나']);
+  });
   it('끝 숫자가 시와 분 둘 다 될 수 있으면 분으로 늘리지 않는다', () => {
     for (const hint of ['9:00~11am', '9:00~01pm', '9:00~12pm']) {
       expect(timeTokens(hint)).toEqual(hint.split('~'));

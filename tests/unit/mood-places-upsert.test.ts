@@ -96,6 +96,20 @@ beforeEach(() => {
 describe('주소록 별명', () => {
   const place = { name: '별빛관', address: '가상길 하나' };
 
+  it('저장 기록과 오류에 장소, 주소, 저장자 이메일을 남기지 않는다', async () => {
+    const { captureError } = await import('../../api/_shared/sentry.js');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { json } = await post(place);
+      expect(log.mock.calls).toEqual([['[mood-places] POST', json.data.id, '신규']]);
+      vi.spyOn(dbMock, 'runTransaction').mockRejectedValueOnce(new Error('별빛관 가상길 하나 admin@x.com'));
+      expect((await post(place)).status).toBe(500);
+      expect(error.mock.calls).toEqual([['[mood-places]', 'POST', 'failed']]);
+      expect(captureError).toHaveBeenCalledWith(new Error('MOOD_PLACES_FAILED'), { route: '/api/mood-places', method: 'POST' });
+    } finally { vi.restoreAllMocks(); }
+  });
+
   it('빈칸·중복을 빼고, 생략하면 유지하고 빈 목록이면 지운다', async () => {
     const aliases = [' 달 숲 ', '', '달숲', 'Sky', 'sKy', '  '];
     const { json } = await post({ ...place, aliases });

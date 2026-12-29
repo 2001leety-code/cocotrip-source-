@@ -4,6 +4,13 @@ import { bookingFlow, type MoodBooking } from './moodPortalData';
 
 const compact = (address: string) => address.replace(/\s/g, '');
 
+// 목록만 다시 만들어진 경우와 변경 내역까지 도착한 경우를 구별한다.
+function stillAwaitingRefresh(before: MoodBooking, current: MoodBooking) {
+  return current.id === before.id && (current.revision || 0) === (before.revision || 0)
+    && current.bookingChangeApproval?.quoteId === before.bookingChangeApproval?.quoteId
+    && current.bookingChangeApproval?.status === before.bookingChangeApproval?.status;
+}
+
 export function pasteCandidates(bookings: MoodBooking[], clientId: string, date: string, addresses: string[], now: number, awaitingRefresh: MoodBooking[] = []) {
   const places = new Set(addresses.map(compact).filter(Boolean));
   const until = now + 30 * 86400000;
@@ -26,8 +33,9 @@ export function pasteCandidates(bookings: MoodBooking[], clientId: string, date:
       date: proposal.date, startTime: proposal.startTime,
       route: [proposal.origin || '', ...(proposal.waypoints || []), proposal.destination || ''],
     };
-    if (!matches(booking, previous) && !(proposed && matches(proposed, proposed.route))) return [];
-    const locked = flow.hasOpenBookingChange || awaitingRefresh.includes(booking) ? 'MOOD 변경 승인을 기다리고 있어요.'
+    const waiting = awaitingRefresh.some(b => stillAwaitingRefresh(b, booking));
+    if (!waiting && !matches(booking, previous) && !(proposed && matches(proposed, proposed.route))) return [];
+    const locked = flow.hasOpenBookingChange || waiting ? 'MOOD 변경 승인을 기다리고 있어요.'
       : flow.hasOpenSettlementProposal ? '정산 확인을 기다리고 있어요.' : '';
     return [{ booking, previous, proposed, locked }];
   });

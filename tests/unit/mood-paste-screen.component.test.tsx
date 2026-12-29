@@ -14,6 +14,8 @@ import { MoodAiBooking, type MoodPasteDraft } from '../../src/components/mood/Mo
 import type { MoodBooking } from '../../src/components/mood/moodPortalData';
 import { TAP_REST } from '../../src/components/mood/moodCalm';
 import { openMoodBookingAvailabilityFixture } from '../helpers/mood-booking-availability';
+import { missingEndpoints } from '../../api/_shared/mood-schedule-shapes.js';
+import { pasteCandidates } from '../../src/components/mood/moodPasteCandidates';
 
 const OPEN = openMoodBookingAvailabilityFixture();
 const at = (order: number, label: string, dayKey: string, timeHint: string, extra = {}) => ({
@@ -234,6 +236,13 @@ describe('붙여넣은 일정으로 기존 예약 바꾸기', () => {
     expect(books()).toHaveLength(0);
   });
 
+  it('변경 요청 직후 목록이 새 객체여도 같은 번호는 날짜와 동선을 보기 전에 잠근다', () => {
+    const find = (booking: MoodBooking) => pasteCandidates([booking], 'mood', '2027-01-09', ['여울관', '물빛관'], Date.now(), [existing]);
+    expect(find({ ...existing })).toMatchObject([{ locked: 'MOOD 변경 승인을 기다리고 있어요.' }]);
+    expect(find({ ...existing, id: 'other' })).toEqual([]);
+    expect(find({ ...existing, revision: 1 })).toEqual([]);
+  });
+
   it('여덟 곳을 일곱 곳으로 잘라 변경하지 않는다', async () => {
     parsed = { ...TWO_DAYS, days: TWO_DAYS.days.slice(0, 1), stops: Array.from({ length: 8 }, (_, i) => at(i + 1, '하늘샵', origin.date, '11:00')) };
     render(view([existing]));
@@ -395,6 +404,18 @@ describe('배차 글을 모양으로 읽은 뒤', () => {
     fireEvent.change(note(), { target: { value: '노을관 뒷문' } });
     await paste('모래관 출발');
     await waitFor(() => expect(note().value).not.toContain('노을관'));
+  });
+
+  it('AI가 시각 있는 픽업 한 곳을 읽으면 그 뒤에 하차지만 넣는다', async () => {
+    const stops = [at(1, '노을관', date, '14:00', { action: 'pickup' })];
+    const missing = missingEndpoints(stops, true);
+    expect(missing).toEqual(['destination']);
+    parsed = { ...trip, readBy: 'ai', stops, missing };
+    const { keep } = show();
+    await paste('1/8 오후 2시 노을관에서 픽업 부탁드려요');
+    fireEvent.click(screen.getByRole('button', { name: /빠진 장소 추가/ }));
+    expect(keep.load()?.stops.map(s => s.label)).toEqual(['노을관', '새 장소']);
+    expect(screen.getByLabelText('시작 시각')).toHaveValue('14:00');
   });
 
   it('AI가 도착지만 읽으면 타는 곳을 묻고 맨 앞에 추가한다', async () => {

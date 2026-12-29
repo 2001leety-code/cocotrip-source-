@@ -24,6 +24,7 @@ export interface PasteStop {
   dayKey?: string | null;
   timeHint?: string;
   timeUnclear?: boolean;
+  startChoices?: string[];
   nextDay?: boolean;
   leaveTime?: string;
   leaveNextDay?: boolean;
@@ -50,7 +51,7 @@ export interface PasteTiming {
   startTime: string | null;
   durationHours: number | null;
   /** 왜 못 읽었나, 또는 무엇을 확인해야 하나. */
-  issue: '' | 'none' | 'start' | 'end' | 'order' | 'midnight' | 'too-long';
+  issue: '' | 'none' | 'start' | 'end' | 'order' | 'midnight' | 'too-long' | 'ambiguous';
   /** "1/8 밤 12시 출발"처럼 첫 시각이 적힌 날의 자정 뒤인가. 그러면 예약 날짜는 다음 날이다. */
   startsNextDay?: boolean;
   /** issue 가 'too-long' 이거나 'end' 일 때 글로 보면 몇 시간인지. */
@@ -192,6 +193,9 @@ export function readPasteTiming(
   /** 사람이 고친 출발 시각. 있으면 글의 첫 시각 대신 이것부터 센다. */
   startOverride?: string | null,
 ): PasteTiming {
+  if (!startOverride && stops[0]?.startChoices?.length) {
+    return { startTime: null, durationHours: null, issue: 'ambiguous', spanHours: null };
+  }
   const each = stopMinutes(stops, startOverride);
   const all = each.flat();
   if (!all.length) return { startTime: null, durationHours: null, issue: 'none', spanHours: null };
@@ -344,8 +348,9 @@ export function reviewPaste(args: {
     else if (day.unclear === 'day-only') add('date-day-only', `"${day.text}"에 달이 없어서 ${sayDate(day.date || date)}로 봤어요.`);
   }
 
-  const guessed = stops.filter((s) => s.timeUnclear && s.timeHint);
-  if (guessed.length) {
+  const guessed = stops.filter((s, i) => s.timeUnclear && s.timeHint && (i !== 0 || !s.startChoices));
+  if (timing.issue === 'ambiguous') add('time-guess', '시작 시각이 오전인지 오후인지 골라 주세요.');
+  else if (guessed.length) {
     add('time-guess', `글의 시각이 분명하지 않아서 이렇게 봤어요: ${guessed.slice(0, 4).map((s) => `${s.label} ${sayTime(s.timeHint || '')}`).join(', ')}.`);
   }
   if (timing.issue === 'order') add('time-order', '글의 시각이 뒤죽박죽이에요. 가는 순서가 맞는지 봐 주세요.');
@@ -358,7 +363,7 @@ export function reviewPaste(args: {
     add('time-estimate', `행사 종료 ${leave}, 내려 주는 길 약 ${minutes}분. ${end}쯤 끝나요. 이용 시간은 ${durationHours}시간이에요.${short}`);
   } else if (hourly && touched.duration && timing.issue === 'end' && timing.spanHours !== null && timing.spanHours > durationHours) {
     add('time-short', `마지막으로 적힌 시각까지만 해도 ${timing.spanHours}시간이 필요한데 이용 시간은 ${durationHours}시간이에요.`);
-  } else if (hourly && !touched.duration) {
+  } else if (hourly && !touched.duration && timing.issue !== 'ambiguous') {
     if (timing.issue === 'midnight') add('time-midnight', `자정을 넘기는 일정 같아요. 이용 시간은 지금 ${durationHours}시간이에요.`);
     else if (timing.issue === 'too-long') add('time-long', `글로는 ${timing.spanHours}시간인데 한 예약은 ${durationHours}시간까지예요. 나눠서 예약해 주세요.`);
     else if (timing.durationHours === null) add('time-end', `끝나는 시각을 글에서 못 읽었어요. 이용 시간은 지금 ${durationHours}시간이에요.`);

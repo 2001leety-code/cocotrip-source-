@@ -271,6 +271,19 @@ describe('matchStopPlaces — 명시 장소 > 사람 우선순위 (2026-07-03 �
   ];
   const m = (person: string, hint: string) => matchStopPlaces(person, hint, book);
 
+  it.each([
+    ['서울 중구 동호로 249', '서울 중구 동호로 249', true],
+    ['서울 중구 동호로 249 별관', '동호로 249 302호', true],
+    ['서울 가온동 30-1', '가온동 30-1', true],
+    ['서울 올림픽로 300', '올림픽로 30', false],
+    ['서울 다온로 19길 30', '다온로 19길 30-1', false],
+    ['서울 가온동 30-1', '가온동 30', false],
+    ['서울 신동호로 249', '동호로 249', false],
+  ])('이름으로 찾은 주소 %s와 적힌 주소 %s를 비교한다', (address, hint, same) => {
+    const place = { name: '구름달채', nameNorm: '구름달채', address };
+    expect(matchStopPlaces(place.name, hint, [place]).matched).toBe(same ? place : null);
+  });
+
   it("'르픽(정유진 픽업)' → 위치는 르픽 (사람 집 아님)", () => {
     const { matched } = m('정유진', '르픽');
     expect(matched?.name).toBe('르픽');

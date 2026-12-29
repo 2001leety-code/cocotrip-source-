@@ -18,6 +18,8 @@ vi.mock('../../api/_shared/mood-route.js', () => ({ geocodeAddress: async () => 
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: h.capture }));
 
 import handler from '../../api/mood-parse-schedule.js';
+import { readPasteTiming } from '../../src/lib/moodPasteReview';
+import { splitTimeRange } from '../../api/_shared/mood-schedule-read.js';
 
 const first = `1월 8일 차량 요청
 10:05 은행나무 픽업_이사님
@@ -190,6 +192,67 @@ describe('배차 글 읽기 API', () => {
     const body = await parse(rawText);
     expect(body.missing).toContain('destination');
     expect(body).toMatchObject({ ok: true, readBy: 'ai', stops: [{ action: 'pickup', timeHint: '' }] });
+  });
+
+  it('두 경로 모두 30번지를 300번지 별명이나 저장 주소로 바꾸지 않는다', async () => {
+    const address = '다온로 30';
+    const rawText = '09:00 다온로 30 픽업';
+    h.places.mockResolvedValue([{ id: 'rain', data: () => ({ name: '빗방울', aliases: ['다온로 300'], address: '서울 다온로 300', lat: 37.5, lng: 127 }) }]);
+    for (const mock of [false, true]) {
+      h.mock.mockReturnValue(mock);
+      respond([{ rawText, action: 'pickup', timeHint: '09:00', personOrPlace: '빗방울', addressHint: address }]);
+      const body = await parse('1/8\n' + rawText + (mock ? ' (빗방울)' : ''));
+      expect(body.readBy).toBe(mock ? 'ai' : 'shape');
+      expect(body.stops[0]).toMatchObject({ address, matchedFromPlacebook: false, lat: 37.6 });
+    }
+  });
+
+  it('날짜 앞의 왕복이나 매일 귀가 요청은 두 날 모두 확인한다', async () => {
+    const rawText = '09:00 은행나무 픽업\n12:00 하늘샵 도착';
+    respond(['1/8', '1/9'].flatMap(dateHint => [
+      { dateHint, rawText: '09:00 은행나무 픽업', personOrPlace: '은행나무', action: 'pickup', timeHint: '09:00' },
+      { dateHint, rawText: '12:00 하늘샵 도착', personOrPlace: '하늘샵', action: 'arrive', timeHint: '12:00' },
+    ]));
+    const days = '1/8\n' + rawText + '\n1/9\n' + rawText;
+    for (const text of ['왕복 부탁\n' + days, days + '\n매일 귀가']) {
+      expect((await parse(text)).days).toMatchObject([{ missing: ['destination'] }, { missing: ['destination'] }]);
+    }
+  });
+
+  it('주차 안내는 귀가가 아니고 두 번째 픽업 뒤 드롭은 왕복이다', async () => {
+    const lines = ['09:00 은행나무 픽업', '10:00 하늘샵 도착', '14:00 하늘샵 픽업', '15:00 은행나무 드롭'];
+    const stops = lines.map((rawText, i) => ({ rawText, personOrPlace: rawText.split(' ')[1], timeHint: rawText.slice(0, 5),
+      action: ['pickup', 'arrive', 'pickup', 'dropoff'][i] }));
+    const title = '1/8 왕복 일정\n';
+    respond(stops.slice(0, 2));
+    expect((await parse(title + lines.slice(0, 2).join('\n') + '\n13:00 종료\n하늘샵 지하주차장 이용')).missing).toContain('destination');
+    const range = '10:00~13:00 하늘샵 촬영';
+    respond([stops[0], { ...stops[1], rawText: range, timeHint: '10:00~13:00' }]);
+    expect((await parse([title, lines[0], range, '하늘샵 지하주차장 이용'].join('\n'))).missing).toContain('destination');
+    respond(stops);
+    for (const mock of [false, true]) {
+      h.mock.mockReturnValue(mock);
+      expect(await parse(title + lines.join('\n'))).toMatchObject({ readBy: mock ? 'ai' : 'shape', missing: [] });
+    }
+  });
+
+  it('9:00-11pm은 시작을 고르기 전에는 시간을 채우지 않고 20am은 분으로 읽는다', async () => {
+    const rawText = '9:00-11pm 은행나무 픽업 → 하늘샵 드롭';
+    respond([{ rawText, personOrPlace: '은행나무', timeHint: '9:00', action: 'pickup' },
+      { rawText, personOrPlace: '하늘샵', timeHint: '11pm', action: 'dropoff' }]);
+    const { stops } = await parse('1/8\n' + rawText);
+    expect(stops[0]).toMatchObject({ timeUnclear: true, startChoices: ['09:00', '21:00'] });
+    const timing = (start?: string) => readPasteTiming(stops, { minHours: 3, maxHours: 15 }, start);
+    expect(timing().durationHours).toBeNull();
+    expect(timing('09:00').durationHours).toBe(14);
+    expect(timing('21:00').durationHours).toBe(3);
+    expect(splitTimeRange('10:10-20am')).toEqual(['10:10am', '10:20am']);
+  });
+
+  it('같은 곳에서 다시 태우면 합쳐도 마지막 하차지를 묻는다', async () => {
+    const body = await parse('1/8\n09:00 은행나무 픽업\n10:00 하늘샵 드롭\n13:00 하늘샵 픽업');
+    expect(body).toMatchObject({ readBy: 'shape', missing: ['destination'] });
+    expect(body.stops[1]).toMatchObject({ picksUp: true, leaveTime: '13:00' });
   });
 
   it('장소 이름만 있으면 일정 글인지 묻는다', async () => {
