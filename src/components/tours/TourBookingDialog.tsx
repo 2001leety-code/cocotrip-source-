@@ -76,6 +76,8 @@ type TourBookingSnapshot = {
   selectedSlotId?: string | null;
   /** 2026-06-30: 한복 대여 인원 카운터(0~pax). 가격 미반영(애드온=무료) — 운영자 준비 수량용. */
   hanbokCount?: number;
+  /** 연락처를 적은 계정(uid). 빈 글 = 로그인하지 않은 손님. 다른 계정이 열면 연락처를 돌려주지 않는다. */
+  accountUid?: string;
 };
 
 function isoFromDate(d: Date | undefined): string {
@@ -242,6 +244,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   const step1LabelId = useId();
   const auth = useAuth();
   const userEmail = auth?.user?.email || '';
+  const uid = auth?.user?.uid || '';
   const availableLangs: DriverLanguage[] = (tour.driverLanguages && tour.driverLanguages.length > 0)
     ? tour.driverLanguages
     : (['en'] as DriverLanguage[]);
@@ -313,8 +316,13 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
     }
   }
 
+  // 이 연락처를 적은 계정. 아래(결제 창 상태 다음)에서 지금 계정과 견줘, 다르면 앞사람의 글을 비운다.
+  const [contactUid, setContactUid] = useState(initialSnap?.accountUid ?? '');
+  const [contactForm, setContactForm] = useState(0); // 비울 때마다 폼을 새로 만든다(폼은 처음 값만 읽는다)
+
   // 2026-07-26: 위 prefill 이 읽는 값을 쓰는 코드가 없어 매 예약마다 재입력이었다 → 저장 배선.
-  useProfileContactSync(phone);
+  //   2026-12-29: 앞사람의 번호가 새 계정에 저장되지 않게, 이 계정의 글일 때만.
+  useProfileContactSync(contactUid === uid ? phone : '');
 
   // Phase 1 (2026-05-19): 시간 슬롯 선택 (tour.slots 가 정의된 어드민 투어용)
   const activeSlots = useMemo(
@@ -349,8 +357,8 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
     pax, date, driverLang,
     selectedAddons: Array.from(selectedAddons),
     step, phone, pickupAddress, messenger, memoText,
-    selectedSlotId, hanbokCount,
-  }), [pax, date, driverLang, selectedAddons, step, phone, pickupAddress, messenger, memoText, selectedSlotId, hanbokCount]);
+    selectedSlotId, hanbokCount, accountUid: contactUid,
+  }), [pax, date, driverLang, selectedAddons, step, phone, pickupAddress, messenger, memoText, selectedSlotId, hanbokCount, contactUid]);
   useWizardPersistence(persistKey, persistValues, step);
 
   // Firestore tour_availability cache (월별). 비어있으면 mock fallback.
@@ -618,6 +626,18 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   const [shown, setShown] = useState(false);
   const [payWindow, setPayWindow] = useState<PayWindow>(null);
   const showPayWindow = useCallback((next: PayWindow) => setPayWindow(() => next), []);
+  // 계정이 바뀌거나 로그아웃하면 앞사람이 적은 것과 동의를 비운다. 로그인하지 않고 적다가 로그인하면 그대로 둔다.
+  //   결제 결과 창이 떠 있거나 돈을 처리하는 동안에는 기다린다 — 비우면 결제 단추가 사라져 결과를 잃는다.
+  if (!auth?.loading && contactUid !== uid && payWindow === null) {
+    setContactUid(uid);
+    if (contactUid) {
+      setPhone(''); setPickupAddress(''); setMessenger(''); setMemoText('');
+      setBookerLastName(''); setBookerFirstName(''); setBookerEmail(null);
+      setTermsAgreed(false); setMarketingConsent(false); setGuardian(null);
+      setPhonePrefilled(false); // 새 계정의 번호는 다시 채운다
+      setContactForm((n) => n + 1);
+    }
+  }
   const closeDialog = () => { setCalendarShown(false); setShown(false); };
   const closePayWindow = typeof payWindow === 'function' ? payWindow : null;
   const depth = !shown ? 0 : step === 2 ? (closePayWindow ? 3 : 2) : calendarShown ? 2 : 1;
@@ -944,7 +964,10 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
           </p>
         )}
         {step === 2 && (
+        // 돈을 처리하거나 확인하는 동안에는 잠근다 — 메일을 지우거나 동의를 풀면 결제 단추가 사라져 확정 안내를 놓쳤다.
+        <fieldset disabled={payWindow === 'busy'} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
         <BookingInfoForm
+          key={contactForm}
           eyebrow={labels.step2Title}
           title={bookedName}
           dateText={dateText}
@@ -1001,6 +1024,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             </div>
           }
         />
+        </fieldset>
         )}
 
         {/* 모바일(<768px) 전용: footer 를 모달 스크롤 하단 sticky 로 — 가격/CTA 항상 노출.
