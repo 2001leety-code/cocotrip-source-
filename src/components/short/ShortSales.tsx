@@ -63,6 +63,7 @@ export function ShortSales({ data, labels, period, days, late }: {
       <div className="cs-four">
         {kpis.map((bucket, i) => <div key={labels[i]}><span>{labels[i]} · {bucket.count.toLocaleString()}건</span><b>{bucketMoney(bucket, dollars)}</b><span className={bucket.unknown ? '!text-amber-200' : ''}>{leftOut(bucket.unknown) || booksWon(bucket.usd, rate)}</span></div>)}
       </div>
+      {data.onSiteKRW && <p className="cs-say">현장에서 받은 잔금은 따로 이번 달 {data.onSiteKRW.month.toLocaleString('ko-KR')}원, 올해 {data.onSiteKRW.ytd.toLocaleString('ko-KR')}원이에요.</p>}
       <ShortTabs label="매출 보기" value={tab} onChange={setTab} tabs={[
         { key: 'daily', label: '날마다', count: late ? null : `${data.daily.reduce((all, day) => all + day.count, 0)}건` }, { key: 'product', label: '상품별', count: `${products.length}개` },
         { key: 'recent', label: '최근 예약', count: `${data.recent.length}건` }, { key: 'partner', label: '제휴', count: '보기' },

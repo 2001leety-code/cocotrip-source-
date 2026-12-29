@@ -39,6 +39,7 @@ import {
   buildFullRefundProof, readFullRefundProof, fullRefundProofMatchesCapture, fetchPaypalOrder,
   resolveAbsentAttempt, orderVoidedResponse, replaceAttemptIntent, couponStateFor,
 } from './_shared/payment-fulfillment-recovery.js';
+import { depositBookingFields } from './_shared/site-deposit.js';
 import { checkPrepayCoverage, loadPrepayFoodIndex, isPrepayCheckedProduct, startDateTooSoon, PREPAY_INPUT_VERSION } from './_shared/prepay-coverage.js';
 import { cleanContactName, cleanContactEmail, joinContactName, cleanPickupText, emptiedPlaceNames } from './_shared/booking-contact.js';
 
@@ -228,6 +229,7 @@ export default async function handler(req, res) {
     let _snapOwnerUid = null;
     let _snapCreatedAt = null; // 2026-12-22 (Astra 3rd/final review #1): when the order was made — a later-paid order of the same booking stops its charge
     let _snapProductType = ''; // 2026-12-22 (Astra re-review #6): the product the order was made for, told to a proven same-order check
+    let _snapDeposit = null; // 2026-12-29 보증금 주문: 전체 금액과 만나는 날 받을 잔금(다른 주문은 null)
     let _snapDiscount; // 2026-12-20: 주문 때 실제로 깎은 할인. undefined = 이 칸이 생기기 전 주문(옛 규칙), null = 안 깎음
     let _snapPrepayInput = null; // 🔴 B6-1: createPaypalOrder 가 검사·저장한 AI 플래너 정규 입력(없으면 옛 주문)
     let _snapTrip = null; // 이 주문의 날짜 칸들 — 운영 달력 마감을 청구 바로 앞에서 다시 본다
@@ -291,6 +293,7 @@ export default async function handler(req, res) {
           if (_s.createdAt) _snapCreatedAt = _s.createdAt;
           if (_s.ownerUid) _snapOwnerUid = _s.ownerUid;
           if (_s.appliedDiscount !== undefined) _snapDiscount = _s.appliedDiscount;
+          if (_s.siteDeposit) _snapDeposit = _s.siteDeposit;
           if (_s.prepayInput && _s.prepayInputVersion === PREPAY_INPUT_VERSION) _snapPrepayInput = _s.prepayInput;
           console.log('[capturePaypalOrder] order snapshot applied:', { orderID, product: _s.productType, hasExpectedUSD: _snapExpectedUSD != null });
         }
@@ -1140,6 +1143,8 @@ export default async function handler(req, res) {
       amountUSD: amount,
       amountKRW,
       capturedExchangeRate: usdToKrw,
+      // 보증금 예약: amountUSD / amountKRW 는 받은 보증금 그대로. 전체 금액과 잔금은 주문 때 서버가 적은 값뿐이다(capture body 불신).
+      ...depositBookingFields(_snapDeposit, amountKRW),
       // PayPal capture 응답에서 검증한 통화.
       currency: (_verdict && _verdict.currency) || 'USD',
       // 🔴 2026-07-29: 이 예약이 **어느 PayPal 환경**에서 만들어졌는지. 웹훅이 환경을 넘나들며

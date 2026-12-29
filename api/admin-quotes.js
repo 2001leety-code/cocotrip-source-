@@ -6,6 +6,7 @@
  *   POST { action: 'create', id, quote }                          id 는 화면이 만든다. 같은 id 를 또 보내면 새로 만들지 않는다
  *   POST { action: 'sent' | 'deposit' | 'cancel', id, rev }
  *   POST { action: 'collect' | 'missed' | 'undo', id, rev, date, method }
+ *   POST { action: 'ride-got' | 'ride-undo', id, balanceKRW, method }   사이트에서 보증금만 낸 예약(site-deposit.js)의 잔금. id = 예약 번호
  *
  * 여기서는 메일을 보내지 않고 돈도 움직이지 않는다. 운영자가 보고 누른 것을 적기만 한다.
  * 'deposit' 은 예약 캘린더에 날마다 예약을 하나씩 같은 트랜잭션에서 만든다. 두 번 눌러도 한 번만 만들어진다.
@@ -13,7 +14,10 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
-import { kstDatePlusDays } from './_shared/calendar-date.js';
+import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
+import { isClosedBooking } from './_shared/admin-cancelled.js';
+import { bookingGuestName } from './_shared/booking-contact.js';
+import { customerServiceLabel } from './_shared/customer-labels.js';
 import { bookingBalance, DEPOSIT_QUOTES, DEPOSIT_QUOTE_FLAG, isQuoteId, quoteBookingId, quoteBookings, readQuote, stepQuote } from './_shared/deposit-quote.js';
 
 export const maxDuration = 30;
@@ -90,6 +94,35 @@ async function step(db, { action, id, rev, date, method }, by, nowMs, serverTime
   });
 }
 
+/** 사이트에서 보증금만 낸 예약의 잔금. 견적에서 온 예약은 견적에서 적는다. 취소된 예약은 받을 돈이 없다. */
+function rideOf(id, data) {
+  const balanceKRW = Number(data.balanceDueKRW);
+  const got = Number(data.balancePaidKRW) >= balanceKRW;
+  if (data.quoteId || !Number.isSafeInteger(balanceKRW) || balanceKRW <= 0 || !isCalendarDate(data.tourDate) || (isClosedBooking(data) && !got)) return null;
+  return {
+    id, guestName: bookingGuestName(data) || '손님', date: data.tourDate, product: customerServiceLabel(data, 'ko'), pax: Number(data.paxCount) || 0,
+    totalKRW: Number(data.totalKRW) || balanceKRW + (Number(data.amountKRW) || 0), balanceKRW, state: got ? 'got' : 'due',
+    method: got ? data.balancePaidMethod || null : null, atMs: got ? data.balancePaidAtMs || null : null,
+  };
+}
+
+async function rideStep(db, { action, id, balanceKRW, method }, by, nowMs) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return { status: 400, body: { ok: false, code: 'ID', error: '예약 번호가 이상해요. 화면을 새로 열어 주세요.' } };
+  if (action === 'ride-got' && method !== 'card' && method !== 'cash') return { status: 400, body: { ok: false, code: 'METHOD', error: '카드인지 현금인지 골라 주세요.' } };
+  const ref = db.collection('bookings').doc(id);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const before = snap.exists ? rideOf(id, snap.data()) : null;
+    if (!before) return { status: 404, body: { ok: false, code: 'NOT_FOUND', error: '받을 잔금이 있는 예약이 아니에요. 새로 읽어 주세요.' } };
+    if (before.balanceKRW !== balanceKRW) return { status: 409, body: { ok: false, code: 'CHANGED', error: '그사이 잔금이 바뀌었어요. 새로 읽고 다시 봐 주세요.' } };
+    const want = action === 'ride-got' ? 'got' : 'due';
+    if (before.state === want) return { status: 200, body: { ok: true, ride: before, already: true } };
+    const patch = { ...bookingBalance({ state: want, balanceKRW, method, atMs: nowMs }), balanceBy: by };
+    tx.update(ref, patch);
+    return { status: 200, body: { ok: true, ride: rideOf(id, { ...snap.data(), ...patch }) } };
+  });
+}
+
 async function defaultLoadDb() {
   const { initAdminDb } = await import('./_shared/firebase-admin.js');
   return initAdminDb('admin-quotes');
@@ -114,10 +147,16 @@ export function createAdminQuotesHandler({ authenticate = verifyAdminToken, load
       if (req.method === 'GET') {
         if (!enabled || req.query?.only === 'flag') return send(req, res, 200, { ok: true, enabled });
         const snap = await db.collection(DEPOSIT_QUOTES).orderBy('updatedAtMs', 'desc').limit(LIST_LIMIT).get();
-        return send(req, res, 200, { ok: true, enabled, quotes: snap.docs.map((doc) => shown(doc.id, doc.data())) });
+        const sold = await db.collection('bookings').where('balanceDueKRW', '>=', 1).limit(500).get();
+        const rides = sold.docs.map((doc) => rideOf(doc.id, doc.data())).filter(Boolean);
+        return send(req, res, 200, { ok: true, enabled, quotes: snap.docs.map((doc) => shown(doc.id, doc.data())), rides });
       }
       if (!enabled) return fail(req, res, 403, 'QUOTE_DISABLED', '견적 기능이 꺼져 있어요.');
       const body = bodyOf(req);
+      if (body.action === 'ride-got' || body.action === 'ride-undo') {
+        const saved = await rideStep(db, body, auth.email || auth.uid || 'admin', now());
+        return send(req, res, saved.status, saved.body);
+      }
       if (!isQuoteId(body.id)) return fail(req, res, 400, 'ID', '견적 번호가 이상해요. 화면을 새로 열어 주세요.');
       const by = auth.email || auth.uid || 'admin';
       let done;

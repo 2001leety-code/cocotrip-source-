@@ -12,7 +12,8 @@ import { MakeQuote } from '@/components/short/MakeQuote';
 import { QuoteSheet } from '@/components/short/QuoteSheet';
 import { AllClear, PagedRows, ShortLead, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
 import { useAuth } from '@/hooks/useAuth';
-import type { DepositQuote, QuoteSeed } from '@/lib/depositQuotes';
+import { RideBalanceSheet } from '@/components/short/RideBalanceSheet';
+import type { DepositQuote, QuoteSeed, RideBalance } from '@/lib/depositQuotes';
 import { askServer, type Did } from '@/lib/didIt';
 import { freeJobs } from '@/lib/jobs';
 import { useKstToday } from '@/lib/shortView';
@@ -22,7 +23,9 @@ type Tab = 'send' | 'wait' | 'field' | 'end';
 type State = 'checking' | 'live' | 'failed' | 'off';
 const TAB_OF: Record<DepositQuote['status'], Tab> = { draft: 'send', sent: 'wait', paid: 'field', done: 'end', canceled: 'end' };
 const won = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
-const isQuote = (json: Record<string, unknown>) => json.ok === true && json.quote !== null && typeof json.quote === 'object';
+const isObject = (value: unknown) => value !== null && typeof value === 'object';
+const isSaved = (json: Record<string, unknown>) => json.ok === true && (isObject(json.quote) || isObject(json.ride));
+const isRide = (item: DepositQuote | RideBalance): item is RideBalance => 'product' in item;
 
 export default function AdminQuotes() {
   const { user } = useAuth();
@@ -30,6 +33,7 @@ export default function AdminQuotes() {
   const navigate = useNavigate();
   const location = useLocation();
   const [quotes, setQuotes] = useState<DepositQuote[]>([]);
+  const [rides, setRides] = useState<RideBalance[]>([]);
   const [state, setState] = useState<State>('checking');
   const [tab, setTab] = useState<Tab | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
@@ -43,11 +47,12 @@ export default function AdminQuotes() {
     const from = Date.now();
     try {
       const res = await fetch('/api/admin-quotes', { cache: 'no-store', headers: { Authorization: `Bearer ${await token()}` } });
-      const json = await res.json() as { ok?: boolean; enabled?: boolean; quotes?: DepositQuote[] };
+      const json = await res.json() as { ok?: boolean; enabled?: boolean; quotes?: DepositQuote[]; rides?: RideBalance[] };
       if (!res.ok || json.ok !== true) throw new Error('QUOTES');
       if (mine !== turn.current) return true;
       if (json.enabled !== true) { setState('off'); return true; }
       setQuotes(json.quotes ? json.quotes : []);
+      setRides(json.rides ? json.rides : []);
       setState('live');
       freeJobs('quote:', from);
       return true;
@@ -61,11 +66,12 @@ export default function AdminQuotes() {
 
   /** 시킨 뒤 서버가 돌려준 견적으로 그 자리를 바꾼다. 늦게 온 목록이 덮지 않게 먼저 부른 읽기는 버린다. */
   const act = useCallback(async (body: Record<string, unknown>): Promise<Did> => {
-    const did = await askServer(token, '/api/admin-quotes', 'POST', body, { proof: isQuote });
+    const did = await askServer(token, '/api/admin-quotes', 'POST', body, { proof: isSaved });
     if (did.ok && did.json) {
       turn.current += 1;
-      const quote = did.json.quote as DepositQuote;
-      setQuotes((all) => [quote, ...all.filter((item) => item.id !== quote.id)]);
+      const { quote, ride } = did.json as { quote?: DepositQuote; ride?: RideBalance };
+      if (quote) setQuotes((all) => [quote, ...all.filter((item) => item.id !== quote.id)]);
+      if (ride) setRides((all) => [ride, ...all.filter((item) => item.id !== ride.id)]);
       setState('live');
     } else if (did.json && (did.json.code === 'CHANGED' || did.json.code === 'STATE')) void load();
     return did;
@@ -74,12 +80,16 @@ export default function AdminQuotes() {
   const count = useMemo(() => {
     const all: Record<Tab, number> = { send: 0, wait: 0, field: 0, end: 0 };
     for (const quote of quotes) all[TAB_OF[quote.status]] += 1;
+    for (const ride of rides) all[ride.state === 'due' ? 'field' : 'end'] += 1;
     return all;
-  }, [quotes]);
+  }, [quotes, rides]);
   const first: Tab = count.field ? 'field' : count.send ? 'send' : count.wait ? 'wait' : 'send';
   const now = tab ? tab : first;
   const dateOf = (quote: DepositQuote) => { const day = nextDay(quote) as { date: string } | null; return day ? day.date : quote.days[0].date; };
-  const list = quotes.filter((quote) => TAB_OF[quote.status] === now).sort((a, b) => (now === 'end' ? b.updatedAtMs - a.updatedAtMs : dateOf(a) < dateOf(b) ? -1 : 1));
+  const whenItem = (item: DepositQuote | RideBalance) => (isRide(item) ? item.date : dateOf(item));
+  const endedAt = (item: DepositQuote | RideBalance) => (isRide(item) ? item.atMs || 0 : item.updatedAtMs);
+  const list: (DepositQuote | RideBalance)[] = [...quotes.filter((quote) => TAB_OF[quote.status] === now), ...rides.filter((ride) => (ride.state === 'due' ? 'field' : 'end') === now)]
+    .sort((a, b) => (now === 'end' ? endedAt(b) - endedAt(a) : whenItem(a) < whenItem(b) ? -1 : 1));
   const whenOf = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}${date === today ? '\n오늘' : ''}`;
   const rowOf = (quote: DepositQuote): { value: string; word: string; tone: ShortTone } => {
     if (quote.status === 'draft') return { value: won(quote.totalKRW), word: '보낼 글 있음', tone: 'warn' };
@@ -90,6 +100,7 @@ export default function AdminQuotes() {
     return { value: day ? won(day.balanceKRW) : '', word: day && day.date <= today ? '오늘 받을 잔금' : '받을 잔금', tone: day && day.date <= today ? 'warn' : 'plain' };
   };
   const open = quotes.find((quote) => quote.id === opened);
+  const ride = rides.find((item) => item.id === opened);
   const close = () => { setMaking(false); if (seed) navigate(location.pathname, { replace: true, state: null }); };
   const EMPTY: Record<Tab, string> = { send: '보낼 견적이 없어요.', wait: '기다리는 보증금이 없어요.', field: '받을 잔금이 없어요.', end: '끝난 견적이 없어요.' };
 
@@ -108,13 +119,15 @@ export default function AdminQuotes() {
         <ShortTabs<Tab> label="견적 갈래" value={now} onChange={setTab} tabs={([['send', '보낼 것'], ['wait', '보증금'], ['field', '현장 잔금'], ['end', '끝']] as [Tab, string][]).map(([key, label]) => ({ key, label, count: state === 'live' ? count[key] : null }))} />
         {state === 'failed' && <ShortWarn onRetry={() => { void load(); }}>견적을 못 읽었어요. 없다는 뜻이 아니에요.</ShortWarn>}
         <StaleNote state={state} hasOld={quotes.length > 0} />
-        {now === 'field' && list.length > 0 && <ShortLead value={list.reduce((sum, quote) => sum + dueKRW(quote), 0)} format={won} note="현장에서 받을 돈" />}
-        <PagedRows key={now} label="견적" items={list} rowHeight={now === 'end' ? 62 : 88} grow={now === 'end' ? 0 : 118} keyOf={(quote) => quote.id}
+        {now === 'field' && list.length > 0 && <ShortLead value={list.reduce((sum, item) => sum + (isRide(item) ? item.balanceKRW : dueKRW(item)), 0)} format={won} note="현장에서 받을 돈" />}
+        <PagedRows key={now} label="견적" items={list} rowHeight={now === 'end' ? 62 : 88} grow={now === 'end' ? 0 : 118} keyOf={(item) => item.id}
           empty={state === 'live' ? <AllClear>{EMPTY[now]}</AllClear> : state === 'failed' ? '못 읽었어요.' : '서버에 확인하는 중이에요.'}
-          render={(quote) => <ShortRow when={whenOf(dateOf(quote))} title={`${quote.guestName} ${quote.pax}명`} sub={quote.days.length > 1 ? `${quote.days.length}일, 전체 ${won(quote.totalKRW)}` : `하루, 전체 ${won(quote.totalKRW)}`} todo={now === 'send' || now === 'field'} {...rowOf(quote)} onOpen={() => setOpened(quote.id)} />} />
+          render={(quote) => isRide(quote) ? <ShortRow when={whenOf(quote.date)} title={`${quote.guestName} ${quote.pax}명`} sub={`우리 사이트, ${quote.product}`} value={won(quote.balanceKRW)}
+            word={quote.state === 'got' ? '잔금 받음' : quote.date <= today ? '오늘 받을 잔금' : '받을 잔금'} tone={quote.state === 'got' ? 'quiet' : quote.date <= today ? 'warn' : 'plain'} onOpen={() => setOpened(quote.id)} /> : <ShortRow when={whenOf(dateOf(quote))} title={`${quote.guestName} ${quote.pax}명`} sub={quote.days.length > 1 ? `${quote.days.length}일, 전체 ${won(quote.totalKRW)}` : `하루, 전체 ${won(quote.totalKRW)}`} todo={now === 'send' || now === 'field'} {...rowOf(quote)} onOpen={() => setOpened(quote.id)} />} />
         <div className="cs-acts pb-3"><GoButton disabled={state !== 'live'} onClick={() => setMaking(true)}>견적 만들기</GoButton></div>
       </main>
       {making && <MakeQuote today={today} seed={seed} onAct={act} onClose={close} onMade={(id) => { close(); setTab('send'); setOpened(id); }} />}
+      {ride && !making && <RideBalanceSheet key={ride.id} ride={ride} today={today} onAct={act} onRead={load} onClose={() => setOpened(null)} />}
       {open && !making && <QuoteSheet key={open.id} quote={open} today={today} onAct={act} onRead={load} onClose={() => { setOpened(null); setTab(TAB_OF[open.status]); }} />}
     </div>
   );

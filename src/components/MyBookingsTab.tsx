@@ -16,6 +16,7 @@ import { authFetch, authDownload } from '@/lib/authFetch';
 import { toast } from 'sonner';
 import { BookingDateChangeModal } from '@/components/BookingDateChangeModal';
 import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
+import { depositWords } from '../../api/_shared/site-deposit.js';
 import { refundAmountText } from '@/lib/refundAmount.js';
 import { atDeadline, useDeadlineClock, useRefreshOnReturn, withDeadline } from '@/lib/bookingDeadline';
 import '@/styles/cream-booking-manage.css';
@@ -38,6 +39,7 @@ interface Booking {
   vehicleType: string;
   amountKRW: number;
   amountUSD: string;
+  balanceKRW?: number;
   /** 실제로 받은 달러. 전액 환불은 이 금액이 돌아간다. 옛 응답엔 없음. */
   paidUSD?: number;
   createdAt: unknown;
@@ -790,6 +792,7 @@ function BookingDetailModal({
               </span>
             }
           />
+          {!!booking.balanceKRW && <DetailRow label={depositWords(language).balance} value={depositWords(language).left(`\u20A9${booking.balanceKRW.toLocaleString('en-US')}`)} />}
           {userEmail && <DetailRow label={fallback.email} value={<span className="text-white/80 text-xs break-all">{userEmail}</span>} />}
           {booking.airport?.terminal && <DetailRow label={fallback.terminal} value={booking.airport.terminal} />}
           {booking.airport?.flightNumber && <DetailRow label={fallback.flight} value={booking.airport.flightNumber} />}

@@ -29,6 +29,7 @@ import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-l
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
 import { concertVanGuestRows, isConcertVanReturn } from './_shared/concert-van.js';
+import { balanceRow } from './_shared/site-deposit.js';
 import { pdfFontFamily, pdfLang } from './_shared/pdf-fonts.js';
 import { WHATSAPP_DISPLAY } from '../src/lib/contactInfo.js';
 
@@ -68,6 +69,7 @@ export function buildVoucherHtml(booking, qrDataUrl) {
   const vehicleType = VOUCHER_VEHICLES.has(vehicleLabel) ? escapeHtml(vehicleLabel) : '';
   const amountUSD = escapeHtml(booking.amountUSD || '0');
   const amountKRW = (booking.amountKRW || 0).toLocaleString('en-US');
+  const balance = balanceRow(booking, 'en'); // 보증금 예약만: 만나는 날 낼 잔금
   // 고른 시각이 있을 때만 줄을 만든다. 처리기·PDF 다시 받기(문서)·날짜 변경(문서 펼침) 세 길 모두 같은 도우미로 읽는다.
   // HH:MM 꼴만 통과하므로 따로 이스케이프할 글자가 없다.
   const pickupTime = noRide ? '' : bookingPickupTime(booking);
@@ -239,7 +241,8 @@ export function buildVoucherHtml(booking, qrDataUrl) {
       <tr><td class="label">Tour Date</td><td class="value">${tourDate || '-'}</td></tr>${pickupTimeRow}${rideRows}
       <tr><td class="label">Party Size</td><td class="value">${paxCount} person(s)</td></tr>
       ${vehicleType ? `<tr><td class="label">Vehicle</td><td class="value">${vehicleType}</td></tr>` : ''}
-      <tr><td class="label">Amount Paid</td><td class="value">$${amountUSD} USD (approx. KRW ${amountKRW})</td></tr>
+      <tr><td class="label">Amount Paid</td><td class="value">$${amountUSD} USD (approx. KRW ${amountKRW})</td></tr>${balance ? `
+      <tr><td class="label">${balance[0]}</td><td class="value">${balance[1]}</td></tr>` : ''}
     </table>
   </div>
 

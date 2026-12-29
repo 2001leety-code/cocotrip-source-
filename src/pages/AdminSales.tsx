@@ -31,6 +31,8 @@ interface ExcludedMeta {
 }
 export interface SalesResponse {
   kpi: { today: Bucket; week: Bucket; month: Bucket; ytd: Bucket };
+  /** 현장에서 받은 잔금(원). 하나도 없으면 오지 않는다. 위의 달러 매출과 섞지 않는다. */
+  onSiteKRW?: { today: number; week: number; month: number; ytd: number };
   daily: DailyEntry[];
   byProduct: Record<string, Bucket>;
   recent: RecentEntry[];

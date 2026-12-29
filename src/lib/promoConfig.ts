@@ -3,6 +3,7 @@ let pendingPromoConfig: Promise<{
   banner?: unknown;
   config?: unknown;
   popup?: unknown;
+  siteDeposit?: boolean;
 } | null> | null = null;
 
 export function fetchPromoConfig() {

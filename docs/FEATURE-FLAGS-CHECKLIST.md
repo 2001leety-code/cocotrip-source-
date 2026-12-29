@@ -21,6 +21,7 @@
 
 | 키 | 종류 | 기본값(미설정) | 뜻 |
 |---|---|---|---|
+| `site_deposit_enabled` | 런타임 플래그(어드민 조종석, 🌐Firestore `admin_config/runtime_flags`) | false | `deposit_quote_enabled` 도 켜져 있어야 동작한다. 켜면 20만원 이상의 단독 차량 투어, 전세 차량, 이동은 PayPal 로 20%만 청구하고 잔금은 만나는 날 받는다(`api/_shared/site-deposit.js`). 켜기 전에 열어 둔 화면은 전액 그대로, 보증금을 보여 준 화면에서 꺼지면 주문을 만들지 않는다. 장바구니, 나이트투어, AI 일정, 공연 밴, 추정가는 전액이다 |
 | `deposit_quote_enabled` | 런타임 플래그(어드민 조종석, 🌐Firestore `admin_config/runtime_flags`) | false | 켜면 전체 메뉴와 문의, 회사 메일 화면에서 견적을 만들 수 있다. 전체 금액을 PayPal 보증금과 날마다의 현장 잔금으로 나누고, 손님 글을 만들고, 받은 것을 적는다. 꺼져 있거나 못 읽으면 메뉴와 단추가 안 보이고 서버도 읽거나 쓰지 않는다 |
 
 - 메일을 보내지 않고 돈을 움직이지 않는다. 보증금이 들어왔다고 누르면 `bookings/MANUAL-{견적 번호}-{n}` 을 날마다 하나씩 만든다(`balanceDueKRW`, `balancePaidKRW`, `balancePaidMethod`).

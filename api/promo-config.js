@@ -13,6 +13,8 @@
  */
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { getPromoConfig, getPopupConfig } from './_shared/promo-config.js';
+import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
+import { siteDepositOn } from './_shared/site-deposit.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -38,11 +40,12 @@ export default async function handler(req, res) {
 
   const db = initAdminDb('promo-config');
   // 배너 + 팝업 병렬 조회 (독립적, 한쪽 실패해도 다른 쪽 영향 없음)
-  const [banner, popup] = await Promise.all([
+  const [banner, popup, siteDeposit] = await Promise.all([
     getPromoConfig(db),
     getPopupConfig(db),
+    siteDepositOn(db, getFailClosedRuntimeFlag),
   ]);
   res.writeHead(200, PUBLIC_HEADERS);
   // { banner, popup } 구조로 반환. PromoBanner/PromoPopup 모두 각 키 읽음.
-  return res.end(JSON.stringify({ ok: true, banner, popup }));
+  return res.end(JSON.stringify({ ok: true, banner, popup, ...(siteDeposit ? { siteDeposit: true } : {}) }));
 }

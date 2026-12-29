@@ -29,6 +29,7 @@ import { seatlessTourRef, withTourSeats } from './_shared/tour-closure.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
 import { bookedSwap } from './_shared/closed-days.js';
 import { asGuestSees } from './_shared/refund-request.js';
+import { balanceLeftKRW } from './_shared/site-deposit.js';
 import { dispatchRefusal } from './_shared/dispatch-eligibility.js';
 
 export const config = { runtime: 'nodejs' };
@@ -222,6 +223,7 @@ export default async function handler(req, res) {
         amountKRW: data.amountKRW || 0,
         amountUSD: data.amountUSD || '0',
         paidUSD: paidUSDShown(data),
+        balanceKRW: balanceLeftKRW(data), // 보증금 예약: 만나는 날 낼 잔금(없으면 0)
         currency: data.currency || 'USD',
         createdAt: data.createdAt || null,
         canceledAt: data.canceledAt || null,

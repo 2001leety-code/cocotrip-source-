@@ -71,6 +71,19 @@ beforeEach(() => {
 });
 
 describe('capturePaypalOrder — capture once, persist atomically, replay from saved input', () => {
+  // 2026-12-29 deposit orders (site-deposit.js): the booking keeps what was really paid; the balance comes from the order snapshot only.
+  it('records the balance of a deposit order from the snapshot, never from the request', async () => {
+    seed(db, { siteDeposit: { totalKRW: 675000, depositKRW: 135000, balanceKRW: 540000 } });
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    expect((await call({ ...baseBody, siteDeposit: { totalKRW: 135001, depositKRW: 135000, balanceKRW: 1 }, balanceDueKRW: 1 })).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ amountUSD: '100.00', amountKRW: 135000, totalKRW: 675000, balanceDueKRW: 540000, balancePaidKRW: 0 });
+  });
+  it('writes no balance for a fully paid order, whatever the request says', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    expect((await call({ ...baseBody, balanceDueKRW: 540000, siteDeposit: { totalKRW: 675000, depositKRW: 135000, balanceKRW: 540000 } })).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).not.toHaveProperty('balanceDueKRW');
+  });
+
   // 2026-12-23: a guest finds the free charter plan by the payer's e-mail; PayPal may answer with capitals.
   it('keeps the payer e-mail as PayPal gave it, plus a lower-case copy for look-ups', async () => {
     const body = completedOrder(ORDER, '100.00');

@@ -109,6 +109,19 @@ describe('수락 전', () => {
     for (const word of [...PRIVATE_WORDS, ...GUEST_PRICE]) expect(JSON.stringify(result)).not.toContain(word);
   });
 
+  it('보증금 예약의 잔금은 수락한 기사님께만, 손님 정보를 물은 답에만 보인다. 받았으면 사라진다', async () => {
+    const w = await setup({ ...BOOKING, balanceDueKRW: 281_000, totalKRW: 351_000 });
+    const mine = secret();
+    const open = await w.call('view', w.tokens[0], mine);
+    expect(JSON.stringify(open.result)).not.toContain('281000');
+    expect(JSON.stringify((await w.raw('accept', w.tokens[0], mine, open.result.seen)).result)).not.toContain('281000');
+    const { result } = await w.call('guest', w.tokens[0], mine);
+    expect(result).toMatchObject({ state: 'accepted', balanceKRW: 281_000 });
+    expect(JSON.stringify(result)).not.toContain('351000');
+    w.db.docs.set('bookings/ORD-1', { v: 99, data: { ...w.booking(), balancePaidKRW: 281_000 } });
+    expect((await w.call('guest', w.tokens[0], mine)).result).not.toHaveProperty('balanceKRW');
+  });
+
   it('지역을 못 찾으면 적힌 글을 내보내지 않고 비운다', async () => {
     const w = await setup({ ...BOOKING, pickupLocation: 'Mystery Lodge 5F' });
     const { result } = await w.call('view', w.tokens[0], secret());

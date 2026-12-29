@@ -164,8 +164,14 @@ export function aggregateAdminSales(rawAll, { now, days }) {
       createdAt: b._createdAtMs ? new Date(b._createdAtMs).toISOString() : null,
     }));
 
+  // 현장에서 받은 잔금(원). 위의 달러 매출은 PayPal 로 받은 돈이고, 이 돈은 원화로 받아 섞지 않는다. 받은 날의 달로 센다.
+  const collected = all.filter((b) => Number(b.balancePaidKRW) > 0 && Number(b.balancePaidAtMs) > 0);
+  const onSite = (from) => collected.filter((b) => b.balancePaidAtMs >= from).reduce((sum, b) => sum + Number(b.balancePaidKRW), 0);
+  const onSiteKRW = { today: onSite(todayStartMs), week: onSite(weekStartMs), month: onSite(monthStartMs), ytd: onSite(yearStartMs) };
+
   return {
     kpi,
+    ...(collected.length ? { onSiteKRW } : {}),
     daily,
     byProduct: byProductMap,
     recent,
