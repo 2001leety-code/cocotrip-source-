@@ -14,7 +14,7 @@ const LANGUAGE = { en: '영어', ja: '일본어', zh: '중국어' };
 const CHECKS = ['날짜와 금액이 맞아요', '차와 기사님을 정했어요', '계약 서류를 봤어요'];
 const DAY_WORD: Record<QuoteDay['state'], string> = { due: '받을 돈', got: '받음', missed: '못 받음', none: '없음' };
 
-type Step = { kind: 'look' } | { kind: 'deposit' } | { kind: 'cancel' } | { kind: 'collect'; day: QuoteDay; method: 'card' | 'cash' } | { kind: 'missed'; day: QuoteDay } | { kind: 'undo'; day: QuoteDay };
+type Step = { kind: 'look' } | { kind: 'deposit'; from?: 'link' | 'other' } | { kind: 'cancel' } | { kind: 'collect'; day: QuoteDay; method: 'card' | 'cash' } | { kind: 'missed'; day: QuoteDay } | { kind: 'undo'; day: QuoteDay };
 
 /** 견적 하나의 창. 지금 할 일 하나만 노랗게 보인다. */
 export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: DepositQuote; today: string; onAct: (body: Record<string, unknown>) => Promise<Did>; onRead: () => Promise<boolean>; onClose: () => void }) {
@@ -48,8 +48,8 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
   if (step.kind === 'deposit') {
     return (
       <Sheet title={title} onClose={onClose}>
-        <ActStep job={jobOf('deposit')} ask={`보증금 ${won(quote.depositKRW)}, 들어왔나요?`} why={`PayPal에서 ${usdText(quote.depositUsdCents)}를 눈으로 보고 눌러 주세요.`} hold label="꾹 눌러 확인" busyText="적는 중"
-          warns={[...(quote.status === 'canceled' ? ['그만둔 견적을 다시 살려요. 차와 기사님이 되는지 먼저 봐 주세요.'] : []), `예약 캘린더에 ${quote.days.map((item) => dayWord(item.date)).join(', ')} 예약이 들어가요.`]} onBack={back} onCheck={onRead} onDo={act('deposit', '보증금 받음')} />
+        <ActStep job={jobOf('deposit')} ask={`보증금 ${won(quote.depositKRW)}, 들어왔나요?`} why={step.from === 'other' ? '다른 길로 받은 돈을 눈으로 보고 눌러 주세요. 링크로도 들어오면 따로 알려 드려요.' : `PayPal에서 ${usdText(quote.depositUsdCents)}를 눈으로 보고 눌러 주세요.`} hold label="꾹 눌러 확인" busyText="적는 중"
+          warns={[...(quote.status === 'canceled' ? ['그만둔 견적을 다시 살려요. 차와 기사님이 되는지 먼저 봐 주세요.'] : []), `예약 캘린더에 ${quote.days.map((item) => dayWord(item.date)).join(', ')} 예약이 들어가요.`]} onBack={back} onCheck={onRead} onDo={act('deposit', '보증금 받음', step.from ? { from: step.from } : {})} />
       </Sheet>
     );
   }
@@ -139,6 +139,7 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
         {quote.status === 'done' && <p className="cs-big">{won(quote.depositKRW + collectedKRW(quote))}<small>모두 받은 돈</small></p>}
         {quote.status === 'canceled' && <p className="cs-say">그만둔 견적이에요.</p>}
         {quote.pay === 'review' && <p role="alert" className="cs-say !text-[#a3271f]">PayPal을 열어 봐 주세요. 이 견적의 보증금을 눈으로 확인해야 해요.</p>}
+        {quote.pay === 'twice' && <p role="alert" className="cs-say !text-[#a3271f]">보증금이 두 번 들어왔어요. 링크로 들어온 돈을 PayPal에서 돌려주세요.</p>}
         {quote.pay === 'refunded' && <p className="cs-say">보증금을 손님께 모두 돌려줬어요.</p>}
         {quote.pay === 'extra' && <p className="cs-say">두 번 들어온 보증금은 돌려줬어요.</p>}
         {quote.refunding && <p role="status" className="cs-say">PayPal이 보증금을 돌려주는 중이에요.</p>}
@@ -157,7 +158,12 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
           <>
             <p className="cg-why mt-2" role="status">{copied === 'yes' ? '링크를 복사했어요. 손님 대화에 붙여 주세요.' : copied === 'no' ? '복사하지 못했어요. 다시 눌러 주세요.' : '손님이 링크로 내면 저절로 확인되고 예약이 들어가요.'}</p>
             <div className="cs-acts"><button type="button" className="cg-button" onClick={onClose}>닫기</button><GoButton className="flex-[1.7]" onClick={copyLink}>결제 링크 복사</GoButton></div>
-            <div className="flex justify-between"><button type="button" className="cs-link" onClick={() => go({ kind: 'deposit' })}>다른 길로 받았어요</button><button type="button" className="cs-link" onClick={() => go({ kind: 'cancel' })}>그만두기</button></div>
+            <div className="flex justify-between"><button type="button" className="cs-link" onClick={() => go({ kind: 'deposit', from: 'other' })}>다른 길로 받았어요</button><button type="button" className="cs-link" onClick={() => go({ kind: 'cancel' })}>그만두기</button></div>
+          </>
+        ) : quote.pay === 'review' ? (
+          <>
+            <div className="cs-acts"><button type="button" className="cg-button" onClick={onClose}>닫기</button><GoButton className="flex-[1.7]" onClick={() => go({ kind: 'deposit', from: 'link' })}>링크로 들어왔어요</GoButton></div>
+            <div className="flex justify-between"><button type="button" className="cs-link" onClick={() => go({ kind: 'deposit', from: 'other' })}>다른 길로 받았어요</button>{quote.status === 'sent' && <button type="button" className="cs-link" onClick={() => go({ kind: 'cancel' })}>그만두기</button>}</div>
           </>
         ) : quote.status === 'sent' ? (
           <div className="cs-acts">

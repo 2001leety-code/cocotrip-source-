@@ -38,9 +38,10 @@ function takeToken(): string {
   return token;
 }
 
+// 로그인 정보는 우리 서버에만 함께 간다(same-origin). 서버는 그것을 쓰지 않고 링크의 열쇠만 본다. 빼면 로그인으로 잠근 시험판에서 막힌다.
 async function ask(payToken: string, body: Record<string, unknown>): Promise<{ status: number; data: { orderID?: string; state: string } | null }> {
   const res = await fetch('/api/quote-pay', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
     body: JSON.stringify({ payToken, ...body }),
   });
   const json = await res.json().catch(() => null);
@@ -131,7 +132,7 @@ export default function QuotePayPage() {
         <div className="ec-container">
           <section className="booking-view-card" aria-live="polite" aria-busy={phase === 'loading'}>
             <div className="booking-view-top">
-              <h1>{phase === 'ready' && quote ? copy.hello(quote.guestName) : copy.title}</h1>
+              <h1>{phase === 'ready' && quote && state !== 'refunded' ? copy.hello(quote.guestName) : copy.title}</h1>
               {phase === 'ready' && quote && state !== 'open' && (
                 <span className="booking-view-state" data-state={state === 'checking' ? 'checking' : 'confirmed'}>{state === 'checking' ? <Clock3 size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}{state === 'paid' ? copy.paid : state === 'refunded' ? copy.refunded : copy.checking}</span>
               )}

@@ -49,13 +49,33 @@ describe('웹훅: 견적 보증금', () => {
   it('처리 중이라는 소식은 적기만 하고, 실패했다는 소식은 운영자를 부른다', async () => {
     const news = (type: string, status: string) => ({ ...refund('R1', '103.70'), event_type: type, resource: { ...refund('R1', '103.70').resource, status } });
     expect((await send(news('PAYMENT.REFUND.PENDING', 'PENDING'))).json.status).toBe('quote_deposit_refunded');
-    expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'paid', pay: { state: 'captured', refundWait: true } });
+    expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'paid', pay: { state: 'captured', refundAskAtMs: expect.any(Number) } });
     // 처리 중인 환불이 CAPTURE.REFUNDED 로 먼저 와도 닫지 않는다
     await send(news('PAYMENT.CAPTURE.REFUNDED', 'PENDING'), 'txn-2');
     expect(db.__get(`deposit_quotes/${ID}`).status).toBe('paid');
     expect((await send(news('PAYMENT.REFUND.FAILED', 'FAILED'), 'txn-3')).json.status).toBe('quote_deposit_refunded');
-    expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'paid', pay: { state: 'captured', refundWait: false } });
+    expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'paid', pay: { state: 'captured', refundAskAtMs: null } });
     expect(notifySpy.mock.calls.at(-1)![1]).toContain('환불이 실패했어요');
+  });
+  it('끝났다는 말이 없거나 환불 번호가 없는 소식으로는 닫지 않는다', async () => {
+    const silent = refund('R1', '103.70') as any;
+    delete silent.resource.status;
+    expect((await send(silent)).json.status).toBe('quote_deposit_refunded');
+    expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'paid', pay: { refunds: { R1: { state: 'PENDING' } } } });
+    const nameless = refund('', '60.00');
+    for (const txn of ['txn-2', 'txn-3']) expect((await send(nameless, txn)).json.status).toBe('unmatched');
+    expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'paid', pay: { refundedCents: 0 } });
+  });
+  it('견적인지 확인하지 못해도 환불 실패 알림은 바로 한 번 가고, 다시 온 소식이 마저 끝낸다', async () => {
+    const real = global.fetch;
+    global.fetch = vi.fn(async (url: any, init: any) => (String(url).includes('/v2/payments/captures/') ? { ok: false, status: 500, text: async () => '{}' } : (real as any)(url, init))) as never;
+    const failed = { ...refund('R9', '50.00', 'CAPOTHER'), event_type: 'PAYMENT.REFUND.FAILED' };
+    for (let n = 0; n < 2; n += 1) expect(await send(failed)).toMatchObject({ status: 503, json: { reason: 'quote_refund_not_written' } });
+    expect(notifySpy).toHaveBeenCalledTimes(1);
+    expect(notifySpy.mock.calls[0][1]).toContain('어느 예약인지 못 찾았어요');
+    global.fetch = vi.fn(async (url: any, init: any) => (String(url).includes('/v2/payments/captures/') ? { ok: false, status: 404, text: async () => '{}' } : (real as any)(url, init))) as never;
+    expect(await send(failed)).toMatchObject({ status: 200, json: { status: 'unmatched' } });
+    expect(notifySpy).toHaveBeenCalledTimes(1);
   });
   it('견적의 돈이 아닌 환불은 하던 대로 운영자를 부른다', async () => {
     expect((await send(refund('R1', '50.00', 'CAPOTHER'))).json.status).toBe('unmatched');

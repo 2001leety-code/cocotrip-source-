@@ -8,8 +8,8 @@ export interface DepositQuote {
   stopWait?: boolean;
   /** 손님이 낼 링크. 스위치가 꺼져 있으면 null */
   payLink?: string | null;
-  /** busy = 손님이 내는 중, review = PayPal 을 열어 볼 일, link = 링크로 받음, refunded = 모두 돌려줌, extra = 겹쳐 들어온 돈만 돌려줌 */
-  pay?: 'busy' | 'review' | 'link' | 'refunded' | 'extra' | null;
+  /** busy = 손님이 내는 중, review = PayPal 을 열어 볼 일, link = 링크로 받음, refunded = 모두 돌려줌, twice = 다른 길로 받았는데 링크로 또 들어옴, extra = 겹쳐 들어온 돈만 돌려줌 */
+  pay?: 'busy' | 'review' | 'link' | 'refunded' | 'twice' | 'extra' | null;
   /** PayPal 이 환불을 처리하는 중 */
   refunding?: boolean;
   refundedUsdCents?: number;

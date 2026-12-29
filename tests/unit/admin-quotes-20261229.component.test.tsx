@@ -19,8 +19,10 @@ const { MakeQuoteLink } = await import('../../src/components/short/MakeQuoteLink
 let posts: Record<string, unknown>[] = [];
 let server: (body: Record<string, unknown>) => Promise<Response>;
 let lose = '';
+let shop: ReturnType<typeof createFakeFirestore>;
 function serve(on = true, link = false) {
   const db = createFakeFirestore(on ? { 'admin_config/runtime_flags': { deposit_quote_enabled: true, quote_pay_enabled: link } } : {});
+  shop = db;
   const handler = createAdminQuotesHandler({ authenticate: async () => ({ ok: true, uid: 'a' }), loadDb: async () => db, loadStamp: async () => () => FieldValue.serverTimestamp() } as unknown as Parameters<typeof createAdminQuotesHandler>[0]);
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
@@ -123,6 +125,29 @@ describe('견적과 보증금 화면', () => {
     const row = await screen.findByRole('button', { name: /Mina Test/ });
     expect(row.textContent).toContain('못 받은 잔금');
     expect(row.textContent).toContain('₩280,000');
+  });
+
+  it('PayPal 이 답하지 않은 견적은 링크 돈인지 다른 길로 받은 돈인지 골라 적는다', async () => {
+    for (const [button, from] of [['링크로 들어왔어요', 'link'], ['다른 길로 받았어요', 'other']]) {
+      posts = [];
+      serve(true, true);
+      const view = show();
+      await make();
+      const { id } = posts[0] as { id: string };
+      const ref = shop.collection('deposit_quotes').doc(id);
+      await ref.update({ status: 'sent', pay: { n: 1, orderID: 'O1', state: 'lost' } });
+      view.unmount();
+      const again = show();
+      press(await screen.findByRole('button', { name: /Mina Test/ }).then((row) => { expect(row.textContent).toContain('보증금 확인'); return /Mina Test/; }));
+      expect(screen.queryByRole('button', { name: '결제 링크 복사' })).toBeNull();
+      press(button);
+      if (from === 'other') expect(screen.getByText(/링크로도 들어오면 따로 알려/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: '꾹 눌러 확인' }));
+      fireEvent.click(screen.getByRole('button', { name: /한 번 더 누르면/ }));
+      await screen.findByText('보증금 받음');
+      expect(posts.at(-1)).toMatchObject({ action: 'deposit', from });
+      again.unmount();
+    }
   });
 
   it('복사가 막힌 폰에서는 글을 보여 주고 직접 복사한 뒤 보냈다고 적을 수 있다', async () => {

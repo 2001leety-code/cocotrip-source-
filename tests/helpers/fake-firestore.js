@@ -241,8 +241,9 @@ export function createFakeFirestore(seed = {}, options = {}) {
       if (order) {
         const sign = order.direction === 'desc' ? -1 : 1;
         entries = entries.sort(([, a], [, b]) => {
-          const l = a.data?.[order.field];
-          const r = b.data?.[order.field];
+          const at = (row) => order.field.split('.').reduce((o, k) => o?.[k], row.data); // 'a.b' = 중첩 칸
+          const l = at(a);
+          const r = at(b);
           return l < r ? -sign : l > r ? sign : 0;
         });
       }
