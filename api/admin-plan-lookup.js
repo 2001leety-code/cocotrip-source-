@@ -14,6 +14,7 @@ import { verifyAdminToken } from './_shared/admin-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
+import { readPlanPeriod } from './_shared/plan-access.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -30,6 +31,7 @@ const _ok  = (data) => ({ ok: true, data });
 const _err = (msg, code = 'UNKNOWN_ERROR') => ({ ok: false, error: msg, code });
 
 function summarizePlan(d, id) {
+  const period = readPlanPeriod(d); // 손님이 언제까지 보고 고칠 수 있나(없으면 기한 없음). 운영자는 기한 뒤에도 그대로 본다.
   return {
     planId: id,
     userEmail: d.userEmail || null,
@@ -41,6 +43,8 @@ function summarizePlan(d, id) {
     createdAt: typeof d.createdAt === 'string' ? d.createdAt : (d.createdAt?.toDate?.()?.toISOString?.() || null), // 버그헌트 #11: plans.createdAt 은 ISO string(toDate 없음)
     updatedAt: d.updatedAt?.toDate?.()?.toISOString?.() || null,
     language: d.language || null,
+    viewUntil: period ? period.viewUntilYmd : null,
+    editUntil: period ? period.editUntilYmd : null,
     complaintsCount: 0,  // populated separately
   };
 }

@@ -354,6 +354,12 @@ describe('api/_generate-voucher — Destination row', () => {
     expect(await htmlFor(BASE_BOOKING)).toContain('<tr><td class="label">Destination</td><td class="value">Incheon Airport T1</td></tr>');
   });
 
+  it('투어 예약창 예약: 하차지를 받지 않으니 빈 줄을 뺀다 (2026-12-29)', async () => {
+    const html = await htmlFor({ ...BASE_BOOKING, product: 'charter_majang', memo: 'Tour: Majang Lake Bridge & North Korea View Tour | 2 pax | EN driver', dropoffLocation: '' });
+    expect(html).not.toContain('Destination');
+    expect(html).toContain('>Pickup<');
+  });
+
   it.each([undefined, '', null])('나이트투어: 하차지가 %s 이면 줄을 뺀다 (집합 장소 줄은 남는다)', async (dropoffLocation) => {
     const html = await htmlFor({ ...BASE_BOOKING, product: 'tour_seoul_night', productType: 'tour_seoul_night', dropoffLocation });
     expect(html).not.toContain('Destination');

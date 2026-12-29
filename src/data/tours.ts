@@ -406,7 +406,8 @@ const TOURS_RAW: Tour[] = [
     priceFrom: 259, // fallback only — spec daily_tour_prices.seoul-city (₩350,000) overrides
     currency: 'USD',
     durationDays: 1,
-    durationHours: 9,
+    durationHours: 10.5,
+    startTime: '09:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/JnR5Ie_경복궁(1).webp',
@@ -438,6 +439,15 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Sunset', text: { ko: '저녁 무렵 한강공원 산책', en: 'Early evening at a Han River park', ja: '夕方の漢江公園散歩', zh: '傍晚漫步汉江公园' } },
       { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 9시에 서울 시내 호텔 로비에서 만나 출발합니다. 저녁 7시 30분쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 9 AM. We bring you back to the same place at about 7:30 PM, depending on traffic.',
+        ja: '朝9時にソウル市内のホテルのロビーでお会いして出発します。19時30分ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午9:00在首尔市内酒店大堂会合出发，约19:30送您回到同一地点。到达时间视路况而定。',
+      },
+    },
     driverLanguages: ['en', 'ja', 'zh'],
     defaultPickup: {
       ko: '서울 시내 호텔 (명동·강남·홍대·종로 권역)',
@@ -688,7 +698,8 @@ const TOURS_RAW: Tour[] = [
     priceFrom: 250,
     currency: 'USD',
     durationDays: 1,
-    durationHours: 11,
+    durationHours: 12.5,
+    startTime: '07:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/Type1_도담삼봉_한국관광공사 김지호_m9M3Ka(2).jpg',
@@ -714,6 +725,15 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Layers', text: { ko: '고수동굴 탐험', en: 'Gosu Cave exploration', ja: '古藪洞窟探検', zh: '古薮洞窟探险' } },
       { icon: 'Shield', text: { ko: '서울↔단양 왕복 · 톨비 포함', en: 'Seoul↔Danyang round trip · Tolls incl.', ja: 'ソウル↔丹陽往復 · 通行料込み', zh: '首尔↔丹阳往返 · 含过路费' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 7시에 서울 시내 호텔 로비에서 만나 출발합니다. 저녁 7시 30분쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 7 AM. We bring you back to the same place at about 7:30 PM, depending on traffic.',
+        ja: '朝7時にソウル市内のホテルのロビーでお会いして出発します。19時30分ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午7:00在首尔市内酒店大堂会合出发，约19:30送您回到同一地点。到达时间视路况而定。',
+      },
+    },
   },
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -745,6 +765,7 @@ const TOURS_RAW: Tour[] = [
     currency: 'USD',
     durationDays: 1,
     durationHours: 9,
+    startTime: '09:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/region-ganghwa.webp',
@@ -761,6 +782,15 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Waves', text: { ko: '동막해변 바다 산책', en: 'Dongmak Beach coastal walk', ja: '東幕海辺の海沿い散策', zh: '东幕海边海岸漫步' } },
       { icon: 'Shield', text: { ko: '서울↔강화도 왕복 · 톨비 포함', en: 'Seoul↔Ganghwa round trip · Tolls incl.', ja: 'ソウル↔江華島往復 · 通行料込み', zh: '首尔↔江华岛往返 · 含过路费' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 9시에 서울 시내 호텔 로비에서 만나 출발합니다. 저녁 6시쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 9 AM. We bring you back to the same place at about 6 PM, depending on traffic.',
+        ja: '朝9時にソウル市内のホテルのロビーでお会いして出発します。18時ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午9:00在首尔市内酒店大堂会合出发，约18:00送您回到同一地点。到达时间视路况而定。',
+      },
+    },
   },
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -843,6 +873,7 @@ const TOURS_RAW: Tour[] = [
     currency: 'USD',
     durationDays: 1,
     durationHours: 10,
+    startTime: '08:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/Type1_남이섬_라이브스튜디오 김학리_nAXeHa(2).jpg',
@@ -859,6 +890,15 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Utensils', text: { ko: '춘천 정통 닭갈비 맛집 (선택)', en: 'Authentic Chuncheon Dakgalbi (optional)', ja: '本場春川タッカルビ（任意）', zh: '正宗春川辣炒鸡（可选）' } },
       { icon: 'Shield', text: { ko: '서울↔춘천 왕복 · 톨비 포함', en: 'Seoul↔Chuncheon round trip · Tolls incl.', ja: 'ソウル↔春川往復 · 通行料込み', zh: '首尔↔春川往返 · 含过路费' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 8시에 서울 시내 호텔 로비에서 만나 출발합니다. 저녁 6시쯤, 춘천 닭갈비까지 드시면 저녁 8시쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 8 AM. We bring you back to the same place at about 6 PM, or at about 8 PM if you go on to Chuncheon for dakgalbi, depending on traffic.',
+        ja: '朝8時にソウル市内のホテルのロビーでお会いして出発します。18時ごろ、春川のタッカルビまで行かれる場合は20時ごろ、同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午8:00在首尔市内酒店大堂会合出发，约18:00送您回到同一地点；如前往春川吃辣炒鸡，约20:00。到达时间视路况而定。',
+      },
+    },
     // 2026-12-23 운영자: 두 금액의 원본 = pricing_spec single_tour_prices.nami-chuncheon (시험이 같은지 본다).
     excluded: [
       { icon: 'Boat', text: {
@@ -902,7 +942,8 @@ const TOURS_RAW: Tour[] = [
     priceFrom: 260,
     currency: 'USD',
     durationDays: 1,
-    durationHours: 11,
+    durationHours: 16,
+    startTime: '06:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/Type1_불국사_두드림_z0WAPa.jpg',
@@ -922,6 +963,15 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Star', text: { ko: '동궁과 월지', en: 'Donggung Palace & Wolji Pond', ja: '東宮と月池', zh: '东宫与月池' } },
       { icon: 'Shield', text: { ko: '서울↔경주 왕복 · 톨비 포함', en: 'Seoul↔Gyeongju round trip · Tolls incl.', ja: 'ソウル↔慶州往復 · 通行料込み', zh: '首尔↔庆州往返 · 含过路费' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 6시에 서울 시내 호텔 로비에서 만나 출발합니다. 밤 10시쯤 같은 곳으로 모셔다 드립니다. 편도 약 4시간을 차로 갑니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 6 AM. We bring you back to the same place at about 10 PM, depending on traffic. The drive is about 4 hours each way.',
+        ja: '朝6時にソウル市内のホテルのロビーでお会いして出発します。22時ごろ同じ場所までお送りします。片道約4時間を車で移動します。到着時刻は道路状況により変わります。',
+        zh: '上午6:00在首尔市内酒店大堂会合出发，约22:00送您回到同一地点。单程车程约4小时。到达时间视路况而定。',
+      },
+    },
   },
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -953,6 +1003,7 @@ const TOURS_RAW: Tour[] = [
     currency: 'USD',
     durationDays: 1,
     durationHours: 10, // spec.daily_tour_prices.busan-day.hours 일치 (B9-38: 12→10, 시장 평균 KKday/Klook/KoreaTravelEasy 9-10h)
+    startTime: '09:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/Type1_광안대교, 도시를 품다_최영근_XA2xTa(1).jpg',
@@ -981,8 +1032,17 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Fish', text: { ko: '자갈치시장 해산물 (선택)', en: 'Jagalchi Market fresh seafood (optional)', ja: 'チャガルチ市場の鮮魚（任意）', zh: '札嘎其市场新鲜海鲜（可选）' } },
       { icon: 'Waves', text: { ko: '광안리·해운대 해변', en: 'Gwangalli & Haeundae beaches', ja: '広安里・海雲台ビーチ', zh: '广安里·海云台海滩' } },
       // 출발지 명확화 — 사용자 가격 의문 해소 (서울↔부산 왕복 라벨이 부정확했음)
-      { icon: 'Shield', text: { ko: '부산 권역 1일 · 출발지 협의 · 톨비 포함', en: 'Busan region 1-day · Pickup location TBA · Tolls incl.', ja: '釜山エリア1日 · 出発地別途相談 · 通行料込み', zh: '釜山地区一日 · 出发地另议 · 含过路费' } },
+      { icon: 'Shield', text: { ko: '부산 호텔에서 타고 부산으로 돌아옴, 톨비 포함', en: 'Pickup and return in Busan, tolls included', ja: '釜山のホテルから往復、通行料込み', zh: '釜山酒店接送，含过路费' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 9시에 부산 시내 호텔 로비에서 만나 출발합니다. 저녁 7시쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Busan hotel and leave at 9 AM. We bring you back to the same place at about 7 PM, depending on traffic.',
+        ja: '朝9時に釜山市内のホテルのロビーでお会いして出発します。19時ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午9:00在釜山市内酒店大堂会合出发，约19:00送您回到同一地点。到达时间视路况而定。',
+      },
+    },
   },
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

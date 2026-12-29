@@ -40,7 +40,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
   }),
 }));
 
-const { refundStartTime, pickedOrderTime, PAGE_START } = await import('../../api/_shared/refund-start-time.js');
+const { refundStartTime, pickedOrderTime, promisedStart, EARLIER_START, PAGE_START, PROMISED_START } = await import('../../api/_shared/refund-start-time.js');
 const { DEFAULT_DEPARTURE_TIME } = await import('../../api/_shared/booking-cutoff.js');
 const { default: cancelHandler } = await import('../../api/cancelBooking.js');
 const { default: manageHandler } = await import('../../api/booking-manage.js');
@@ -81,7 +81,7 @@ describe('refundStartTime — 시작 시각을 정하는 순서', () => {
       const code = getTourProductType(tour.id);
       const first = (tour as { startTime?: string }).startTime || tour.stops?.[0]?.time || '';
       if (!code || !/^\d\d:\d\d$/.test(first)) continue;
-      const fixed = (PAGE_START as Record<string, string>)[code];
+      const fixed = ({ ...PAGE_START, ...EARLIER_START } as Record<string, string>)[code];
       if (fixed) expect(fixed, tour.id).toBe(first);
       else expect(first >= DEFAULT_DEPARTURE_TIME, `${tour.id} 첫 정류지 ${first}`).toBe(true);
     }
@@ -89,6 +89,40 @@ describe('refundStartTime — 시작 시각을 정하는 순서', () => {
     expect(/TOUR_DEFAULT_PICKUP_TIME = '(\d\d:\d\d)'/.exec(dialog)![1]).toBe(DEFAULT_DEPARTURE_TIME);
     for (const m of dialog.matchAll(/pickupTime="(\d\d:\d\d)"/g)) expect(m[1]).toBe(DEFAULT_DEPARTURE_TIME);
   });
+});
+
+describe('promisedStart — 투어 예약창이 약속한 출발 시각 (2026-12-29)', () => {
+  const memo = 'Tour: Majang Lake Bridge & North Korea View Tour | 2 pax | EN driver | Phone: x';
+  it('목록 = src/data/tours.ts 에서 startTime 이 있는 투어 전부, 시각도 같다. 환불을 세는 시각과도 같다', async () => {
+    const { TOURS, getTourProductType } = await import('../../src/data/tours');
+    const page = Object.fromEntries(TOURS.filter((t) => (t as { startTime?: string }).startTime)
+      .map((t) => [getTourProductType(t.id), (t as { startTime?: string }).startTime]));
+    expect(PROMISED_START).toEqual(page);
+    for (const [productType, at] of Object.entries(PROMISED_START)) expect(refundStartTime({ productType, memo }, { paidNow: true }), productType).toBe(at);
+  });
+  it.each([
+    ['투어 예약창', { product: 'charter_majang', memo }, '09:00'],
+    ['예약 문서 꼴', { productType: 'charter_seoraksan', memo }, '07:30'],
+    ['약속하지 않은 투어', { product: 'charter_dmz', memo }, ''],
+    ['서울 출발 경주(2026-12-29)', { product: 'charter_gyeongju_seoul', memo }, '06:00'],
+    ['나이트투어(집합 시각은 따로 나온다)', { product: 'tour_seoul_night', memo }, ''],
+    ['같은 상품 코드의 차터·플랜 예약', { product: 'charter_majang', memo: 'Notes: hi' }, ''],
+    ['memo 없음', { product: 'charter_majang' }, ''], ['빈 예약', null, ''],
+  ])('%s', (_name, booking, expected) => { expect(promisedStart(booking)).toBe(expected); });
+  it('표준보다 일찍 떠나는 투어는 새 결제만 실제 출발부터 24시간을 센다. 옛 예약의 마감은 얼린 값이 없어도 당겨지지 않는다', () => {
+    for (const [productType, at] of [['charter_gyeongju_seoul', '06:00'], ['charter_danyang', '07:00'], ['charter_nami_chuncheon', '08:00']]) {
+      expect(refundStartTime({ productType, memo }, { paidNow: true }), productType).toBe(at);
+      expect(refundStartTime({ productType, memo }), productType).toBe('09:00');
+      expect(refundStartTime({ productType, memo, refundStartTime: at }), productType).toBe(at);
+      expect(refundStartTime({ productType, memo, refundStartTime: '09:00' }), productType).toBe('09:00');
+      expect(refundStartTime({ productType, pickupTime: '10:30' }), productType).toBe('10:30'); // 같은 코드의 차터는 고른 시각
+    }
+  });
+});
+
+it('값을 얼리는 결제 확정 자리만 새 출발 시각을 쓴다', () => {
+  expect(readFileSync('api/capturePaypalOrder.js', 'utf8').match(/paidNow: true/g)).toHaveLength(1);
+  for (const file of ['api/booking-manage.js', 'api/modifyBooking.js', 'api/my-bookings.js', 'api/cancelBooking.js', 'api/_crons/guest-day-before.js', 'api/_shared/driver-auto-next.js']) expect(readFileSync(file, 'utf8'), file).not.toContain('paidNow');
 });
 
 describe('pickedOrderTime — 주문 때 픽업 시각이 손님이 고른 시각인가', () => {

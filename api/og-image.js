@@ -10,6 +10,7 @@
 import { ImageResponse } from '@vercel/og';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { projectPublicPlan } from './_shared/public-plan-projection.js';
+import { isPlanClosed } from './_shared/plan-access.js';
 
 // ── firebase-admin 초기화 (api/_shared/firebase-admin.js 재사용) ────────
 const adminDb = initAdminDb('og-image');
@@ -42,8 +43,8 @@ export default async function handler(req, res) {
 
     const plan = doc.data();
 
-    // ── isPublic 체크: 비공개면 기본 이미지로 폴백 ─────────────────────
-    if (plan.isPublic !== true) {
+    // ── isPublic 체크: 비공개이거나 보는 기한이 지났으면 기본 이미지로 폴백 ──
+    if (plan.isPublic !== true || isPlanClosed(plan, Date.now())) {
       res.writeHead(302, { Location: DEFAULT_OG_IMAGE });
       return res.end();
     }

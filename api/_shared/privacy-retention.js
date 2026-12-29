@@ -11,47 +11,14 @@
 
 import { fixedPriceFor } from './mood-pricing.js';
 import { isAiPlannerProduct } from './ai-planner-policy.js';
+import { fmt, validYmd, kstYmd, addDays, deletableFrom } from './kst-period.js';
+
+export { validYmd, kstYmd, addDays, deletableFrom };
 
 export const RETENTION_VERSION = 1;
 const DAY_MS = 86_400_000;
-const KST_OFFSET_MS = 9 * 3_600_000;
-const YMD = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** 결제 예약 문서엔 시작일만 있다. 끝날을 어디서도 못 찾으면 시작일 + 이만큼을 끝날로 본다(일찍 지우지 않게). */
 export const UNKNOWN_END_BUFFER_DAYS = 14;
-
-const fmt = (y, m0, d) => new Date(Date.UTC(y, m0, d)).toISOString().slice(0, 10);
-
-export function validYmd(value) {
-  const m = typeof value === 'string' && YMD.exec(value);
-  return Boolean(m) && fmt(+m[1], +m[2] - 1, +m[3]) === value;
-}
-
-export function kstYmd(ms) {
-  if (!Number.isFinite(ms)) return null;
-  return new Date(ms + KST_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-// Date convention: every 'YYYY-MM-DD' here is a KST calendar day. Trip end days are inclusive
-// (start + days - 1 = last travel day). deletableFrom returns the first day deletion is allowed,
-// so the kept period is exclusive of that day (record at exactly 1 month is kept until 23:59:59).
-export function addDays(ymd, days) {
-  if (!validYmd(ymd)) return null;
-  const [y, m, d] = ymd.split('-').map(Number);
-  return fmt(y, m - 1, d + days);
-}
-
-/** 기준일(KST 'YYYY-MM-DD') + 기간 → 지워도 되는 첫날. 예) 1/10 + 1개월 → 2/11, 1/31 + 1개월 → 3/1. */
-export function deletableFrom(baseYmd, { months = 0, years = 0, days = 0 } = {}) {
-  if (!validYmd(baseYmd)) return null;
-  if (days) return addDays(baseYmd, days + 1);
-  const total = months + years * 12;
-  if (!(total > 0)) return null;
-  const [y, m, d] = addDays(baseYmd, 1).split('-').map(Number);
-  const targetY = y + Math.floor((m - 1 + total) / 12);
-  const targetM0 = (m - 1 + total) % 12;
-  const daysInTarget = new Date(Date.UTC(targetY, targetM0 + 1, 0)).getUTCDate();
-  return d <= daysInTarget ? fmt(targetY, targetM0, d) : fmt(targetY, targetM0 + 1, 1);
-}
 
 export function isDue(baseYmd, period, nowMs) {
   const from = deletableFrom(baseYmd, period);

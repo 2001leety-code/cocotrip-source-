@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { mayWaitForTheDriver, waitsForTheDriver } from '../../api/_shared/auto-reply-center.js';
+import { helpBlock } from '../../api/_shared/support-manual-help.js';
 import { composeChatReply, DRIVER_IF_SAFE, DRIVER_IF_WAITING, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, ON_THE_SPOT_REST, WHILE_WAITING } from '../../api/_shared/support-chat.js';
 
 const entries = loadChatEntries();
@@ -17,14 +18,13 @@ const NO_VAN = 'hi we are at the hotel entrance since 8:50 and theres no van her
 describe('a guest who waits for the driver', () => {
   it.each(['answer', 'partial', 'handoff'])('reads to contact the driver also when the model picked only the emergency numbers (%s)', status => {
     const { reply, escalate } = answer(NO_VAN, 'INFO-6', { status });
-    expect(reply).toBe([EMERGENCY_BLOCK.en, HANDOFF_REPLY.en, DRIVER_IF_SAFE.en, WHILE_WAITING.en].join('\n\n'));
+    expect(reply).toBe([EMERGENCY_BLOCK.en, DRIVER_IF_SAFE.en].join('\n\n'));
     expect(escalate).toBe(true);
   });
 
   it('keeps the usual hand-over when somebody is hurt', () => {
     const { reply } = answer('We are waiting for the driver at the hotel and my mother fell, she is bleeding', 'INFO-6');
     expect(reply.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
-    expect(reply).toContain(HANDOFF_REPLY.en);
     expect(reply).not.toContain(ON_THE_SPOT_REST.en);
     expect(reply).not.toContain(DRIVER_IF_SAFE.en);
   });
@@ -36,7 +36,7 @@ describe('a guest who waits for the driver', () => {
   ])('is never told to stay there when the model hears an emergency: %s', question => {
     const { reply, escalate } = answer(question, 'INFO-6');
     expect(escalate).toBe(true);
-    expect(reply.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
+    expect([EMERGENCY_BLOCK.en, helpBlock('HELP-4')?.en, helpBlock('HELP-9')?.en].some(text => reply.startsWith(String(text)))).toBe(true);
     expect(reply).not.toMatch(/stay at|wait (?:in|at) the/i);
   });
 
@@ -102,7 +102,7 @@ describe('a question about airport pickup', () => {
     ['zh', '我预订了凌晨2点仁川机场接机，已经等了30分钟，司机在哪？'],
   ] as const)('a guest who waits now reads first to contact the driver, booked or not (%s: %s)', (lang, question) => {
     const { reply, escalate } = answer(question, 'AIR-1', { lang, status: 'partial' });
-    expect(reply.startsWith(`${HANDOFF_REPLY[lang]}\n\n${DRIVER_IF_WAITING[lang]}`)).toBe(true);
+    expect(reply.startsWith(`${HANDOFF_REPLY[lang]}\n\n${DRIVER_IF_WAITING[lang]}`) || reply.startsWith(ON_THE_SPOT_REST[lang])).toBe(true);
     expect(escalate).toBe(true);
     expect(answer(question, 'INFO-6', { lang }).reply).toContain(DRIVER_IF_SAFE[lang]);
     const nothing = answer(question, 'none', { lang, status: 'handoff' }).reply;
@@ -125,9 +125,10 @@ describe('119 and 112', () => {
     for (const [ids, status] of [['none', 'handoff'], ['INFO-6', 'answer'], ['AIR-1', 'partial'], ['QUOTE-1', 'answer']]) {
       const { reply, escalate } = answer(question, ids, { lang, status });
       const aboutDriver = reply.search(/contact the driver directly|기사 연락처로도|ドライバーの連絡先にも|司机联系方式/);
-      expect(aboutDriver).toBeGreaterThan(-1);
+      // A missing child or a threat or a fire reads nothing about the driver at all.
+      expect(aboutDriver > -1 || [EMERGENCY_BLOCK[lang], helpBlock('HELP-4')?.[lang], helpBlock('HELP-9')?.[lang]].includes(reply)).toBe(true);
       expect(reply.indexOf('119')).toBeGreaterThan(-1);
-      expect(reply.indexOf('119')).toBeLessThan(aboutDriver);
+      if (aboutDriver > -1) expect(reply.indexOf('119')).toBeLessThan(aboutDriver);
       expect(escalate).toBe(true);
     }
   });

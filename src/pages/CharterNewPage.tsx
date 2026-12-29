@@ -63,6 +63,7 @@ const CHARTER_HEAD_PHOTO: HeadPhoto = {
   kogl: false,
 };
 
+import type { PayWindow } from '@/components/PayPalBookingButton';
 const PayPalBookingButton = lazy(() => import('@/components/PayPalBookingButton').then(({ PayPalBookingButton }) => ({ default: PayPalBookingButton })));
 const RefundPolicyModal = lazy(() => import('@/components/tours/RefundPolicyModal').then(({ RefundPolicyModal }) => ({ default: RefundPolicyModal })));
 
@@ -70,7 +71,8 @@ export default function CharterNewPage() {
   const { language, t, changeLanguage } = useLanguage();
   const isMobile = useIsMobile();
   const [params] = useSearchParams();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const uid = user?.uid || '';
   const [completedState, setCompletedState] = useState<WizardState | null>(null);
   // 2026-12-23: 결제 화면에서 "수정"을 누르면 위저드가 새로 열려 고른 것이 모두 사라졌다 → 여정은 돌려준다.
   //   이어하기 저장본과 똑같이 연락처·주소는 빼고(charterDraft) 다시 적게 한다 — 자리를 뜬 손님 다음에 온 손님에게 보이지 않게.
@@ -80,6 +82,22 @@ export default function CharterNewPage() {
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과.
   //   WizardState(스냅샷)에 안 넣고 별도 보관(매 결제마다 재동의). 결제 패널 → PayPalBookingButton 전달.
   const [consent, setConsent] = useState<{ termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }>({ termsAgreed: false, marketingConsent: false });
+
+  // "수정" — 여정만 들고 위저드로 돌아간다.
+  const backToWizard = (state: WizardState) => {
+    const { step, ...values } = charterDraft(state, 5);
+    setReturning({ values, step, ts: changedAt });
+    setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false });
+  };
+  // 2026-12-29: 결제 화면에서 계정이 바뀌거나 로그아웃하면 앞사람의 연락처로 결제되지 않게 "수정"과 같은 길로 돌려보낸다.
+  //   돈을 처리하는 중이거나 결과 창이 떠 있으면 끝난 뒤에 한다. 위저드가 떠 있을 때는 위저드가 스스로 비운다.
+  const [payWindow, setPayWindow] = useState<PayWindow>(null);
+  const showPayWindow = useCallback((w: PayWindow) => setPayWindow(() => w), []); // 값이 닫기 함수일 수 있다 — 그대로 넣으면 바로 실행된다
+  const [contactUid, setContactUid] = useState(uid);
+  if (!authLoading && contactUid !== uid && payWindow === null) {
+    setContactUid(uid);
+    if (contactUid && completedState) backToWizard(completedState);
+  }
 
   usePageMeta({
     title: t.pageMeta?.charterNew?.title ?? 'Charter Quote — Private Car in Korea',
@@ -180,11 +198,8 @@ export default function CharterNewPage() {
               userEmail={user?.email ?? ''}
               language={language as 'ko' | 'en' | 'ja' | 'zh'}
               paypalRetryLabel={t.planner.paypalRetry}
-              onBack={() => {
-                const { step, ...values } = charterDraft(completedState, 5);
-                setReturning({ values, step, ts: changedAt });
-                setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false });
-              }}
+              onBack={() => backToWizard(completedState)}
+              onPayWindow={showPayWindow}
               onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}
               changedAt={changedAt}
               onExpire={onExpire}
@@ -221,7 +236,7 @@ const ASK_TO_BOOK: Record<'ko' | 'en' | 'ja' | 'zh', { label: string; note: stri
 
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
-  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt,
+  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt, onPayWindow,
 }: {
   state: WizardState;
   /** 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과 (PayPalBookingButton 으로 전달). */
@@ -235,6 +250,7 @@ function PaymentPanel({
   changedAt: number;
   onExpire: () => void;
   onTouchedAt: (now: number) => void;
+  onPayWindow: (w: PayWindow) => void;
 }) {
   const i18n = getWizardI18n(language);
   const onTouch = useTripExpiry(changedAt, onTouchedAt, onExpire);
@@ -454,6 +470,7 @@ function PaymentPanel({
         <PayPalBookingButton
           disabled={terminalMissing}
           productType={resolved.productType}
+          onWindowChange={onPayWindow}
           passengers={resolved.passengers}
           dateStart={state.startDate ?? ''}
           dateEnd={state.endDate ?? ''}
@@ -521,6 +538,7 @@ function PaymentPanel({
           <p className="charter-funnel-note text-xs text-amber-300/80 px-1">⚠ {i18n.estimateOnlyNote}</p>
           <EstimateConsentBox language={language} agreed={estimateAgreed} onChange={onEstimateAgreeChange} text={estimateConsentUpdate?.text} notice={estimateConsentUpdate?.notice} />
           <PayPalBookingButton
+            onWindowChange={onPayWindow}
             productType="charter_custom_estimate"
             passengers={resolved.passengers}
             dateStart={state.startDate ?? ''}

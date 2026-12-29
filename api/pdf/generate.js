@@ -25,6 +25,7 @@ import {
 } from '../_shared/pdf-sections.js';
 import { pdfFontFamily, pdfLang } from '../_shared/pdf-fonts.js';
 import { itineraryForGuest } from '../_shared/diet-dishes.js';
+import { isPlanClosed, PLAN_CLOSED } from '../_shared/plan-access.js';
 import { WHATSAPP_DISPLAY } from '../../src/lib/contactInfo.js';
 
 // 일반 사용자 ID token 검증 (admin 비교 X — 본인 plan 소유자만 통과)
@@ -85,6 +86,9 @@ export default async function handler(req, res) {
     plan = doc.data();
     if (plan.userId !== uid && plan.uid !== uid) {
       return res.status(403).json({ error: 'forbidden', detail: 'Plan owned by another user' });
+    }
+    if (isPlanClosed(plan, Date.now())) {
+      return res.status(410).json({ error: 'plan_closed', code: PLAN_CLOSED, viewUntil: plan.viewUntilYmd || null });
     }
   } catch (e) {
     console.error('[PDF] Firestore fetch failed:', e);

@@ -89,3 +89,49 @@ it('completion registration throw leaves UI listener functional and cleaned up',
  await act(async()=>state.ui?.(snap(dataFor('REGISTRATION-ORDER'))));expect(state.renderedTitle).toBe('Original English');
  mounted.unmount();expect(state.uiUnsub).toHaveBeenCalledTimes(1);expect(state.completionUnsub).not.toHaveBeenCalled();
 });
+it('viewing period over: the owner is told why and when, and the request says who is asking',async()=>{
+ Object.assign(state.user,{getIdToken:async()=>'made-up'});
+ const closed=vi.fn(async()=>new Response(JSON.stringify({ok:false,code:'PLAN_CLOSED',viewUntil:'2027-02-10'}),{status:410}));vi.stubGlobal('fetch',closed);
+ const page=mount();await waitFor(()=>expect(state.uiError).toBeTypeOf('function'));
+ await act(async()=>state.uiError?.({code:'permission-denied'}));
+ const card=await page.findByTestId('plan-detail-closed');
+ expect(card.textContent).toContain('Feb 10, 2027 (Korea time)');expect(card.querySelector('a[href="/planner"]')).toBeTruthy();
+ expect(closed).toHaveBeenCalledWith('/api/get-plan?planId='+planId,{headers:{Authorization:'Bearer made-up'}});
+});
+it('a plan already on screen closes when its period is over, and an old plan never does',async()=>{
+ const page=mount();await waitFor(()=>expect(state.ui).toBeTypeOf('function'));
+ await act(async()=>state.ui?.(snap(dataFor('OLD'))));expect(page.queryByTestId('plan-detail-closed')).toBeNull();
+ await act(async()=>state.ui?.(snap({...dataFor('NEW'),viewUntilYmd:'2020-02-10',viewClosesAtMs:Date.parse('2020-02-11T00:00:00+09:00')})));
+ expect(page.getByTestId('plan-detail-closed')).toBeTruthy();expect(state.renderedTitle).toBe('');
+});
+it('a plan left open on screen closes by itself when its period ends',async()=>{
+ vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date'],now:Date.parse('2027-02-10T23:59:00+09:00')});
+ try{
+  const page=mount();await act(async()=>{});
+  await act(async()=>state.ui?.(snap({...dataFor('LEFT'),viewUntilYmd:'2027-02-10',viewClosesAtMs:Date.parse('2027-02-11T00:00:00+09:00')})));
+  expect(page.queryByTestId('plan-detail-closed')).toBeNull();
+  await act(async()=>{vi.advanceTimersByTime(61_000);});
+  expect(page.getByTestId('plan-detail-closed').textContent).toContain('Feb 10, 2027');
+ }finally{vi.useRealTimers();}
+});
+const day=(date:string)=>({day:1,date,title:'Seoul',stops:[{name:'Gyeongbokgung',time:'09:00'}]});
+const closedGuestPlan=()=>({...dataFor('DISPUTE'),uid:'some-guest',revisionCredits:2,viewUntilYmd:'2020-02-10',editUntilYmd:'2020-01-10',viewClosesAtMs:1,editClosesAtMs:1,
+ itinerary:{tour_title:'Guest trip',days:[day('2020-01-10')]}});
+it('the operator still opens a closed guest plan, read only; the same document stays shut for anyone else',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}',{status:403})));
+ vi.stubGlobal('IntersectionObserver',class{observe(){}unobserve(){}disconnect(){}});
+ Object.assign(state.user,{email:'2001leety@gmail.com'});
+ try{
+  const page=mount();await waitFor(()=>expect(state.ui).toBeTypeOf('function'));
+  await act(async()=>state.ui?.(snap(closedGuestPlan())));
+  expect(page.getByTestId('plan-operator-view').textContent).toContain('2020년 2월 10일까지');
+  expect(state.renderedTitle).toBe('Guest trip');
+  expect(page.queryByTestId('plan-detail-closed')).toBeNull();
+  expect(page.queryByTestId('plan-revision-ended')).toBeNull();
+  expect(page.queryByRole('button',{name:/^edit$/i})).toBeNull();
+ }finally{Object.assign(state.user,{email:undefined});}
+ cleanup();state.ui=null;
+ const other=mount();await waitFor(()=>expect(state.ui).toBeTypeOf('function'));
+ await act(async()=>state.ui?.(snap(closedGuestPlan())));
+ expect(other.queryByTestId('plan-operator-view')).toBeNull();expect(state.renderedTitle).toBe('');
+});
