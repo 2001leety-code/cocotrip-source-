@@ -4,7 +4,7 @@ import { bookingFlow, type MoodBooking } from './moodPortalData';
 
 const compact = (address: string) => address.replace(/\s/g, '');
 
-export function pasteCandidates(bookings: MoodBooking[], clientId: string, date: string, addresses: string[], now: number) {
+export function pasteCandidates(bookings: MoodBooking[], clientId: string, date: string, addresses: string[], now: number, awaitingRefresh: MoodBooking[] = []) {
   const places = new Set(addresses.map(compact).filter(Boolean));
   const until = now + 30 * 86400000;
   function matches(ride: Pick<MoodBooking, 'date' | 'startTime'>, route: string[]) {
@@ -27,7 +27,7 @@ export function pasteCandidates(bookings: MoodBooking[], clientId: string, date:
       route: [proposal.origin || '', ...(proposal.waypoints || []), proposal.destination || ''],
     };
     if (!matches(booking, previous) && !(proposed && matches(proposed, proposed.route))) return [];
-    const locked = flow.hasOpenBookingChange ? 'MOOD 변경 승인을 기다리고 있어요.'
+    const locked = flow.hasOpenBookingChange || awaitingRefresh.includes(booking) ? 'MOOD 변경 승인을 기다리고 있어요.'
       : flow.hasOpenSettlementProposal ? '정산 확인을 기다리고 있어요.' : '';
     return [{ booking, previous, proposed, locked }];
   });

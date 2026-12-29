@@ -16,6 +16,7 @@ const LABEL = /^(픽업위치주소|주소|출발지?|도착(?:장소|지)?|장�
 const HEADER = /^(?:차량\s*요청|(?:[가-힣]{2,6}\s+)?(?:행사|촬영|팝업|일정)|(?:\([가-힣]{2,4}\))?_[가-힣]{2,8}(?:\s+촬영)?)$/;
 const MEMO = /^(?:안녕하세요[!.]?|감사합니다[!.]?|\(매니저\s*동행\)|[가-힣]{0,3}담당자\s*에게\s*연락|(?:발렛|주차|비표)\s*(?:지원|요청|필요)?)$/;
 const CHANGE = /변경|보류|미루|미뤄|미룸|연기|가정|바꾸|바뀌|수정|조정|결정중|미확정|취소/;
+export const RETURN_WORD = /왕복|복귀|귀가|돌아오|돌아올|회차|회송/;
 const VENUE = /^[가-힣]{2,10}(?:호텔|백화점|플라자|타워|스토어|카페|공원(?:\s+축구장\d)?|회관|관)(?:\s*(?:동|서|남|북|정)문)?$/;
 const GATE = /^(?:아파트|오피스텔|(청담|[가-힣]{2,4}[동구]))?(?:점|[동서남북정]문)?(?:앞|집)?$/;
 const ROAD = /^((?:(?:서울|인천|경기|충남|[가-힣]{2,6}[시군구읍면])\s+){0,4}[가-힣][가-힣\d]*(?:로|길|동|리|가|읍|면)\s*\d+(?:-\d+)?(?:\s+\d+F)?)(?:\s+([가-힣]+))?$/;
@@ -45,7 +46,7 @@ function placeIndex(places) {
 
 function addressAreas(address) {
   return address.split(/[\s(),]+/).map(word => word.replace(/\d+(?:-\d+)?$/, ''))
-    .filter(word => /^[가-힣][가-힣\d]*[동구읍면리]$/.test(word));
+    .filter(word => /^[가-힣][가-힣\d]*[동구읍면리가]$/.test(word));
 }
 
 function lookup(s, book) {
@@ -86,7 +87,7 @@ function matchesDirection(word, stop, book, destinationRoute) {
   if (destinationRoute?.some(other => namedStop(word, other))) return false;
   if (stop.addressHint.split(/\s+/).includes(word)) return true;
   // 도착 방향에만 허용한다. 다음 장소에 글로 적힌 주소가 있고 동네가 서로 어긋나지 않아야 한다.
-  if (!destinationRoute || !/^[가-힣]+[동읍면리]$/.test(word) || !isExactAddress(stop.addressHint)) return false;
+  if (!destinationRoute || !/^[가-힣][가-힣\d]*[동읍면리가]$/.test(word) || !isExactAddress(stop.addressHint)) return false;
   return addressAreas(stop.addressHint).every(area => area === word || area.endsWith('구'));
 }
 
@@ -102,12 +103,19 @@ function place(s, book) {
   return { personOrPlace: s };
 }
 
+// 괄호는 장소와 사람을 가르는 근거가 아니다. 지점·동네·출입구는 장소에 붙여서 대조한다.
+function placeDetail(s) {
+  return GATE.test(s) || VENUE.test(s)
+    || /(?:점|[동구읍면리]|(?<!작)가|문|입구|출구|주차장)(?:앞)?$/.test(s)
+    || /(?:건물|빌딩|타워|상가|본관|별관|신관|센터|호텔|플라자|빌라|주택|맨션|단지|아파트|오피스텔)(?:앞)?$/.test(s);
+}
+
 function people(s, book) {
   return s.split(/[,/&+]/).map(part => {
     const name = part.trim();
     requireShape(/^(?:[가-힣]{2,4}(?:실장님?|작가|대표님|매니저)?|촬영팀\s*\d인)$/.test(name));
     requireShape(!timeTokens(name).length && !/(?:픽업|도착|출발|종료|드랍|드롭|공항|호텔|아파트|학교|역|샵|집|홀|내일|오늘|오전|오후|미정|이동|대기|경유|[동구로길]$)/.test(name)
-      && !VENUE.test(name) && (name.endsWith('님') || !lookup(name, book)));
+      && !placeDetail(name) && (name.endsWith('님') || !lookup(name, book)));
     return name;
   });
 }
@@ -146,6 +154,10 @@ function stopAt(row, body, timeHint, day, forced = '') {
     memos.push(body);
     body = body.replace(/\s*\(주차장\)$/, '');
   }
+  body = body.replace(/\(([^()]+)\)/g, (whole, note, at) => {
+    const detail = note.replace(/\s*(?:픽업|출발|도착|드랍|드롭|drop|out)$/i, '').trim();
+    return at && !/[,/&+]/.test(detail) && placeDetail(detail) ? ' ' + note.trim() : whole;
+  });
   const group = body.match(/\(([^()]+)\)/);
   if (group) {
     const note = group[1].trim();
@@ -207,7 +219,8 @@ function stopAt(row, body, timeHint, day, forced = '') {
 function sections(text, todayIso, book, memos) {
   const days = [];
   let day;
-  for (const [i, line] of text.split(/\r?\n/).entries()) {
+  const lines = text.split(/\r?\n/);
+  for (const [i, line] of lines.entries()) {
     const raw = withoutPhones(line);
     if (!line.trim()) continue;
     requireShape(raw.trim());
@@ -228,7 +241,7 @@ function sections(text, todayIso, book, memos) {
       const dateHint = mark.token + weekday;
       const { date, unclear } = readScheduleDate(dateHint, todayIso);
       requireShape(date && !unclear && (!day || (day.iso && day.iso < date)));
-      day = { dateHint, iso: date, rows: [], book, memos };
+      day = { dateHint, iso: date, rows: [], book, memos, start: day ? i : 0 };
       days.push(day);
       body = tail.slice(weekday.length).trim();
       if (prefix === '[') {
@@ -252,11 +265,15 @@ function sections(text, todayIso, book, memos) {
       continue;
     }
     if (!day) {
-      day = { dateHint: '', rows: [], book, memos };
+      day = { dateHint: '', rows: [], book, memos, start: 0 };
       days.push(day);
     }
     day.rows.push({ i, raw, body, marked: /^\s*[>-]/.test(raw) });
   }
+  // 제목이나 메모로 분류한 줄도 그날 운행에 관한 말이다.
+  days.forEach((d, i) => {
+    d.needsReturn = lines.slice(d.start, days[i + 1]?.start).some(line => RETURN_WORD.test(line));
+  });
   return days;
 }
 
@@ -275,6 +292,8 @@ function timed(body, memos) {
   let hint = tokens[0];
   if (tokens.length === 2) {
     const [a, b] = tokens;
+    // 11am처럼 끝에 시만 적힌 범위는 AI 경로에서 두 시각을 함께 확인한다.
+    requireShape(!/^\d+\s*[ap]m$/i.test(b), 'time');
     const start = body.indexOf(a), end = body.indexOf(b, start + a.length);
     if (start >= 0 && end >= 0 && /^\s*(?:[~∼～–-]|부터)\s*$/.test(body.slice(start + a.length, end))) {
       hint = body.slice(start, end + b.length);
@@ -345,7 +364,7 @@ function readDay(day, flights) {
   const { rows, book, memos, dateHint } = day;
   day.directionWords = [];
   const stops = [];
-  let returning = false, pendingReturn = false, flight, flightStop, direction;
+  let returnAt = 0, flight, flightStop, direction;
   function add(stop, loose = false) {
     const last = stops.at(-1);
     if (loose) stop.timeUnclear = true;
@@ -354,7 +373,6 @@ function readDay(day, flights) {
       requireShape(!last.people.length && !stop.people.length && !splitTimeRange(stop.timeHint)[1]);
       attachEnd(last, stop.timeHint, { i: stop.lines[0] }, loose);
     } else stops.push(stop);
-    pendingReturn = false;
   }
 
   for (let i = 0; i < rows.length; i++) {
@@ -366,8 +384,8 @@ function readDay(day, flights) {
       continue;
     }
     if (text === '[돌아올때]') {
-      requireShape(prior && !pendingReturn);
-      returning = pendingReturn = true;
+      requireShape(prior && rows[i - 1]?.body !== text);
+      returnAt = stops.length;
       continue;
     }
     if (text.startsWith(':')) {
@@ -384,7 +402,7 @@ function readDay(day, flights) {
     }
     const disclaimer = text.match(/,\s*당일 변동될 수 있음$/);
     if (disclaimer) {
-      requireShape(returning);
+      requireShape(returnAt);
       memos.push(disclaimer[0].slice(1).trim());
       text = text.slice(0, disclaimer.index);
     }
@@ -431,10 +449,10 @@ function readDay(day, flights) {
       const beforeDrop = !body && next && !timeTokens(next.body).length
         && (next.marked || /^\([^()]+드[롭랍]\)/.test(next.body));
       if (shape === 'E' || shape === 'R' || beforeDrop) {
-        requireShape(previous && !returning);
+        requireShape(previous && !returnAt);
         if (hint) attachEnd(previous, hint, row, loose || /예정|예상/.test(body));
         else requireShape(shape === 'R', 'time');
-        returning = true;
+        returnAt = stops.length;
         if (shape === 'R') add(stopAt(row, match[1], '', day, 'dropoff'));
         if (shape === 'E' && match[1]) previous.people.push(...people(match[1], book));
         if (shape === 'E' && match[2]) {
@@ -459,7 +477,7 @@ function readDay(day, flights) {
         i++;
         continue;
       }
-      if (!hint && previous && !returning && (LABEL.test(body) || address(body))) {
+      if (!hint && previous && !returnAt && (LABEL.test(body) || address(body))) {
         const labelled = /^(?:픽업위치)?주소\s*:\s*/;
         const extra = address(body.replace(labelled, ''));
         requireShape(extra && !previous.addressHint && extra.personOrPlace === extra.addressHint
@@ -471,13 +489,13 @@ function readDay(day, flights) {
         if (body.endsWith('(주차장)')) memos.push(body);
         continue;
       }
-      if (returning && !hint && body.includes(',') && !/[_/()]/.test(body)) {
+      if (returnAt && !hint && body.includes(',') && !/[_/()]/.test(body)) {
         const pair = body.replace(/\s*(드랍|드롭|drop)$/i, '').split(/\s*,\s*/);
         requireShape(pair.length === 2 && pair.every(s => lookup(s, book) || address(s)));
         for (const label of pair) add(stopAt(row, label, '', day, 'dropoff'));
         continue;
       }
-      const stop = stopAt(row, body, hint, day, returning ? 'dropoff' : '');
+      const stop = stopAt(row, body, hint, day, returnAt ? 'dropoff' : '');
       if (!hint && stop.action === 'via' && !stop.addressHint) {
         requireShape(next && pieces.length === 1);
         const below = timed(next.body, memos);
@@ -504,9 +522,11 @@ function readDay(day, flights) {
     const { index, from, to } = direction;
     requireShape(matchesDirection(from, stops[index], book) && matchesDirection(to, stops[index + 1], book, stops));
   }
+  // 종료 뒤 직접 읽은 하차지만 센다. 출국편으로 보충하는 공항은 귀가 장소가 아니다.
+  if (day.needsReturn) requireShape(returnAt && stops.length > returnAt && stops.at(-1).action === 'dropoff');
   if (flightStop?.action === 'dropoff') stops.push(flightStop);
   if (flightStop && !flight.flightNo) memos.push(flightStop.rawText);
-  requireShape(stops.length && !pendingReturn, stops.length ? 'line' : 'none');
+  requireShape(stops.length, 'none');
   // 뒤에 적힌 하차지도 포함해 그날 실제로 들르는 주소록 장소만 허용한다.
   for (const word of day.directionWords) {
     requireShape(!timeTokens(word).length && book.every(p =>
@@ -519,6 +539,18 @@ function readDay(day, flights) {
   return stops;
 }
 
+/** AI가 한 곳만 남기면 출발지로 단정하지 않는다. */
+export function missingEndpoints(route, ai = false) {
+  const missing = [];
+  const first = route[0];
+  const last = route.at(-1);
+  const needsOrigin = first.action === 'arrive' || first.action === 'dropoff' || (ai && route.length === 1);
+  if (needsOrigin) missing.push('origin');
+  if (needsOrigin || !first.timeHint) missing.push('start');
+  if ((!needsOrigin && route.length === 1) || last.action === 'pickup' || last.picksUp) missing.push('destination');
+  return missing;
+}
+
 export function readByShape(text, { todayIso, places = [] } = {}) {
   try {
     requireShape(typeof text === 'string' && text.length <= 8000);
@@ -527,12 +559,8 @@ export function readByShape(text, { todayIso, places = [] } = {}) {
     requireShape(days.length, 'none');
     for (const day of days) {
       const route = readDay(day, flights);
-      const first = route[0];
       if (!day.dateHint) missing.add('date');
-      const origin = first.action !== 'dropoff' && first.action !== 'arrive';
-      if (!origin) missing.add('origin');
-      if (!origin || !first.timeHint) missing.add('start');
-      if ((origin && route.length === 1) || route.at(-1).action === 'pickup') missing.add('destination');
+      for (const field of missingEndpoints(route)) missing.add(field);
       for (const stop of route) stops.push({ order: stops.length + 1, ...stop });
     }
     return { ok: true, stops, flights, memos, missing: [...missing] };

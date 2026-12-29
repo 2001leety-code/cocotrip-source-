@@ -80,7 +80,7 @@ function isDispatchTitle(before, after) {
   if (!before.trim()) return /^\s*(?:_[가-힣a-zA-Z]+|차량\s*요청)\s*$/.test(after) && !TALK_WORD.test(after);
   return !after.trim() && /^\s*[가-힣]{2,4}\s+$/.test(before)
     && !/(?:[은는이가]|부터|예정|변경|취소|오늘|내일|지난)$/.test(before.trim())
-    && !/마감|회신|작성|신청/.test(before) && !TALK_WORD.test(before) && !MOVE_WORD.test(before);
+    && !/마감|회신|작성|신청|접수/.test(before) && !TALK_WORD.test(before) && !MOVE_WORD.test(before);
 }
 
 /**
@@ -243,7 +243,7 @@ const SHORT_RANGE = new RegExp(`(${PART})?(\\s*)(?<![\\d:/.-])(\\d{1,2})\\s*[~�
 const digitHours = (text) => String(text || '')
   // 끝에 분만 적은 범위. 줄을 넘거나 뒤의 온전한 시각을 분으로 바꾸지 않는다.
   .replace(/(?<![\d:])(0?[1-9]|1[0-2]):([0-5]\d)[ \t]*[~∼～–-][ \t]*([0-5]\d)[ \t]*([ap]m)(?![a-z\d])/gi,
-    (whole, h, a, b, part) => Number(b) > 12 && Number(b) > Number(a) ? `${h}:${a}${part}~${h}:${b}${part}` : whole)
+    (whole, h, a, b, part) => Number(b) > 24 && Number(b) > Number(a) ? `${h}:${a}${part}~${h}:${b}${part}` : whole)
   .replace(/(?<!\d)([01]?\d|2[0-3])시[ \t]*[~∼～–-][ \t]*([0-5]?\d)분/g, '$1시~$1시 $2분')
   .replace(/(?<=^|[^가-힣]|오전|오후|아침|새벽|낮|점심|저녁|밤)(열한|열두|다섯|여섯|일곱|여덟|아홉|열|한|두|세|네)\s*시(?!\s*간|적|절|작|각|름)/g, (_, w) => `${HOUR_WORDS[w]}시`)
   .replace(SHORT_RANGE, (whole, part, gap, a, b) => (Number(a) > 24 || Number(b) > 24 ? whole
@@ -309,7 +309,8 @@ export function readScheduleTime(hint) {
 }
 
 const TIME_SOURCE = `(?:(?:오전|오후|아침|새벽|낮|점심|저녁|밤|정오|자정|am|pm)\\s*)?(?:\\d{1,2}\\s*:\\s*\\d{2}|\\d{1,2}\\s*${HOUR}(?:\\s*(?:\\d{1,2}\\s*분|${HALF}))?)(?!\\s*간)(?:\\s*[ap]m)?|정오|자정`;
-const TIME_TOKEN = new RegExp(TIME_SOURCE, 'gi');
+// 9:00-11am처럼 분을 생략한 시각도 같은 토큰으로 검사한다. 500pm의 끝 두 자리는 제외한다.
+const TIME_TOKEN = new RegExp(`${TIME_SOURCE}|(?<![\\d/.:])(?:[01]?\\d|2[0-4])[ \\t]*[ap]m(?![a-z\\d])`, 'gi');
 
 /** 글에 적힌 시각 표현을 나온 순서대로 뽑는다. "3시간"은 시각이 아니다. */
 export function timeTokens(text) {

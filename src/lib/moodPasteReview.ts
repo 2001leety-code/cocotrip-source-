@@ -43,6 +43,7 @@ export interface PasteDay {
   unclear: '' | 'relative' | 'weekday' | 'day-only' | 'unreadable' | 'not-in-text';
   /** 원문에서 이 날에 속한 줄 번호들. 날짜를 못 읽었으면 비어 있다. */
   lines?: number[];
+  missing?: PasteMissing[];
 }
 
 export interface PasteTiming {
@@ -167,15 +168,18 @@ export function estimateDropoff(leg: NonNullable<ReturnType<typeof dropoffLeg>>,
   return { leave: leg.leave, minutes, end: (end >= 1440 ? '다음 날 ' : '') + time, hours: Math.ceil((end - start) / 60) };
 }
 
-/** 사람이 고친 출발 시각을 자정 넘김까지 더한 분으로. 밤 10시 출발을 새벽 1시로 미루면 다음 날 1시다. */
-function startAt(stops: PasteStop[], startTime: string): number {
+/** 출발만 바꾼다. 첫 장소의 행사 종료도 그다음 시각으로 남겨 자정 넘김을 따진다. */
+function stopMinutes(stops: PasteStop[], startTime?: string | null) {
+  const each = stops.map(minutesOf);
+  if (!startTime || !each.length) return each;
   const at = toMinutes(startTime) || 0;
-  if (!stops.length) return at;
-  const [written] = minutesOf(stops[0]);
-  const next = stops.slice(1).flatMap(minutesOf)[0];
+  const written = toMinutes(stops[0].timeHint) === null ? undefined : each[0].shift();
+  const next = each.flat()[0];
   const wasNight = written !== undefined && written >= 18 * 60;
   const tooFar = next !== undefined && next >= 1440 && next - at > LONGEST && at + 1440 <= next;
-  return (written !== undefined && written >= 1440 && at < 12 * 60) || (at < 6 * 60 && wasNight) || tooFar ? at + 1440 : at;
+  const tomorrow = (written !== undefined && written >= 1440 && at < 12 * 60) || (at < 6 * 60 && wasNight) || tooFar;
+  each[0].unshift(tomorrow ? at + 1440 : at);
+  return each;
 }
 
 /**
@@ -188,8 +192,7 @@ export function readPasteTiming(
   /** 사람이 고친 출발 시각. 있으면 글의 첫 시각 대신 이것부터 센다. */
   startOverride?: string | null,
 ): PasteTiming {
-  const each = stops.map(minutesOf);
-  if (each.length && startOverride) each[0] = [startAt(stops, startOverride)];
+  const each = stopMinutes(stops, startOverride);
   const all = each.flat();
   if (!all.length) return { startTime: null, durationHours: null, issue: 'none', spanHours: null };
   const clock = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -221,7 +224,7 @@ export function readPasteTiming(
  * AI 가 처음 읽은 시각이 남으면 정렬할 때 되돌아가고, 이용 시간도 옛 시각으로 남는다.
  */
 export function editStopTimes<T extends PasteStop>(stops: T[], index: number, came: string, left: string, start?: string): T[] {
-  const before = stops.slice(0, index).flatMap((s, i) => (i === 0 && start ? [startAt(stops, start)] : minutesOf(s)));
+  const before = stopMinutes(stops, start).slice(0, index).flat();
   const previous = before.length ? before[before.length - 1] : -1;
   const from = before.length ? before[0] : -1;
   const wraps = (time: string, after: number) => {

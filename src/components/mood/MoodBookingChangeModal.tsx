@@ -440,7 +440,7 @@ interface Props {
   canApprove?: boolean;
   bookingAvailability?: MoodBookingAvailability | null;
   onClose: () => void;
-  onChanged: (saved?: { date: string; awaitingApproval: boolean; bookingId?: string }) => Promise<void> | void;
+  onChanged: (saved?: { date: string; awaitingApproval: boolean; bookingId?: string; revision?: number }) => Promise<void> | void;
 }
 
 function makeRequestKey() {
@@ -1490,8 +1490,9 @@ function MoodBookingChangeEditor({ booking, initialPreview, balanceKRW, isAdmin 
       }
       confirmRequestRef.current = { signature: requestSignature, key: requestRef.current.key };
       if (initialPreview) await onChanged({
-        date, awaitingApproval: submitAction === 'propose',
+        date, awaitingApproval: submitAction === 'propose' || json.data?.status === 'awaiting_mood',
         bookingId: json.data?.bookingId === booking.id ? booking.id : undefined,
+        revision: json.data?.revision,
       });
       else await onChanged();
       onClose();

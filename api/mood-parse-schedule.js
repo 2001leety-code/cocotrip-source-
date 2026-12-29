@@ -52,7 +52,7 @@ import {
 } from './_shared/mood-schedule-read.js';
 
 import { findSignals } from './_shared/mood-schedule-signals.js';
-import { readByShape } from './_shared/mood-schedule-shapes.js';
+import { missingEndpoints, readByShape, RETURN_WORD } from './_shared/mood-schedule-shapes.js';
 import { withoutPhones } from './_shared/mood-schedule-phone.js';
 
 export const maxDuration = 15;
@@ -821,6 +821,17 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
   return { rows, cancelled, leftovers, signals: byShape ? signals.filter((s) => s.kind !== 'lost-line') : signals, source: allLines, linesOf };
 }
 
+// 돌아오는 장소는 같은 날 종료 뒤에 직접 적힌 곳이어야 한다.
+function needsReturnStop(lines, last) {
+  if (!lines.some(line => RETURN_WORD.test(line))) return false;
+  let end = lines.findLastIndex(line => /(?<!에서\s*)종료|돌아올\s*때/.test(line));
+  if (end < 0) end = lines.findLastIndex(line => timeTokens(line).length === 2 && splitTimeRange(line)[1]);
+  if (end < 0 || last.notInText) return true;
+  // 같은 장소가 앞에도 있으면 AI의 줄 번호가 첫 번째 것을 가리킬 수 있다.
+  const sameLine = lines[end].split(/종료\s*후|돌아올\s*때/)[1] || '';
+  return ![sameLine, ...lines.slice(end + 1)].some(line => isInText(last.personOrPlace || last.addressHint, line));
+}
+
 export default async function handler(req, res) {
   const JSON_HEADERS = {
     'Cache-Control': 'no-store',
@@ -1081,6 +1092,21 @@ export default async function handler(req, res) {
       }
     }
 
+    const missing = new Set(shape.missing);
+    // 여러 날이면 그날의 질문만 보여 준다. 날짜를 읽지 못한 한 묶음도 검사한다.
+    for (const day of days.length > 1 ? days : [null]) {
+      const route = day ? stops.filter(s => s.dayKey === day.key) : stops;
+      const fields = missingEndpoints(route, !shape.ok);
+      if (!shape.ok && !fields.includes('destination')) {
+        const lines = day?.lines.length ? day.lines.map(i => source[i]) : source;
+        const preamble = day === days[0] && day.lines.length ? source.slice(0, day.lines[0]) : [];
+        const last = day ? rows.findLast(r => r.dayKey === day.key) : rows.at(-1);
+        if (needsReturnStop([...preamble, ...lines], last)) fields.push('destination');
+      }
+      if (day) day.missing = fields;
+      for (const field of fields) missing.add(field);
+    }
+
     // 공항 픽업/샌딩 (2026-07-27) — 정렬 뒤 순서 기준. 공항 없으면 null.
     const airportDirectionGuess = guessAirportDirection(stops);
 
@@ -1091,7 +1117,7 @@ export default async function handler(req, res) {
     return res.end(JSON.stringify({
       ok: true,
       readBy,
-      missing: shape.missing || [],
+      missing: [...missing],
       memos: shape.memos || [],
       stops,
       serviceGuess,

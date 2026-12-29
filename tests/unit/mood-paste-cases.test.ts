@@ -44,7 +44,7 @@ vi.mock('axios', () => ({ default: { get: async (url: string, { params }: { para
 } } }));
 
 import handler, { readRawStops } from '../../api/mood-parse-schedule.js';
-import { dateMarks, readScheduleTime, splitTimeRange, timeTokens } from '../../api/_shared/mood-schedule-read.js';
+import { dateMarks, isTimeInText, readScheduleTime, splitTimeRange, timeTokens } from '../../api/_shared/mood-schedule-read.js';
 import { computeRoute } from '../../api/_shared/mood-route.js';
 import { computeMoodTotalKRW } from '../../api/_shared/mood-pricing.js';
 import { guessDayService, nextIsoDate, readPasteTiming, reviewPaste, sortStopsByTime, stopsOfDay, type PasteDay, type PasteSignal, type PasteStop } from '../../src/lib/moodPasteReview';
@@ -252,6 +252,19 @@ const read = (text: string, stops: Array<ReturnType<typeof row>>) => parse(text,
 
 describe('MOOD 일정 붙여넣기 — 줄여 쓴 시각과 날짜 제목', () => {
   const today = '2026-12-30';
+  it('붙여 쓴 시각 범위도 찾기·나누기·원문 대조·AI 결과가 같다', () => {
+    for (const sep of ['-', '–', '~', '∼', '～', ' - ']) {
+      for (const [end, leave] of [['11am', '11:00'], ['18pm', '18:00']]) {
+        const hint = '9:00' + sep + end;
+        const line = hint + ' 바람관 도착';
+        expect(timeTokens(line)).toEqual(['9:00', end]);
+        expect(splitTimeRange(hint)).toEqual(timeTokens(line));
+        expect(isTimeInText(leave, line)).toBe(true);
+        const { rows } = readRawStops([row(line, '바람관', '', 'arrive', hint, '')], line, today);
+        expect(rows[0]).toMatchObject({ time: '09:00', leave });
+      }
+    }
+  });
   it.each([
     ['11:20~30am', '11:20am', '11:30am', '11:30'],
     ['12:40-50pm', '12:40pm', '12:50pm', '12:50'],

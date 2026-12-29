@@ -253,6 +253,7 @@ describe('조금만 달라도 글 전체를 넘긴다', () => {
     const result = read('09:00 보라로 102 01000000000 픽업\nZZ102 01000000000');
     expect(result).toMatchObject({ ok: true, stops: [{ addressHint: '보라로 102' }], flights: [{ flightNo: 'ZZ102' }] });
     expect(cleanPasteNote('ZZ102 01000000000 12000원 010000000001')).toBe('ZZ102  12000원 010000000001');
+    expect(cleanPasteNote('ZZ02 010-0000-0000')).toBe('ZZ02 ');
   });
   it('종료 괄호는 바로 앞에서 바로 다음 곳으로 가야 한다', () => {
     const line = '09:00 별빛 픽업\n10:00 하늘샵 도착\n13:00 일정 종료 (하늘샵 → 별빛)';
@@ -272,7 +273,7 @@ describe('조금만 달라도 글 전체를 넘긴다', () => {
     expect(read(trip).ok).toBe(false);
     expect(read(trip + '\n>은행나무').ok).toBe(false);
     expect(read(trip + '\n>양천구 다온동 30').ok).toBe(true);
-    for (const address of ['나래동 30', '가온읍 새봄로 30', '누리면 바다로 30', '모래리 30']) {
+    for (const address of ['나래동 30', '가온읍 새봄로 30', '누리면 바다로 30', '모래리 30', '누리로1가 30']) {
       expect(read(trip + '\n>' + address).ok).toBe(false);
     }
     const road = trip + '\n>양천구 다온로 30';
@@ -308,9 +309,17 @@ describe('조금만 달라도 글 전체를 넘긴다', () => {
     expect(check({ address: '모래동 8' })).toBe(true);
     expect(check({ aliases: ['구름샵 모래동점'] })).toBe(true);
   });
+  it('장소 뒤 괄호는 지점·동네·문·건물도 괄호 없이 썼을 때처럼 확인한다', () => {
+    for (const detail of ['모래동점', '모래동', '서문', '오피스텔', '달빛점', '빌딩', '누리빌라']) {
+      const plain = read('09:00 하늘샵 ' + detail + ' 픽업');
+      const bracket = read('09:00 하늘샵(' + detail + ') 픽업');
+      expect(bracket.ok).toBe(plain.ok);
+      if (bracket.ok) expect(bracket.stops[0]).toMatchObject({ personOrPlace: '하늘샵 ' + detail, people: [] });
+    }
+  });
   it('끝 숫자가 시와 분 둘 다 될 수 있으면 분으로 늘리지 않는다', () => {
     for (const hint of ['9:00~11am', '9:00~01pm', '9:00~12pm']) {
-      expect(timeTokens(hint)).toEqual(['9:00']);
+      expect(timeTokens(hint)).toEqual(hint.split('~'));
       expect(read(hint + ' 하늘샵').ok).toBe(false);
     }
   });
@@ -320,7 +329,7 @@ describe('조금만 달라도 글 전체를 넘긴다', () => {
     expect(read(trip + '\n18:00 은행나무 도착').ok).toBe(false);
   });
   it('업무 날짜를 운행일로 잡지 않는다', () => {
-    for (const word of ['신청마감', '회신', '작성', '신청']) {
+    for (const word of ['신청마감', '회신', '작성', '신청', '접수', '접수일']) {
       expect(read(word + ' 1월 5일\n09:00 별빛 픽업').ok).toBe(false);
     }
   });

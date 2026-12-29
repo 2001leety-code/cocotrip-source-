@@ -79,7 +79,7 @@ describe('배차 글 읽기 API', () => {
     expect(h.places).toHaveBeenCalledBefore(h.key);
     expect(h.generate).toHaveBeenCalledTimes(1);
     expect(h.generate.mock.calls[0][0].contents[0].parts[0].text).toBe(text);
-    expect(body).toMatchObject({ readBy: 'ai', memos: [], missing: [], hasDirector: false });
+    expect(body).toMatchObject({ readBy: 'ai', memos: [], missing: ['origin', 'start'], hasDirector: false });
     expect(body.stops).toMatchObject([{ address: places[0].address, sourceLines: [2], people: [] }]);
     await vi.dynamicImportSettled();
     expect(h.usage).toHaveBeenCalledTimes(1);
@@ -156,10 +156,40 @@ describe('배차 글 읽기 API', () => {
     expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain('010-0000');
   });
 
+  it('제목이나 메모에 돌아온다고 쓰면 종료 뒤 장소가 없을 때 AI도 하차지를 묻는다', async () => {
+    const rows = ['09:00 은행나무 픽업', '10:00 하늘샵 도착', '13:00 일정 종료'];
+    respond([{ rawText: rows[0], personOrPlace: '은행나무', action: 'pickup', timeHint: '09:00' },
+      { rawText: rows[1], personOrPlace: '하늘샵', action: 'arrive', timeHint: '10:00' }]);
+    for (const word of ['왕복', '복귀', '귀가', '돌아오', '회차', '회송']) {
+      const text = ['1/8 ' + word + ' 일정', ...rows].join('\n');
+      expect(await parse(text)).toMatchObject({ readBy: 'ai', missing: ['destination'] });
+    }
+    expect(await parse(['1/8', ...rows, '귀가 부탁'].join('\n'))).toMatchObject({ missing: ['destination'] });
+    const full = ['1/8 왕복 일정', ...rows, '>은행나무'].join('\n');
+    expect(await parse(full)).toMatchObject({ readBy: 'shape', missing: [] });
+    h.mock.mockReturnValue(true);
+    respond([{ rawText: rows[0], personOrPlace: '은행나무', timeHint: '09:00' },
+      { rawText: rows[1], personOrPlace: '하늘샵' }, { rawText: '>은행나무', personOrPlace: '은행나무', action: 'dropoff' }]);
+    expect(await parse(full)).toMatchObject({ readBy: 'ai', missing: [] });
+  });
+
+  it('AI가 읽은 첫 장소가 도착·하차면 타는 곳을, 마지막이 픽업이면 내리는 곳을 묻는다', async () => {
+    const rawText = '1/8 하늘샵 도착 부탁드려요';
+    for (const action of ['arrive', 'dropoff']) {
+      const first = { rawText, action, personOrPlace: '하늘샵', dateHint: '1/8' };
+      respond([first]);
+      expect(await parse(rawText)).toMatchObject({ readBy: 'ai', missing: ['origin', 'start'] });
+      respond([first, { rawText: '은행나무 픽업', personOrPlace: '은행나무', action: 'pickup' }]);
+      expect((await parse(rawText + '\n은행나무 픽업')).missing).toEqual(['origin', 'start', 'destination']);
+    }
+  });
+
   it('시각 없이 날짜와 픽업만 있는 한 곳도 AI 결과를 보여 준다', async () => {
     const rawText = '1/8 하늘샵에서 픽업 부탁드려요';
     respond([{ rawText, personOrPlace: '하늘샵', dateHint: '1/8', action: 'pickup' }]);
-    expect(await parse(rawText)).toMatchObject({ ok: true, readBy: 'ai', stops: [{ action: 'pickup', timeHint: '' }] });
+    const body = await parse(rawText);
+    expect(body.missing).toContain('destination');
+    expect(body).toMatchObject({ ok: true, readBy: 'ai', stops: [{ action: 'pickup', timeHint: '' }] });
   });
 
   it('장소 이름만 있으면 일정 글인지 묻는다', async () => {

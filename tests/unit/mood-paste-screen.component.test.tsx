@@ -126,6 +126,13 @@ describe('붙여넣은 일정으로 기존 예약 바꾸기', () => {
     if (hasId) {
       expect(screen.queryByRole('button', { name: '이 예약을 바꾸기' })).toBeNull();
       expect(review()).toBeEnabled();
+      const waiting = { status: 'awaiting_mood' } as MoodBooking['bookingChangeApproval'];
+      rerender(view([{ ...existing, startTime: origin.timeHint, bookingChangeApproval: waiting }]));
+      expect(change()).toBeDisabled();
+      for (const update of [{ date: nextDate }, { revision: 1 }]) {
+        rerender(view([{ ...existing, startTime: origin.timeHint, ...update }]));
+        expect(change()).toBeEnabled();
+      }
       rerender(view([existing, second]));
       expect(screen.getByText(/오후 2:00 ·/)).toBeTruthy();
     }
@@ -194,7 +201,7 @@ describe('붙여넣은 일정으로 기존 예약 바꾸기', () => {
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(changes()[1]).toMatchObject({ action: 'confirm', bookingId: second.id, booking: { date: origin.date, startTime: '09:00' } });
     expect(keep.load()).toMatchObject({ activeDay: TWO_DAYS.dates[1], bookedDays: [origin.date] });
-    expect(keep.load()?.handledIds).toEqual([second.id]);
+    expect(keep.load()?.handledBookings).toEqual([{ id: second.id, date: origin.date, revision: 1 }]);
     expect(authFetchMock.mock.calls.filter(([url]) => url === '/api/mood-parse-schedule')).toHaveLength(1);
     expect(books()).toHaveLength(0);
   });
@@ -215,13 +222,15 @@ describe('붙여넣은 일정으로 기존 예약 바꾸기', () => {
     const propose = await screen.findByRole('button', { name: /MOOD 확인 요청/ });
     expect(keep.load()?.bookedDays).toEqual([]);
     expect(changes()[0]).toMatchObject({ action: 'preview', booking: { destination: destination.address } });
-    authFetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true }) });
+    authFetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, data: { bookingId: existing.id, status: 'awaiting_mood' } }) });
     fireEvent.click(propose);
     await screen.findByText(/MOOD 승인 대기 중/);
     expect(changes()[1]).toMatchObject({ action: 'propose', quoteId });
     expect(keep.load()).toMatchObject({ activeDay: TWO_DAYS.dates[1], bookedDates: [], bookedDays: [] });
-    expect(keep.load()?.handledIds).toEqual([]);
+    expect(keep.load()?.handledBookings).toEqual([]);
     expect(screen.getByRole('button', { name: /01\/05/ })).toHaveTextContent('변경 요청함');
+    await paste();
+    await waitFor(() => expect(change()).toBeDisabled());
     expect(books()).toHaveLength(0);
   });
 
@@ -388,6 +397,16 @@ describe('배차 글을 모양으로 읽은 뒤', () => {
     await waitFor(() => expect(note().value).not.toContain('노을관'));
   });
 
+  it('AI가 도착지만 읽으면 타는 곳을 묻고 맨 앞에 추가한다', async () => {
+    parsed = { ...trip, readBy: 'ai', missing: ['origin', 'start'], stops: [trip.stops[1]] };
+    const { keep } = show();
+    await paste('1/8 새봄플라자 도착 부탁드려요');
+    expect(asks()).toContain('타는 곳이 글에 없어요');
+    fireEvent.click(screen.getByRole('button', { name: /빠진 장소 추가/ }));
+    expect(keep.load()?.stops.map(s => s.label)).toEqual(['새 장소', '새봄플라자']);
+    expect(asks()).not.toContain('타는 곳이 글에 없어요');
+  });
+
   it('글에 없는 날짜와 하차를 묻고 새 장소로 이어진다', async () => {
     parsed = { ...trip, dates: [], missing: ['date', 'destination'], stops: [trip.stops[0]] };
     show();
@@ -453,6 +472,16 @@ describe('배차 글을 모양으로 읽은 뒤', () => {
     fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(1));
     expect(books()[0].note).toBeUndefined();
+  });
+
+  it('첫 장소의 시작 시각을 옮겨도 행사 종료까지 필요한 시간을 묻는다', async () => {
+    parsed = { ...trip, stops: [{ ...trip.stops[0], leaveTime: '14:00' }, trip.stops[2]] };
+    show();
+    await paste();
+    authFetchMock.mockRejectedValue(new TypeError('offline'));
+    fireEvent.change(screen.getByLabelText('이용 시간'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '08:00' } });
+    await waitFor(() => expect(asks()).toContain('6시간이 필요한데 이용 시간은 5시간'), { timeout: 3000 });
   });
 
   it('직접 정한 시간보다 늦게 재출발하고 하차 길을 못 재면 다시 묻는다', async () => {
