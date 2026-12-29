@@ -69,7 +69,7 @@ export function AltEditorModal({ photo, open, onSave, onClose }: Props) {
           <button
             type="button"
             onClick={handleSave}
-            className="px-4 min-h-[44px] rounded-lg text-sm font-bold text-white bg-[#7C5CFC] hover:bg-[#6b4ce0]"
+            className="px-4 min-h-[44px] rounded-lg text-sm font-bold text-[#23211f] bg-[#ffc917] hover:bg-[#ffd64a]"
           >
             저장
           </button>

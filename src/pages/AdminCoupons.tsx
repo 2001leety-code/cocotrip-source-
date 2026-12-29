@@ -34,7 +34,7 @@ const PRESETS: Array<{
   currency?: 'USD' | 'KRW';
   color: string;
 }> = [
-  { key: 'percent-5',  label: '5% OFF',    type: 'percent', value: 5,  color: 'border-purple-500/40 bg-purple-500/10 text-purple-200' },
+  { key: 'percent-5',  label: '5% OFF',    type: 'percent', value: 5,  color: 'border-[#f4efe7]/40 bg-[#f4efe7]/10 text-[#f4efe7]' },
   { key: 'percent-10', label: '10% OFF',   type: 'percent', value: 10, color: 'border-blue-500/40 bg-blue-500/10 text-blue-200' },
   // 2026-07-07: 15% 프리셋 제거 — 운영자 정책 "총 할인 최대 10%" 상한 초과. 10% 가 percent 최대.
   // 2026-05-13 PR #389: fixed-USD ($5/$10 OFF) 신규 발급 차단 — 환율 drift 로 redeem 시 KRW 환산 불일치 위험.
@@ -199,7 +199,7 @@ function AdminCoupons() {
             type="button"
             onClick={handleIssue}
             disabled={submitting || !target.trim()}
-            className="w-full py-3 rounded-xl bg-[#B668FC] hover:bg-[#A558E8] disabled:opacity-40 disabled:cursor-not-allowed text-sm font-bold text-white transition-colors"
+            className="w-full py-3 rounded-xl bg-[#ffc917] hover:bg-[#ffd64a] disabled:opacity-40 disabled:cursor-not-allowed text-sm font-bold text-[#23211f] transition-colors"
           >
             {submitting ? '발행 중...' : `${selectedPreset.label} 발행`}
           </button>

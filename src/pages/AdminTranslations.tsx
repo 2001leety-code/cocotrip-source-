@@ -236,7 +236,7 @@ function AdminTranslations() {
           <button
             type="submit"
             className="px-4 min-h-[44px] rounded-lg text-sm font-medium text-white"
-            style={{ background: '#6d28d9' }}
+            style={{ background: '#3a3733', color: '#f4efe7' }}
           >
             검색
           </button>
@@ -394,7 +394,7 @@ function AdminTranslations() {
                 onClick={handleSave}
                 disabled={saving}
                 className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg text-sm font-bold text-white disabled:opacity-50"
-                style={{ background: '#6d28d9' }}
+                style={{ background: '#ffc917', color: '#23211f' }}
               >
                 <Save className="w-3.5 h-3.5" /> {saving ? '저장 중...' : '저장'}
               </button>

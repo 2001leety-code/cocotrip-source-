@@ -78,7 +78,7 @@ const ACK_LABELS: Record<string, string> = {
   cancelled: '자동 접수: 취소됨',
 };
 const GUESS = '써 둔 글이에요. 손님께 실제로 보낸 글과 다를 수 있어요.';
-const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9D86FF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0b14]';
+const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffc917] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0b14]';
 
 function formatWhen(value?: number | null) {
   return value ? new Date(value).toLocaleString('ko-KR') : '';
@@ -538,13 +538,13 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
           <div>
             <label htmlFor={subjectId} className="mb-1.5 block text-xs font-bold text-white/60">이메일 제목</label>
             <input id={subjectId} value={text.subject} onChange={event => setSubject(event.target.value)} disabled={frozen}
-              className="min-h-[44px] w-full rounded-lg border border-white/10 bg-black/20 px-3 text-sm text-white outline-none focus:border-[#9D86FF] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
+              className="min-h-[44px] w-full rounded-lg border border-white/10 bg-black/20 px-3 text-sm text-white outline-none focus:border-[#ffc917] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
             <KoreanLine text={text.subject} token={koreanToken} />
           </div>
           <KoreanReply value={text.body} onChange={setBody} onWriting={setWriting} language={currentWorkflow?.draftLanguage} disabled={frozen} token={koreanToken}>
             <label htmlFor={bodyId} className="mb-1.5 block text-xs font-bold text-white/60">고객에게 보낼 내용</label>
             <textarea id={bodyId} value={text.body} onChange={event => setBody(event.target.value)} disabled={frozen}
-              rows={7} className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-3 text-sm leading-6 text-white outline-none focus:border-[#9D86FF] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
+              rows={7} className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-3 text-sm leading-6 text-white outline-none focus:border-[#ffc917] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
           </KoreanReply>
 
           {guess && <p className="text-xs leading-5 text-white/65">{GUESS}</p>}
