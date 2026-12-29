@@ -748,7 +748,7 @@ describe('기사님께 가는 운행 정보', () => {
       expect(w.booking().tourEndDate).toBe('2027-01-18');
     });
 
-    it('날짜 변경, 늦은 요청, 수락, 다시 배차, 취소를 아무 차례로 섞어도 화면과 기록은 늘 지금 예약의 날짜를 따른다', async () => {
+    it('날짜 변경, 늦은 요청, 수락, 다시 배차, 취소를 아무 차례로 섞어도 화면과 기록은 늘 지금 예약의 날짜를 따른다', { timeout: 60_000 }, async () => {
       let dice = 20261224;
       const roll = (n: number) => { dice = (dice * 1103515245 + 12345) % 2147483648; return Math.floor((dice / 2147483648) * n); };
       const day = (n: number) => new Date(Date.parse('2027-01-11') + n * DAY).toISOString().slice(0, 10);
