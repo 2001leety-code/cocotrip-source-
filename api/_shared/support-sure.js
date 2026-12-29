@@ -13,12 +13,18 @@ export const IF_ACCIDENT = { id: 'IF-ACCIDENT',
   en: 'If there is an accident, your safety comes first. Call 119 if anyone is hurt or 112 for the police, and move to a safe place. Write to us here and our team is alerted right away. Our team then checks the situation and decides together with you whether to go on, change the vehicle or date, or cancel. Personal travel insurance is not included, so please arrange your own if you would like it.',
   ja: '万一事故が起きたときは、お客様の安全が第一です。けが人がいれば119、警察が必要なら112にすぐ電話し、安全な場所に移動してください。こちらにお書きいただくと、担当者にすぐ通知が届きます。続けるか、車や日付を変えるか、キャンセルするかは、担当者が状況を確認し、お客様と相談して決めます。個人の旅行保険は含まれませんので、必要な方は別途ご準備ください。',
   zh: '如果发生事故，您的安全最重要。有人受伤请马上拨打119，需要警察请拨打112，并移动到安全的地方。在这里留言，工作人员会马上收到提醒。之后是继续行程、更换车辆或日期，还是取消，由工作人员确认情况后与您一起决定。不包含个人旅行保险，如有需要请自行准备。' };
-/** 찾던 사람이나 물건을 찾았다는 글. */
+/** 찾던 사람을 찾았다는 글. 다른 한 분을 아직 못 찾았을 수도 있으니, 그때 할 일을 함께 말한다. */
 export const FOUND_AGAIN = { id: 'FOUND-AGAIN',
-  ko: '찾으셨다니 정말 다행입니다. 더 도와드릴 일이 있으면 여기에 적어 주세요.',
-  en: 'We are so glad to hear that. If there is anything else we can help with, please write here.',
-  ja: '見つかって本当によかったです。ほかにお手伝いできることがあれば、こちらにお書きください。',
-  zh: '找到了真是太好了。如果还有需要帮忙的地方，请在这里留言。' };
+  ko: '찾으셨다니 정말 다행입니다. 아직 못 찾은 분이 있으면 지금 바로 112에 전화하고 여기에 적어 주세요. 담당자도 이 대화를 확인하겠습니다.',
+  en: 'We are so glad to hear that. If anyone is still missing, please call 112 right now and write to us here. Our team will look at this chat too.',
+  ja: '見つかって本当によかったです。まだ見つかっていない方がいれば、今すぐ112に電話し、こちらにお書きください。担当者もこの会話を確認します。',
+  zh: '找到了真是太好了。如果还有人没有找到，请马上拨打112，并在这里留言。工作人员也会查看这段对话。' };
+/** 급한 일이 있던 대화의 "감사합니다": 끝났는지 알 수 없으니 인사만 하고 닫지 않는다. */
+export const AFTER_TROUBLE = { id: 'AFTER-TROUBLE',
+  ko: '알려 주셔서 감사합니다. 아직 급한 일이 남아 있으면 먼저 119(구급·화재)나 112(경찰)에 전화하고 여기에 적어 주세요. 담당자도 이 대화를 확인하겠습니다.',
+  en: 'Thank you for letting us know. If anything is still urgent, please call 119 (ambulance and fire) or 112 (police) first and write to us here. Our team will look at this chat too.',
+  ja: 'お知らせいただきありがとうございます。まだ緊急のことが残っていれば、まず119（救急・消防）または112（警察）に電話し、こちらにお書きください。担当者もこの会話を確認します。',
+  zh: '谢谢您告诉我们。如果还有紧急情况，请先拨打119（急救、消防）或112（警察），并在这里留言。工作人员也会查看这段对话。' };
 
 const whole = (...parts) => new RegExp(`^(?:${parts.join('|')})$`, 'iu');
 const KO_ASK = '(?:되나요|돼요|되죠|될까요|하나요|해요|있나요|있을까요|받나요|괜찮나요|괜찮을까요|주나요|주시나요)';
@@ -63,6 +69,6 @@ export function sureQuestion(text) {
   const own = plain(text).replace(/\s+/g, ' ').trim().replace(HELLO, '').replace(END, '');
   if (!own || own.length > 160) return null;
   const hit = SURE.find(([, , words]) => words.test(own));
-  if (hit?.[0] === FOUND_AGAIN && /[?？]/.test(plain(text))) return null; // "아이 찾았어요?"는 아직 찾는 부모가 묻는 말이다
+  if (hit?.[0] === FOUND_AGAIN && /[?？❓❔⁉]/u.test(plain(text))) return null; // "아이 찾았어요?"는 아직 찾는 부모가 묻는 말이다
   return hit ? { pick: hit[0], supposed: hit[1] } : null;
 }

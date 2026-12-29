@@ -13,7 +13,7 @@ import { DIETARY, FOOD_ENTRY, cleanEntryIds, customerLanguage, loadDraftEntries 
 import { MANUAL_HANDOFF } from './support-manual.js';
 import { allergyNow, helpBlock, helpByWords, IN_DANGER, isHelp, KEEP_RECEIPT } from './support-manual-help.js';
 import { driverArrived, driverMissing, driverOnlyIf, inThePast, lostSomething, maybeUrgentWords, onlyRealTrouble, realTrouble, surelyUrgent, tookTaxiThen, waitsLong } from './support-urgent.js';
-import { FOUND_AGAIN, sureQuestion } from './support-sure.js';
+import { AFTER_TROUBLE, FOUND_AGAIN, sureQuestion } from './support-sure.js';
 import { CHAT_PRICE_TOURS } from './support-manual-prices.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
 
@@ -514,6 +514,8 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
   const back = asksBack(text) && !tax;
   const dietary = DIETARY.test(text);
   const givenMoney = namesGivenMoney(text, choice);
+  // "We found our son, thank you" while the daughter is still missing: after trouble a thank-you alone does not end it, and our team looks at the chat (PC check, 2026-12-29).
+  if (known && choice.status === 'thanks' && !danger && !waiting && said(earlier).some(hadTrouble)) return answerFrom([AFTER_TROUBLE], language, true, '급한 일 뒤의 인사', [], false, null);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !back && !tax && !dietary && !givenMoney && !maybeUrgent) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
 
   // Something went wrong (2026-12-29): one text that fits, and nothing about prices or tours under it. The words find it also when the model did not.
@@ -612,6 +614,8 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
   return answerFrom(blocks, language, staff, staff ? `${why}${shown.length ? `: ${shown.join(', ')}` : ''}` : '', known ? ids : [], gap, deadline, brief && NOT_THEIR_FAULT.test(text));
 }
 
+/** Somebody was missing, hurt, threatened or without a driver in a former message. */
+const hadTrouble = one => surelyUrgent(one) || realTrouble(one) || Boolean(driverMissing(one)) || maybeUnwell(one, []);
 /** Two or more were gone: one who is found is not the end of it. */
 const MORE_THAN_ONE = /\b(?:and|two|both|three|kids|children|sons|daughters|friends|they|them)\b|&|아이들|애들|(?:이랑|하고|[와과랑]) |둘|두 ?(?:명|사람|아이)|세 ?명|たち|二人|2人|三人|と.{1,4}(?:が|と)|[们們]|[两兩二三]个|[两兩]個|[和跟]/iu;
 /**
@@ -624,7 +628,8 @@ function sureAnswer({ raw, entries = [], customerText, earlier = [], onTheSpot =
   const before = said(earlier);
   if (before.length && parseChatChoice(raw)?.urgent !== 'no') return null;
   if (before.some(one => maybeUnwell(one, []))) return null;
-  if (sure.pick === FOUND_AGAIN ? before.some(one => (surelyUrgent(one) || realTrouble(one)) && MORE_THAN_ONE.test(one)) : onTheSpot || before.some(one => surelyUrgent(one) || realTrouble(one) || driverMissing(one))) return null;
+  const trouble = before.filter(hadTrouble);
+  if (sure.pick === FOUND_AGAIN ? trouble.length > 1 || trouble.some(one => MORE_THAN_ONE.test(one)) : onTheSpot || trouble.length) return null; // two messages can name two people
   const block = typeof sure.pick === 'string' ? (entries.length ? entries : loadChatEntries()).find(item => item.id === sure.pick) : sure.pick;
   if (!block) return null;
   const heard = parseChatChoice(raw)?.lang;

@@ -118,8 +118,8 @@ function driverNotHere(text) {
 /** Only an "if" about the driver: "What if the driver is late?" */
 export const driverOnlyIf = text => { const own = plain(text); return has(DRIVER_AWAY, own) && !driverNotHere(own) && !longWait(own); };
 /** The driver has not come today, whatever else stands beside it (a complaint, a taxi, a refund). took = the guest already sat in a taxi. */
-/** "We took a taxi yesterday because your driver never came": the taxi and the day that has passed stand in one sentence, and nothing says that somebody still waits. */
-export const tookTaxiThen = text => { const own = plain(text); return !/\b(?:isn't|is not|hasn't|has not|not here|should (?:i|we)|wait(?:ing)?)\b|기다|안 ?(?:와|오네|보)|待|来ない|来ていない|等|还没|還沒/iu.test(own) && sentences(own).some(one => inThePast(one) && TOOK_TAXI.test(one)); };
+/** "We took a taxi yesterday because your driver never came": the taxi and the day that has passed stand in one sentence, and no word of now or of waiting anywhere. */
+export const tookTaxiThen = text => { const own = plain(text); return inThePast(own) && !/\b(?:isn't|is not|not) here\b|\b(?:should (?:i|we) wait|waiting)\b|기다릴|기다려야|待てば|待つべき|要等吗|继续等/iu.test(own) && sentences(own).some(one => inThePast(one) && TOOK_TAXI.test(one)); };
 export function driverMissing(text) {
   const own = plain(text);
   return driverNotHere(own) && !inThePast(own) && !driverArrived(own) ? { took: TOOK_TAXI.test(own) } : null;

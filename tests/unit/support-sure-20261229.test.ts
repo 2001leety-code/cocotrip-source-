@@ -1,7 +1,7 @@
 /** 진짜 AI 가상 시험(2026-12-29)에서 AI 가 다른 답을 고른 물음. 글 전체가 그 물음일 때만 정해진 답이 나가고, 한마디라도 더 있으면 전과 같다. 글은 모두 지어낸 것이다. */
 import { describe, expect, it } from 'vitest';
 import { composeChatReply, loadChatEntries } from '../../api/_shared/support-chat.js';
-import { FOUND_AGAIN, IF_ACCIDENT, sureQuestion } from '../../api/_shared/support-sure.js';
+import { AFTER_TROUBLE, FOUND_AGAIN, IF_ACCIDENT, sureQuestion } from '../../api/_shared/support-sure.js';
 
 const entries = loadChatEntries() as Array<Record<string, string>>;
 const byId = new Map(entries.map(item => [item.id, item]));
@@ -34,7 +34,7 @@ describe('뻔한 한 가지 물음에는 정해진 답', () => {
   });
   it.each([
     'What happens if there is an accident during the tour? We just had one', 'There was an accident during the tour', 'What do we do, we had an accident', '투어 중에 사고가 났어요 어떻게 하나요?', 'ツアー中に事故がありました。どうなりますか？', '路上出了事故，怎么办？',
-    'If the driver does not show up in 5 minutes, do I get my money back?', 'The driver did not show up, do I get my money back?', '기사님이 안 오셨는데 환불되나요?', '기사님이 안 오시면 보상해 주나요?', '사정으로 못 가면 환불되나요?', '司机没来，可以退款吗？', '如果司机没来，会赔偿吗？',
+    'If the driver does not show up in 5 minutes, do I get my money back?', 'The driver did not show up, do I get my money back?', '기사님이 안 오셨는데 환불되나요?', '아이 찾았어요❓', '기사님이 안 오시면 보상해 주나요?', '사정으로 못 가면 환불되나요?', '司机没来，可以退款吗？', '如果司机没来，会赔偿吗？',
     'We found him but he is hurt', 'We found him, he is in the hospital', '아이 찾았는데 다쳤어요', 'A man keeps following us, can one more person join us?', 'Can I pay the driver in cash on the day? He is asking for more money', 'I typed the wrong flight number in my booking and I want to cancel',
   ])('더 있거나 지금 일이면 정하지 않는다: %s', text => { expect(sureQuestion(text)).toBeNull(); });
   it('바로 앞에 급한 일이 있었으면 물음처럼 보여도 전처럼 알린다', () => {
@@ -57,6 +57,19 @@ describe('뻔한 한 가지 물음에는 정해진 답', () => {
     expect(after('We found him, thank you!', 'en', ['I lost my son'], 'no', 'none').korean).toBe(FOUND_AGAIN.ko);
     expect(after('아이 찾았어요. 감사합니다', 'ko', ['아이가 안 보여요'], 'no', 'none').korean).toBe(FOUND_AGAIN.ko);
   });
+  it('급한 일이 있던 대화는 감사 인사만으로 닫지 않고, 따로 적은 두 사람도 센다', () => {
+    const thanks = (text: string, before: string[]) => composeChatReply({ raw: 'CHECK | status=thanks | lang=ko | money=no | urgent=no | entries=none', entries, customerText: text, earlier: before, brief: true });
+    for (const before of [['아들이랑 딸이 안 보여요'], ['아들이 안 보여요', '딸도 안 보여요']]) for (const text of ['아들 찾았어요. 감사합니다', '아들 찾았어요']) {
+      const answer = thanks(text, before);
+      expect(answer.korean, text).toBe(AFTER_TROUBLE.ko);
+      expect(answer.escalate, text).toBe(true);
+      expect(answer.korean).not.toContain('😊');
+    }
+    expect(thanks('아이 찾았어요. 감사합니다', ['아이가 안 보여요']).korean).toBe(FOUND_AGAIN.ko);
+    for (const lang of LANGS) expect(FOUND_AGAIN[lang]).toContain('112');
+    expect(thanks('감사합니다', ['DMZ 투어 얼마예요?']).korean).toContain('😊');
+    expect(thanks('감사합니다', ['DMZ 투어 얼마예요?']).escalate).toBe(false);
+  });
   it('앞 글의 급한 일이 끝나지 않았으면 정해진 답이 덮지 않는다', () => {
     for (const [text, lang, before, ids] of [['I typed the wrong flight number', 'en', "I can't find our driver at the airport.", 'MEET-5'], ['현금으로 내도 되나요?', 'ko', '기사가 현금을 내야 차 문을 열어 준대요', 'HELP-9']]) {
       expect([after(text, lang, [before], 'yes', ids).urgent, after(text, lang, [before], 'yes', ids).escalate], text).toEqual([true, true]);
@@ -73,5 +86,8 @@ describe('뻔한 한 가지 물음에는 정해진 답', () => {
       customerText: "I booked our airport pickup through your website yesterday. Our driver isn't here. I called a taxi. Should I wait?" });
     expect(now.reply).toContain('stay at the meeting place');
     expect(now.urgent).toBe(true);
+    const taxi = (customerText: string, lang: string) => composeChatReply({ raw: `CHECK | status=answer | lang=${lang} | money=no | urgent=yes | entries=MEET-5,HELP-11`, entries, brief: true, customerText });
+    expect(taxi('어제 기사님이 안 와서 택시를 탔어요.', 'ko').korean).not.toContain('만나기로 한 곳에 계셔');
+    expect(taxi('We took a taxi yesterday. Today our driver is 30 minutes late.', 'en').reply).toContain('stay at the meeting place');
   });
 });
