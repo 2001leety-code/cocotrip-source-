@@ -8,9 +8,9 @@
  *   메일 성공/실패 문구 분기.
  */
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../src/i18n/locales/en.json';
 import ko from '../../src/i18n/locales/ko.json';
 import { MEETING_POINT } from '../../api/_shared/booking-details.js';
@@ -25,6 +25,13 @@ vi.mock('@/lib/manageFetch', () => ({ manageFetch: (path: string, opts: any) => 
 // 날짜 변경 모달(②b)이 회원 모드용 authFetch 를 import 한다 — 게스트 페이지 테스트에서는 호출되면 안 된다.
 const authFetchMock = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/authFetch', () => ({ authFetch: authFetchMock }));
+const account = vi.hoisted(() => ({ user: null as { uid: string } | null }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: account.user, loading: false }) }));
+const observeAuth = vi.hoisted(() => vi.fn<(next: (user: typeof account.user) => void) => () => void>(() => vi.fn()));
+vi.mock('@/lib/firebase-auth', () => ({ auth: {
+  authStateReady: async () => {}, get currentUser() { return account.user; }, onAuthStateChanged: observeAuth,
+} }));
+vi.mock('@/components/AuthRequired', () => ({ AuthRequired: () => null }));
 vi.mock('@/hooks/useLanguage', () => ({
   useLanguage: () => ({ language: langState.lang, t: langState.lang === 'ko' ? ko : en, changeLanguage: vi.fn() }),
 }));
@@ -33,6 +40,7 @@ vi.mock('@/sections/Header', () => ({ Header: () => <div data-testid="header" />
 vi.mock('@/sections/Footer', () => ({ Footer: () => <div data-testid="footer" /> }));
 
 const BookingManagePage = (await import('../../src/pages/BookingManagePage')).default;
+const BookingChatPage = (await import('../../src/pages/BookingChatPage')).default;
 const { kstDatePlusDays } = await import('../../src/lib/bookingDateChange');
 const dc = en.bookingDateChange;
 
@@ -62,7 +70,112 @@ function renderPage() {
 beforeEach(() => {
   cleanup();
   manageFetchMock.mockReset();
+  authFetchMock.mockReset();
+  account.user = null;
   langState.lang = 'en';
+});
+
+describe('guest messenger return', () => {
+  const chatId = 'sess_b' + 'x'.repeat(43);
+  const booking = lookupOk({ chat: { unread: false } });
+  function visit() {
+    window.history.replaceState(null, '', '/booking/manage#t=FIRST');
+    manageFetchMock.mockResolvedValue(booking);
+    authFetchMock.mockResolvedValue(reply(200, { ok: true, data: {
+      chatId, messages: [], trip: { date: BOOKING.tourDate, service: BOOKING.label }, turn: 'ai', phones: [],
+    } }));
+    return render(<BrowserRouter><Routes>
+      <Route path="/booking/manage" element={<BookingManagePage />} />
+      <Route path="/messages/:chatId" element={<BookingChatPage />} />
+    </Routes></BrowserRouter>);
+  }
+  async function message() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Message us' }));
+    return screen.findByRole('button', { name: 'Back' });
+  }
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  it.each(['arrow', 'phone'])('returns to the booking via %s without persisting the key', async (via) => {
+    const storage = vi.spyOn(Storage.prototype, 'setItem');
+    const push = vi.spyOn(history, 'pushState');
+    const replace = vi.spyOn(history, 'replaceState');
+    visit();
+    const back = await message();
+    expect(location.pathname).toBe('/messages/' + chatId);
+    await waitFor(() => expect(authFetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(authFetchMock.mock.calls[1][1].body)).toMatchObject({ chatId });
+    expect(authFetchMock.mock.calls[1][1].body).not.toContain('FIRST');
+    if (via === 'arrow') fireEvent.click(back);
+    else window.history.back();
+    expect(await screen.findByText(BOOKING.bookingRef)).toBeTruthy();
+    expect(calls('/api/booking-manage').map(([, args]) => args.manageToken)).toEqual(['FIRST', 'FIRST']);
+    expect(location.hash).toBe('');
+    expect(storage).not.toHaveBeenCalled();
+    // Exclude the test's initial mail link.
+    expect(JSON.stringify([...push.mock.calls, ...replace.mock.calls.slice(1)])).not.toContain('FIRST');
+  });
+
+  it('replaces the old key when a new link opens, including on the same route', async () => {
+    visit();
+    await message();
+    act(() => {
+      history.pushState(null, '', '/booking/manage#t=SECOND');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await screen.findByText(BOOKING.bookingRef);
+    act(() => { location.hash = 't=THIRD'; });
+    await waitFor(() => expect(location.hash).toBe(''));
+    fireEvent.click(await message());
+    await screen.findByText(BOOKING.bookingRef);
+    expect(calls('/api/booking-manage').map(([, args]) => args.manageToken)).toEqual(['FIRST', 'SECOND', 'THIRD', 'THIRD']);
+  });
+
+  it('drops the key on sign-in during chat', async () => {
+    visit();
+    const back = await message();
+    account.user = { uid: 'other' };
+    fireEvent.click(back);
+    expect(await screen.findByText(copy.bmInvalid)).toBeTruthy();
+    expect(calls('/api/booking-manage')).toHaveLength(1);
+  });
+
+  it('does not restore a key after switching accounts and switching back', async () => {
+    account.user = { uid: 'original' };
+    visit();
+    const back = await message();
+    const notify = observeAuth.mock.calls.at(-1)![0];
+    notify({ uid: 'other' });
+    fireEvent.click(back);
+    expect(await screen.findByText(copy.bmInvalid)).toBeTruthy();
+    expect(calls('/api/booking-manage')).toHaveLength(1);
+  });
+
+  it('does not reuse a key after returning and cancelling', async () => {
+    const page = visit();
+    fireEvent.click(await message());
+    await screen.findByText(BOOKING.bookingRef);
+    manageFetchMock.mockResolvedValueOnce(booking).mockResolvedValueOnce(reply(200, { ok: true }));
+    await openAndConfirm();
+    await screen.findByText(copy.bmResultCanceled);
+    page.unmount();
+    render(<BrowserRouter><BookingManagePage /></BrowserRouter>);
+    expect(await screen.findByText(copy.bmInvalid)).toBeTruthy();
+    expect(calls('/api/booking-manage')).toHaveLength(3);
+  });
+
+  it('returns with the replacement from a date change', async () => {
+    const tourDate = kstDatePlusDays(40);
+    manageFetchMock.mockResolvedValueOnce(lookupOk({ canModify: true }))
+      .mockResolvedValueOnce(reply(200, { ok: true, data: { tourDate, manageToken: 'ROTATED', emailSent: true } }));
+    visit();
+    fireEvent.click(await screen.findByRole('button', { name: dc.bdcButton }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText(dc.bdcNew), { target: { value: tourDate } });
+    fireEvent.click(dialog.getByRole('button', { name: dc.bdcSubmit }));
+    fireEvent.click(await message());
+    await screen.findByText(BOOKING.bookingRef);
+    expect(calls('/api/booking-manage').map(([, args]) => args.manageToken)).toEqual(['FIRST', 'ROTATED', 'ROTATED']);
+  });
 });
 
 // 2026-12-14 (PR #1585): 서울 나이트투어 = "픽업: <손님 호텔>" 대신 집합 장소(운영자 승인 문구 = api MEETING_POINT).

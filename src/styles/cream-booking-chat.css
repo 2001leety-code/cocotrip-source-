@@ -27,6 +27,15 @@
 .booking-chat-alert button { flex: none; min-height: 44px; padding: 6px 14px; border: 1px solid var(--ec-text-primary); border-radius: var(--ec-button-radius); font-size: 15px; font-weight: 700; line-height: 1.2; }
 
 .booking-chat-log { flex: 1; min-height: 0; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
+.booking-chat :is(.booking-chat-log, textarea) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ec-line-strong) transparent;
+}
+.booking-chat :is(.booking-chat-log, textarea)::-webkit-scrollbar { width: 5px; height: 5px; }
+.booking-chat :is(.booking-chat-log, textarea)::-webkit-scrollbar-track { background: transparent; }
+.booking-chat :is(.booking-chat-log, textarea)::-webkit-scrollbar-thumb { background: var(--ec-line-strong); border-radius: 4px; }
+.booking-chat :is(.booking-chat-log, textarea)::-webkit-scrollbar-thumb:hover { background: var(--ec-text-muted); }
+
 .booking-chat-hello { display: grid; gap: 10px; padding-top: 12px; }
 .booking-chat-hello h2 { font-size: 22px; font-weight: 700; line-height: 1.35; }
 .booking-chat-hello p { margin-bottom: 8px; font-size: 16px; line-height: 1.5; color: var(--ec-text-secondary); }

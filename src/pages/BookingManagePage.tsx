@@ -1,7 +1,7 @@
 /**
  * /booking/manage — 게스트 예약 관리(취소) 페이지 (2026-10-23, 후속 ②a).
  *
- * 확인 메일 링크 `/booking/manage#t=<token>` 로 들어온다. 토큰은 프래그먼트에서 한 번 읽어 state 에만 두고
+ * 확인 메일 링크 `/booking/manage#t=<token>` 로 들어온다. 토큰은 프래그먼트에서 한 번 읽어 메모리에만 두고
  * 주소창에서 즉시 지운다(history.replaceState) — 쿼리·로그·Referer·분석에 남기지 않는다.
  * 서버 호출은 manageFetch(Bearer 없음, 본문 manageToken) 만 쓴다 — 로그인 여부와 무관.
  * 날짜 변경(②b): canModify 면 BookingDateChangeModal(auth guest). 성공 응답(복구 응답 포함)의 새 manageToken 으로
@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { Header } from '@/sections/Header';
@@ -92,11 +93,35 @@ async function loadBooking(manageToken: string): Promise<Lookup> {
   }
 }
 
+// 대화로 떠날 때만 보관하고 돌아오거나 다른 링크를 열면 버린다. 새로고침하면 사라진다.
+let chatReturn: { token: string; uid: string; stop: () => void } | undefined;
+
+function clearChatReturn() {
+  chatReturn?.stop();
+  chatReturn = undefined;
+}
+
 export default function BookingManagePage() {
+  const { user, loading } = useAuth();
+  const uid = loading ? null : user?.uid || '';
+  const location = useLocation();
+  // 같은 화면에서 새 메일 링크를 열거나 계정이 바뀌면 이전 예약과 열린 확인 창도 함께 비운다.
+  const [seen, setSeen] = useState({ location, uid, version: 0 });
+  if (seen.location !== location || seen.uid !== uid) {
+    const reset = seen.location !== location || seen.uid !== null;
+    setSeen({ location, uid, version: reset ? seen.version + 1 : seen.version });
+  }
+  return <ManageBooking key={seen.version} uid={uid || ''} />;
+}
+
+function ManageBooking({ uid }: { uid: string }) {
   const { language, t, changeLanguage } = useLanguage();
   const copy = t.bookingManage;
   // 렌더 중 1회 읽기 — 아래 effect 가 해시를 지운 뒤(StrictMode 재실행 포함)에도 state 가 토큰을 들고 있다.
-  const [manageToken, setManageToken] = useState(readHashToken);
+  const [manageToken, setManageToken] = useState(() => {
+    if (typeof window === 'undefined' || window.location.hash) return readHashToken();
+    return chatReturn?.uid === uid ? chatReturn.token : '';
+  });
   const [phase, setPhase] = useState<Phase>(() => (manageToken ? 'loading' : 'invalid'));
   const [loaded, setBooking] = useState<ManagedBooking | null>(null);
   // 기한이 지나는 순간 단추·환불 약속을 닫는다(열어 둔 화면·열어 둔 확인 창 모두).
@@ -122,6 +147,7 @@ export default function BookingManagePage() {
   usePageMeta({ title: copy.bmTitle, description: copy.bmTitle, robots: 'noindex, nofollow' });
 
   useEffect(() => {
+    clearChatReturn();
     if (typeof window !== 'undefined' && window.location.hash) {
       window.history.replaceState(null, '', window.location.pathname);
     }
@@ -133,7 +159,7 @@ export default function BookingManagePage() {
       if (r.kind === 'ready') setBooking(r.booking);
       setPhase(r.kind);
     });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; loadSeq.current += 1; };
   }, [manageToken]);
 
   useEffect(() => {
@@ -198,10 +224,20 @@ export default function BookingManagePage() {
   /** 관리 링크로 증명하고 대화만 열리는 쿠키를 받는다. 대화 화면에는 관리 토큰(취소할 수 있음)을 넘기지 않는다. */
   async function openChat() {
     setChatBusy(true);
+    const seq = loadSeq.current;
     const result = await bookingChat({ manageToken }, { action: 'open', language });
     setChatBusy(false);
-    if (result.ok) navigate(`/messages/${result.view.chatId}`);
-    else if (result.status === 401) setPhase('invalid');
+    if (seq !== loadSeq.current) return;
+    if (result.ok) {
+      const { auth } = await import('@/lib/firebase-auth');
+      if (seq !== loadSeq.current || (auth.currentUser?.uid || '') !== uid) return;
+      // 대화 중에 계정을 바꿨다가 원래 계정으로 돌아와도 복원하지 않는다.
+      const stop = auth.onAuthStateChanged((user) => {
+        if ((user?.uid || '') !== uid) clearChatReturn();
+      });
+      chatReturn = { token: manageToken, uid, stop };
+      navigate(`/messages/${result.view.chatId}`);
+    } else if (result.status === 401) setPhase('invalid');
     else setPhase('error');
   }
 
