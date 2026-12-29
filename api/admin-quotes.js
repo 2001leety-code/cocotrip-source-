@@ -116,7 +116,7 @@ async function step(db, { action, id, rev, date, method, from }, by, nowMs, serv
       if (after.pay && NEEDS_LOOK.includes(after.pay.state) && from !== 'link' && from !== 'other') return { status: 400, body: { ok: false, code: 'FROM', error: '링크로 들어온 돈인지, 다른 길로 받은 돈인지 골라 주세요.' } };
       if (after.pay) {
         const { undo: _done, ...rest } = after.pay; // 운영자가 다시 정했다. 옛 모습으로 되돌릴 일이 없다
-        const pay = from === 'link' ? { ...seeFailedRefunds(rest), linked: true, linkedOrderID: rest.state === 'lost' || !hasMoney(rest) ? rest.orderID : '' } : { ...rest, extra: true };
+        const pay = from === 'link' ? { ...seeFailedRefunds(rest), linked: timesPaid(rest) === 0 } : { ...rest, extra: true };
         after.pay = hasMoney(pay) || pay.linked ? { ...pay, state: moneyState(after, pay) } : pay; // 링크의 답을 아직 모르면 계속 찾는다
       }
       // 읽기를 먼저 다 하고 쓴다(Firestore 트랜잭션 규칙). 이미 있으면 덮지 않는다: 캘린더에서 고친 것이 사라지지 않게.
