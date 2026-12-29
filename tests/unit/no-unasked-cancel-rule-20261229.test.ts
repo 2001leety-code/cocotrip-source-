@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { chatFailureReply, composeChatReply, loadChatEntries, mayReadCancelRule, personalMatterReply } from '../../api/_shared/support-chat.js';
-import { mayWaitForTheDriver, waitsForTheDriver, inTrouble } from '../../api/_shared/auto-reply-center.js';
+import { onlyThanks } from '../../api/_shared/support-thanks.js';
+import { decideAnswer, mayWaitForTheDriver, waitsForTheDriver, inTrouble } from '../../api/_shared/auto-reply-center.js';
 
 const entries = loadChatEntries() as Array<Record<string, string>>;
 const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
@@ -351,6 +352,29 @@ describe('묻지 않은 취소 안내는 0번', () => {
   });
   it('네 언어가 아닌 글은 AI 가 고른 것을 믿는다', () => {
     expect(composeChatReply({ raw: 'CHECK | status=answer | lang=de | money=yes | urgent=no | entries=CXL-1', entries, customerText: 'Ich möchte stornieren', brief: true }).korean).toContain('24시간');
+  });
+  it.each([
+    ['hello', 'en', 'Hi, I have a question', false], ['hello', 'en', 'Hello, how are you?', false],
+    ['hello', 'ko', '안녕하세요, 문의드려요', false], ['hello', 'zh', '你好，我想咨询一下', false],
+    ['thanks', 'en', 'Yes, for tonight. Thank you!', true], ['thanks', 'en', 'Yes, at 7 pm. Thanks!', true],
+    ['thanks', 'en', 'Tonight, yes. Thanks!', true], ['thanks', 'en', 'Yes, thank you for today!', false],
+    ['thanks', 'ko', '네, 오늘 감사합니다', true], ['thanks', 'ja', 'はい、今日。ありがとうございます', true], ['thanks', 'zh', '好的，今天，谢谢', true],
+    ['thanks', 'en', 'Thank you, we need the van two more hours tonight', true],
+    ['thanks', 'en', 'Yes, thank you!', false], ['thanks', 'ko', '네, 감사합니다', false],
+    ['thanks', 'ja', 'はい、ありがとうございます', false], ['thanks', 'zh', '好的，谢谢', false], ['thanks', 'zh', '謝謝你們', false],
+    ['thanks', 'en', 'Thanks, that helps a lot', false], ['thanks', 'en', 'Thank you for the information!', false],
+    ['thanks', 'ko', '친절한 답변 감사합니다', false], ['thanks', 'ja', 'ご丁寧にありがとうございます', false], ['thanks', 'zh', '谢谢你的回复', false],
+  ] as const)('%s (%s) — %s', async (status, lang, question, alert) => {
+    const raw = `CHECK | status=${status} | lang=${lang} | money=no | urgent=no | cancel=no | entries=none`;
+    const response = { candidates: [{ finishReason: 'STOP' }], text: () => raw };
+    const auto = await decideAnswer({ question, personal: false, earlier: [], earlierForAi: [] }, {
+      short: true, createModel: async () => ({ generateContent: async () => ({ response }) }), recordUsage: () => {},
+    });
+    expect(auto.escalate).toBe(alert);
+    expect(auto.reply).toContain(status === 'hello' ? 'CocoTrip' : '😊');
+  });
+  it('빠른 답변에 대한 감사는 개인정보 검사와 별개로 판정한다', () => {
+    expect(onlyThanks('Thank you for your quick reply')).toBe(true);
   });
   it('감사 인사로 닫는 것은 글 전체가 인사일 때만이다. 다른 말이 있으면 AI 가 무엇이라 적어도 담당자가 본다', () => {
     const lang = (t: string) => (/[가-힣]/.test(t) ? 'ko' : /[ぁ-んァ-ン]/.test(t) ? 'ja' : /[一-龥]/.test(t) ? 'zh' : 'en');
