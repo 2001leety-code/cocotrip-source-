@@ -19,7 +19,8 @@ const h = vi.hoisted(() => ({ reply: '' , searched: [] as string[] }));
 
 vi.mock('../../api/_shared/llm/index.js', () => ({
   createLlmModel: () => ({ modelId: 'fake', generateContent: async () => ({ response: { text: () => h.reply } }) }),
-  resolveLlmApiKey: () => 'fake', runWithLlmContext: (_: unknown, fn: () => unknown) => fn(), wantsLlmMock: () => false,
+  // 여기서는 일부러 틀리거나 빠진 AI 답을 검사한다. 모양을 읽을 수 있어도 그 답을 쓰게 한다.
+  resolveLlmApiKey: () => 'fake', runWithLlmContext: (_: unknown, fn: () => unknown) => fn(), wantsLlmMock: () => true,
 }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
   initAdminDb: () => ({ collection: () => ({ get: async () => ({ forEach() {} }), doc: () => ({ get: async () => ({ exists: true, data: () => ({ emails: ['ops@example.test'] }) }) }) }) }),

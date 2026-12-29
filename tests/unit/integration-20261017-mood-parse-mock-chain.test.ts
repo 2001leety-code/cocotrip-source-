@@ -211,12 +211,12 @@ describe('default provider (LLM_PROVIDER unset) and NO keys', () => {
     expect(() => resolveLlmApiKey('mood')).toThrow(/GEMINI_API_KEY/);
   });
 
-  it('no header -> AI_NOT_CONFIGURED before any LLM guard or placebook read', async () => {
+  it('no header -> AI_NOT_CONFIGURED after placebook read but before any LLM guard', async () => {
     const out = await call({});
     expect(out.status).toBe(200);
     expect(out.body).toMatchObject({ ok: false, code: 'AI_NOT_CONFIGURED' });
     expect(h.getRuntimeFlags).not.toHaveBeenCalled();
-    expect(h.collections).toEqual(['mood_config']);
+    expect(h.collections).toEqual(['mood_config', 'mood_places']);
     expect(h.captureError).not.toHaveBeenCalled();
     expect(h.recordUsageFromResponse).not.toHaveBeenCalled();
   });

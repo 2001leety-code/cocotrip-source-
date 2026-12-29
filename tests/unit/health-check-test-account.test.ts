@@ -337,7 +337,7 @@ describe('소스 잠금 — 역할이 열리는 곳은 이름 붙인 곳뿐', ()
     const parse = read('api/mood-parse-schedule.js');
     const quotaAt = parse.indexOf("claimHealthCheckQuota(db, { route: 'mood-parse-schedule', email })");
     expect(quotaAt).toBeGreaterThan(0);
-    expect(quotaAt).toBeLessThan(parse.indexOf('extractStops(rawText, apiKey)'));
+    expect(quotaAt).toBeLessThan(parse.indexOf('() => extractStops(text, apiKey)'));
     // 결정 4: 거래처 이름·잔액 빈 값
     expect(read('api/mood-data.js')).toMatch(/client: healthCheckOnly\s*\? \{ name: '', balanceKRW: null \}/);
   });

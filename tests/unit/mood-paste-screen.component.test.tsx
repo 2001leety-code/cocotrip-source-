@@ -65,6 +65,109 @@ const books = () => authFetchMock.mock.calls.filter((c) => String(c[0]).includes
 const asks = () => screen.queryByRole('group', { name: '예약 전에 확인할 것' })?.textContent || '';
 const hours = () => (screen.getByRole('spinbutton', { name: '이용 시간' }) as HTMLInputElement).value;
 
+describe('배차 글을 모양으로 읽은 뒤', () => {
+  const date = '2027-01-08';
+  const trip = {
+    ok: true, readBy: 'shape', serviceGuess: 'vehicle', dates: [date], missing: [], memos: ['당일 변동될 수 있음'],
+    stops: [
+      at(1, '하늘샵', date, '10:30', { action: 'pickup', people: ['하나', '이사님'] }),
+      at(2, '새봄플라자', date, '11:00', { action: 'arrive', leaveTime: '14:00' }),
+      at(3, '별빛', date, '', { action: 'dropoff', people: ['하나'] }),
+      at(4, '은행나무', date, '', { action: 'dropoff' }),
+    ],
+  };
+  const note = () => screen.getByLabelText('예약 메모') as HTMLTextAreaElement;
+  const routes = () => authFetchMock.mock.calls.filter(([url]) => url.includes('mood-route'));
+  const confirm = () => fireEvent.click(screen.getByRole('button', { name: '모두 확인했어요' }));
+  const analyzeAgain = async () => {
+    fireEvent.click(screen.getByRole('button', { name: '일정 분석' }));
+    await screen.findByRole('button', { name: '일정 분석' });
+  };
+
+  it('글에 없는 날짜와 하차를 묻고 새 장소로 이어진다', async () => {
+    parsed = { ...trip, dates: [], missing: ['date', 'destination'], stops: [trip.stops[0]] };
+    show();
+    await paste();
+    expect(asks()).toContain('날짜가 글에 없어요');
+    expect(asks()).toContain('내리는 곳이 글에 없어요');
+    fireEvent.click(screen.getByRole('button', { name: /새 장소/ }));
+    expect(screen.getByText('새 장소')).toBeTruthy();
+    expect(asks()).not.toContain('내리는 곳이 글에 없어요');
+  });
+
+  it('하차 구간만 더 재고 제안한 시간은 매번 확인한다. 부탁과 승하차를 나눠 보여 준다', async () => {
+    parsed = trip;
+    show();
+    await paste();
+    expect(note().value).toBe('10:30 하늘샵: 하나, 이사님 태움\n별빛: 하나 내림');
+    await waitFor(() => expect(asks()).toContain('14:30쯤 끝나요'), { timeout: 3000 });
+    expect(routes()).toHaveLength(2);
+    const query = new URLSearchParams(routes()[1][0].split('?')[1]);
+    expect(Object.fromEntries(query)).toEqual({
+      origin: trip.stops[1].address, waypoints: trip.stops[2].address, destination: trip.stops[3].address,
+    });
+    expect(asks()).toContain('약 30분');
+    expect(screen.getByRole('button', { name: '위의 확인할 것부터 봐 주세요' })).toBeDisabled();
+    confirm();
+    fireEvent.click(screen.getByRole('button', { name: '시간 증가' }));
+    expect(screen.getByRole('button', { name: '위의 확인할 것부터 봐 주세요' })).toBeDisabled();
+    confirm();
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    expect(screen.getByText('하나, 이사님 태움')).toBeTruthy();
+    expect(screen.getByText('하나 내림')).toBeTruthy();
+    expect(screen.getByLabelText('말로 적은 부탁')).toHaveTextContent('당일 변동될 수 있음');
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
+    await waitFor(() => expect(books()[0]).toMatchObject({ durationHours: 5, note: '10:30 하늘샵: 하나, 이사님 태움\n별빛: 하나 내림' }));
+  });
+
+  it('끝 시각을 올림해 이용 시간을 늘리되, 재분석해도 직접 적은 긴 시간과 메모를 지킨다', async () => {
+    parsed = { ...trip, stops: trip.stops.map((s, i) => i === 1 ? { ...s, leaveTime: '14:10' } : s) };
+    show();
+    await paste();
+    await waitFor(() => expect(hours()).toBe('5'), { timeout: 3000 });
+    confirm();
+    fireEvent.change(screen.getByLabelText('이용 시간'), { target: { value: '8' } });
+    fireEvent.change(note(), { target: { value: '하나 010-0000-0000' } });
+    expect(note().value.trim()).toBe('하나');
+    await analyzeAgain();
+    await waitFor(() => expect(asks()).toContain('14:40쯤 끝나요'), { timeout: 3000 });
+    expect(hours()).toBe('8');
+    expect(note().value.trim()).toBe('하나');
+    expect(screen.getByRole('button', { name: '위의 확인할 것부터 봐 주세요' })).toBeDisabled();
+  });
+
+  it('500자 안에서 고치거나 비운 메모는 재분석해도 그대로다', async () => {
+    parsed = { ...trip, stops: trip.stops.slice(0, 2) };
+    show();
+    await paste();
+    fireEvent.change(note(), { target: { value: '가'.repeat(501) } });
+    expect(note().value).toHaveLength(500);
+    fireEvent.change(note(), { target: { value: '' } });
+    await analyzeAgain();
+    expect(note().value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
+    await waitFor(() => expect(books()).toHaveLength(1));
+    expect(books()[0].note).toBeUndefined();
+  });
+
+  it('하차 경로 조회 실패 때 전체 경로의 시간은 쓰지 않고 끝 시각을 묻는다', async () => {
+    parsed = trip;
+    const usual = authFetchMock.getMockImplementation()!;
+    authFetchMock.mockImplementation(async (url: string) => {
+      if (url.includes('mood-route') && routes().length === 2) throw new TypeError('offline');
+      return usual(url);
+    });
+    show();
+    await paste();
+    await waitFor(() => expect(routes()).toHaveLength(2), { timeout: 3000 });
+    expect(asks()).toContain('끝나는 시각을 글에서 못 읽었어요');
+    expect(asks()).not.toContain('쯤 끝나요');
+    expect(screen.getByText(/20km 반영/)).toBeTruthy();
+    expect(books()).toHaveLength(0);
+  });
+});
+
 describe('MOOD 일정 붙여넣기 화면', () => {
   it('날마다 서비스 추천과 이용 시간이 그날 것이다. 앞 날의 9시간이 남지 않는다', async () => {
     show();

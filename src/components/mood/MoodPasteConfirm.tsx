@@ -4,7 +4,7 @@ import { formatKRW } from '@/lib/moodPricing';
 import { sayDate, sayTime } from '@/lib/moodPasteReview';
 
 export interface PasteLine { text: string; stops: number[]; lost: boolean }
-export interface PasteConfirmStop { time: string; leave: string; label: string; address: string }
+export interface PasteConfirmStop { time: string; leave: string; label: string; address: string; people?: string }
 
 const clockAfter = (start: string, hours: number) => {
   const [h, m] = start.split(':').map(Number);
@@ -17,7 +17,7 @@ const clockAfter = (start: string, hours: number) => {
  * 글을 읽는 규칙은 언제든 틀릴 수 있다. 그래서 언제 떠나 몇 시간, 어디를 들르고 얼마인지를 붙여넣은 글과
  * 나란히 보여 주고, 여기서 단추를 눌러야만 예약이 나간다.
  */
-export function MoodPasteConfirm({ date, startTime, hours, service, amountKRW, stops, lines, others, booking, onConfirm, onClose }: {
+export function MoodPasteConfirm({ date, startTime, hours, service, amountKRW, stops, lines, memos, note, others, booking, onConfirm, onClose }: {
   date: string;
   startTime: string;
   /** 공항처럼 시간으로 세지 않는 서비스면 null */
@@ -26,6 +26,8 @@ export function MoodPasteConfirm({ date, startTime, hours, service, amountKRW, s
   amountKRW: number;
   stops: PasteConfirmStop[];
   lines: PasteLine[];
+  memos: string[];
+  note: string;
   /** 같은 글의 다른 날. 이번 단추로는 예약되지 않는다. */
   others: Array<{ key: string; text: string }>;
   booking: boolean;
@@ -59,6 +61,7 @@ export function MoodPasteConfirm({ date, startTime, hours, service, amountKRW, s
                   <span>
                     <b>{stop.time ? sayTime(stop.time) : '시각 없음'}{stop.leave ? ` ~ ${sayTime(stop.leave)}` : ''}</b>
                     <strong>{stop.label}</strong>
+                    {stop.people && <small>{stop.people}</small>}
                     {stop.address && stop.address !== stop.label && <small>{stop.address}</small>}
                   </span>
                 </li>
@@ -82,6 +85,18 @@ export function MoodPasteConfirm({ date, startTime, hours, service, amountKRW, s
         <div className="mp-line"><span>{service}</span><span>{hours === null ? '정액' : `${hours}시간`}</span></div>
         <div className="mp-line is-sum"><span>예상 금액</span><span>{formatKRW(amountKRW)}</span></div>
       </div>
+      {memos.length > 0 && (
+        <section className="mp-note break-words" aria-label="말로 적은 부탁">
+          <b>말로 적은 부탁</b>
+          <ul>{memos.map((memo, i) => <li key={i}>{memo}</li>)}</ul>
+        </section>
+      )}
+      {note.trim() && (
+        <section className="mp-note break-words" aria-label="예약 메모">
+          <b>예약 메모</b>
+          <p className="whitespace-pre-wrap">{note}</p>
+        </section>
+      )}
       {others.length > 0 && (
         <div className="mp-note">
           <b>이번에는 {sayDate(date)}만 예약돼요.</b>
