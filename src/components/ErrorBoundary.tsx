@@ -3,8 +3,10 @@ import { MessageCircle } from 'lucide-react';
 import { translations } from '@/i18n';
 import { customerLanguage, isKoreanAllowed } from '@/lib/languageAccess';
 import { captureException } from '@/lib/sentry';
-import { EcError } from '@/components/ui/states';
+import { EcError, EcRouteFallback } from '@/components/ui/states';
 import { WHATSAPP_URL } from '@/lib/contact';
+import { isPaymentLikelyInProgress } from '@/lib/paymentOpen';
+import { isMissingFileError, reloadForNewRelease } from '@/lib/staleRelease';
 
 interface Props {
   children: ReactNode;
@@ -14,6 +16,8 @@ interface State {
   hasError: boolean;
   error: Error | null;
   componentStack: string | null;
+  /** A page file was missing: asking whether a new release replaced it, before the error screen is drawn. */
+  checking: boolean;
 }
 
 /**
@@ -23,22 +27,31 @@ interface State {
  * - 4-lang fallback UI (title / description / contact / retry)
  * - 개발 환경(import.meta.env.DEV)에선 stack trace + 원문 메시지 노출
  * - WhatsApp 문의 링크 (번호는 src/lib/contactInfo.js)
+ * - 새 배포로 옛 화면 파일이 사라져서 못 연 것이면 같은 주소를 한 번만 다시 연다 (lib/staleRelease.ts)
  *
  * SSR 무관 — class component는 클라이언트 hydration 후 동작.
  */
 export class ErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false, error: null, componentStack: null };
+    this.state = { hasError: false, error: null, componentStack: null, checking: false };
   }
 
   static getDerivedStateFromError(error: Error): Partial<State> {
-    return { hasError: true, error };
+    // Runs before the broken screen is taken away, so an open payment frame can still be seen here.
+    // With one open, nothing reloads by itself: the guest gets the error screen and WhatsApp, as before.
+    return { hasError: true, error, checking: isMissingFileError(error) && !isPaymentLikelyInProgress(document) };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // 콘솔 디버그 (개발/prod 공통)
     console.error('[ErrorBoundary]', error, info.componentStack);
+
+    if (this.state.checking) {
+      void reloadForNewRelease().then((reloading) => {
+        if (!reloading) this.setState({ checking: false });
+      });
+    }
 
     // Sentry 자동 보고 — DSN 미설정 시 no-op
     captureException(error, {
@@ -63,6 +76,9 @@ export class ErrorBoundary extends Component<Props, State> {
       const lang = customerLanguage(isKoreanAllowed(window.location.pathname));
       const t = translations[lang].errorBoundary;
       const isDev = import.meta.env.DEV;
+
+      // The same quiet screen every page shows while it loads.
+      if (this.state.checking) return <EcRouteFallback label={translations[lang].a11y.loadingPage} />;
 
       return (
         <div className="ec-root min-h-screen flex items-center justify-center">

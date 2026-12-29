@@ -120,20 +120,8 @@ const PwaUpdateDevHarness = import.meta.env.DEV
   ? lazy(() => import('@/pages/PwaUpdateDevHarness'))
   : null;
 
-// Retry dynamic import — if chunk is stale after deploy, force one page reload
-function lazyRetry(importFn: () => Promise<{ default: React.ComponentType }>) {
-  return lazy(() =>
-    importFn().catch(() => {
-      const key = 'chunk_reload';
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, '1');
-        window.location.reload();
-      }
-      return importFn();
-    })
-  );
-}
-const PlanDetailPage = lazyRetry(() => import('@/pages/PlanDetailPage'));
+// A page file that a new release replaced is handled for every page at once: ErrorBoundary + lib/staleRelease.ts.
+const PlanDetailPage = lazy(() => import('@/pages/PlanDetailPage'));
 const SharedCoursePage = lazy(() => import('@/pages/SharedCoursePage')); // 코스 빌더 공유 수신 /s/:id (2026-07-04)
 const ToursPage = lazy(page('/tours', () => import('@/pages/ToursPage')));
 const AllInOnePassPage = lazy(page('/tours/all-in-one-pass', () => import('@/pages/AllInOnePassPage')));
