@@ -93,6 +93,8 @@ export const isCollected = (day) => day.state === 'none' || day.state === 'got' 
 export const collectedKRW = (quote) => quote.days.reduce((sum, day) => sum + (day.state === 'got' ? day.balanceKRW : 0), 0);
 /** 아직 받을 잔금 */
 export const dueKRW = (quote) => quote.days.reduce((sum, day) => sum + (day.state === 'due' ? day.balanceKRW : 0), 0);
+/** 손님이 안 와서 못 받은 잔금 */
+export const missedKRW = (quote) => quote.days.reduce((sum, day) => sum + (day.state === 'missed' ? day.balanceKRW : 0), 0);
 export const nextDay = (quote) => quote.days.find((day) => day.state === 'due') || null;
 
 /**
@@ -108,8 +110,9 @@ export function stepQuote(quote, action, { date, method, nowMs, by, online = fal
   }
   if (action === 'deposit') {
     if (quote.status === 'paid' || quote.status === 'done') return { ok: true, patch: null };
-    // 손님이 링크로 냈으면(online) 운영자가 '보냈어요'를 아직 안 눌렀어도 받은 것이다
-    if (quote.status !== 'sent' && !(online && quote.status === 'draft')) return later;
+    // 손님이 링크로 냈으면(online) 운영자가 '보냈어요'를 아직 안 눌렀어도 받은 것이다.
+    // 그만둔 견적에 뒤늦게 들어온 돈은 저절로 되살리지 않고, 운영자가 보고 눌러 되살린다.
+    if (!(online ? ['draft', 'sent'] : ['sent', 'canceled']).includes(quote.status)) return later;
     return { ok: true, patch: { status: quote.days.every(isCollected) ? 'done' : 'paid', depositAtMs: nowMs, depositBy: by, ...at } };
   }
   if (action === 'cancel') {

@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createQuotePay, newPayKey, quotePayUrl, readPayLink } from '../../api/_shared/quote-pay.js';
+import { createAdminQuotesHandler } from '../../api/admin-quotes.js';
 import { createQuotePayHandler } from '../../api/quote-pay.js';
 import { depositView } from '../../api/_shared/owner-alert-view.js';
 import { eventFromSource } from '../../api/_shared/owner-notification-policy.js';
@@ -172,6 +173,14 @@ describe('이상한 돈', () => {
     await s.pay.settleOrder('ORDERLATE001');
     expect([s.quote().status, s.quote().pay.state, s.booking(1)]).toEqual(['canceled', 'review', undefined]);
     expect(s.tell.mock.calls.map(([kind]: Any) => kind)).toEqual(['review']);
+    // 운영자가 PayPal 을 보고 손으로 되살린다. 확인할 일 표시도 함께 끝난다.
+    const by = createAdminQuotesHandler({ authenticate: async () => ({ ok: true, uid: 'a' }), loadDb: async () => s.db, loadStamp: async () => () => 'STAMP' } as Any);
+    let out = '';
+    s.db.__set('admin_config/runtime_flags', { deposit_quote_enabled: true });
+    await by({ method: 'POST', headers: {}, query: {}, body: { action: 'deposit', id: ID, rev: s.quote().rev } } as Any, { writeHead: () => undefined, end: (text: string) => { out = text; } } as Any);
+    expect(JSON.parse(out).quote).toMatchObject({ status: 'paid', pay: 'link' });
+    expect(s.booking(1)).toMatchObject({ tourDate: '2027-05-03' });
+    expect((await s.pay.view(LINK)).state).toBe('paid');
   });
   it('견적의 주문이 아니면 웹훅은 하던 대로 간다', async () => {
     expect(await shop().pay.settleOrder('ORDEROTHER01')).toBe(false);

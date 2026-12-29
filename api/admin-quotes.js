@@ -25,7 +25,8 @@ export const config = { runtime: 'nodejs' };
 
 const METHODS = 'GET, POST, OPTIONS';
 const STEPS = new Set(['sent', 'deposit', 'cancel', 'collect', 'missed', 'undo']);
-const LIST_LIMIT = 200;
+const OPEN = ['draft', 'sent', 'paid'];
+const ENDED_LIMIT = 200;
 
 function send(req, res, status, body) {
   res.writeHead(status, { ...buildAdminJsonCors(req, { methods: METHODS, headers: 'Authorization, Content-Type' }), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -82,6 +83,7 @@ async function step(db, { action, id, rev, date, method }, by, nowMs, serverTime
     if ((action === 'cancel' || action === 'deposit') && isPaying(quote)) return { status: 409, body: { ok: false, code: 'PAYING', error: '손님이 지금 내는 중이에요. 5분 뒤에 새로 읽어 주세요.' } };
     const after = { ...quote, ...next.patch, rev: quote.rev + 1 };
     if (action === 'deposit') {
+      if (after.pay && after.pay.state === 'review') after.pay = { ...after.pay, state: 'captured' }; // 운영자가 PayPal 을 보고 확인했다
       // 읽기를 먼저 다 하고 쓴다(Firestore 트랜잭션 규칙). 이미 있으면 덮지 않는다: 캘린더에서 고친 것이 사라지지 않게.
       const rows = quoteBookings(id, after).map((row) => ({ ...row, ref: db.collection('bookings').doc(row.id) }));
       const there = [];
@@ -124,8 +126,11 @@ export function createAdminQuotesHandler({ authenticate = verifyAdminToken, load
       if (req.method === 'GET') {
         if (req.query?.only === 'flag') return send(req, res, 200, { ok: true, enabled, money: await getFailClosedRuntimeFlag(db, PAYPAL_MONEY_FLAG) });
         if (!enabled) return send(req, res, 200, { ok: true, enabled });
-        const snap = await db.collection(DEPOSIT_QUOTES).orderBy('updatedAtMs', 'desc').limit(LIST_LIMIT).get();
-        return send(req, res, 200, { ok: true, enabled, quotes: snap.docs.map((doc) => shown(doc.id, doc.data(), payOn)) });
+        // 할 일이 남은 견적은 오래돼도 모두, 끝난 견적은 새것부터 200건까지.
+        const all = db.collection(DEPOSIT_QUOTES);
+        const [open, recent] = await Promise.all([all.where('status', 'in', OPEN).get(), all.orderBy('updatedAtMs', 'desc').limit(ENDED_LIMIT).get()]);
+        const docs = [...new Map([...recent.docs, ...open.docs].map((doc) => [doc.id, doc])).values()];
+        return send(req, res, 200, { ok: true, enabled, quotes: docs.map((doc) => shown(doc.id, doc.data(), payOn)) });
       }
       if (!enabled) return fail(req, res, 403, 'QUOTE_DISABLED', '견적 기능이 꺼져 있어요.');
       const body = bodyOf(req);
