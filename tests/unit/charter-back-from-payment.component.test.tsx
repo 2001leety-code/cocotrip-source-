@@ -251,7 +251,8 @@ describe('결제 화면에서 "수정"', () => {
     const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
     expect(page).toMatch(/returning=\{returning\}\s*onExpire=\{onExpire\}\s*onComplete=\{\(state, c, at\) => \{\s*setCompletedState\(state\);\s*setChangedAt\(at \|\| Date\.now\(\)\);/);
     expect(page).toMatch(/useTripExpiry\(changedAt, onTouchedAt, onExpire\)/);
-    expect(page).toMatch(/onBack=\{\(\) => \{\s*const \{ step, \.\.\.values \} = charterDraft\(completedState, 5\);\s*setReturning\(\{ values, step, ts: changedAt \}\);/);
+    expect(page).toMatch(/const backToWizard = \(state: WizardState\) => \{\s*const \{ step, \.\.\.values \} = charterDraft\(state, 5\);\s*setReturning\(\{ values, step, ts: changedAt \}\);/);
+    expect(page).toMatch(/onBack=\{\(\) => backToWizard\(completedState\)\}/);
   });
 });
 

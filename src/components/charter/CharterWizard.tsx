@@ -220,7 +220,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   // 저장본에서 뺀 경유지를 다시 넣으라는 안내 — 3단계를 지나갈 때까지 남는다(저장본에도).
   const [stopsRemoved, setStopsRemoved] = useState(!!returning && !!returning.values.stopsRemoved);
   // user — 6단계 가입 유도 카드 노출 판단(!user) + 프로필 prefill. (구 로그인 게이트는 2026-06-19 제거)
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const uid = user?.uid || '';
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자): Step 5 결제 직전 약관 동의.
   //   세션 상태 — snapshot(WizardState)에 저장 안 함(매 결제마다 재동의).
   const [termsAgreed, setTermsAgreed] = useState<boolean>(false);
@@ -253,18 +254,33 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   // 2026-06-11 가입 프로필 prefill — customerName/customerPhone 빈 필드만 (메신저는 프로필 미수집 → 무변경).
   // resume 결정 전(resumeOpen)엔 주입 안 함(snapshot 복원 충돌 방지) + 마운트당 1회 + fill-only-empty(사용자/snapshot 안 덮음).
   const { profile: prefillProfile } = useUserProfile();
-  const profilePrefilled = useRef(false);
+  // 2026-12-29: 계정이 바뀌거나 로그아웃하면 앞사람의 연락처·주소·동의를 비우고 고른 여정만 남긴다(저장본과 같은 규칙 — charterDraft).
+  //   앞사람 번호가 새 계정에 저장되기도 했다. 로그인하지 않고 적다가 로그인하면 적은 것을 그대로 둔다.
+  const [contactUid, setContactUid] = useState(uid);
+  const [contactRound, setContactRound] = useState(0); // 비울 때마다 5단계 폼을 새로 만든다(폼은 처음 값만 읽는다)
+  if (!authLoading && contactUid !== uid) {
+    setContactUid(uid);
+    if (contactUid) {
+      const cleared = charterDraft(state, Math.min(5, currentStep), stopsRemoved);
+      setState(cleared.state);
+      setStopsRemoved(!!cleared.stopsRemoved);
+      setCurrentStep(cleared.step);
+      setTermsAgreed(false); setMarketingConsent(false); setGuardian(null);
+      setContactRound((n) => n + 1);
+    }
+  }
+  const prefilledRound = useRef(-1);
   useEffect(() => {
-    if (profilePrefilled.current || !prefillProfile || resumeOpen) return;
-    profilePrefilled.current = true; // 프로필 도착 + resume 결정 후 1회만 (critique #4)
+    if (prefilledRound.current === contactRound || !prefillProfile || resumeOpen) return;
+    prefilledRound.current = contactRound; // 프로필 도착 + resume 결정 후 1회만 (critique #4) — 계정이 바뀌면 다시 1회
     setState((prev) => mergeProfileDefaults(prev, {
       customerName: prefillProfile.name || prefillProfile.nickname,
       customerPhone: normalizeProfilePhone(prefillProfile.phone, prefillProfile.countryCode),
     }, ['customerName', 'customerPhone']));
-  }, [prefillProfile, resumeOpen]);
+  }, [prefillProfile, resumeOpen, contactRound]);
 
   // 2026-07-26: 위 prefill 이 읽는 값을 쓰는 코드가 없어 매 예약마다 재입력이었다 → 저장 배선.
-  useProfileContactSync(state.customerPhone);
+  useProfileContactSync(contactUid === uid ? state.customerPhone : '');
 
   // 2026-12-23: 손님이 뭔가 고르거나 다음 단계로 간 뒤부터 저장한다. 한 번 시작하면 고른 것을 다시 지워도
   //   계속 저장한다 — 지우기 전 저장본이 남아 다음에 창으로 뜨지 않게.
@@ -565,6 +581,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
                  결제·가격 엔진·canAdvance 게이트(termsAgreed)는 무수정 그대로.
                  SMS 본인인증(BookingConsent)은 제거 (2026-06-30 운영자 결정) — footerSlot 미전달. */
               <Step5DateOptions
+                key={contactRound}
                 state={state}
                 patch={patch}
                 language={language}
