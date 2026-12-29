@@ -161,4 +161,18 @@ describe('MoodReceiptModal — 요금 상세 (2026-07-04)', () => {
       expect(button.className).toMatch(/(?:h-11|min-h-11)/);
     });
   });
+
+  it('공항은 전체 거리와 요금이 붙은 돌아간 거리를 따로 보이고, 금액 변경 뒤 잔액은 그렇게 적는다', () => {
+    const airport = {
+      ...REAL_BOOKING, serviceType: 'airport', airportCode: 'ICN', amountKRW: 119000, balanceAfterChange: true,
+      breakdown: { ...REAL_BOOKING.breakdown, baseKRW: 110000, distanceSurchargeKRW: 9000, km: 15, airportDetourKm: 15, routeKm: 65 },
+    };
+    const view = render(<MoodReceiptModal booking={airport} onClose={() => {}} />);
+    expect(screen.getByText(/총 65km/)).toBeInTheDocument();
+    expect(screen.getByText(/경유 우회거리 \(15km/)).toBeInTheDocument();
+    expect(screen.getByText('변경 직후 잔액')).toBeInTheDocument();
+    view.rerender(<MoodReceiptModal booking={{ ...airport, balanceAfterChange: false, breakdown: { ...airport.breakdown, routeKm: null } }} onClose={() => {}} />);
+    expect(screen.queryByText(/총 .*km/)).toBeNull();
+    expect(screen.getByText('예약 직후 잔액')).toBeInTheDocument();
+  });
 });

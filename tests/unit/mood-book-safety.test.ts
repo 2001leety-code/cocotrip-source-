@@ -5,7 +5,11 @@
  * 주소가 명시된 예약은 경로 계산에 실패했는데도 기본요금만 차감해 확정하면 안 된다.
  * 또한 네트워크 재시도나 빠른 중복 클릭은 예약·차감을 한 번만 만들어야 한다.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, afterAll, beforeAll } from 'vitest';
+
+// 이 파일의 예약 날짜는 2026년 여름으로 박혀 있다. 지난 날짜 거절(2026-12-29)에 걸리지 않게 오늘을 고정한다.
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T00:00:00.000Z') }); });
+afterAll(() => { vi.useRealTimers(); });
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { openMoodBookingAvailabilityFixture } from '../helpers/mood-booking-availability';
