@@ -388,7 +388,9 @@ describe('one answer for every cancellation, change and refund', () => {
     expect(failed.reply.startsWith(String(byId.get('CHG-1')?.[failed.language as 'en']))).toBe(true);
   });
   it('also when only the model saw the topic and the message is about nothing else', () => {
-    for (const lang of LANGS) for (const item of entries) if (isChange(item.id)) expect(reply(line('answer', lang, item.id)).reply, item.id).toBe(whole(lang));
+    for (const lang of LANGS) for (const item of entries) if (isChange(item.id) && !/^CHG-[34]$/.test(item.id)) expect(reply(line('answer', lang, item.id)).reply, item.id).toBe(whole(lang));
+    // One more guest and a corrected name are changes too, and their own answer is what the guest asked for (PC check, 2026-12-29).
+    for (const lang of LANGS) for (const id of ['CHG-3', 'CHG-4']) { const one = reply(line('answer', lang, id)); expect(one.reply, id).toContain(entries.find(item => item.id === id)?.[lang]); expect(one.reply, id).not.toContain(byId.get('CXL-1')?.[lang]); expect(one.escalate).toBe(true); }
     // The message names another thing: the team hears of it, and the guest reads no rule that nobody asked for (operator, 2026-12-29).
     for (const lang of LANGS) expect(reply(line('answer', lang, 'CXL-1'), 'Is there a guide who speaks Thai?')).toMatchObject({ reply: HANDOFF_REPLY[lang], escalate: true, note: expect.stringMatching(/^취소·변경/) });
   });
