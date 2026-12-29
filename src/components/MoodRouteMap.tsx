@@ -77,7 +77,7 @@ export function MoodRouteMap({ origin, waypoints, destination, route, accent, in
 
         // 경로 선 — path 는 [lng,lat] 이므로 LatLng(lat,lng) 로 변환.
         const linePath = route.path.map(([lng, lat]) => new naver.maps.LatLng(lat, lng));
-        new naver.maps.Polyline({ map, path: linePath, strokeColor: '#7C5CFC', strokeWeight: 5, strokeOpacity: 0.9 });
+        new naver.maps.Polyline({ map, path: linePath, strokeColor: '#0B5D3B', strokeWeight: 5, strokeOpacity: 0.9 });
         linePath.forEach((ll) => bounds.extend(ll));
 
         // 출발/경유/도착 마커 (색·라벨 구분).
@@ -138,7 +138,7 @@ export function MoodRouteMap({ origin, waypoints, destination, route, accent, in
         </span>
       )}
       {authFailed && (
-        <span className="text-[11px]" style={{ color: '#f59e0b' }}>
+        <span className="text-[11px]" style={{ color: '#9a4a00' }}>
           지도 인증 실패 — NCP 콘솔에 도메인(cocotripkr.com) 등록 필요. 우선 아래 링크로 확인하세요.
         </span>
       )}

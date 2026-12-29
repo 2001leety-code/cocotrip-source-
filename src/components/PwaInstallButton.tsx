@@ -31,14 +31,14 @@ const GUEST_LOOK = {
 };
 const MOOD_LOOK = {
   icon: '',
-  panel: 'linear-gradient(180deg, #12152a 0%, #0a0d1a 100%)',
-  edge: 'rgba(182,104,252,0.2)',
-  shadow: '0 20px 60px rgba(0,0,0,0.5), 0 0 40px rgba(182,104,252,0.1)',
-  accent: '#B668FC',
-  soft: 'rgba(182,104,252,0.08)',
-  cta: 'linear-gradient(135deg, #B668FC, #FF6B9D)',
-  ctaInk: '#ffffff',
-  ctaShadow: '0 4px 20px rgba(182,104,252,0.3)',
+  panel: '#0C2534',
+  edge: 'rgba(255,255,255,0.18)',
+  shadow: '0 20px 60px rgba(0,0,0,0.5)',
+  accent: '#FFC915',
+  soft: 'rgba(255,255,255,0.08)',
+  cta: '#FFC915',
+  ctaInk: '#17191d',
+  ctaShadow: 'none',
 };
 
 /** 이번 실행이 어느 앱으로 켜졌는지 — main.tsx 가 첫 진입 경로를 기록. */
@@ -129,6 +129,7 @@ export function PwaInstallButton({ t, appScope = '/', browserOpenHint }: PwaInst
       <button
         onClick={() => { setShowModal(true); setShowManual(false); }}
         className="p-1.5 rounded-lg transition-all duration-200 text-white/55 hover:text-white/80 hover:bg-white/[0.06] ml-1"
+        aria-label={m.modalTitle || 'Add to Home Screen'}
         title={m.modalTitle || 'Add to Home Screen'}
       >
         <Download className="w-4 h-4" />

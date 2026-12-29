@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Firestore와 HTTP 응답을 작게 모사한다. */
 import { createHash } from 'node:crypto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openMoodBookingAvailabilityFixture } from '../helpers/mood-booking-availability';
 
 const verifyUserTokenMock = vi.fn();
@@ -290,7 +290,10 @@ function reverseObjectKeyOrder(value: any): any {
   );
 }
 
+// 예약 날짜가 2026년 8월로 박혀 있다. 시작한 예약 옮기기 거절(2026-12-29)에 걸리지 않게 오늘을 고정한다.
+afterEach(() => { vi.useRealTimers(); });
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-08-01T00:00:00.000Z') });
   vi.clearAllMocks();
   dbState.allowlist = {
     emails: ['staff@x.com', 'admin@x.com', 'approver@x.com'],

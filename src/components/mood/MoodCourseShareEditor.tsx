@@ -59,7 +59,7 @@ export function MoodCourseShareEditor({ items, percentages, totalKRW, influencer
           <p className="text-xs font-black text-white">비용 분담 규칙</p>
           <p className="mt-0.5 text-xs text-slate-300">총액을 코스 수로 나눈 뒤 각 코스 비율을 적용합니다.</p>
         </div>
-        <span className={`rounded-full px-2 py-1 text-xs font-black ${manuallyEdited || preset === 'custom' ? 'bg-amber-400/15 text-amber-200' : 'bg-violet-400/15 text-violet-200'}`}>
+        <span className={`rounded-full px-2 py-1 text-xs font-black ${manuallyEdited || preset === 'custom' ? 'bg-amber-400/15 text-amber-200' : 'bg-white/10 text-amber-200'}`}>
           {manuallyEdited || preset === 'custom' ? '직접 수정됨' : '프리셋 적용'}
         </span>
       </div>
@@ -73,7 +73,7 @@ export function MoodCourseShareEditor({ items, percentages, totalKRW, influencer
             key={value}
             type="button"
             onClick={() => applyPreset(value)}
-            className={`min-h-12 rounded-lg border px-1.5 py-2 text-xs font-black ${preset === value ? 'border-violet-300 bg-violet-500/25 text-white' : 'border-white/10 bg-white/5 text-slate-300'}`}
+            className={`min-h-12 rounded-lg border px-1.5 py-2 text-xs font-black ${preset === value ? 'border-amber-300 bg-white/10 text-white' : 'border-white/10 bg-white/5 text-slate-300'}`}
           >
             {label}<span className="mt-0.5 block text-xs font-semibold opacity-75">{detail}</span>
           </button>
@@ -83,11 +83,11 @@ export function MoodCourseShareEditor({ items, percentages, totalKRW, influencer
         {rows.map(({ item, index, courseKRW, moodPercentage, moodKRW, influencerKRW }) => (
           <div key={`${item.percentageIndex}-${item.address}`} className="rounded-lg bg-white/5 px-2 py-2.5 sm:p-2.5">
             <div className="flex items-start gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-500 text-xs font-black text-white">{index + 1}</span>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0B5D3B] text-xs font-black text-white">{index + 1}</span>
               <span className="line-clamp-2 min-w-0 flex-1 break-words text-sm font-semibold leading-5 text-white">{item.address}</span>
             </div>
             <div className="mt-2 flex items-center gap-2">
-              <label className="grid min-w-0 flex-1 grid-cols-[auto_minmax(4.5rem,1fr)_auto] items-center gap-1.5 text-xs font-black text-violet-200">
+              <label className="grid min-w-0 flex-1 grid-cols-[auto_minmax(4.5rem,1fr)_auto] items-center gap-1.5 text-xs font-black text-amber-200">
                 <span>MOOD</span>
                 <input
                   type="number"
@@ -103,7 +103,7 @@ export function MoodCourseShareEditor({ items, percentages, totalKRW, influencer
                     setManuallyEdited(true);
                     onChange(next);
                   }}
-                  className="h-11 min-w-0 w-full rounded-lg border border-violet-300/30 bg-black/30 px-2 text-right text-sm text-white"
+                  className="h-11 min-w-0 w-full rounded-lg border border-white/20 bg-black/30 px-2 text-right text-sm text-white"
                 />
                 <span>%</span>
               </label>
@@ -118,8 +118,8 @@ export function MoodCourseShareEditor({ items, percentages, totalKRW, influencer
             </div>
             {!compact && (
               <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs leading-5">
-                <span className="min-w-0 break-words text-violet-200">MOOD {moodPercentage}% · {formatMoodShareKRW(moodKRW)}</span>
-                <span className="min-w-0 break-words text-pink-200">{influencerLabel} {100 - moodPercentage}% · {formatMoodShareKRW(influencerKRW)}</span>
+                <span className="min-w-0 break-words text-amber-200">MOOD {moodPercentage}% · {formatMoodShareKRW(moodKRW)}</span>
+                <span className="min-w-0 break-words text-orange-200">{influencerLabel} {100 - moodPercentage}% · {formatMoodShareKRW(influencerKRW)}</span>
                 <span className="col-span-2 text-slate-500">코스 금액 {formatMoodShareKRW(courseKRW)}</span>
               </div>
             )}
@@ -131,8 +131,8 @@ export function MoodCourseShareEditor({ items, percentages, totalKRW, influencer
         {[0, 50, 100].map((percentage) => <button key={percentage} type="button" onClick={() => applyToAll(percentage)} className="min-h-11 rounded-full bg-white/10 px-3 font-black text-white">MOOD {percentage}%</button>)}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 text-center">
-        <div className="rounded-lg bg-violet-400/10 p-2"><p className="text-xs text-slate-300">MOOD 부담 합계</p><p className="text-sm font-black text-violet-200">{formatMoodShareKRW(moodTotal)}</p></div>
-        <div className="rounded-lg bg-pink-400/10 p-2"><p className="truncate text-xs text-slate-300">{influencerLabel} 부담 합계</p><p className="text-sm font-black text-pink-200">{formatMoodShareKRW(influencerTotal)}</p></div>
+        <div className="rounded-lg bg-white/10 p-2"><p className="text-xs text-slate-300">MOOD 부담 합계</p><p className="text-sm font-black text-amber-200">{formatMoodShareKRW(moodTotal)}</p></div>
+        <div className="rounded-lg bg-white/10 p-2"><p className="truncate text-xs text-slate-300">{influencerLabel} 부담 합계</p><p className="text-sm font-black text-orange-200">{formatMoodShareKRW(influencerTotal)}</p></div>
       </div>
     </section>
   );

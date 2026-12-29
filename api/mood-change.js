@@ -30,6 +30,7 @@ import { computeRoute } from './_shared/mood-route.js';
 import { buildRouteSnapshot, decodeRouteSnapshot } from './_shared/mood-route-snapshot.js';
 import { normalizeMoodRouteSchedule } from './_shared/mood-route-schedule.js';
 import { notify } from './_shared/notify.js';
+import { checkMoodBookingMove, isMoodMoveProposalOutdated } from './_shared/mood-booking-dates.js';
 import {
   checkMoodBookingChangeAvailability,
   getMoodBookingAvailability,
@@ -873,7 +874,6 @@ async function priceSnapshot(snapshot) {
     return { ok: false, error: 'INVALID_PRICING_RESULT' };
   }
 
-  const routeKm = route && route.ok ? route.km : 0;
   const durationMin = route && route.ok ? route.durationMin : 0;
   // 🔴 멱등 doc 에 들어갈 내부 응답은 저장형(path = [{lng,lat}])을 유지한다.
   //   HTTP로 보낼 복사본만 publicResponse에서 공개형으로 바꾼다. (2026-08-13 장애)
@@ -887,7 +887,9 @@ async function priceSnapshot(snapshot) {
       baseKRW: priced.baseKRW,
       distanceSurchargeKRW: priced.distanceSurchargeKRW,
       tollKRW: priced.tollKRW,
-      km: snapshot.serviceType === 'airport' ? routeKm : priced.km,
+      // 공항은 요금이 붙는 우회 거리(mood-book 과 같음). 전체 거리는 routeKm 에 둔다.
+      km: priced.km,
+      routeKm: route && route.ok ? route.km : priced.km,
       durationMin,
       airportDetourKm: snapshot.serviceType === 'airport' ? airportDetourKm : 0,
       origin: snapshot.origin || null,
@@ -1035,6 +1037,9 @@ async function approveBookingChange({
     if (!availability.ok) {
       return { ok: false, status: 409, error: availability.error, reason: availability.reason };
     }
+    if (isMoodMoveProposalOutdated(booking, snapshot, quote.proposedAt, now)) {
+      return { ok: false, status: 409, error: 'BOOKING_ALREADY_STARTED' };
+    }
     const currentDiff = diffBookingSnapshot(booking, snapshot);
     if (!currentDiff.ok) return { ok: false, status: 409, error: currentDiff.error };
     if (!currentDiff.hasChanges || !currentDiff.priceAffecting) {
@@ -1050,15 +1055,21 @@ async function approveBookingChange({
     if (!clientSnap.exists) return { ok: false, status: 404, error: 'CLIENT_NOT_FOUND' };
     const client = clientSnap.data() || {};
     const balanceKRW = client.balanceKRW;
-    if (!Number.isSafeInteger(balanceKRW) || balanceKRW !== quote.balanceBeforeKRW) {
-      return { ok: false, status: 409, error: 'CHANGE_QUOTE_BALANCE_STALE' };
+    // MOOD 가 확인하는 것은 예약 금액의 차액이다. 제안 뒤에 다른 예약·취소·충전으로 잔액이 움직여도
+    // 차액은 그대로이므로 지금 잔액에 적용한다(정산 승인과 같은 방식, 2026-12-29).
+    if (!Number.isSafeInteger(balanceKRW)) {
+      return { ok: false, status: 409, error: 'INVALID_CLIENT_BALANCE' };
+    }
+    const balanceAfterKRW = balanceKRW - quote.adjustmentKRW;
+    if (!Number.isSafeInteger(balanceAfterKRW)) {
+      return { ok: false, status: 409, error: 'INVALID_CALCULATED_MONEY' };
     }
     const creditLimitKRW = client.creditLimitKRW;
     if (creditLimitKRW !== undefined && creditLimitKRW !== null) {
       if (!Number.isSafeInteger(creditLimitKRW) || creditLimitKRW <= 0) {
         return { ok: false, status: 409, error: 'INVALID_CREDIT_LIMIT' };
       }
-      if (quote.adjustmentKRW > 0 && quote.balanceAfterKRW < -creditLimitKRW) {
+      if (quote.adjustmentKRW > 0 && balanceAfterKRW < -creditLimitKRW) {
         return {
           ok: false,
           status: 409,
@@ -1072,6 +1083,8 @@ async function approveBookingChange({
     const approvedQuote = {
       ...quote,
       status: 'approved',
+      balanceBeforeKRW: balanceKRW,
+      balanceAfterKRW,
       approvedByEmail: email,
       approvedAt,
     };
@@ -1397,7 +1410,7 @@ export default async function handler(req, res) {
     }
     const isAdmin = isAdminEmail(allowlist, email);
     if (action === 'approve') {
-      return approveBookingChange({
+      return await approveBookingChange({
         db,
         res,
         jsonHeaders,
@@ -1409,7 +1422,7 @@ export default async function handler(req, res) {
       });
     }
     if (action === 'withdraw') {
-      return withdrawBookingChange({
+      return await withdrawBookingChange({
         db,
         res,
         jsonHeaders,
@@ -1674,6 +1687,8 @@ export default async function handler(req, res) {
             reason: currentAvailability.reason,
           };
         }
+        const currentMove = checkMoodBookingMove(currentBooking, snapshot, { isAdmin, nowMs: previewNow });
+        if (!currentMove.ok) return { ok: false, status: 409, error: currentMove.error };
         const currentDiff = diffBookingSnapshot(currentBooking, snapshot);
         if (!currentDiff.ok) return { ok: false, status: 409, error: currentDiff.error };
         if (!currentDiff.hasChanges) return { ok: false, status: 409, error: 'NO_CHANGES' };
@@ -1852,6 +1867,8 @@ export default async function handler(req, res) {
         };
       }
 
+      const move = checkMoodBookingMove(booking, snapshot, { isAdmin, nowMs: now });
+      if (!move.ok) return { ok: false, status: 409, error: move.error };
       const currentDiff = diffBookingSnapshot(booking, snapshot);
       if (!currentDiff.ok) return { ok: false, status: 409, error: currentDiff.error };
       if (!currentDiff.hasChanges) return { ok: false, status: 409, error: 'NO_CHANGES' };

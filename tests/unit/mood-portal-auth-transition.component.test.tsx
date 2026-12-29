@@ -46,6 +46,9 @@ vi.mock('@/components/mood/MoodQuoteBuilder', () => ({
 }));
 
 import MoodPortal from '../../src/pages/MoodPortal';
+// 나중에 받는 화면 조각을 미리 읽어 둔다. 시험이 받는 시간에 흔들리지 않게.
+import '../../src/components/mood/MoodBookingBlockManager';
+import '../../src/components/mood/MoodQuoteBuilder';
 
 const AVAILABILITY = { schemaVersion: 1, revision: 1, rules: [] };
 
@@ -99,7 +102,7 @@ describe('MoodPortal 계정 전환 관리자 상태 격리', () => {
 
     const view = render(<MoodPortal />);
     fireEvent.click(await screen.findByRole('button', { name: '견적' }));
-    fireEvent.change(screen.getByLabelText('견적 고객 일정'), { target: { value: '작성 중인 일정' } });
+    fireEvent.change(await screen.findByLabelText('견적 고객 일정'), { target: { value: '작성 중인 일정' } });
 
     currentUser = { uid: 'admin-uid', email: '2001leety@gmail.com' };
     view.rerender(<MoodPortal />);
@@ -158,7 +161,7 @@ describe('MoodPortal 계정 전환 관리자 상태 격리', () => {
 
     const view = render(<MoodPortal />);
     fireEvent.click(await screen.findByRole('button', { name: '견적' }));
-    fireEvent.change(screen.getByLabelText('견적 고객 일정'), { target: { value: '고객 A 비공개 일정' } });
+    fireEvent.change(await screen.findByLabelText('견적 고객 일정'), { target: { value: '고객 A 비공개 일정' } });
     expect(screen.getByDisplayValue('고객 A 비공개 일정')).toBeInTheDocument();
 
     currentUser = { uid: 'staff-uid', email: 'staff@mood.test' };
@@ -189,7 +192,7 @@ describe('MoodPortal 계정 전환 관리자 상태 격리', () => {
 
     const view = render(<MoodPortal />);
     fireEvent.click(await screen.findByRole('button', { name: '견적' }));
-    fireEvent.change(screen.getByLabelText('견적 고객 일정'), { target: { value: '실패 뒤에도 숨길 일정' } });
+    fireEvent.change(await screen.findByLabelText('견적 고객 일정'), { target: { value: '실패 뒤에도 숨길 일정' } });
 
     currentUser = { uid: 'failed-staff-uid', email: 'failed@mood.test' };
     view.rerender(<MoodPortal />);
@@ -215,7 +218,7 @@ describe('MoodPortal 계정 전환 관리자 상태 격리', () => {
 
     const view = render(<MoodPortal />);
     fireEvent.click(await screen.findByRole('button', { name: '견적' }));
-    fireEvent.change(screen.getByLabelText('견적 고객 일정'), { target: { value: '로그아웃 전 일정' } });
+    fireEvent.change(await screen.findByLabelText('견적 고객 일정'), { target: { value: '로그아웃 전 일정' } });
 
     currentUser = null;
     view.rerender(<MoodPortal />);
