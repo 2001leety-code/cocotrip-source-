@@ -408,6 +408,7 @@ function render(r){
     row(list,'상품',d.product,true);row(list,'항공편',d.flight,true);
     if(d.notes.length){dd=row(list,'메모',' ',true);dd.textContent='';d.notes.forEach(function(t){dd.appendChild(el('p','',t));});}
     dd=row(list,'받는 금액',won(r.payKrw));dd.appendChild(el('small','',r.payNote||'기름값·통행료 포함'));dd.parentNode.className='won';
+    if(r.balanceKRW){dd=row(list,'손님 잔금',won(r.balanceKRW));dd.appendChild(el('small','','손님이 만나는 날 낼 돈이에요. 받는 방법은 운영자가 알려 드려요.'));}
     if(d.tel){var a=el('a','call','손님께 전화하기');a.href='tel:'+d.tel;view.appendChild(a);}
     stops(r.stops);
     view.appendChild(el('p','fine',sender?'손님 이름과 연락처는 '+sender+'에서 따로 알려 드려요. 못 가게 되면 '+sender+'에 바로 연락해 주세요.':'못 가게 되면 운영자에게 바로 연락해 주세요. 손님 정보는 운행에만 쓰고 다른 곳에 옮기지 말아 주세요.'));

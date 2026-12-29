@@ -100,6 +100,7 @@ export default async function handler(req, res) {
 
     return json(req, res, 200, {
       kpi: aggregate.kpi,
+      ...(aggregate.onSiteKRW ? { onSiteKRW: aggregate.onSiteKRW } : {}),
       daily: aggregate.daily,
       byProduct: aggregate.byProduct,
       recent: aggregate.recent,

@@ -28,6 +28,7 @@ import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy, isCharterPlanPerkPeriod, isCharterPlanPerkProduct } from './_shared/charter-plan-perk-policy.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
+import { balanceRow } from './_shared/site-deposit.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
 import { WHATSAPP_DISPLAY, WHATSAPP_URL } from '../src/lib/contactInfo.js';
 
@@ -519,6 +520,7 @@ function confirmationFacts(booking, lang) {
     if (luggage) details.push([L.luggage, luggage]);
   }
   details.push(...concertVanGuestRows(booking, lang));
+  const balance = balanceRow(booking, lang);
   const date = oneLine(str(booking.tourDate)).trim();
   // 2026-12-19: 저장 코드(SEL_METRO 등)는 손님 언어 이름으로. 'CUSTOM' 만 저장된 옛 예약은 줄을 뺀다(호텔 로비로 안 채움).
   const rawPickup = oneLine(str(booking.pickupLocation)).trim();
@@ -545,6 +547,7 @@ function confirmationFacts(booking, lang) {
     guests: booking.paxCount ? L.guestCount(booking.paxCount) : '-',
     asked: !noRide && memoHasCustomerRequest(tourMemo),
     paid: `$${booking.amountUSD || '0'} USD`,
+    balance, // 보증금만 낸 예약: [이름, 만나는 날 낼 잔금]. 다 낸 예약은 null
     details,
   };
 }
@@ -590,7 +593,8 @@ ${label(L.dropoff)}<p style="margin:0;font-size:18px;line-height:24px;font-weigh
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td width="40%" valign="top" style="padding:0 8px 0 0;text-align:left;">${label(L.guests, 0)}<p style="margin:0;font-size:16px;line-height:24px;">${esc(f.guests)}</p></td>
 <td width="60%" valign="top" style="padding:0;text-align:left;">${label(L.paid, 0)}<p style="margin:0;font-size:16px;line-height:24px;">${esc(f.paid)}</p></td>
-</tr></table>
+</tr></table>${f.balance ? `
+${label(esc(f.balance[0]))}<p style="margin:0;font-size:16px;line-height:24px;font-weight:700;">${esc(f.balance[1])}</p>` : ''}
 ${label(L.bookingRef)}<p style="margin:0;font-size:16px;line-height:24px;font-weight:700;"><span style="font-family:${MAIL_FONT_MONO};letter-spacing:0.5px;">${esc(bookingRef)}</span></p>
 </td></tr>
 </table>
@@ -700,7 +704,7 @@ ${MANAGE_SLOT}${footer}
   const kv = (k, v) => `${k}:  ${oneLine(v)}\n`;
   const text = `${L.headline(f.name)}
 ${f.noRide ? '' : `${L.keep}\n`}
-${kv(L.bookingRef, bookingRef)}${kv(L.service, f.service)}${f.date ? kv(L.tourDate, f.date) : ''}${f.time ? kv(L.pickupTime, `${f.time}${L.koreaTime}`) : ''}${f.pickup ? kv(f.pickupLabel, f.pickup) : ''}${f.dropoff ? kv(L.dropoff, f.dropoff) : ''}${f.flight ? kv(L.flight, f.flight) : ''}${f.terminal ? kv(L.terminal, f.terminal) : ''}${kv(L.guests, f.guests)}${kv(L.paid, f.paid)}${f.details.map(([k, v]) => kv(k, v)).join('')}${viewUrl ? `\n${L.viewCta}: ${viewUrl}\n${L.viewNote}\n` : ''}
+${kv(L.bookingRef, bookingRef)}${kv(L.service, f.service)}${f.date ? kv(L.tourDate, f.date) : ''}${f.time ? kv(L.pickupTime, `${f.time}${L.koreaTime}`) : ''}${f.pickup ? kv(f.pickupLabel, f.pickup) : ''}${f.dropoff ? kv(L.dropoff, f.dropoff) : ''}${f.flight ? kv(L.flight, f.flight) : ''}${f.terminal ? kv(L.terminal, f.terminal) : ''}${kv(L.guests, f.guests)}${kv(L.paid, f.paid)}${f.balance ? kv(...f.balance) : ''}${f.details.map(([k, v]) => kv(k, v)).join('')}${viewUrl ? `\n${L.viewCta}: ${viewUrl}\n${L.viewNote}\n` : ''}
 ${L.contact}
 WhatsApp: ${WHATSAPP_DISPLAY}
 ${L.emailLabel}: ${SUPPORT_EMAIL}

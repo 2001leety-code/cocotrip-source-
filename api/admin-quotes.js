@@ -7,6 +7,7 @@
  *   POST { action: 'sent' | 'deposit' | 'cancel', id, rev }   링크의 돈을 확인해야 하는 견적의 deposit 에는 from: 'link' | 'other' 가 꼭 있다.
  *                                                             이미 링크로 받은 견적에 'other' 를 보내면 '두 번 받음'으로 적는다(rev 와 상관없이)
  *   POST { action: 'collect' | 'missed' | 'undo', id, rev, date, method }
+ *   POST { action: 'ride-got' | 'ride-undo', id, balanceKRW, method }   사이트에서 보증금만 낸 예약(site-deposit.js)의 잔금. id = 예약 번호
  *
  * 여기서는 메일을 보내지 않고 돈도 움직이지 않는다. 운영자가 보고 누른 것을 적기만 한다.
  * 'deposit' 은 예약 캘린더에 날마다 예약을 하나씩 같은 트랜잭션에서 만든다. 두 번 눌러도 한 번만 만들어진다.
@@ -14,7 +15,10 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
-import { kstDatePlusDays } from './_shared/calendar-date.js';
+import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
+import { isClosedBooking } from './_shared/admin-cancelled.js';
+import { bookingGuestName } from './_shared/booking-contact.js';
+import { customerServiceLabel } from './_shared/customer-labels.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { isPaying, NEEDS_LOOK, newPayKey, QUOTE_PAY_FLAG, quotePayUrl } from './_shared/quote-pay.js';
 import { PAYPAL_MONEY_FLAG } from './_shared/paypal-money.js';
@@ -28,6 +32,9 @@ const METHODS = 'GET, POST, OPTIONS';
 const STEPS = new Set(['sent', 'deposit', 'cancel', 'collect', 'missed', 'undo']);
 const OPEN = ['draft', 'sent', 'paid'];
 const ENDED_LIMIT = 200;
+/** 스위치가 꺼져 있어도 되는 일: 이미 보증금을 낸 예약의 현장 잔금 적기 */
+const COLLECTING = ['paid', 'done'];
+const COLLECT_ACTIONS = new Set(['collect', 'missed', 'undo', 'ride-got', 'ride-undo']);
 
 function send(req, res, status, body) {
   res.writeHead(status, { ...buildAdminJsonCors(req, { methods: METHODS, headers: 'Authorization, Content-Type' }), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -124,6 +131,41 @@ async function step(db, { action, id, rev, date, method, from }, by, nowMs, serv
   });
 }
 
+/** 사이트에서 보증금만 낸 예약의 잔금. 견적에서 온 예약은 견적에서 적는다. 취소된 예약은 받을 돈이 없다. */
+function rideOf(id, data) {
+  const balanceKRW = Number(data.balanceDueKRW);
+  const got = Number(data.balancePaidKRW) >= balanceKRW;
+  if (data.quoteId || !Number.isSafeInteger(balanceKRW) || balanceKRW <= 0 || !isCalendarDate(data.tourDate) || (isClosedBooking(data) && !got)) return null;
+  return {
+    id, guestName: bookingGuestName(data) || '손님', date: data.tourDate, product: customerServiceLabel(data, 'ko'), pax: Number(data.paxCount) || 0,
+    totalKRW: Number(data.totalKRW) || balanceKRW + (Number(data.amountKRW) || 0), balanceKRW, state: got ? 'got' : 'due',
+    method: got ? data.balancePaidMethod || null : null, atMs: got ? data.balancePaidAtMs || null : null,
+  };
+}
+
+/** 아직 받을 현장 잔금이 있는가. 스위치가 꺼졌을 때 메뉴를 남길지 정한다. */
+async function hasBalance(db, quotes) {
+  const [open, sold] = await Promise.all([quotes.where('status', '==', 'paid').limit(1).get(), db.collection('bookings').where('balanceDueKRW', '>=', 1).limit(500).get()]);
+  return open.docs.length > 0 || sold.docs.some((doc) => { const ride = rideOf(doc.id, doc.data()); return ride && ride.state === 'due'; });
+}
+
+async function rideStep(db, { action, id, balanceKRW, method }, by, nowMs) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return { status: 400, body: { ok: false, code: 'ID', error: '예약 번호가 이상해요. 화면을 새로 열어 주세요.' } };
+  if (action === 'ride-got' && method !== 'card' && method !== 'cash') return { status: 400, body: { ok: false, code: 'METHOD', error: '카드인지 현금인지 골라 주세요.' } };
+  const ref = db.collection('bookings').doc(id);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const before = snap.exists ? rideOf(id, snap.data()) : null;
+    if (!before) return { status: 404, body: { ok: false, code: 'NOT_FOUND', error: '받을 잔금이 있는 예약이 아니에요. 새로 읽어 주세요.' } };
+    if (before.balanceKRW !== balanceKRW) return { status: 409, body: { ok: false, code: 'CHANGED', error: '그사이 잔금이 바뀌었어요. 새로 읽고 다시 봐 주세요.' } };
+    const want = action === 'ride-got' ? 'got' : 'due';
+    if (before.state === want) return { status: 200, body: { ok: true, ride: before, already: true } };
+    const patch = { ...bookingBalance({ state: want, balanceKRW, method, atMs: nowMs }), balanceBy: by };
+    tx.update(ref, patch);
+    return { status: 200, body: { ok: true, ride: rideOf(id, { ...snap.data(), ...patch }) } };
+  });
+}
+
 async function defaultLoadDb() {
   const { initAdminDb } = await import('./_shared/firebase-admin.js');
   return initAdminDb('admin-quotes');
@@ -147,16 +189,28 @@ export function createAdminQuotesHandler({ authenticate = verifyAdminToken, load
       const enabled = await getFailClosedRuntimeFlag(db, DEPOSIT_QUOTE_FLAG);
       const payOn = enabled && await getFailClosedRuntimeFlag(db, QUOTE_PAY_FLAG) ? quotePayEnv() : null;
       if (req.method === 'GET') {
-        if (req.query?.only === 'flag') return send(req, res, 200, { ok: true, enabled, money: await getFailClosedRuntimeFlag(db, PAYPAL_MONEY_FLAG) });
-        if (!enabled) return send(req, res, 200, { ok: true, enabled });
-        // 할 일이 남은 견적은 오래돼도 모두, 끝난 견적은 새것부터 200건까지.
+        const money = await getFailClosedRuntimeFlag(db, PAYPAL_MONEY_FLAG);
+        // 스위치를 꺼도 이미 보증금을 낸 손님의 잔금은 받아야 한다. 그때는 받을 것과 받은 것만 보이고, 새 견적은 못 만든다.
         const all = db.collection(DEPOSIT_QUOTES);
-        const [open, recent] = await Promise.all([all.where('status', 'in', OPEN).get(), all.orderBy('updatedAtMs', 'desc').limit(ENDED_LIMIT).get()]);
-        const docs = [...new Map([...recent.docs, ...open.docs].map((doc) => [doc.id, doc])).values()];
-        return send(req, res, 200, { ok: true, enabled, quotes: docs.map((doc) => shown(doc.id, doc.data(), payOn)) });
+        if (req.query?.only === 'flag') return send(req, res, 200, { ok: true, enabled, collect: enabled || await hasBalance(db, all), money });
+        // 할 일이 남은 견적은 오래돼도 모두, 끝난 견적은 새것부터 200건까지.
+        const [open, recent, sold] = await Promise.all([
+          all.where('status', 'in', enabled ? OPEN : ['paid']).get(),
+          all.orderBy('updatedAtMs', 'desc').limit(ENDED_LIMIT).get(),
+          db.collection('bookings').where('balanceDueKRW', '>=', 1).limit(500).get(),
+        ]);
+        const docs = [...new Map([...recent.docs, ...open.docs].map((doc) => [doc.id, doc])).values()].filter((doc) => enabled || COLLECTING.includes(doc.data().status));
+        const rides = sold.docs.map((doc) => rideOf(doc.id, doc.data())).filter(Boolean);
+        const quotes = docs.map((doc) => shown(doc.id, doc.data(), payOn));
+        const collect = enabled || rides.some((ride) => ride.state === 'due') || quotes.some((quote) => quote.status === 'paid');
+        return send(req, res, 200, collect ? { ok: true, enabled, collect, quotes, rides } : { ok: true, enabled, collect });
       }
-      if (!enabled) return fail(req, res, 403, 'QUOTE_DISABLED', '견적 기능이 꺼져 있어요.');
       const body = bodyOf(req);
+      if (!enabled && !COLLECT_ACTIONS.has(body.action)) return fail(req, res, 403, 'QUOTE_DISABLED', '견적 기능이 꺼져 있어요.');
+      if (body.action === 'ride-got' || body.action === 'ride-undo') {
+        const saved = await rideStep(db, body, auth.email || auth.uid || 'admin', now());
+        return send(req, res, saved.status, saved.body);
+      }
       if (!isQuoteId(body.id)) return fail(req, res, 400, 'ID', '견적 번호가 이상해요. 화면을 새로 열어 주세요.');
       const by = auth.email || auth.uid || 'admin';
       let done;

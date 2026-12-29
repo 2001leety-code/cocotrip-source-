@@ -14,6 +14,8 @@ export interface DepositQuote {
   refunding?: boolean;
   refundedUsdCents?: number;
 }
+/** 사이트에서 보증금만 내고 산 예약 하나의 잔금. */
+export interface RideBalance { id: string; guestName: string; date: string; product: string; pax: number; totalKRW: number; balanceKRW: number; state: 'due' | 'got'; method: 'card' | 'cash' | null; atMs: number | null }
 /** 문의 화면에서 견적 만들기로 넘어올 때 함께 가져오는 것. 주소창에 남지 않게 화면 상태로만 넘긴다. */
 export interface QuoteSeed { guestName?: string; guestEmail?: string; date?: string; pax?: number }
 

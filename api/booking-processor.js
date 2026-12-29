@@ -550,6 +550,10 @@ const originalHandler = async (event) => {
     vehicleType: vehicleType || '',
     amountUSD: amountUSDSafe.toFixed(2),
     amountKRW,
+    // 보증금 예약이면 만나는 날 받을 잔금 — 메일과 바우처가 한 줄로 알린다. 예약 문서에서만 읽는다.
+    status: (storedBooking && storedBooking.status) || '',
+    balanceDueKRW: (storedBooking && storedBooking.balanceDueKRW) || 0,
+    balancePaidKRW: (storedBooking && storedBooking.balancePaidKRW) || 0,
     exchangeRate,
     couponApplied: couponApplied || '없음',
     memo: enhancedMemo,

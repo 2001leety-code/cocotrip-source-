@@ -105,7 +105,7 @@ function server({ on = true, admin = true, seed = {} as Any } = {}) {
 describe('견적 저장', () => {
   it('꺼져 있으면 읽지도 쓰지도 않고, 관리자가 아니면 막는다', async () => {
     const off = server({ on: false });
-    expect((await off.call()).body).toEqual({ ok: true, enabled: false });
+    expect((await off.call()).body).toEqual({ ok: true, enabled: false, collect: false });
     expect(await off.call({ action: 'create', id: ID, quote: input })).toMatchObject({ status: 403, body: { code: 'QUOTE_DISABLED' } });
     expect(await off.doc(`deposit_quotes/${ID}`)).toBeNull();
     expect((await server({ admin: false }).call()).status).toBe(403);

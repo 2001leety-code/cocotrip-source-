@@ -14,6 +14,7 @@
 import { isPreviewSuppressed, sheetsSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
 import { sheetDateYmd } from './_shared/privacy-retention.js';
+import { depositNoteKo } from './_shared/site-deposit.js';
 
 const SHEETS_BASE_URL = 'https://sheets.googleapis.com/v4/spreadsheets';
 const SHEET_NAME = '시트1';
@@ -227,7 +228,7 @@ export async function appendBooking(booking) {
     '대기',                                 // O: 상태
     '',                                     // P: 드라이버 (미배정)
     '미발송',                               // Q: 바우처발송
-    [...concertVanDriverLines(booking), booking.memo].filter(Boolean).join(' | '), // R: 메모 (공연 전용 밴 = 공연·공연장·시작 시각)
+    [depositNoteKo(booking), ...concertVanDriverLines(booking), booking.memo].filter(Boolean).join(' | '), // R: 메모 (공연 전용 밴 = 공연·공연장·시작 시각)
   ];
 
   const accessToken = await getAccessToken();
@@ -322,7 +323,7 @@ export async function updateBookingStatus(transactionId, status) {
 // ── 투어날짜(F열) 읽기 ─────────────────────────────────────────────────
 /** 날짜 하나만 적힌 칸의 날짜. "12-01 ~ 12-03" 처럼 덧붙인 글이나 시각이 있으면 null. */
 const DATE_ONLY = /^\d{4}\s*[-./]\s*\d{1,2}\s*[-./]\s*\d{1,2}\.?$/;
-const tourDateCell = (value) => (Number.isInteger(value) || DATE_ONLY.test(String(value ?? '').trim()) ? sheetDateYmd(value) : null);
+const tourDateCell = (value) => (Number.isInteger(value) || DATE_ONLY.test(String(value == null ? '' : value).trim()) ? sheetDateYmd(value) : null);
 
 /**
  * 예약번호(N열)가 같은 줄의 투어날짜와 메모. F~R열만 읽는다(이름·메일·전화 칸은 빼고). 읽기만 한다.

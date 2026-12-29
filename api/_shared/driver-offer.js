@@ -41,6 +41,7 @@ import { stopCards, tourStops } from './stop-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
 import { agreedTo, DISPATCH_APP_FLAG, DISPATCH_MEMBERS, sessionLeftMs } from './dispatch-member-keys.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
+import { balanceLeftKRW } from './site-deposit.js';
 import { mapQuery, rideReminder, stepsOpen, takeStep } from './ride-day.js';
 
 export const DRIVER_OFFERS = 'driver_offers';
@@ -352,7 +353,7 @@ function describe({ offer, offerId, booking, deviceHash, nowMs, full, known }) {
     if (known ? !offer.viaApp : !deviceHash || deviceHash !== offer.deviceHash) return { state: 'other_device' };
     if (!full) return { state: 'accepted', driverName };
     const details = offerDetails(booking, offer.shown);
-    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking), details, stops: offerStops(booking), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offerId), closesInMs: deleteDueMs(booking) - nowMs, ...(known ? { day: { open: stepsOpen(offerSummary(booking), nowMs), steps: stepsOf(offer, booking), map: { pickup: mapQuery(details.pickup), dropoff: mapQuery(details.dropoff) } } } : {}) };
+    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking), details, stops: offerStops(booking), ...(balanceLeftKRW(booking) ? { balanceKRW: balanceLeftKRW(booking) } : {}), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offerId), closesInMs: deleteDueMs(booking) - nowMs, ...(known ? { day: { open: stepsOpen(offerSummary(booking), nowMs), steps: stepsOf(offer, booking), map: { pickup: mapQuery(details.pickup), dropoff: mapQuery(details.dropoff) } } } : {}) };
   }
   if (offer.status === 'rejected' || offer.status === 'locked') return { state: offer.status };
   if (gate !== 'open') return { state: gate };

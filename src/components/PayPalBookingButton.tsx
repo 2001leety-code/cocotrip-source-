@@ -20,6 +20,10 @@ import { EXTRA_CHARGES } from '@/data/charterPricing';
 import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { sharedTourRejectText } from '@/lib/sharedTour';
 import { OVER_CAPACITY_CODE, overCapacityText } from '@/lib/passengerCap.js';
+import { useSiteDeposit } from '@/hooks/useSiteDeposit';
+import { DepositSplit } from '@/components/DepositSplit';
+import { depositMoney } from '@/lib/depositMoney';
+import { depositWords } from '../../api/_shared/site-deposit.js';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
@@ -647,6 +651,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const checkoutAmountUSD = typeof expectedUSDForCheckout === 'number' && expectedUSDForCheckout > 0
     ? expectedUSDForCheckout
     : charterUsdFromKrw(effectiveKRW);
+  // 2026-12-29 보증금만 받기(기본 꺼짐): 화면에 보인 보증금을 함께 보내고, 서버가 다시 세어 다르면 주문을 만들지 않는다.
+  //   전체 금액의 달러를 모르는 화면(expectedUSD 없음)은 서버가 견줄 것이 없어 전액으로 둔다.
+  const deposit = useSiteDeposit(productType, effectiveKRW, !!concertVan || typeof expectedUSDForCheckout !== 'number');
+  const depositUSD = deposit ? deposit.depositUSD : undefined;
 
   // 2026-12-09 C-2: every screen value the create or capture request carries. The PayPal buttons are rendered once
   //   per order, so an order made for other values must not stay payable while the screen shows new ones.
@@ -658,7 +666,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       pickupTime, durationDays, originKey, destKey, tripType, vehicle,
       routeCoords, stopCount, options, slotFields, promoApplied, promoCode, effectiveKRW, couponDocId, couponUserId,
       customAmountKRW, termsAgreed === true, estimateConsent, disabled,
-      pickupLocation, dropoffLocation, vehicleType, memo, itineraryData, airport, marketingConsent === true, concertVan,
+      pickupLocation, dropoffLocation, vehicleType, memo, itineraryData, airport, marketingConsent === true, concertVan, depositUSD,
     ]);
   } catch { /* ponytail: unserialisable input → key stays '' and the open order is kept (pre-fix behaviour) */ }
 
@@ -1072,6 +1080,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           userEmail,
           // 표시가==청구가 대조용 (서버가 불일치 시 409).
           ...(typeof expectedUSDForCheckout === 'number' ? { expectedUSD: expectedUSDForCheckout } : {}),
+          ...(depositUSD ? { expectedDepositUSD: depositUSD } : {}),
           // PR-R (2026-05-08): 마감 검증용 — pickupTime + durationDays
           ...(pickupTime ? { pickupTime } : {}),
           // 2026-12-23: 손님이 실제로 고른 시각(메일·바우처와 같은 읽기) — 서버가 주문에 남겨 환불 기한이 이 시각을 따른다.
@@ -1655,6 +1664,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
 
       <CharterPlanPerkOffer productType={productType} language={lang} />
 
+      {deposit && <DepositSplit deposit={deposit} lang={lang} />}
+
       {/* PayPal 버튼 패널 */}
       {showPaypal ? (
         <div className="rounded-xl overflow-hidden border border-white/10 p-3 bg-white/[0.03]">
@@ -1694,7 +1705,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           ) : (
             <div className="flex flex-col items-center gap-0.5">
               <span className="text-sm font-semibold">{p.paypalBookBtn}</span>
-              <div className="flex items-center gap-2">
+              {deposit ? <span className="text-[15px] font-bold">{depositWords(lang).deposit} {depositMoney(deposit)}</span> : <div className="flex items-center gap-2">
                 {promoApplied ? (
                   <>
                     {/* \uC0AC\uC6A9\uC790 \uC5B8\uC5B4 \uAE30\uBC18 \uD45C\uC2DC. ko/en \uC740 \u20A9, ja\u2192\u00A5JPY, zh\u2192\u00A5CNY. \uC2E4 \uACB0\uC81C\uB294 PayPal USD. */}
@@ -1725,8 +1736,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
                     ? `\u20A9${effectiveKRW.toLocaleString('ko-KR')} KRW`
                     : estimatedUSD}
                 </span>
-              </div>
-              {rateInfo && (
+              </div>}
+              {rateInfo && !deposit && (
                 <span className="text-[11px] text-white/50 mt-0.5">
                   {/* \uC774\uC288 38 fix: JSX text \uC548 \u20A9 \u2192 JS string literal\uB85C escape \uD480\uAE30 */}
                   {p.paypalRateLabel} 1 USD = {'\u20A9'}{rateInfo.currentRate.toLocaleString('ko-KR')}

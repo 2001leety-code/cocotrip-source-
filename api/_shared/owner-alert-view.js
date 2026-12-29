@@ -11,6 +11,7 @@ import { discordSafeText } from './discord-safe-text.js';
 import { dispatchArea } from './dispatch-area.js';
 import { customerServiceLabel } from './customer-labels.js';
 import { bookingPickupTime } from './pickup-time.js';
+import { depositNoteKo } from './site-deposit.js';
 import { openOwnerRef, openOwnerText, sealOwnerRef, sealOwnerText } from './owner-alert-ref.js';
 import { ADMIN_SCREENS, PAYMENT_ALERT_TITLES, usdText, krwText } from './payment-alert-text.js';
 
@@ -153,7 +154,7 @@ export function bookingView(id, b, now, pending = false) {
   const waits = pending && str(b.status).toUpperCase() !== 'CONFIRMED';
   const usd = usdText(b.amountUSD || b.priceUSD);
   return make(join(waits ? '새 예약, 입금 확인 필요' : '새 예약', product(b)),
-    lines(tripLine(b, now), b.parentOrderID ? '장바구니로 함께 산 예약이 더 있을 수 있어요.' : usd || krwText(b.amountKRW || b.priceKRW)) || '눌러서 예약을 확인해 주세요.', bookingPath(str(b.bookingRef) || id));
+    lines(tripLine(b, now), b.parentOrderID ? '장바구니로 함께 산 예약이 더 있을 수 있어요.' : join(usd || krwText(b.amountKRW || b.priceKRW), depositNoteKo(b))) || '눌러서 예약을 확인해 주세요.', bookingPath(str(b.bookingRef) || id));
 }
 export function moodView(id, b, now) {
   const time = /^\d{2}:\d{2}$/.test(str(b.startTime)) ? b.startTime : '';
@@ -294,7 +295,7 @@ export function depositView(id, q, now) {
 
 // ── 읽기 ──
 const BOOKING_FIELDS = ['status', 'product', 'productType', 'memo', 'tourDate', 'dateStart', 'bookingDate', 'startTime', 'pickupTime', 'airport', 'paxCount', 'passengers',
-  'pickupLocation', 'dropoffLocation', 'amountUSD', 'amountKRW', 'priceUSD', 'priceKRW', 'bookingRef', 'parentOrderID'];
+  'pickupLocation', 'dropoffLocation', 'amountUSD', 'amountKRW', 'priceUSD', 'priceKRW', 'balanceDueKRW', 'balancePaidKRW', 'bookingRef', 'parentOrderID'];
 /** 알림 글을 만들 때만 읽는 칸. 손님 글(details·issue·text·subject)은 이름표를 고르는 데만 쓰고 어디에도 남기지 않는다. */
 export const OWNER_VIEW_FIELDS = Object.freeze({
   pending_bookings: BOOKING_FIELDS,

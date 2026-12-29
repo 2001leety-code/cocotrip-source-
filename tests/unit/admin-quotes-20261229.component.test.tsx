@@ -276,6 +276,19 @@ describe('견적과 보증금 화면', () => {
     expect(screen.getByRole('button', { name: '견적 만들기' })).toHaveProperty('disabled', true);
   });
 
+  it('스위치를 꺼도 받을 잔금이 남았으면 잔금만 보이고, 새 견적은 못 만든다', async () => {
+    const ride = { id: 'ORDER1', guestName: 'Jordan Test', date: day(0), product: '서울 투어', pax: 4, totalKRW: 350_000, balanceKRW: 280_000, state: 'due', method: null, atMs: null };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, enabled: false, collect: true, quotes: [], rides: [ride] }) })));
+    show({ quote: { guestName: 'Mina Test' } });
+    await screen.findByRole('button', { name: /Jordan Test/ });
+    expect(screen.getByText('새 견적은 꺼 두었어요. 남은 잔금만 적을 수 있어요.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '견적 만들기' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    render(<MemoryRouter><MakeQuoteLink seed={{}} /></MemoryRouter>);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('link', { name: '이 손님 견적 만들기' })).toBeNull();
+  });
+
   it('보증금 알림에서 오면 그 견적이 바로 열려 이름과 남은 잔금이 보인다', async () => {
     const days = [{ date: day(3), place: '', balanceKRW: 280_000, state: 'due', method: null, atMs: null }, { date: day(5), place: '', balanceKRW: 280_000, state: 'due', method: null, atMs: null }];
     const quote = (id: string, guestName: string) => ({ id, guestName, guestEmail: '', language: 'en', pax: 4, totalKRW: 700_000, depositKRW: 140_000, depositUsdCents: 10_370, krwPerUsd: 1350, status: 'paid', rev: 3, createdAtMs: 1, updatedAtMs: 1, sentAtMs: 1, depositAtMs: 1, stopWait: false, payLink: null, pay: 'link', refundedUsdCents: 0, days });

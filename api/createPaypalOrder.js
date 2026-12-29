@@ -32,7 +32,8 @@ import { isOldEstimateOrder, isOldTourCardOrder } from './_shared/day-tour-cards
 import { resolveTransferCheckoutKrw, transferListBaseKrw } from './_shared/charter-transfer-price.js';
 import { fetchTmapCarRouteKm, extractRouteCoords } from './_tmap_car_route.js';
 import { applyTotalDiscountCap, TOTAL_DISCOUNT_CAP_PCT } from './_shared/total-discount-cap.js';
-import { getRuntimeFlags } from './_shared/runtime-flags.js';
+import { getFailClosedRuntimeFlag, getRuntimeFlags } from './_shared/runtime-flags.js';
+import { siteDepositOf, siteDepositOn } from './_shared/site-deposit.js';
 import { fixedUsdPriceFor } from './_shared/usd-rate-policy.js';
 import { checkConcertVanOrder, isConcertVanProduct } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
@@ -713,7 +714,7 @@ export default async function handler(req, res) {
     // base above so slot modifiers and eligible discounts affect its final whole-dollar amount.
     const fixedUsd = isAiPlanner ? fixedUsdPriceFor(productType) : null;
     const _usdRaw = fixedUsd != null ? fixedUsd : krwAmount / usdToKrw;
-    const usdAmount = fixedUsd != null
+    let usdAmount = fixedUsd != null
       ? fixedUsd.toFixed(2)
       : (roundUsdWhole ? Math.round(_usdRaw) : _usdRaw).toFixed(2);
 
@@ -742,10 +743,25 @@ export default async function handler(req, res) {
       }
     }
 
+    // 2026-12-29 보증금만 받기(site-deposit.js, 기본 꺼짐). 화면이 보증금을 보여 줬을 때만 보증금을 청구한다 —
+    //   스위치를 켜기 전에 열어 둔 화면은 전액을 보고 있으므로 전액 그대로. 보증금 화면인데 꺼졌거나 셈이 다르면 주문을 만들지 않는다.
+    let deposit = null;
+    if (body.expectedDepositUSD != null) {
+      deposit = await siteDepositOn(initAdminDb('createPaypalOrder-deposit'), getFailClosedRuntimeFlag)
+        ? siteDepositOf(productType, krwAmount, usdToKrw) : null;
+      if (!deposit || expectedUSD == null || Number(body.expectedDepositUSD) !== deposit.depositUSD) {
+        console.warn('[createPaypalOrder] deposit mismatch:', { productType, clientUsd: body.expectedDepositUSD, serverUsd: deposit && deposit.depositUSD });
+        res.writeHead(409, JSON_CORS);
+        return res.end(JSON.stringify(_err('The price has changed since you opened this page. You have not been charged. Please reload the page and check it again.', 'AMOUNT_MISMATCH')));
+      }
+    }
+    // 여기부터 usdAmount / krwAmount 는 이번에 청구하는 돈이다(보증금이면 보증금).
+    if (deposit) { usdAmount = deposit.depositUSD.toFixed(2); krwAmount = deposit.depositKRW; }
+
     // 공연 전용 밴은 손님이 PayPal 에서 보는 글에도 손님용 상품 이름을 쓴다(PayPal 한도 127자).
     const description = van
       ? Array.from(`CocoTrip | ${customerServiceLabel({ product: productType }, language)} | ${dateStart} | ${passengers} pax | ${van.artist}`).slice(0, 127).join('')
-      : `CocoTrip | ${productType} | ${dateStart}~${dateEnd} | ${passengers}명`;
+      : `CocoTrip | ${productType} | ${dateStart}~${dateEnd} | ${passengers}명${deposit ? ' | Deposit' : ''}`;
     const { accessToken, baseUrl } = await getPaypalAccessToken(isSandbox);
     const orderRes = await fetch(`${baseUrl}/v2/checkout/orders`, {
       method: 'POST',
@@ -778,6 +794,8 @@ export default async function handler(req, res) {
         //   capturePaypalOrder 가 예약 vehicleType 을 이 값으로 정한다(화면이 보낸 차종을 그대로 믿지 않음).
         vehicle: bodyVehicle || null,
         expectedUSD: usdAmount,
+        // 보증금 주문이면 전체 금액과 잔금. expectedKRW / expectedUSD 는 언제나 이번에 청구하는 돈이다.
+        ...(deposit ? { siteDeposit: { totalKRW: deposit.totalKRW, depositKRW: deposit.depositKRW, balanceKRW: deposit.balanceKRW } } : {}),
         // PayPal order 는 위에서 항상 USD 로 생성된다(purchase_units amount.currency_code: 'USD').
         // 명시 저장 → gate 가 legacy 기본값 추정에 의존하지 않게 한다.
         expectedCurrency: 'USD',

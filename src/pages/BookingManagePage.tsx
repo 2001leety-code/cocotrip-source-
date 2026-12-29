@@ -18,6 +18,7 @@ import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
 import { BookingDateChangeModal, type DateChangeResult } from '@/components/BookingDateChangeModal';
 import { bookingPlace, bookingService } from '@/lib/bookingTravelLabel';
 import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
+import { depositWords } from '../../api/_shared/site-deposit.js';
 import { atDeadline, useDeadlineClock, useRefreshOnReturn, withDeadline } from '@/lib/bookingDeadline';
 import {
   AlertDialog,
@@ -49,6 +50,8 @@ type ManagedBooking = {
   pickupLocation: string;
   vehicleType: string;
   amountUSD: string;
+  balanceKRW?: number;
+  balancePaidKRW?: number;
   currency: string;
   status: string;
   canRefund: boolean;
@@ -224,6 +227,8 @@ export default function BookingManagePage() {
       : [copy.bmPickup, bookingPlace(booking.pickupLocation, language)],
     [copy.bmVehicle, booking.vehicleType],
     [copy.bmAmount, booking.amountUSD ? `${booking.currency} ${booking.amountUSD}` : ''],
+    [depositWords(language).paid, booking.balancePaidKRW ? `\u20A9${booking.balancePaidKRW.toLocaleString('en-US')}` : ''],
+    [depositWords(language).balance, booking.balanceKRW ? depositWords(language).left(`\u20A9${booking.balanceKRW.toLocaleString('en-US')}`) : ''],
     [copy.bmStatus, statusLabel(booking.status)],
     [copy.bmEmail, booking.maskedEmail],
   ].filter(([, v]) => Boolean(v)) as [string, string][] : [];
