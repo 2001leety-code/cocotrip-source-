@@ -242,6 +242,18 @@ describe('견적과 보증금 화면', () => {
     expect(screen.queryByRole('link', { name: '이 손님 견적 만들기' })).toBeNull();
   });
 
+  it('보증금 알림에서 오면 그 견적이 바로 열려 이름과 남은 잔금이 보인다', async () => {
+    const days = [{ date: day(3), place: '', balanceKRW: 280_000, state: 'due', method: null, atMs: null }, { date: day(5), place: '', balanceKRW: 280_000, state: 'due', method: null, atMs: null }];
+    const quote = (id: string, guestName: string) => ({ id, guestName, guestEmail: '', language: 'en', pax: 4, totalKRW: 700_000, depositKRW: 140_000, depositUsdCents: 10_370, krwPerUsd: 1350, status: 'paid', rev: 3, createdAtMs: 1, updatedAtMs: 1, sentAtMs: 1, depositAtMs: 1, stopWait: false, payLink: null, pay: 'link', refundedUsdCents: 0, days });
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, enabled: true, quotes: [quote('q1', 'Mina Test'), quote('q2', 'Jordan Test')] }) })));
+    render(<MemoryRouter initialEntries={['/admin/quotes?focus=q2']}><AdminQuotes /></MemoryRouter>);
+    const sheet = await screen.findByRole('dialog');
+    expect(sheet.textContent).toContain('Jordan Test');
+    expect(within(sheet).getAllByText('280,000원').length).toBeGreaterThan(1);
+    press('닫기');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('메일의 보낸 사람에서 이름과 주소를 나눈다', () => {
     expect(seedFromSender('"Mina Test" <mina@example.test>')).toEqual({ guestName: 'Mina Test', guestEmail: 'mina@example.test' });
     expect(seedFromSender('mina@example.test')).toEqual({ guestEmail: 'mina@example.test' });
