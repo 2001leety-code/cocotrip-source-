@@ -22,11 +22,11 @@ import { productDisplayLabel } from '../../api/_shared/pricing.js';
 
 const spec = JSON.parse(readFileSync('api/_pricing_spec.json', 'utf8'));
 const FINAL: Record<string, number> = {
-  'danyang-day': 480_000, 'yongpyong-day': 520_000, 'sokcho-day': 560_000, 'high1-day': 610_000, 'gangneung-day': 630_000, 'gyeongju-day': 630_000,
+  'danyang-day': 484_000, 'yongpyong-day': 520_000, 'sokcho-day': 560_000, 'high1-day': 610_000, 'gangneung-day': 630_000, 'gyeongju-day': 633_000,
 };
 const SAME: Record<string, number> = {
-  'seoul-city': 350_000, 'seoul-suburb': 343_200, dmz: 343_200, 'chuncheon-day': 436_800, 'vivaldi-day': 416_000,
-  'jeonju-day': 600_000, 'gyeongju-jeonju': 600_000, 'busan-day': 450_000,
+  'seoul-city': 350_000, 'seoul-suburb': 403_000, dmz: 403_000, 'chuncheon-day': 436_800, 'vivaldi-day': 416_000,
+  'jeonju-day': 600_000, 'gyeongju-jeonju': 600_000, 'busan-day': 457_000,
 };
 const VEHICLES = ['staria', 'staria_9', 'sprinter'] as const;
 const CAPTAIN: Record<string, number> = { staria: 33_000, staria_9: 0, sprinter: 0 };
@@ -39,7 +39,7 @@ const from = (key: string) => DAY_TOUR_ORIGINS[key][0] as WizardState['origin'];
 const server = (body: Record<string, unknown>) => resolveLineItemKrw(spec, { passengers: 2, durationDays: 1, options: {}, pickupTime: '09:00', ...body }, { tourHourlyEnabled: true });
 
 describe('운영자가 정한 값', () => {
-  it('여섯 곳은 새 값, 나머지는 그대로, 두 가격표가 같다', () => {
+  it('운영자가 정한 값 그대로이고(2026-12-24, 2026-12-29), 두 가격표가 같다', () => {
     const prices = Object.fromEntries(Object.entries(DAILY_TOUR_PRICES).map(([key, tour]) => [key, tour.priceKRW]));
     expect(prices).toEqual({ ...FINAL, ...SAME });
     for (const [key, tour] of Object.entries<any>(spec.daily_tour_prices)) if (key !== 'comment') expect(tour.priceUSD, key).toBe(Math.round(tour.priceKRW / 1350));
@@ -203,11 +203,11 @@ describe('일정 화면: 값이 하나가 아니면 값을 보이지 않고 예�
       [{ city: 'Busan', stops: [{ name: '이름 모를 곳' }] }, busan, none],
       [{ city: 'Busan' }, busan, none],
       [{ stops: [{ name: '해운대' }] }, {}, none], // 도시도 주 지역도 모른다
-      [{ city: 'Busan', stops: [{ name: '해운대' }] }, busan, [450_000, 'busan-day', 'BUS_METRO']],
-      [{ city: 'Busan', stops: [{ name: '해운대' }] }, seoul, [450_000, 'busan-day', 'BUS_METRO']], // 서울·부산을 함께 가는 일정의 부산 날
+      [{ city: 'Busan', stops: [{ name: '해운대' }] }, busan, [457_000, 'busan-day', 'BUS_METRO']],
+      [{ city: 'Busan', stops: [{ name: '해운대' }] }, seoul, [457_000, 'busan-day', 'BUS_METRO']], // 서울·부산을 함께 가는 일정의 부산 날
       [{ city: 'Seoul', stops: [{ name: 'N서울타워' }] }, busan, [350_000, 'seoul-city', 'SEL_METRO']],
-      [{ city: 'Seoul', stops: [{ name: '임진각' }] }, seoul, [343_200, 'dmz', 'SEL_METRO']], // 보인 값과 같은 카드가 열린다
-      [{ stops: [{ name: '남이섬' }] }, seoul, [343_200, 'seoul-suburb', 'SEL_METRO']],
+      [{ city: 'Seoul', stops: [{ name: '임진각' }] }, seoul, [403_000, 'dmz', 'SEL_METRO']], // 보인 값과 같은 카드가 열린다
+      [{ stops: [{ name: '남이섬' }] }, seoul, [403_000, 'seoul-suburb', 'SEL_METRO']],
     ];
     for (const [day, input, want] of cases) for (const on of [true, false]) expect(link(day, input, on), JSON.stringify([day, input, on])).toEqual(want);
     expect([{ regions: ['Busan', 'Gyeongju'] }, { area: '부산' }, { destination: 'Seoul', area: 'Busan' }, {}, null].map((input) => planPrimaryRegion(input as never))).toEqual(['Busan', '부산', 'Seoul', '', '']);

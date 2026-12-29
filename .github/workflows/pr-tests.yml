@@ -24,14 +24,62 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  unit:
+  # 2026-12-29: 시험이 1,459개 파일로 늘어 느린 컴퓨터에서 15분 제한에 세 번 걸렸다(#1798).
+  #   시험을 빼거나 제한을 늘리지 않고, 세 묶음으로 나눠 함께 돌린 뒤 `unit` 이 모아서 판정한다.
+  #   필수 검사 이름은 그대로 `unit` 하나다. 묶음 하나라도 실패하거나 멈추면 `unit` 이 실패한다.
+  unit-part:
     # Skip draft PRs — devs flip to "Ready for review" when validation matters.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    # 2026-12-03: suite takes 6-10 min (#1534 9m46s, #1535 first run cancelled at 10m) — 15 leaves headroom.
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Vitest unit tests (part ${{ matrix.part }}/3)
+        # 파일별 최소 비율은 세 묶음을 합친 뒤 `unit` 에서 본다. 한 묶음만으로는 늘 모자라 보이므로 여기서는 0 으로 둔다.
+        run: >-
+          npx vitest run --shard=${{ matrix.part }}/3 --coverage --reporter=default --reporter=blob
+          --coverage.thresholds.lines=0 --coverage.thresholds.functions=0
+          --coverage.thresholds.branches=0 --coverage.thresholds.statements=0
+
+      - name: Keep this part's result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-part-${{ matrix.part }}
+          path: .vitest-reports
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  unit:
+    needs: unit-part
+    # always(): 묶음이 실패했을 때 이 검사가 'skipped' 로 끝나면 필수 검사가 통과로 보인다. 꼭 돌아서 실패로 끝낸다.
+    if: always() && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: All parts passed
+        run: |
+          echo "unit-part: ${{ needs.unit-part.result }}"
+          test "${{ needs.unit-part.result }}" = "success"
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -52,10 +100,19 @@ jobs:
       - name: vercel-ignore.sh 회귀 테스트 (프리뷰 스킵 로직)
         run: bash scripts/test-vercel-ignore.sh
 
-      - name: Vitest unit tests with coverage
+      - name: Collect the parts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unit-part-*
+          path: .vitest-reports
+          merge-multiple: true
+
+      - name: Coverage of all parts together
         # Per-file thresholds enforced in vitest.config.ts (lines 75 / branches 60 /
         # functions 65 / statements 75 for src/schemas + api/_shared/{log,paypal}.js)
-        run: npm run test:unit:coverage
+        run: |
+          test "$(ls .vitest-reports/blob-*-3.json | wc -l)" = "3"
+          npx vitest run --merge-reports --coverage
 
       - name: i18n key parity (4 locales aligned to ko.json)
         run: npm run check:i18n

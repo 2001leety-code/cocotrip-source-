@@ -82,8 +82,8 @@ describe('admin price tab', () => {
   it('shows the book price of a known tour without an input', () => {
     const { container } = render(<PricingTab draft={{ id: 'tour-danyang', priceFrom: 254 }} onChange={() => {}} />);
     const box = screen.getByTestId('price-from-book');
-    expect(box.textContent).toContain('$356 USD');
-    expect(box.textContent).toContain('₩480,000');
+    expect(box.textContent).toContain('$359 USD');
+    expect(box.textContent).toContain('₩484,000');
     expect(container.querySelector('input[type="number"]')).toBeNull();
   });
 
