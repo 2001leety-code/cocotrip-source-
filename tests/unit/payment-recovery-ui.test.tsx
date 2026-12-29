@@ -113,6 +113,27 @@ describe('PayPalBookingButton — pending pointer and same-order reconcile', () 
     expect(screen.getByText(/ICN Terminal One/)).toBeInTheDocument();
   });
 
+  it('tells its window it is busy while the charge runs and while the same order is checked again (phone back stays put)', async () => {
+    let answer: (v: unknown) => void = () => {};
+    route({ '/api/createPaypalOrder': () => createOk, '/api/capturePaypalOrder': () => new Promise((r) => { answer = r; }) });
+    const seen: unknown[] = [];
+    const last = () => (typeof seen.at(-1) === 'function' ? 'window' : seen.at(-1));
+    const onWindowChange = (next: unknown) => { seen.push(next); };
+    render(<PayPalBookingButton productType="airport_seoul_central" passengers={2} priceKRW={135000} lang="en" onWindowChange={onWindowChange} p={{ paypalBookBtn: 'Book now', paypalRetry: 'Retry' }} />);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    let charge: Promise<void> = Promise.resolve();
+    await act(async () => { charge = buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    expect(last()).toBe('busy');
+    await act(async () => { answer(pending('ORD-1')); await charge; });
+    expect(last()).toBeNull();
+    fireEvent.click(await screen.findByText('Check this order'));
+    await waitFor(() => expect(last()).toBe('busy'));
+    await act(async () => { answer(final('ORD-1')); });
+    expect(await screen.findByText(/Booking confirmed!/i)).toBeInTheDocument();
+    await waitFor(() => expect(last()).toBe('window'));
+  });
+
   it('a restored pointer for another order confirms without leaking the current form pickup time or location', async () => {
     localStorage.setItem(recoveryKey('single'), JSON.stringify({ orderID: 'ORD-9', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: 'airport_seoul_central', updatedAt: 1 }));
     route({ '/api/createPaypalOrder': () => createOk, '/api/capturePaypalOrder': () => final('ORD-9') });
