@@ -194,6 +194,13 @@ function rememberSessionId(value: string) {
 }
 
 /** active=true 인 동안 웰컴 초기화 + 운영자 답장 폴링. 위젯은 open, 전면 화면은 mount 상시 true. */
+const STAFF_ANSWERING: Record<Language, string> = {
+  ko: '담당자에게 전했어요. 이제 담당자가 직접 답해요. (평일 10:00~18:00, 한국 시각)',
+  en: 'We told our team. A person will answer you here. (Weekdays 10:00 to 18:00, Korea time)',
+  ja: '担当者に伝えました。ここからは担当者がお答えします。（平日10:00～18:00、韓国時間）',
+  zh: '已转告工作人员，接下来由工作人员直接回复您。（工作日10:00至18:00，韩国时间）',
+};
+
 export function useChatSession(language: Language, active: boolean) {
   const { user } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -326,6 +333,10 @@ export function useChatSession(language: Language, active: boolean) {
           else if (code === 'RATE_LIMIT_GUEST_DAILY') msg = errT.guestDaily;
           else if (code === 'AUTH_REQUIRED') msg = errT.authRequired;
           setMessages((prev) => [...prev, { id: generateId(), role: 'ai', text: msg, time: nowTime() }]);
+        } else if (payload && payload.staffAnswering && !payload.reply) {
+          // 담당자가 맡은 대화라 AI 는 쉰다(서버 스위치 chat_ai_rest_enabled). 받았다는 말만 한 번 보인다.
+          setMessages((prev) => (prev.some((m) => m.text === STAFF_ANSWERING[language]) ? prev
+            : [...prev, { id: generateId(), role: 'ai', text: STAFF_ANSWERING[language], time: nowTime() }]));
         } else {
           setMessages((prev) => [
             ...prev,

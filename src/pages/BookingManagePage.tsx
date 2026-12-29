@@ -8,12 +8,14 @@
  * state 토큰을 교체한다(해시·URL 에는 다시 쓰지 않는다) — 날짜 변경이 버전을 올려 옛 토큰은 더 이상 통하지 않는다.
  */
 import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { manageFetch } from '@/lib/manageFetch';
+import { bookingChat } from '@/lib/bookingChat';
+import { MESSAGE_BUTTON } from '@/pages/bookingChatCopy';
 import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
 import { BookingDateChangeModal, type DateChangeResult } from '@/components/BookingDateChangeModal';
 import { bookingPlace, bookingService } from '@/lib/bookingTravelLabel';
@@ -61,6 +63,8 @@ type ManagedBooking = {
   /** 추정가 예약 — 운행 뒤 정산 안내(내 예약과 같은 문구). */
   requiresReconciliation?: boolean;
   maskedEmail: string;
+  /** 예약 손님 메신저가 열려 있을 때만(api/booking-manage.js). */
+  chat?: { unread: boolean };
 };
 
 type Phase = 'loading' | 'invalid' | 'ready' | 'canceled' | 'pending' | 'error';
@@ -189,6 +193,18 @@ export default function BookingManagePage() {
     if (refresh) await refreshBooking();
   }
 
+  const navigate = useNavigate();
+  const [chatBusy, setChatBusy] = useState(false);
+  /** 관리 링크로 증명하고 대화만 열리는 쿠키를 받는다. 대화 화면에는 관리 토큰(취소할 수 있음)을 넘기지 않는다. */
+  async function openChat() {
+    setChatBusy(true);
+    const result = await bookingChat({ manageToken }, { action: 'open', language });
+    setChatBusy(false);
+    if (result.ok) navigate(`/messages/${result.view.chatId}`);
+    else if (result.status === 401) setPhase('invalid');
+    else setPhase('error');
+  }
+
   function onDateChanged(result: DateChangeResult) {
     loadSeq.current += 1;
     pendingFocusRef.current = true;
@@ -231,6 +247,16 @@ export default function BookingManagePage() {
   const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
   const actions = booking && (
     <>
+      {booking.chat && (
+        <button
+          type="button"
+          className="ec-btn ec-btn-primary mt-6 min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ec-brand"
+          disabled={chatBusy}
+          onClick={() => { void openChat(); }}
+        >
+          {booking.chat.unread ? `${MESSAGE_BUTTON[language].label} (${MESSAGE_BUTTON[language].unread})` : MESSAGE_BUTTON[language].label}
+        </button>
+      )}
       {booking.canRefund ? (
         <button
           type="button"

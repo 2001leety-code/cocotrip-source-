@@ -437,6 +437,19 @@ describe('스위치 켬 = 지움', () => {
     expect(fake.col('mood_bookings').get('m5')).not.toHaveProperty('origin'); // 정액은 정산 없음
   });
 
+  it('예약 손님 대화는 마지막 글이 오래됐어도 여행이 끝나고 한 달까지 남는다', async () => {
+    const lastMessageAt = ts('2026-10-01T00:00:00');
+    const fake = makeDb({ ...seed(), chat_sessions: {
+      kept: { lastMessageAt, keepFromMs: kst('2026-11-10T23:59:00'), bookingID: 'gone' }, ahead: { lastMessageAt, keepFromMs: kst('2027-03-10T23:59:00'), bookingID: 'gone' },
+      over: { lastMessageAt, keepFromMs: kst('2026-10-05T23:59:00'), bookingID: 'gone' },
+      // 날짜를 바꾼 예약은 바꾼 날짜로 센다: 미룬 여행은 남고, 당긴 여행은 적어 둔 날까지 붙들지 않는다.
+      later: { lastMessageAt, keepFromMs: kst('2026-10-05T23:59:00'), bookingID: 'b-later' },
+      sooner: { lastMessageAt, keepFromMs: kst('2027-03-10T23:59:00'), bookingID: 'b-sooner' } } });
+    fake.col('bookings').set('b-later', { productType: 'charter_dmz', tourDate: '2027-01-10' });
+    fake.col('bookings').set('b-sooner', { productType: 'charter_dmz', tourDate: '2026-10-02' });
+    await run(fake, ENV);
+    expect([...fake.col('chat_sessions').keys()].sort()).toEqual(['ahead', 'kept', 'later']);
+  });
   it('대화를 지우는 바로 그때 손님이 다시 쓰면, 새 글과 못 답한 질문은 남는다', async () => {
     const old = ts('2026-10-01T00:00:00');
     const base = { ...seed(), manual_gaps: { x1: { sessionId: 's1', createdAtMs: kst('2026-10-01T00:00:00') } } };

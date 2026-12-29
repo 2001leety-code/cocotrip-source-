@@ -9,6 +9,7 @@ import { escapeTelegram } from './escape.js';
 
 export function buildChatTelegramMessage({
   escalate = false,
+  staffAnswering = false,
   sessionId = '',
   detectedLang = 'en',
   customerMessage = '',
@@ -28,13 +29,13 @@ export function buildChatTelegramMessage({
   const safeAiTranslation = escapeTelegram(aiTranslation);
   const safeKst = escapeTelegram(kst);
 
-  const header = escalate
+  const header = staffAnswering ? '🙋 <b>담당자가 맡은 대화 — 손님이 또 썼어요</b>' : escalate
     ? '🚨 <b>긴급 — AI 미답변 (담당자 응답 필요)</b>'
     : '💬 <b>웹 채팅 문의</b>';
   const customerSection = customerTranslation
     ? `<b>📨 고객 (${safeLang}):</b> ${safeCustomerMessage}\n<b>🇰🇷 번역:</b> ${safeCustomerTranslation}`
     : `<b>고객${customerTranslationFailed ? ' ⚠️ 번역 실패' : ''}:</b> ${safeCustomerMessage}`;
-  const aiSection = escalate
+  const aiSection = staffAnswering ? '<b>AI:</b> 쉬는 중이라 답하지 않음' : escalate
     ? `<b>AI 판단:</b> 담당자 답이 필요함 — 손님에게는 이렇게 나감\n<i>${safeCustomerReply}</i>${internalReply ? `\n<b>AI 노트:</b> ${safeInternalReply}` : ''}`
     : aiTranslation
       ? `<b>AI답변:</b> ${safeCustomerReply}\n<b>🇰🇷 번역:</b> ${safeAiTranslation}`

@@ -23,6 +23,8 @@ import { initAdminDb } from './firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { translate } from './translator.js';
 import { telegramReplyIdentity, readTelegramReplyReceipt, commitTelegramReply, sendTelegramReplyConfirmation } from './telegram-reply-delivery.js';
+import { isBookingChat, staffReplyFields } from './guest-messenger.js';
+import { handToWaitUntil } from './after-response.js';
 
 /**
  * 인쿼리 메시지 → 세션 매핑 저장.
@@ -89,6 +91,7 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
         ownerNotificationEligible: true,
         ownerNotificationAt: FieldValue.serverTimestamp(),
       } : {}),
+      ...(from === 'admin' ? staffReplyFields(sessionId) : {}),
       // 담당자에게 넘긴 때. 답이 늦으면 inquiry-wait-reminder 가 운영자에게 다시 알린다.
       ...(staffNeeded === true ? { staffNeededAtMs: Date.now(), ...(urgent === true ? { staffUrgentAtMs: Date.now() } : {}) } : {}),
       ...(ownerFields || {}),
@@ -184,6 +187,13 @@ export async function relayAdminReply({ replyToMessageId, text, adminName, botNa
     replyStartedAtMs,
   });
   return { relayed: saved === true, sessionId, targetLang, translated, translationFailed };
+}
+
+/** 담당자의 답장을 저장한 뒤 부른다. 예약 손님 메신저면 손님께 알리고, 첫 화면 채팅이면 아무것도 하지 않는다. 기다리지 않는다. */
+export function tellGuestLater(sessionId) {
+  if (!isBookingChat(sessionId)) return;
+  handToWaitUntil(import('./guest-reply-alert.js').then(({ tellGuest }) => tellGuest(initAdminDb('guest-reply'), sessionId))
+    .catch(error => { console.warn('[guest-reply] alert failed:', error?.message); }));
 }
 
 export async function confirmAdminReply({ replyToMessageId, text, adminName, botNamespace, updateId, send }) {

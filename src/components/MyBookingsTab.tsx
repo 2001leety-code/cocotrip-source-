@@ -1,7 +1,7 @@
 // MyBookingsTab — MyPage의 "My Bookings" 탭 콘텐츠 · i18n
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Package, Clock, XCircle, Edit, Check, X, Star, ExternalLink, Download } from 'lucide-react';
+import { Package, Clock, XCircle, Edit, Check, X, Star, ExternalLink, Download, MessageCircle } from 'lucide-react';
 import { getWizardI18n } from '@/components/charter/wizard-i18n';
 import { ReviewSubmitModal } from '@/components/ReviewSubmitModal';
 import { BookingStatusTimeline } from '@/components/BookingStatusTimeline';
@@ -18,6 +18,7 @@ import { BookingDateChangeModal } from '@/components/BookingDateChangeModal';
 import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
 import { refundAmountText } from '@/lib/refundAmount.js';
 import { atDeadline, useDeadlineClock, useRefreshOnReturn, withDeadline } from '@/lib/bookingDeadline';
+import { MESSAGE_BUTTON } from '@/pages/bookingChatCopy';
 import '@/styles/cream-booking-manage.css';
 
 interface Booking {
@@ -50,6 +51,8 @@ interface Booking {
   seatPending?: boolean;
   /** 보기 전용 화면(/booking/view)의 토큰. 있으면 PDF 받기 대신 그 화면을 연다(서버 스위치 booking_link_enabled). */
   viewToken?: string;
+  /** 예약 손님 메신저가 열려 있을 때만(서버 스위치 guest_messenger_enabled). */
+  chat?: { unread: boolean };
   /** 일부만 돌려드린 예약. 옛 응답엔 없음. */
   refundPartial?: boolean;
   /** 취소·전액 환불됐거나 환불을 확인하는 중 — 바우처 단추와 진행 단계를 보이지 않는다. */
@@ -407,6 +410,16 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
                   {i18n.mbRefundWindowClosed || 'Refund/modify window closed'}
                 </span>
               )}
+            </div>
+          )}
+
+          {b.chat && (
+            <div className="flex gap-2 mt-3" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+              <Link to="/messages" state={{ bookingID: b.id }} className="customer-booking-message">
+                <MessageCircle size={18} aria-hidden />
+                {MESSAGE_BUTTON[language].label}
+                {b.chat.unread && <span>{MESSAGE_BUTTON[language].unread}</span>}
+              </Link>
             </div>
           )}
 

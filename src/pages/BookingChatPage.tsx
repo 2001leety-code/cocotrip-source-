@@ -1,0 +1,281 @@
+/**
+ * /messages/:chatId — 예약한 손님의 메신저 (운영자 2026-12-29 "앱에다가 그냥 메신저 만들까"). 서버는 api/booking-chat.js.
+ *
+ * 여는 길 셋: 내 예약의 단추(location.state.bookingID), 예약 관리 화면의 단추(이미 쿠키를 받고 온다), 답장 알림 메일(#t=, 읽고 바로 지운다).
+ * 열리면 주소는 /messages/<대화 번호> 로 바뀐다. 이 번호만으로는 아무도 열 수 없다.
+ * 화면은 늘 한 장이다: 위에 지금 누가 답하는지, 가운데 대화, 아래 쓰는 칸. 보고 있을 때만 8초마다 새 글을 묻는다.
+ */
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Bell, MessageCircle, Send } from 'lucide-react';
+import { AuthRequired } from '@/components/AuthRequired';
+import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/hooks/useLanguage';
+import { usePageMeta } from '@/hooks/usePageMeta';
+import type { Language } from '@/i18n';
+import { bookingChat, type ChatAction, type ChatMessage, type ChatProof, type ChatResult, type ChatView } from '@/lib/bookingChat';
+import { whatsappUrl } from '@/lib/contact';
+import { askForPhone, currentPhone, phoneAlertsSupported } from '@/lib/phoneAddress';
+import { BOOKING_CHAT_COPY } from './bookingChatCopy';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-booking-chat.css';
+
+const POLL_MS = 8000;
+const LOCALE: Record<Language, string> = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN' };
+type Phase = 'opening' | 'ready' | 'denied' | 'closed' | 'failed';
+type Draft = { since: number; text: string; person: boolean; failed: boolean };
+
+function takeProof(chatId: string | undefined, state: unknown): ChatProof | null {
+  const token = /(?:^#|&)t=([^&]+)/.exec(window.location.hash || '');
+  if (token) { try { return { chatToken: decodeURIComponent(token[1]) }; } catch { return null; } }
+  const bookingID = (state as { bookingID?: unknown } | null)?.bookingID;
+  if (typeof bookingID === 'string' && bookingID) return { bookingID };
+  return chatId ? { chatId } : null;
+}
+const looking = () => document.visibilityState === 'visible';
+
+export default function BookingChatPage() {
+  const { language } = useLanguage();
+  const { chatId } = useParams();
+  const { state } = useLocation();
+  const { user, loading } = useAuth();
+  const copy = BOOKING_CHAT_COPY[language];
+  // 첫 그림에서 한 번만 읽는다: 아래에서 주소를 바꾼 뒤에도 같은 증명을 쓴다.
+  const [proof] = useState(() => takeProof(chatId, state));
+  const [denied, setDenied] = useState(!proof);
+  usePageMeta({ title: copy.title, description: copy.title, robots: 'noindex, nofollow' });
+
+  if (denied && proof && !('chatToken' in proof) && !loading && !user) {
+    // 회원의 대화인데 로그인이 풀렸다. 로그인하면 아래 화면이 다시 연다.
+    return <AuthRequired><Conversation key="signed-in" proof={proof} language={language} onDenied={() => setDenied(true)} /></AuthRequired>;
+  }
+  return <Conversation key={user?.uid || 'guest'} proof={proof} language={language} onDenied={() => setDenied(true)} />;
+}
+
+function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; language: Language; onDenied: () => void }) {
+  const copy = BOOKING_CHAT_COPY[language];
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [phase, setPhase] = useState<Phase>(proof ? 'opening' : 'denied');
+  const [view, setView] = useState<ChatView | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [text, setText] = useState('');
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [notice, setNotice] = useState('');
+  const chatId = useRef('');
+  const last = useRef(0);
+  const busy = useRef(false);
+  const log = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  const take = useCallback((next: ChatView) => {
+    chatId.current = next.chatId;
+    last.current = Math.max(last.current, ...next.messages.map((message) => message.ts));
+    setView((old) => {
+      const known = new Map((old ? old.messages : []).map((message) => [message.id, message]));
+      next.messages.forEach((message) => known.set(message.id, message));
+      return { ...next, messages: [...known.values()].sort((a, b) => a.ts - b.ts) };
+    });
+  }, []);
+
+  // 회원은 늘 예약 번호로 묻는다: 아직 글이 없는 대화는 대화 번호만으로 어느 예약인지 알 수 없다. 링크로 온 손님은 받은 쿠키와 대화 번호로 묻는다.
+  const ask = useCallback((request: ChatAction) => bookingChat(chatId.current && !('bookingID' in proof!) ? { chatId: chatId.current } : proof!, {
+    ...request, language, looking: looking(), ...(request.action === 'open' ? {} : { after: last.current }),
+  }), [language, proof]);
+
+  const refuse = useCallback((result: Extract<ChatResult, { ok: false }>) => {
+    if (result.status === 410) setPhase('closed');
+    else if (result.status === 401 || result.status === 404) { setPhase('denied'); onDenied(); } else return false;
+    return true;
+  }, [onDenied]);
+
+  const open = useCallback(async () => {
+    if (!proof) return;
+    const result = await ask({ action: 'open' });
+    if (!result.ok) { if (!refuse(result)) setPhase('failed'); return; }
+    // 메일 링크의 토큰을 주소창에서 지운다. 내 예약에서 왔으면 그 예약 번호는 이 탭에 남는다: 아직 글이 없는 대화도 새로 고침에 다시 열린다.
+    window.history.replaceState(window.history.state, '', `/messages/${result.view.chatId}`);
+    take(result.view); setPhase('ready');
+  }, [ask, proof, refuse, take]);
+
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    void open();
+  }, [open]);
+
+  useEffect(() => {
+    if (phase !== 'ready') return undefined;
+    const poll = async () => {
+      if (!looking() || busy.current) return;
+      const result = await ask({ action: 'poll' });
+      if (busy.current) return; // 그 사이 보낸 글의 답이 더 새롭다
+      setOffline(!result.ok && result.status === 0);
+      if (result.ok) take(result.view); else refuse(result);
+    };
+    const timer = window.setInterval(() => void poll(), POLL_MS);
+    const back = () => void poll();
+    document.addEventListener('visibilitychange', back);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', back); };
+  }, [ask, phase, refuse, take]);
+
+  // 폰 자판이 올라오면 남은 높이만 쓴다: 쓰는 칸이 자판 뒤로 숨지 않는다.
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const seen = window.visualViewport;
+    if (!seen) return undefined;
+    const fit = () => setHeight(Math.round(seen.height));
+    seen.addEventListener('resize', fit);
+    return () => seen.removeEventListener('resize', fit);
+  }, []);
+
+  const count = view ? view.messages.length : 0;
+  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [count, draft, phase, height]);
+
+  // 끊겨서 답을 못 받았을 뿐 저장된 글이면 대화에 이미 들어와 있다: 못 보낸 글로 또 보이지 않는다.
+  const unsent = draft?.failed && view?.messages.some((message) => message.from === 'customer' && message.ts > draft.since && message.text === draft.text) ? null : draft;
+
+  async function submit(value: string, person = false) {
+    // 못 보낸 글이 있는데 새 글을 쓰면 앞의 글도 함께 보낸다: 조용히 사라지지 않는다.
+    const words = [unsent?.failed && !unsent.person && unsent.text !== value ? unsent.text : '', value.trim()].filter(Boolean).join('\n');
+    if ((!value.trim() && !person) || busy.current) return;
+    busy.current = true;
+    setNotice(''); setText('');
+    if (field.current) field.current.style.height = '';
+    setDraft({ since: last.current, text: person ? copy.person : words, person, failed: false });
+    const result = await ask(person ? { action: 'person' } : { action: 'send', text: words });
+    busy.current = false;
+    setOffline(!result.ok && result.status === 0);
+    if (result.ok) { take(result.view); setDraft(null); return; }
+    if (refuse(result)) return;
+    if (result.status === 429) setNotice(copy.tooMany);
+    setDraft((old) => old && { ...old, failed: true });
+  }
+  const onSubmit = (event: FormEvent) => { event.preventDefault(); void submit(text); };
+  const onKey = (event: KeyboardEvent) => {
+    // 넓은 화면에서만 Enter 로 보낸다. 폰의 Enter 는 줄 바꾸기다. 한글과 일본어를 고르는 중의 Enter 도 보내지 않는다.
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || !window.matchMedia('(hover: hover)').matches) return;
+    event.preventDefault(); void submit(text);
+  };
+
+  const day = (ms: number) => new Date(ms).toLocaleDateString(LOCALE[language], { month: 'long', day: 'numeric', weekday: 'short' });
+  const time = (ms: number) => new Date(ms).toLocaleTimeString(LOCALE[language], { hour: '2-digit', minute: '2-digit' });
+  const messages = view ? view.messages : [];
+  const leave = () => { if (window.history.length > 1) navigate(-1); else navigate(user ? '/my-plans' : '/'); };
+
+  return (
+    <div className="ec-root booking-chat" data-phase={phase} style={height ? { '--booking-chat-height': `${height}px` } as CSSProperties : undefined}>
+      <header className="booking-chat-top">
+        <button type="button" className="booking-chat-icon" aria-label={copy.back} onClick={leave}><ArrowLeft aria-hidden size={22} /></button>
+        <div className="booking-chat-name">
+          <h1>CocoTrip</h1>
+          {view && <p>{[tripDay(view.trip.date, language), view.trip.service].filter(Boolean).join(' · ')}</p>}
+        </div>
+      </header>
+
+      {phase !== 'ready' || !view ? (
+        <main className="booking-chat-state" aria-live="polite">
+          <p>{phase === 'denied' ? copy.denied : phase === 'closed' ? copy.closed : phase === 'failed' ? copy.failed : copy.opening}</p>
+          {phase === 'failed' && <button type="button" className="booking-chat-button" onClick={() => { setPhase('opening'); void open(); }}>{copy.retry}</button>}
+          {phase !== 'opening' && <a className="booking-chat-button booking-chat-button--plain" href={whatsappUrl()} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden size={18} />{copy.whatsapp}</a>}
+        </main>
+      ) : (
+        <main className="booking-chat-main">
+          <div className="booking-chat-turn" data-turn={view.turn} role="status">
+            <p><strong>{view.turn === 'staff' ? copy.staffTurn : view.turn === 'waiting' ? copy.waitTurn : copy.aiTurn}</strong>{view.turn !== 'ai' && <span>{copy.staffHours}</span>}</p>
+            {view.turn === 'ai' && <button type="button" onClick={() => void submit('', true)}>{copy.person}</button>}
+          </div>
+
+          <div ref={log} className="booking-chat-log" role="log" aria-label={copy.title} aria-live="polite" tabIndex={0}>
+            {!messages.length && !unsent && (
+              <div className="booking-chat-hello">
+                <h2>{copy.hello}</h2>
+                <p>{copy.helloHint}</p>
+                {copy.quick.map((question) => <button key={question} type="button" onClick={() => void submit(question)}>{question}</button>)}
+              </div>
+            )}
+            {messages.map((message, index) => (
+              <Row key={message.id} message={message} label={message.from === 'admin' ? copy.staff : copy.ai} time={time(message.ts)}
+                day={index === 0 || day(messages[index - 1].ts) !== day(message.ts) ? day(message.ts) : ''}
+                again={index > 0 && messages[index - 1].from === message.from} />
+            ))}
+            {unsent && (
+              <div className="booking-chat-row" data-from="customer">
+                <p className="booking-chat-bubble">{unsent.text}</p>
+                {unsent.failed
+                  ? <button type="button" className="booking-chat-again" onClick={() => void submit(unsent.text, unsent.person)}>{copy.notSent}. {copy.retry}</button>
+                  : <span className="booking-chat-time">{copy.sending}</span>}
+              </div>
+            )}
+          </div>
+
+          <div className="booking-chat-foot">
+            {(notice || offline) && <p className="booking-chat-notice" role="alert">{notice || copy.offline}</p>}
+            {messages.some((message) => message.from === 'customer') && <AlertRow language={language} phones={view.phones} ask={ask} onChanged={take} />}
+            <form className="booking-chat-form" onSubmit={onSubmit}>
+              <textarea ref={field} rows={1} value={text} maxLength={2000} aria-label={copy.write} placeholder={copy.write} onKeyDown={onKey}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  event.target.style.height = 'auto';
+                  event.target.style.height = `${event.target.scrollHeight}px`;
+                }} />
+              <button type="submit" aria-label={copy.send} disabled={!text.trim() || Boolean(unsent && !unsent.failed)}><Send aria-hidden size={20} /></button>
+            </form>
+          </div>
+        </main>
+      )}
+    </div>
+  );
+}
+
+/** 'YYYY-MM-DD' 는 달력 날짜라 시간대로 밀지 않는다. */
+function tripDay(ymd: string, language: Language): string {
+  const at = new Date(`${ymd}T00:00:00Z`);
+  return Number.isNaN(at.getTime()) ? '' : at.toLocaleDateString(LOCALE[language], { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+function Row({ message, label, time, day, again }: { message: ChatMessage; label: string; time: string; day: string; again: boolean }) {
+  return (
+    <>
+      {day && <p className="booking-chat-day">{day}</p>}
+      <div className="booking-chat-row" data-from={message.from}>
+        {message.from !== 'customer' && (!again || day) && <span className="booking-chat-who">{label}</span>}
+        <p className="booking-chat-bubble">{message.text}</p>
+        <span className="booking-chat-time">{time}</span>
+      </div>
+    </>
+  );
+}
+
+/** 답장 알림. 첫 글을 보낸 뒤에만 보인다. 알림을 못 받는 브라우저에는 메일로 알린다는 말만 둔다. */
+function AlertRow({ language, phones, ask, onChanged }: {
+  language: Language; phones: string[]; ask: (request: ChatAction) => Promise<ChatResult>; onChanged: (view: ChatView) => void;
+}) {
+  const copy = BOOKING_CHAT_COPY[language];
+  const [supported] = useState(phoneAlertsSupported);
+  const [phoneId, setPhoneId] = useState('');
+  const [blocked, setBlocked] = useState(() => supported && Notification.permission === 'denied');
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { if (supported) currentPhone().then((phone) => setPhoneId(phone ? phone.id : ''), () => {}); }, [supported]);
+
+  if (!supported || blocked) return <p className="booking-chat-alert">{blocked ? copy.alertDenied : copy.mailNote}</p>;
+  const on = Boolean(phoneId) && phones.includes(phoneId);
+  const change = async () => {
+    setBusy(true); setFailed(false);
+    try {
+      const phone = on ? await currentPhone() : await askForPhone((permission) => setBlocked(permission === 'denied'));
+      const result = phone && await ask({ action: 'alerts', on: !on, phone: { endpoint: phone.endpoint, keys: phone.keys } });
+      if (result && result.ok) { onChanged(result.view); setPhoneId((await currentPhone())?.id || ''); } else setFailed(Notification.permission !== 'default');
+    } catch { setFailed(true); } finally { setBusy(false); }
+  };
+  return (
+    <div className="booking-chat-alert">
+      <Bell aria-hidden size={18} />
+      <span role="status">{failed ? copy.alertFailed : on ? copy.alertIsOn : copy.alertAsk}</span>
+      <button type="button" disabled={busy} onClick={() => void change()}>{on ? copy.alertOff : copy.alertOn}</button>
+    </div>
+  );
+}

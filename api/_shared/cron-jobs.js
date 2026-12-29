@@ -24,6 +24,7 @@ export const CRON_JOB_INFO = Object.freeze({
   'payment-settle-sweep': { label: '끊긴 결제 마저 끝내기', everyMin: 5, work: (body) => count(body.outcomes && body.outcomes.confirmed) },
   'refund-settle-sweep': { label: '안 끝난 환불 마저 끝내기', everyMin: 5, work: (body) => count(body.outcomes && body.outcomes.finished) },
   'guest-day-before': { label: '하루 전 손님 안내 메일', everyMin: 5, work: (body) => count(body.done && body.done.sent) },
+  'guest-reply-mail': { label: '안 본 답장 메일로 알리기', everyMin: 5, work: (body) => count(body.done && body.done.sent) },
   'slot-pending-sweep': { label: '안 끝난 결제 자리 풀기', everyMin: 5, work: (body) => count(body.slotsSwept) },
   'plan-streaming-sweep': { label: '멈춘 AI 일정 찾기', everyMin: 5 },
   'owner-notification-sweep': { label: '폰 알림 보내기', everyMin: 5 },

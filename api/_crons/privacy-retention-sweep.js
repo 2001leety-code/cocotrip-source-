@@ -18,6 +18,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import * as R from '../_shared/privacy-retention.js';
 import { isAiPlannerProduct } from '../_shared/ai-planner-policy.js';
+import { tripEndMs } from '../_shared/guest-messenger.js';
 
 const MONTH = Object.freeze({ months: 1 });
 const THIRTY_DAYS = Object.freeze({ days: 30 });
@@ -553,7 +554,7 @@ async function sweepWholeDocs(run, T, { query, orderField, period, baseOf, baseY
   await scan(run, T, query, orderField, async (doc, d) => {
     const reason = hold(d, doc.id);
     if (reason) return run.tally(T, reason);
-    const base = baseYmd ? baseYmd(d, doc.id) : R.msToKstYmd(baseOf(d, doc.id));
+    const base = baseYmd ? baseYmd(d, doc.id) : R.msToKstYmd(await baseOf(d, doc.id));
     if (!base) return run.tally(T, 'noDate');
     if (!R.isDue(base, period, run.nowMs)) return run.tally(T, 'notYet');
     const dueReason = holdWhenDue ? await holdWhenDue(d, doc.id) : null;
@@ -646,6 +647,12 @@ const deleteInstagramTalk = (run, doc) => run.db.runTransaction(async tx => {
   return kept;
 });
 
+/** 예약 손님 메신저: 여행이 끝난 날과 마지막 대화 가운데 늦은 때. 날짜를 바꾼 예약이 있어 지금 예약의 날짜로 센다(예약이 없으면 적어 둔 날). */
+async function guestTalkBase(run, talk) {
+  const booking = await run.db.collection('bookings').doc(String(talk.bookingID)).get();
+  return R.latestMs(talk.lastMessageAt, (booking.exists && tripEndMs(booking.data())) || talk.keepFromMs);
+}
+
 /** 처리 안 끝난 일정 신고가 걸린 일정 번호 — 분쟁 증거라 남긴다. */
 async function openComplaintPlanIds(run) {
   const ids = new Set();
@@ -668,7 +675,7 @@ function wholeDocTargets(run, ctx) {
     target('charter_inquiries', 'createdAt', cutoffDate(run, THIRTY_DAYS), THIRTY_DAYS, {
       baseOf: d => R.latestMs(d.updatedAtMs, d.updatedAt, d.createdAt), hold: d => (R.inquiryClosed(d.status) ? null : 'heldOpen') }),
     target('chat_sessions', 'lastMessageAt', cutoffDate(run, MONTH), MONTH, {
-      baseOf: d => d.lastMessageAt, remove: (doc, d) => deleteChatSession(run, doc, d) }),
+      baseOf: d => (d.bookingID ? guestTalkBase(run, d) : d.lastMessageAt), remove: (doc, d) => deleteChatSession(run, doc, d) }),
     target('instagram_talks', 'updatedAtMs', cutoffMs(run, THIRTY_DAYS), THIRTY_DAYS, {
       baseOf: d => d.updatedAtMs, remove: doc => deleteInstagramTalk(run, doc) }),
     // 재시도 대기열: 끝난(done) 것만. 정상 경로는 sweptAt 없이 completedAt·updatedAt 만 남긴다 → 가장 늦은 시각.
@@ -749,7 +756,7 @@ export const IP_RATE_LIMIT_COLLECTIONS = Object.freeze([
   'calc_distance_rate_limits', 'community_rate_limits', 'course_ai_rate_limits', 'course_route_rate_limits',
   'course_share_rate_limits', 'manual_payment_rate_limits', 'claim_notify_rate_limits', 'place_search_rate_limits',
   'recalc_transit_rate_limits', 'complaint_rate_limits', 'translate_plan_rate_limits', 'chat_poll_rate_limits',
-  'link_places_rate_limits',
+  'link_places_rate_limits', 'booking_chat_rate_limits',
 ]);
 
 // ── 구글 시트 예약 장부 `시트1` (운영에서만) ──────────────────────────────────

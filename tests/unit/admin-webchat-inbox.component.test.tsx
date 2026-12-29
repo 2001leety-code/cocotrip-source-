@@ -162,4 +162,26 @@ describe('owner webchat inbox', () => {
     expect(network.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
     expect(screen.queryByText('PRIVATE_AUTH_ERROR')).toBeNull();
   });
+  it('shows whose booking it is and hands the turn over without sending the guest anything', async () => {
+    const booked = { ...session, turn: 'ai' as const, trip: { name: 'Synthetic Guest', date: '2027-03-10', pax: 3, service: 'DMZ Tour' } };
+    let failing = true;
+    network.mockImplementation(async (url: string, options: RequestInit) => {
+      if (options.method !== 'POST') return ok(url.includes('?') ? { ...fixture, session: booked } : { ...overview, sessions: [booked] });
+      if (failing) return failure('CHAT_UNAVAILABLE', 503);
+      return ok({ session: { ...booked, turn: JSON.parse(String(options.body)).turn } });
+    });
+    render(<AdminWebchatInbox language="ko" />);
+    fireEvent.click(await screen.findByRole('button', { name: copy.show }));
+    await screen.findByText('SYNTHETIC CUSTOMER BODY');
+    expect(screen.getAllByText(/Synthetic Guest/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`2027-03-10 · DMZ Tour · 3${copy.guests}`).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: copy.takeTurn }));
+    await screen.findByText(copy.turnFailed);
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: copy.takeTurn }));
+    fireEvent.click(await screen.findByRole('button', { name: copy.giveTurn }));
+    await screen.findByRole('button', { name: copy.takeTurn });
+    expect(network.mock.calls.filter(([, options]) => options.method === 'POST').map(([, options]) => JSON.parse(options.body)))
+      .toEqual([{ sessionId: session.sessionId, turn: 'staff' }, { sessionId: session.sessionId, turn: 'staff' }, { sessionId: session.sessionId, turn: 'ai' }]);
+  });
 });
