@@ -63,17 +63,19 @@
 }
 
 /* /quote (QuotePayPage.tsx): 견적 손님이 보증금을 내는 화면. 위의 카드를 같이 쓴다. */
-.quote-pay-now { display: grid; grid-template-columns: 1fr auto; align-items: baseline; margin: 12px 0 0; font-size: 16px; line-height: 1.3; font-weight: 700; }
-.quote-pay-now strong { font-size: 32px; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; }
-.quote-pay-now small { grid-column: 2; color: var(--ec-text-muted); font-size: 14px; font-weight: 400; text-align: right; }
-.quote-pay-rows > div { grid-template-columns: minmax(0, 1fr) auto; }
-.quote-pay-rows dt { color: var(--ec-text-primary); font-size: 15px; }
+/* 큰 글자에서는 금액이 다음 줄로 내려간다. 금액 가운데는 갈리지 않는다. */
+.quote-pay-now { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 10px; margin: 12px 0 0; font-size: 16px; line-height: 1.3; font-weight: 700; }
+.quote-pay-now strong { margin-left: auto; font-size: 32px; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; }
+.quote-pay-now small { flex: 0 0 100%; color: var(--ec-text-muted); font-size: 14px; font-weight: 400; text-align: right; }
+.quote-pay-rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.quote-pay-rows dt { flex: 1 1 0; min-width: 38%; color: var(--ec-text-primary); font-size: 15px; }
 .quote-pay-rows dt small { display: block; color: var(--ec-text-muted); font-size: 13px; }
-.quote-pay-rows dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.quote-pay-rows dd { margin-left: auto; overflow-wrap: normal; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 .quote-pay-fine { margin: 10px 0 0; color: var(--ec-text-muted); font-size: 14px; line-height: 1.45; }
 .quote-pay-agree { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 10px; font-size: 15px; line-height: 1.4; }
 .quote-pay-agree input { width: 24px; height: 24px; flex: none; accent-color: #1f1e1c; }
 .quote-pay-agree a { text-decoration: underline; text-underline-offset: 3px; }
-.quote-pay .booking-view-state { background: #e6efe9; }
+.quote-pay .booking-view-top { flex-wrap: wrap; }
+.quote-pay .booking-view-state { flex: 0 1 auto; background: #e6efe9; }
 .quote-pay .booking-view-state[data-state='checking'] { background: #f6ecd2; }
 .quote-pay-box { margin-top: 10px; min-height: 48px; }

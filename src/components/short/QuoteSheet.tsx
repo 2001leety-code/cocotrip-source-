@@ -140,6 +140,8 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
         {quote.status === 'canceled' && <p className="cs-say">그만둔 견적이에요.</p>}
         {quote.pay === 'review' && <p role="alert" className="cs-say !text-[#a3271f]">PayPal을 열어 봐 주세요. 이 견적의 보증금을 눈으로 확인해야 해요.</p>}
         {quote.pay === 'refunded' && <p className="cs-say">보증금을 손님께 모두 돌려줬어요.</p>}
+        {quote.pay === 'extra' && <p className="cs-say">두 번 들어온 보증금은 돌려줬어요.</p>}
+        {quote.refunding && <p role="status" className="cs-say">PayPal이 보증금을 돌려주는 중이에요.</p>}
         {quote.pay === 'busy' && <p role="status" className="cs-say">손님이 지금 내는 중이에요. 끝나면 저절로 바뀌어요.</p>}
         <hr />
         <ShortFacts rows={money} />

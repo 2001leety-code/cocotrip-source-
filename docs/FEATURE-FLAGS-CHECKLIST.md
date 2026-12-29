@@ -22,7 +22,7 @@
 | 키 | 종류 | 기본값(미설정) | 뜻 |
 |---|---|---|---|
 | `deposit_quote_enabled` | 런타임 플래그(어드민 조종석, 🌐Firestore `admin_config/runtime_flags`) | false | 켜면 전체 메뉴와 문의, 회사 메일 화면에서 견적을 만들 수 있다. 전체 금액을 PayPal 보증금과 날마다의 현장 잔금으로 나누고, 손님 글을 만들고, 받은 것을 적는다. 꺼져 있거나 못 읽으면 메뉴와 단추가 안 보이고 서버도 읽거나 쓰지 않는다 |
-| `quote_pay_enabled` | 런타임 플래그(위와 같은 곳) | false | `deposit_quote_enabled` 와 함께 켜져 있을 때만 손님 글에 결제 링크(`/quote#t=`)가 들어가고, 손님이 PayPal 로 내면 확인과 예약 등록이 저절로 된다. 끄면 새로 낼 수 없고, 이미 보낸 청구의 결과는 끈 뒤에도 웹훅과 5분마다 도는 작업이 마저 적는다 |
+| `quote_pay_enabled` | 런타임 플래그(위와 같은 곳) | false | `deposit_quote_enabled` 와 함께 켜져 있을 때만 손님 글에 결제 링크(`/quote#t=`)가 들어가고, 손님이 PayPal 로 내면 확인과 예약 등록이 저절로 된다. 끄면 새로 낼 수 없고, 이미 보낸 청구의 결과는 끈 뒤에도 웹훅과 5분마다 도는 작업이 마저 적는다. 켜기 전에 PayPal 웹훅이 `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.REFUND.PENDING`, `PAYMENT.REFUND.FAILED` 를 받는지 본다(환불이 나중에 실패하면 견적을 되돌린다) |
 | `paypal_money_enabled` | 런타임 플래그(위와 같은 곳) | false | 전체 메뉴의 돈 갈래에 "PayPal 입금"(`/admin/paypal`)이 생긴다. 날짜, 이름, 금액, 수수료를 PayPal 에서 읽기만 하고 저장하지 않는다. PayPal 앱의 Transaction Search 를 먼저 켜야 한다(켠 뒤 길면 9시간) |
 
 - 메일을 보내지 않고 돈을 움직이지 않는다. 보증금이 들어왔다고 누르면 `bookings/MANUAL-{견적 번호}-{n}` 을 날마다 하나씩 만든다(`balanceDueKRW`, `balancePaidKRW`, `balancePaidMethod`).
