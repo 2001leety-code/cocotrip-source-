@@ -110,7 +110,7 @@ export default async function handler(req, res) {
         vehicleType: customerVehicleLabel(booking.vehicleType),
         amountUSD: booking.amountUSD || '',
         amountKRW: Number(booking.amountKRW) || 0,
-        balanceKRW: balanceLeftKRW(booking), // 보증금 예약: 만나는 날 낼 잔금(없으면 0)
+        ...(balanceLeftKRW(booking) ? { balanceKRW: balanceLeftKRW(booking) } : {}), // 보증금 예약: 만나는 날 낼 잔금
         currency: booking.currency || 'USD',
         status: booking.status || '',
         canRefund,

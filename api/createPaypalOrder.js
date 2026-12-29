@@ -714,7 +714,7 @@ export default async function handler(req, res) {
     // base above so slot modifiers and eligible discounts affect its final whole-dollar amount.
     const fixedUsd = isAiPlanner ? fixedUsdPriceFor(productType) : null;
     const _usdRaw = fixedUsd != null ? fixedUsd : krwAmount / usdToKrw;
-    const usdAmount = fixedUsd != null
+    let usdAmount = fixedUsd != null
       ? fixedUsd.toFixed(2)
       : (roundUsdWhole ? Math.round(_usdRaw) : _usdRaw).toFixed(2);
 
@@ -755,8 +755,8 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(_err('The price has changed since you opened this page. You have not been charged. Please reload the page and check it again.', 'AMOUNT_MISMATCH')));
       }
     }
-    const chargeUSD = deposit ? deposit.depositUSD.toFixed(2) : usdAmount;
-    const chargeKRW = deposit ? deposit.depositKRW : krwAmount;
+    // 여기부터 usdAmount / krwAmount 는 이번에 청구하는 돈이다(보증금이면 보증금).
+    if (deposit) { usdAmount = deposit.depositUSD.toFixed(2); krwAmount = deposit.depositKRW; }
 
     // 공연 전용 밴은 손님이 PayPal 에서 보는 글에도 손님용 상품 이름을 쓴다(PayPal 한도 127자).
     const description = van
@@ -768,7 +768,7 @@ export default async function handler(req, res) {
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         intent: 'CAPTURE',
-        purchase_units: [{ amount: { currency_code: 'USD', value: chargeUSD }, description }],
+        purchase_units: [{ amount: { currency_code: 'USD', value: usdAmount }, description }],
       }),
     });
     const order = await orderRes.json();
@@ -789,11 +789,11 @@ export default async function handler(req, res) {
       if (!_snapDb) throw new Error('Firestore unavailable');
       await _snapDb.collection('paypal_order_snapshots').doc(order.id).set({
         productType,
-        expectedKRW: chargeKRW,
+        expectedKRW: krwAmount,
         // 🔴 2026-12-07 감사(꼭 2): 서버가 값을 센 차종. 모든 상품에 칸을 쓴다(없으면 null).
         //   capturePaypalOrder 가 예약 vehicleType 을 이 값으로 정한다(화면이 보낸 차종을 그대로 믿지 않음).
         vehicle: bodyVehicle || null,
-        expectedUSD: chargeUSD,
+        expectedUSD: usdAmount,
         // 보증금 주문이면 전체 금액과 잔금. expectedKRW / expectedUSD 는 언제나 이번에 청구하는 돈이다.
         ...(deposit ? { siteDeposit: { totalKRW: deposit.totalKRW, depositKRW: deposit.depositKRW, balanceKRW: deposit.balanceKRW } } : {}),
         // PayPal order 는 위에서 항상 USD 로 생성된다(purchase_units amount.currency_code: 'USD').
@@ -838,10 +838,7 @@ export default async function handler(req, res) {
     }
 
     res.writeHead(200, { ...JSON_CORS, 'Set-Cookie': checkoutCookie('single', order.id, checkoutCapability.secret, req) });
-    res.end(JSON.stringify(_ok({
-      orderID: order.id, usdAmount: chargeUSD, krwAmount: chargeKRW, currentRate: Math.round(usdToKrw),
-      displayKRW: chargeKRW.toLocaleString('ko-KR') + '원', displayUSD: '$' + chargeUSD + ' USD',
-    })));
+    res.end(JSON.stringify(_ok({ orderID: order.id, usdAmount, krwAmount, currentRate: Math.round(usdToKrw), displayKRW: krwAmount.toLocaleString('ko-KR') + '원', displayUSD: '$' + usdAmount + ' USD' })));
   } catch (err) {
     console.error('[createPaypalOrder] Error:', err);
     await reportError(err);
