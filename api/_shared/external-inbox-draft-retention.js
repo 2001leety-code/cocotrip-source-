@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { sessionDocId, validSupportSender } from './whatsapp-support-sessions.js';
+import { REPLY_CHANNELS } from './external-inbox-reply-policy.js';
 import { EXTERNAL_INBOX_DRAFT_RETENTION_MS, EXTERNAL_INBOX_REPLY_WORKFLOWS,
   validExternalInboxReplyWorkflowRecord } from './external-inbox-reply-workflow.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
@@ -47,7 +48,7 @@ function ownedSource(record, source, inboxCase, configs, nowMs) {
   const data = source && source.exists ? source.data() : null;
   const config = data?.channel === 'email'
     ? companyGmailInboxConfigForAccount(configs, data.accountId) : data && configs[data.channel];
-  if (!data || !config || config.ready !== true || !['email', 'whatsapp'].includes(data.channel)
+  if (!data || !config || config.ready !== true || !REPLY_CHANNELS.includes(data.channel)
     || data.channel !== record.request.channel || data.accountId !== config.accountId
     || data.retentionPolicyVersion !== 2 || data.expiresAtMs !== 0 || data.expiresAt !== null
     || !inboxCase || data.caseId !== inboxCase.id || source.id !== record.request.messageId

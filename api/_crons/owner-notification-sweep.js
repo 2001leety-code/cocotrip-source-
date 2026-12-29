@@ -18,6 +18,7 @@ import {
 } from '../_shared/owner-notification-delivery.js';
 import { OWNER_ALERT_FRESH_MS } from '../_shared/owner-alerts.js';
 import { loadOwnerView } from '../_shared/owner-alert-view.js';
+import { LINE_UNSENT } from '../_shared/line-inbox.js';
 import { isQuietMail, mailDigestView } from '../_shared/mail-sort.js';
 import { OWNER_DELIVERY_TIMEOUT_MS, ownerPushSender, readOwnerDevice } from '../_shared/owner-native-push.js';
 
@@ -73,6 +74,7 @@ export async function externalInboxEventAllowed(db, id, data, nowMs, configs) {
   if (!config?.ready || data.accountId !== config.accountId || data.sourceAtMs < config.captureStartAtMs
     || !Number.isSafeInteger(nowMs) || !Number.isSafeInteger(data.receivedAtMs)
     || data.sourceAtMs > data.receivedAtMs || data.receivedAtMs > nowMs) return false;
+  let blocked = false;
   if (data.retentionPolicyVersion === 2) {
     if (data.expiresAtMs !== 0 || data.expiresAt !== null
       || id !== ownerHash('external-inbox.v1', data.channel, data.accountId, data.providerMessageId)
@@ -85,7 +87,9 @@ export async function externalInboxEventAllowed(db, id, data, nowMs, configs) {
       throw new OwnerSourceError('INBOX_CASE_UNAVAILABLE');
     }
     if (!inboxCaseAllowsRead(record.data(), data.caseId, nowMs, data)) return false;
+    blocked = record.data().blockedAtMs > 0;
   } else if (data.retentionPolicyVersion !== undefined || data.expiresAtMs <= nowMs) return false;
+  if (data.channel === 'line') return data.kind !== LINE_UNSENT && !blocked; // Taken back, or nobody can answer it any more.
   if (data.channel === 'email' && isQuietMail(data.mailSort)) return false; // Ads and things that can wait: the app list and the daily digest only.
   if (data.channel === 'email' || data.channel === 'instagram') {
     // The bot answered it and nobody has to do anything. Not readable = tell the operator: a mail must not go unnoticed.

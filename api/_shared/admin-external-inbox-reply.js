@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { verifyAdminToken } from './admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './cors.js';
-import { prepareApprovedExternalInboxReply, validateExternalInboxReplyRequest } from './external-inbox-reply-policy.js';
+import { REPLY_CHANNELS, prepareApprovedExternalInboxReply, validateExternalInboxReplyRequest } from './external-inbox-reply-policy.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS, EXTERNAL_INBOX_DRAFT_RETENTION_MS, prepareExternalInboxReplyDraft,
   approveExternalInboxReplyDraft, dispatchExternalInboxReply, validExternalInboxReplyWorkflowRecord } from './external-inbox-reply-workflow.js';
 
@@ -28,7 +28,7 @@ function originAllowed(req, isAllowed) {
 }
 
 export function validExternalInboxReplyAction(input, channel) {
-  if (!['email', 'whatsapp'].includes(channel) || !plain(input)
+  if (!REPLY_CHANNELS.includes(channel) || !plain(input)
     || !validateExternalInboxReplyRequest(input.request).ok || input.request.channel !== channel) return false;
   const keys = Object.keys(input);
   if (input.action === 'draft') {
@@ -135,7 +135,7 @@ function statusFor(result) {
 export function createAdminExternalInboxReplyHandler({ channel, readInboxConfig, readReplyConfig,
   authenticate = verifyAdminToken, loadDb = defaultLoadDb, now = Date.now, env = process.env,
   resolverFactory, senderFactory, cors = { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } } = {}) {
-  if (!['email', 'whatsapp'].includes(channel)
+  if (!REPLY_CHANNELS.includes(channel)
     || [readInboxConfig, readReplyConfig, resolverFactory, senderFactory,
       cors?.buildAdminCors, cors?.buildAdminJsonCors, cors?.isAdminCorsOriginAllowed].some(value => typeof value !== 'function')) {
     throw new Error('REPLY_HANDLER_CONFIGURATION_INVALID');

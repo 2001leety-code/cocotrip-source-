@@ -24,6 +24,7 @@ import { companyGmailInboxConfigForAccount, NOT_GUEST_LABELS } from '../_shared/
 import { gmailClient } from '../_shared/company-gmail-inbox.js';
 import { AUTO_REPLIES } from '../_shared/auto-reply-center.js';
 import { externalInboxConfigs } from '../_shared/adminExternalInboxRead.js';
+import { LINE_UNSENT } from '../_shared/line-inbox.js';
 import { isGuestMail } from '../_shared/mail-sort.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from '../_shared/external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS, externalInboxReplyDocId } from '../_shared/external-inbox-reply-workflow.js';
@@ -47,12 +48,12 @@ const LIMIT = { quote: 100, inbox: 300, chat: 100, chatMessages: 300 };
 const MAX_PAGES = 5;
 /** 자동 답장이 적어 두는 까닭(auto-reply-center.js AUTO_ALERT_REASONS) 가운데 밤에도 울리는 것. */
 const URGENT_REASONS = new Set(['danger', 'now']);
-const CHANNELS = { whatsapp: '왓츠앱', email: '메일', instagram: '인스타그램', chat: '사이트 채팅', quote: '견적' };
+const CHANNELS = { whatsapp: '왓츠앱', email: '메일', instagram: '인스타그램', line: '라인', chat: '사이트 채팅', quote: '견적' };
 /** 보내기 시작한 지 이만큼 지나도 끝나지 않으면 "보내는 중"이 아니라 결과를 모르는 답장이다. */
 const SENDING_MS = 10 * MIN;
 /** 글이 아닌 왓츠앱 신호 (external-inbox-store.js NOT_A_QUESTION 과 같다). */
-const NOT_A_QUESTION = new Set(['reaction', 'system']);
-const INBOX_FIELDS = [...OWNER_SOURCES.find((spec) => spec.name === EXTERNAL_INBOX_MESSAGES_COLLECTION).fields, 'kind',
+const NOT_A_QUESTION = new Set(['reaction', 'system', LINE_UNSENT]);
+const INBOX_FIELDS = [...OWNER_SOURCES.find((spec) => spec.name === EXTERNAL_INBOX_MESSAGES_COLLECTION).fields,
   'gmailReply.autoSubmitted', 'gmailReply.listHeader', 'gmailReply.noReply', 'gmailReply.recipient'];
 
 // ── 시간 ──
@@ -266,7 +267,7 @@ async function chatWaits({ db }, fromMs, context) {
 
 const SOURCES = [
   { read: quoteWaits, channels: ['quote'], day: true }, // 견적은 급한 일이 아니다
-  { read: inboxWaits, channels: ['whatsapp', 'email', 'instagram'] },
+  { read: inboxWaits, channels: ['whatsapp', 'email', 'instagram', 'line'] },
   { read: chatWaits, channels: ['chat'] },
 ];
 
@@ -366,7 +367,7 @@ export async function inquiryWaitReminderTask(options = {}) {
   const reads = await Promise.allSettled(sources.map(async ({ read }) => read(services, nowMs - DAY, context)));
   let more = false;
   const groups = reads.flatMap((result, index) => {
-    if (result.status === 'rejected') { sources[index].channels.filter((channel) => channel !== 'instagram' || context.configs.instagram).forEach((channel) => failed.add(channel)); return []; }
+    if (result.status === 'rejected') { sources[index].channels.filter((channel) => !['instagram', 'line'].includes(channel) || context.configs[channel]).forEach((channel) => failed.add(channel)); return []; }
     more ||= result.value.more;
     return result.value.groups;
   });

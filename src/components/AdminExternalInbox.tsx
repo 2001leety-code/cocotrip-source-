@@ -38,6 +38,7 @@ interface Props {
   }) => Promise<ExternalInboxRetention>;
   companyEmailReplyTransport?: CompanyEmailReplyTransport;
   whatsappReplyTransport?: CompanyEmailReplyTransport<"whatsapp">;
+  lineReplyTransport?: CompanyEmailReplyTransport<"line">;
   /** The inquiry an alert was about. Opened once, when it is in the list. */
   openId?: string;
 }
@@ -118,6 +119,7 @@ function InboxContent({
   retentionAction,
   companyEmailReplyTransport,
   whatsappReplyTransport,
+  lineReplyTransport,
   openId = "",
   account,
 }: Props & { account: Account }) {
@@ -143,7 +145,7 @@ function InboxContent({
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [detail, setDetail] = useState<
+  const [loadedDetail, setDetail] = useState<
     | (ExternalInboxMessage & {
         text: string;
         retention?: ExternalInboxRetention;
@@ -161,7 +163,7 @@ function InboxContent({
   const [detailLoading, setDetailLoading] = useState(false);
   const [page, setPage] = useState(0);
   const [channelFilter, setChannelFilter] = useState<
-    "all" | "email" | "whatsapp" | "instagram"
+    "all" | "email" | "whatsapp" | "instagram" | "line"
   >("all");
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<"newest" | "oldest">("newest");
@@ -182,6 +184,12 @@ function InboxContent({
     visiblePage * 5,
     visiblePage * 5 + 5,
   );
+  // The guest took the open message back in LINE: its words leave the screen with the next refresh of the list.
+  const detail =
+    loadedDetail &&
+    data?.messages.some((item) => item.id === loadedDetail.id && item.kind === "unsent")
+      ? { ...loadedDetail, text: "", textKo: undefined, notForAi: undefined, kind: "unsent" }
+      : loadedDetail;
   const overviewRequest = useRef<AbortController | null>(null);
   const detailRequest = useRef<AbortController | null>(null);
   const retentionRequest = useRef<AbortController | null>(null);
@@ -297,7 +305,7 @@ function InboxContent({
     if (previewMode) {
       setDetail({
         ...message,
-        text: "[Synthetic preview message]",
+        text: (message as { text?: string }).text || "[Synthetic preview message]",
         retention: (
           message as ExternalInboxMessage & {
             retention?: ExternalInboxRetention;
@@ -590,6 +598,7 @@ function InboxContent({
                     <option value="email">{copy.email}</option>
                     <option value="whatsapp">{copy.whatsapp}</option>
                     {data.channels.some((item) => item.channel === "instagram") && <option value="instagram">{copy.instagram}</option>}
+                    {data.channels.some((item) => item.channel === "line") && <option value="line">{copy.line}</option>}
                   </select>
                 </label>
                 <label className="min-w-0 text-xs text-slate-300">
@@ -674,7 +683,9 @@ function InboxContent({
                   <p className="break-words text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]">
                     {message.channel === "email"
                       ? message.subject || copy.noSubject
-                      : /^[A-Z]{2}\./.test(message.sender)
+                      : message.channel === "line"
+                        ? `${copy.lineSender} (${message.sender.slice(-4)})`
+                        : /^[A-Z]{2}\./.test(message.sender)
                         ? `${copy.usernameSender} (${message.sender})`
                         : message.sender || copy.noSender}
                   </p>
@@ -738,7 +749,7 @@ function InboxContent({
                           ) : (
                             <>
                               <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-100 [overflow-wrap:anywhere]">
-                                {detail.text || copy.emptyText}
+                                {detail.text || (detail.channel === "line" && detail.kind === "unsent" ? copy.lineUnsent : copy.emptyText)}
                               </p>
                               {detail.channel !== "email" && isForeignText(detail.text) && (
                                 <p className="mt-1 text-[13px] leading-5 text-slate-300">
@@ -804,6 +815,19 @@ function InboxContent({
                               sourceAtMs={detail.sourceAtMs}
                               account={account}
                               transport={whatsappReplyTransport}
+                              onDirtyChange={setReplyDirty}
+                            />
+                          )}
+                          {detail.channel === "line" && detail.kind !== "unsent" && (!previewMode || lineReplyTransport) && (
+                            <AdminCompanyEmailReply
+                              key={`line:${detail.id}:${detail.sourceAtMs}`}
+                              channel="line"
+                              language={language}
+                              messageId={detail.id}
+                              sourceAtMs={detail.sourceAtMs}
+                              account={account}
+                              guestText={detail.text}
+                              transport={lineReplyTransport}
                               onDirtyChange={setReplyDirty}
                             />
                           )}

@@ -204,14 +204,16 @@ export function inboxView(id, m) {
   if (m.channel === 'instagram') {
     return m.kind === 'text' ? guestTextView('인스타그램 쪽지', m.text, path, false, REPLY_TODO) : make('인스타그램 쪽지', '글이 아니라 다른 것을 보내셨어요. 인스타그램에서 확인해 주세요.', path);
   }
-  if (m.channel !== 'whatsapp') {
+  if (m.channel !== 'whatsapp' && m.channel !== 'line') {
     // 손님 메일이 아니면 받을 때 나누며 지어 둔 우리 문장이 있다(mail-sort.js).
     const own = m.mailSort && typeof m.mailSort === 'object' && m.mailSort.version === 1 && str(m.mailSort.title) ? make(m.mailSort.title, str(m.mailSort.body), path) : null;
     return own || guestTextView(/^\s*(?:re|답장|回复|返信)\s*:/i.test(str(m.subject)) ? '메일 답장' : '메일 문의', `${str(m.subject)}\n${str(m.text)}`, path, true,
       m.mailSort?.hint === 'pitch' ? `제휴나 영업 이야기일 수도 있어요. ${REPLY_TODO}` : REPLY_TODO);
   }
+  // 라인도 왓츠앱처럼 이름표만 싣는다. 글은 앱이 우리 서버에서 받아 간다(owner-alert-detail.js).
+  const name = m.channel === 'line' ? '라인 문의' : '왓츠앱 문의';
   const other = Object.hasOwn(NOT_TEXT, str(m.kind)) ? NOT_TEXT[m.kind] : '';
-  return other ? make(`왓츠앱 문의 · ${other}`, '글이 아니라 다른 것을 보내셨어요. 눌러서 확인해 주세요.', path) : guestTextView('왓츠앱 문의', m.text, path, false, REPLY_TODO);
+  return other ? make(`${name} · ${other}`, '글이 아니라 다른 것을 보내셨어요. 눌러서 확인해 주세요.', path) : guestTextView(name, m.text, path, false, REPLY_TODO);
 }
 export const chatView = (id, text) => guestTextView('사이트 채팅', text, `/admin/ai-center?chat=${encodeURIComponent(id)}`, true, '대화를 확인해 주세요.');
 

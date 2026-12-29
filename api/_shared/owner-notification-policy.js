@@ -15,7 +15,7 @@ export const OWNER_SOURCES = Object.freeze([
   // the active WhatsApp session before it can enqueue a generic owner event.
   { name: 'external_inbox_messages', timeField: 'receivedAtMs', numericTime: true, introducedVersion: 2,
     fields: ['receivedAtMs', 'sourceAtMs', 'expiresAtMs', 'channel', 'accountId', 'whatsappPolicyVersion', 'whatsappSessionId',
-      'retentionPolicyVersion', 'caseId', 'providerMessageId', 'providerThreadId', 'expiresAt', 'mailSort'] },
+      'retentionPolicyVersion', 'caseId', 'providerMessageId', 'providerThreadId', 'expiresAt', 'mailSort', 'kind'] },
   // A new customer-chat marker is written separately from chat text. Old sessions
   // lack this marker and are intentionally never backfilled into owner push.
   { name: 'chat_sessions', timeField: 'ownerNotificationAt', numericTime: false, introducedVersion: 2,
@@ -163,7 +163,7 @@ export function timeToMs(time) {
 export function isOwnerSourceCandidate(source, data) {
   if (!OWNER_SOURCES.some((entry) => entry.name === source) || !data) return false;
   if (source === 'external_inbox_messages') {
-    return ['email', 'whatsapp', 'instagram'].includes(data.channel)
+    return ['email', 'whatsapp', 'instagram', 'line'].includes(data.channel)
       && Number.isSafeInteger(data.sourceAtMs) && data.sourceAtMs > 0
       && (data.retentionPolicyVersion === 2
         ? data.expiresAtMs === 0 && data.expiresAt === null && HEX.test(data.caseId || '')

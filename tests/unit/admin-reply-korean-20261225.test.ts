@@ -75,6 +75,8 @@ describe('답장의 한국어 뜻', () => {
 
   it('글의 말과 빠진 숫자', () => {
     expect([textLanguage('안녕하세요 John'), textLanguage('Hello'), textLanguage('ありがとう'), textLanguage('您好，谢谢')]).toEqual(['ko', 'en', 'ja', 'zh']);
+    expect(['請問機場接送多少錢？', '您好，謝謝', '请问机场接送多少钱？', '你好'].map(textLanguage)).toEqual(['tw', 'tw', 'zh', 'zh']); // 대만 손님께 간체로 답하지 않는다
+    expect(parseReplyKorean({ action: 'write', korean: '가', language: 'tw' })).toMatchObject({ language: 'tw' });
     expect([isForeign('👍 123'), isForeign('Hi'), isForeign('네')]).toEqual([false, true, false]);
     expect(missingNumbers('1월 5일 14:30, 1,200달러, 4명', '1월 5일 14:30에 1200달러, 3명')).toEqual(['4']);
   });

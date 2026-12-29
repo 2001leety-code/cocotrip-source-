@@ -64,6 +64,7 @@ function snapshotEnvelope(value) {
     result.policy.whatsapp.session = take(value.policy.whatsapp.session, ['policyVersion', 'accountId', 'sender',
       'status', 'startedAtMs', 'expiresAtMs', 'updatedAtMs', 'closedAtMs', 'lastStartMessageId']);
   }
+  if (value.channel === 'line') result.policy.line = take(value.policy.line, ['windowVerified', 'blocked', 'lastCustomerAtMs']);
   return JSON.parse(JSON.stringify(result));
 }
 

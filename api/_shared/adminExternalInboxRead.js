@@ -4,6 +4,7 @@ import { readAutoReply } from './auto-reply-center.js';
 import { mailSortLine } from './mail-sort.js';
 import { keepFromAi, needsKorean, readKoreanTranslation } from './whatsapp-message-korean.js';
 import { readInstagramInboxConfig } from './instagram-inbox.js';
+import { readLineInboxConfig } from './line-inbox.js';
 import { readWhatsAppInboxConfig } from './whatsapp-inbox.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION, EXTERNAL_INBOX_STATE_COLLECTION } from './external-inbox-store.js';
 import {
@@ -23,8 +24,9 @@ const clean = (value, max) => typeof value === 'string'
 
 export function externalInboxConfigs(env = process.env, nowMs = Date.now()) {
   const instagram = readInstagramInboxConfig(env, nowMs);
-  // Instagram joins the list only once it is connected.
-  return { ...readCompanyGmailInboxConfigs(env, nowMs), whatsapp: readWhatsAppInboxConfig(env, nowMs), ...(instagram.enabled ? { instagram } : {}) };
+  const line = readLineInboxConfig(env, nowMs);
+  // Instagram and LINE join the list only once they are connected.
+  return { ...readCompanyGmailInboxConfigs(env, nowMs), whatsapp: readWhatsAppInboxConfig(env, nowMs), ...(instagram.enabled ? { instagram } : {}), ...(line.enabled ? { line } : {}) };
 }
 
 export function externalInboxChannelStatus(channel, config, state, nowMs, failed = false) {
@@ -41,13 +43,13 @@ export function externalInboxChannelStatus(channel, config, state, nowMs, failed
   const lastReceivedAtMs = positiveTime(state.lastReceivedAtMs) && state.lastReceivedAtMs <= nowMs ? state.lastReceivedAtMs : null;
   if (state.status === 'resync_required') return { ...base, status: 'resync_required', lastSuccessAtMs, lastReceivedAtMs };
   if (state.status === 'error') return { ...base, status: 'error', lastSuccessAtMs, lastReceivedAtMs };
-  if (channel === 'whatsapp' || channel === 'instagram') return { ...base, status: lastReceivedAtMs ? 'received' : 'awaiting', lastSuccessAtMs, lastReceivedAtMs };
+  if (['whatsapp', 'instagram', 'line'].includes(channel)) return { ...base, status: lastReceivedAtMs ? 'received' : 'awaiting', lastSuccessAtMs, lastReceivedAtMs };
   return { ...base, status: !lastSuccessAtMs ? 'awaiting' : nowMs - lastSuccessAtMs > 20 * 60_000 ? 'delayed' : 'synced', lastSuccessAtMs, lastReceivedAtMs };
 }
 
 /** Recheck company/channel/date ownership for every list AND direct-id lookup. Never spread source objects. */
 export function publicExternalInboxMessage(id, data, configs, nowMs, detail = false, inboxCase = null) {
-  if (!data || !/^[a-f0-9]{64}$/.test(id) || !['email', 'whatsapp', 'instagram'].includes(data.channel)) return null;
+  if (!data || !/^[a-f0-9]{64}$/.test(id) || !['email', 'whatsapp', 'instagram', 'line'].includes(data.channel)) return null;
   const config = data.channel === 'email'
     ? companyGmailInboxConfigForAccount(configs, data.accountId) : configs[data.channel];
   if (!config?.ready || data.accountId !== config.accountId || typeof data.providerMessageId !== 'string'

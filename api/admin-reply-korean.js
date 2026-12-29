@@ -16,7 +16,7 @@ export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
 
 const METHODS = 'GET, POST, OPTIONS';
-const LANGUAGES = { en: 'English', ja: 'Japanese', zh: 'Simplified Chinese' };
+const LANGUAGES = { en: 'English', ja: 'Japanese', zh: 'Simplified Chinese', tw: 'Traditional Chinese as written in Taiwan' };
 const MAX_TEXTS = 60;
 const MAX_CHARS = 16_000;
 const MAX_REPLY = 4000;

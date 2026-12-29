@@ -23,6 +23,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createAdminCompanyEmailReplyHandler } from '../../api/admin-company-email-reply.js';
 import { createAdminWhatsAppReplyHandler } from '../../api/admin-whatsapp-reply.js';
+import { createAdminLineReplyHandler } from '../../api/admin-line-reply.js';
 import {
   isAdminCorsOriginAllowed,
   buildAdminCors,
@@ -108,7 +109,7 @@ describe('PR #437 W-H11 — all admin-* endpoints use the helper (no wildcard CO
     expect(src).toMatch(/from\s*['"]\.\/_shared\/cors\.js['"]/);
   });
 
-  it.each([createAdminCompanyEmailReplyHandler, createAdminWhatsAppReplyHandler])('reply wrapper preserves actual CORS and origin rejection %#', async factory => {
+  it.each([createAdminCompanyEmailReplyHandler, createAdminWhatsAppReplyHandler, createAdminLineReplyHandler])('reply wrapper preserves actual CORS and origin rejection %#', async factory => {
     let authCalls = 0;
     const handler = factory({ env: {}, authenticate: async () => { authCalls++; return { ok: false, status: 401 }; },
       cors: { isAdminCorsOriginAllowed: () => true, buildAdminCors: () => ({}), buildAdminJsonCors: () => ({}) },

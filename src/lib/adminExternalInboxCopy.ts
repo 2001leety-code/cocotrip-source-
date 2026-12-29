@@ -12,6 +12,9 @@ export const adminExternalInboxCopy = {
     secondaryReceiveOnly: "업무 라벨만 · 수신 전용",
     whatsapp: "WhatsApp",
     instagram: "Instagram",
+    line: "LINE",
+    lineSender: "라인 손님",
+    lineUnsent: "손님이 라인에서 지운 글입니다. 우리 사본도 지웠습니다.",
     refresh: "문의 새로고침",
     loading: "문의 확인 중",
     allChannels: "모든 채널",
@@ -121,6 +124,9 @@ export const adminExternalInboxCopy = {
     secondaryReceiveOnly: "Work label only · receive-only",
     whatsapp: "WhatsApp",
     instagram: "Instagram",
+    line: "LINE",
+    lineSender: "LINE guest",
+    lineUnsent: "The guest took this message back in LINE. Our copy is deleted too.",
     refresh: "Refresh inquiries",
     loading: "Checking inquiries",
     allChannels: "All channels",
@@ -228,6 +234,9 @@ export const adminExternalInboxCopy = {
     secondaryReceiveOnly: "業務ラベルのみ・受信専用",
     whatsapp: "WhatsApp",
     instagram: "Instagram",
+    line: "LINE",
+    lineSender: "LINEのお客様",
+    lineUnsent: "お客様がLINEで取り消したメッセージです。当社の控えも削除しました。",
     refresh: "お問い合わせを更新",
     loading: "お問い合わせを確認中",
     allChannels: "すべてのチャネル",
@@ -336,6 +345,9 @@ export const adminExternalInboxCopy = {
     secondaryReceiveOnly: "仅工作标签 · 仅接收",
     whatsapp: "WhatsApp",
     instagram: "Instagram",
+    line: "LINE",
+    lineSender: "LINE客人",
+    lineUnsent: "客人已在LINE中撤回此消息，我们的副本也已删除。",
     refresh: "刷新咨询",
     loading: "正在检查咨询",
     allChannels: "所有渠道",
@@ -437,13 +449,13 @@ export const externalInboxEmailAccountIds = {
 export type ExternalInboxEmailAccountId =
   (typeof externalInboxEmailAccountIds)[keyof typeof externalInboxEmailAccountIds];
 export type ExternalInboxAccountItem = {
-  channel: "email" | "whatsapp" | "instagram";
+  channel: "email" | "whatsapp" | "instagram" | "line";
   accountId?: ExternalInboxEmailAccountId;
   replySupported?: boolean;
 };
 export interface ExternalInboxMessage {
   id: string;
-  channel: "email" | "whatsapp" | "instagram";
+  channel: "email" | "whatsapp" | "instagram" | "line";
   sourceAtMs: number;
   receivedAtMs: number;
   sender: string;
@@ -472,7 +484,7 @@ export interface ExternalInboxRetentionMaintenance {
 export interface ExternalInboxOverview {
   generatedAtMs: number;
   channels: {
-    channel: "email" | "whatsapp" | "instagram";
+    channel: "email" | "whatsapp" | "instagram" | "line";
     accountId?: ExternalInboxEmailAccountId;
     status: ExternalInboxChannelState;
     lastSuccessAtMs: number | null;
@@ -522,7 +534,7 @@ function hasValidExternalInboxChannel(value: unknown) {
   if (!value || typeof value !== "object") return false;
   const channel = value as ExternalInboxOverview["channels"][number];
   return (
-    ["email", "whatsapp", "instagram"].includes(channel.channel) &&
+    ["email", "whatsapp", "instagram", "line"].includes(channel.channel) &&
     hasValidExternalInboxAccount(channel)
   );
 }
@@ -535,7 +547,7 @@ export function isExternalInboxMessage(
   return (
     typeof item.id === "string" &&
     /^[a-f0-9]{64}$/.test(item.id) &&
-    ["email", "whatsapp", "instagram"].includes(item.channel) &&
+    ["email", "whatsapp", "instagram", "line"].includes(item.channel) &&
     Number.isSafeInteger(item.sourceAtMs) &&
     item.sourceAtMs > 0 &&
     item.sourceAtMs <= 8_640_000_000_000_000 &&
@@ -688,7 +700,7 @@ export function isExternalInboxOverview(
     typeof item.possiblyTruncated === "boolean" &&
     Array.isArray(item.channels) &&
     item.channels.length >= 2 &&
-    item.channels.length <= 4 &&
+    item.channels.length <= 5 &&
     item.channels.every(hasValidExternalInboxChannel) &&
     item.channels.filter((channel) => channel?.channel === "whatsapp").length ===
       1 &&

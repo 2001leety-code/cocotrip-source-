@@ -10,7 +10,12 @@ export type CompanyEmailReplyStatus =
   | "failed_pre_send"
   | "cancelled";
 
-export type ManualReplyChannel = "email" | "whatsapp";
+export type ManualReplyChannel = "email" | "whatsapp" | "line";
+export const MANUAL_REPLY_ENDPOINTS: Record<ManualReplyChannel, string> = {
+  email: "/api/admin-company-email-reply",
+  whatsapp: "/api/admin-whatsapp-reply",
+  line: "/api/admin-line-reply",
+};
 
 export interface CompanyEmailReplyRequest<C extends ManualReplyChannel = "email"> {
   messageId: string;
@@ -159,7 +164,7 @@ export function isCompanyEmailReplyDetail<C extends ManualReplyChannel = "email"
       "DRAFT_EXPIRED",
       ...(channel === "whatsapp"
         ? ["DISPATCH_DISABLED", "SENDER_CONFIGURATION_REQUIRED", "SOURCE_CONTEXT_INVALID", "WHATSAPP_CONSENT_REQUIRED", "WHATSAPP_WINDOW_EXPIRED", "WHATSAPP_WINDOW_UNVERIFIED", "REAPPROVAL_REQUIRED", "SOURCE_CHANGED"]
-        : []),
+        : channel === "line" ? ["SENDER_CONFIGURATION_REQUIRED"] : []),
     ].includes(value.reason as string);
   const verifiedSource =
     time(value.sourceAtMs) &&
@@ -391,6 +396,68 @@ export function whatsappReplyBlockedReason(language: Language, reason: string | 
   if (["REPLY_DISABLED", "DISPATCH_DISABLED"].includes(reason || "")) return copy.dispatchOff;
   if (reason === "WHATSAPP_WINDOW_EXPIRED") return copy.sessionExpired;
   if (reason === "WHATSAPP_CONSENT_REQUIRED") return copy.sessionStopped;
+  if (["INBOX_CONNECTION_REQUIRED", "SENDER_CONFIGURATION_REQUIRED"].includes(reason || "")) return copy.connectionRequired;
+  if (reason === "DRAFT_EXPIRED") return copy.sourceExpired;
+  if (["REAPPROVAL_REQUIRED", "SOURCE_CHANGED"].includes(reason || "")) return copy.conflict;
+  return copy.unavailable;
+}
+
+/** The WhatsApp sentences with LINE in them, and what is different on LINE. */
+const asLine = <T extends Record<string, string>>(copy: T, own: Partial<T> & { quota: string; guest: string }) =>
+  ({ ...Object.fromEntries(Object.entries(copy).map(([key, text]) => [key, text.replaceAll("WhatsApp", "LINE")])), ...own }) as T & { quota: string; guest: string };
+export const adminLineReplyCopy = {
+  ko: asLine(adminWhatsAppReplyCopy.ko, {
+    title: "라인 답장",
+    guest: "라인 손님",
+    unavailable: "이 글에는 여기서 답장할 수 없습니다. 라인 앱에서 답해 주세요.",
+    draftHint: "저장만으로는 나가지 않습니다. 아래에서 확인하고 보내기를 눌러야 나갑니다.",
+    quota: "여기서 보낸 답은 라인의 한 달 무료 통 수에서 1통씩 빠집니다. 라인 앱에서 직접 쓰면 빠지지 않습니다. 보내기가 거절되면 무료 통 수를 다 썼을 수 있으니 라인 앱에서 답해 주세요.",
+    approve: "이 글을 라인으로 이 손님께 보내는 것을 확인합니다.",
+    send: "라인으로 보내기",
+    retryApprove: "라인에 전달되지 않은 이 답장을 한 번만 다시 보내겠습니다.",
+    retrySend: "라인으로 다시 보내기",
+    retryHint: "라인에 이미 보냈거나 결과를 모르면 다시 보내지 않습니다.",
+    gmailAccepted: "라인이 답장을 받았습니다",
+    gmailAcceptedHint: "라인이 보내기를 받아 준 상태입니다. 손님이 읽었는지는 알 수 없습니다.",
+    dispatchOff: "라인 답장 보내기가 꺼져 있습니다. 라인 앱에서 답해 주세요.",
+    sessionExpired: "손님이 이 글을 쓴 지 7일이 지나 여기서는 보낼 수 없습니다. 더 새로운 글이 있으면 그 글에서 답하거나, 라인 앱에서 답해 주세요.",
+    sessionStopped: "손님이 우리 라인 계정을 차단했습니다. 보내도 손님께 가지 않습니다.",
+    connectionRequired: "라인 연결 설정이 아직 끝나지 않았습니다. 라인 앱에서 답해 주세요.",
+    sourceExpired: "답장 초안을 쓸 수 있는 7일이 지났습니다. 라인 앱에서 답해 주세요.",
+  }),
+  en: asLine(adminWhatsAppReplyCopy.en, {
+    title: "LINE reply",
+    guest: "LINE guest",
+    draftHint: "Saving does not send. Confirm below and press send.",
+    quota: "A reply sent here uses one of LINE's free monthly messages. A reply typed in the LINE app does not. If sending is refused, the free messages may be used up: reply in the LINE app.",
+    sessionExpired: "The guest wrote this more than 7 days ago, so it cannot be answered here. Answer a newer message, or reply in the LINE app.",
+    sessionStopped: "The guest has blocked our LINE account. A reply would not reach them.",
+    sourceExpired: "The 7 days for this draft are over. Reply in the LINE app.",
+  }),
+  ja: asLine(adminWhatsAppReplyCopy.ja, {
+    title: "LINEの返信",
+    guest: "LINEのお客様",
+    draftHint: "保存だけでは送信されません。下で確認して送信を押してください。",
+    quota: "ここから送る返信は、LINEの毎月の無料メッセージ数を1通使います。LINEアプリで直接書く返信は使いません。送信が拒否された場合は無料分を使い切った可能性がありますので、LINEアプリで返信してください。",
+    sessionExpired: "お客様がこのメッセージを書いてから7日が過ぎたため、ここからは送信できません。新しいメッセージから返信するか、LINEアプリで返信してください。",
+    sessionStopped: "お客様が当社のLINEアカウントをブロックしています。送信しても届きません。",
+    sourceExpired: "下書きを使える7日が過ぎました。LINEアプリで返信してください。",
+  }),
+  zh: asLine(adminWhatsAppReplyCopy.zh, {
+    title: "LINE回复",
+    guest: "LINE客人",
+    draftHint: "仅保存不会发送。请在下方确认后点击发送。",
+    quota: "在这里发送的回复会占用LINE每月免费消息数中的1条，在LINE应用中直接回复则不占用。如发送被拒绝，可能是免费条数已用完，请在LINE应用中回复。",
+    sessionExpired: "客人写这条消息已超过7天，无法在这里发送。请回复更新的消息，或在LINE应用中回复。",
+    sessionStopped: "客人已屏蔽我们的LINE账号，发送也无法送达。",
+    sourceExpired: "草稿可用的7天已过，请在LINE应用中回复。",
+  }),
+};
+export function lineReplyBlockedReason(language: Language, reason: string | null) {
+  const copy = adminLineReplyCopy[language] || adminLineReplyCopy.ko;
+  if (reason === "REPLY_DISABLED") return copy.dispatchOff;
+  if (reason === "LINE_WINDOW_EXPIRED") return copy.sessionExpired;
+  if (reason === "LINE_GUEST_BLOCKED") return copy.sessionStopped;
   if (["INBOX_CONNECTION_REQUIRED", "SENDER_CONFIGURATION_REQUIRED"].includes(reason || "")) return copy.connectionRequired;
   if (reason === "DRAFT_EXPIRED") return copy.sourceExpired;
   if (["REAPPROVAL_REQUIRED", "SOURCE_CHANGED"].includes(reason || "")) return copy.conflict;

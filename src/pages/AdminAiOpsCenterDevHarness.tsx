@@ -19,7 +19,7 @@ import type {
   CompanyEmailReplyDetail,
   CompanyEmailReplyWorkflow,
 } from "@/lib/adminCompanyEmailReply";
-import { createWhatsAppReplyPreview } from "@/lib/adminWhatsAppReplyPreview";
+import { LINE_PREVIEW_GUEST, createLineReplyPreview, createWhatsAppReplyPreview } from "@/lib/adminWhatsAppReplyPreview";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -566,6 +566,19 @@ function createPreviewData(now: number, search: string): OpsCenterData {
   return previewData;
 }
 
+/** Made-up LINE messages: Japanese, Taiwanese, and one that the guest took back. */
+function lineMessages(now: number) {
+  const row = (index: number, text: string, textKo: string, kind = "text") => ({
+    id: index.toString(16).padStart(64, "0"), channel: "line" as const, sourceAtMs: now - index * 60_000, receivedAtMs: now,
+    sender: LINE_PREVIEW_GUEST, subject: "", kind, truncated: false, text, textKo,
+  });
+  return [
+    row(8, "明日の空港送迎は何時に来ますか？4人でスーツケースが5つあります。", "내일 공항 데려다주기는 몇 시에 오시나요? 4명이고 여행 가방이 5개 있어요."),
+    row(9, "請問南怡島一日包車多少錢？", "남이섬 하루 차 대절은 얼마인가요?"),
+    row(10, "", "", "unsent"),
+  ];
+}
+
 export default function AdminAiOpsCenterDevHarness() {
   const [now] = useState(() => Date.now());
   const { search } = useLocation();
@@ -582,6 +595,11 @@ export default function AdminAiOpsCenterDevHarness() {
   const previewWhatsAppReplyTransport = useMemo(
     () => createWhatsAppReplyPreview(now, params.get("whatsapp-reply")),
     [now, params],
+  );
+  const lineMode = params.get("line");
+  const previewLineReplyTransport = useMemo(
+    () => createLineReplyPreview(now, lineMode),
+    [now, lineMode],
   );
   const [retentionState, setRetentionState] = useState<ExternalInboxRetention>({
     caseId: "c".repeat(64),
@@ -656,8 +674,9 @@ export default function AdminAiOpsCenterDevHarness() {
               lastSuccessAtMs: null,
               lastReceivedAtMs: now,
             },
+            ...(lineMode ? [{ channel: "line" as const, status: "received" as const, lastSuccessAtMs: now, lastReceivedAtMs: now }] : []),
           ],
-          messages: Array.from({ length: 7 }, (_, index) => {
+          messages: [...(lineMode ? lineMessages(now) : []), ...Array.from({ length: 7 }, (_, index) => {
             const isSecondaryEmail = index === 1;
             const isWhatsApp = index > 1 && index % 2 === 1;
             return {
@@ -683,8 +702,8 @@ export default function AdminAiOpsCenterDevHarness() {
                       replySupported: true,
                     }),
               ...(index === 0 ? { retention: retentionState } : {}),
-            };
-          }),
+            } as ExternalInboxOverview["messages"][number];
+          })],
         }
       : undefined;
   const previewExternalInboxRetentionAction = useCallback(
@@ -910,6 +929,7 @@ export default function AdminAiOpsCenterDevHarness() {
         },
       }}
       previewWhatsAppReplyTransport={previewWhatsAppReplyTransport}
+      previewLineReplyTransport={previewLineReplyTransport}
     />
   );
 }

@@ -111,7 +111,7 @@ export function AlertReplySheet({ target, typed, draft, token, onClose }: { targ
     onClose();
   };
 
-  const title = guest?.name ? `${guest.name} 님께 답장` : guest?.channel === 'whatsapp' ? '왓츠앱 손님께 답장' : guest?.channel === 'chat' ? '채팅 손님께 답장' : '손님께 답장';
+  const title = guest?.name ? `${guest.name} 님께 답장` : guest?.channel === 'whatsapp' ? '왓츠앱 손님께 답장' : guest?.channel === 'line' ? '라인 손님께 답장' : guest?.channel === 'chat' ? '채팅 손님께 답장' : '손님께 답장';
   const language = guest && guest.language !== 'ko' ? LANGUAGE_NAMES[guest.language] : '한국어';
   const lost = reply.written && reply.korean ? missingNumbers(reply.written, reply.korean) : [];
   const shown = !['loading', 'unread', 'editing', 'converting'].includes(phase);
