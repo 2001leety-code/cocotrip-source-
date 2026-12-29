@@ -6,6 +6,10 @@
   <string name="owner_reply_hint">한국어로 적어 주세요</string>
   <string name="owner_typed_opening">답장 화면을 여는 중이에요</string>
   <string name="owner_typed_failed">못 넘겼어요. 다시 적어 주세요</string>
+  <string name="owner_typed_toast">답장을 못 넘겼어요. 적은 글은 알림에 있어요</string>
+  <string name="owner_typed_unsent">아직 손님께 안 나갔어요</string>
+  <string name="owner_typed_words">적은 답: %1$s</string>
+  <string name="owner_typed_check">확인하고 보내기</string>
   <string name="twa_provider_authority">com.cocotrip.owner.fileprovider</string>
   <string name="asset_statements" translatable="false">[{&quot;relation&quot;:[&quot;delegate_permission/common.handle_all_urls&quot;],&quot;target&quot;:{&quot;namespace&quot;:&quot;web&quot;,&quot;site&quot;:&quot;https://cocotripkr.com&quot;}}]</string>
 </resources>

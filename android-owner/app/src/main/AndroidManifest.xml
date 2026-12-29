@@ -57,6 +57,7 @@
     <!-- Only our own alert opens it, with the text typed there. No window of its own. -->
     <activity
       android:name=".OwnerReplyActivity"
+      android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
       android:excludeFromRecents="true"
       android:exported="false"
       android:launchMode="singleTop"

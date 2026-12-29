@@ -29,6 +29,7 @@ export function AlertReplySheet({ target, typed, draft, token, onClose }: { targ
   const [korean, setKorean] = useState('');
   const [trouble, setTrouble] = useState('');
   const [copied, setCopied] = useState(false);
+  const [fetched, setFetched] = useState(false);
   const requestId = useRef('');
   const live = useRef(true);
   const going = useRef(false);
@@ -56,8 +57,10 @@ export function AlertReplySheet({ target, typed, draft, token, onClose }: { targ
   const start = useCallback(async () => {
     setPhase('loading');
     setTrouble('');
+    setCopied(false);
     try {
-      const [about, words] = await Promise.all([loadGuest(token, target), typed ? readTyped(token, typed) : '']);
+      // 적은 글을 먼저 받아 둔다: 손님 글을 못 읽어도 화면에 남고, 모르는 사이에 지워지지 않는다.
+      const [about, words] = await Promise.all([loadGuest(token, target), typed ? readTyped(token, typed).then((text) => { if (live.current) { setFetched(true); setKorean(text); } return text; }) : '']);
       if (!live.current) return;
       setGuest(about);
       if (typed) {
@@ -100,7 +103,10 @@ export function AlertReplySheet({ target, typed, draft, token, onClose }: { targ
   const words = korean.trim() !== '' || reply.text !== '';
   const close = () => {
     if (phase === 'sending') return; // 보내는 중에는 닫지 않는다: 결과를 못 보게 된다.
-    if (phase !== 'sent' && phase !== 'unknown' && !copied && words && !window.confirm(phase === 'stale' || phase === 'blocked' ? '이 답은 나가지 않았어요. 닫으면 지워지니, 쓰시려면 먼저 복사해 주세요. 닫을까요?' : '아직 보내지 않았어요. 이 답을 지우고 닫을까요?')) return;
+    const waiting = Boolean(typed) && !fetched; // 폰에서 적은 글을 아직 못 받았다
+    const copyFirst = phase === 'stale' || phase === 'blocked' || phase === 'unread';
+    if (phase !== 'sent' && phase !== 'unknown' && !copied && (words || waiting) && !window.confirm(waiting ? '폰에서 적으신 답을 아직 못 가져왔어요. 손님께 나가지 않았어요. 그만두고 닫을까요?'
+      : copyFirst ? '이 답은 나가지 않았어요. 닫으면 지워지니, 쓰시려면 먼저 복사해 주세요. 닫을까요?' : '아직 보내지 않았어요. 이 답을 지우고 닫을까요?')) return;
     if (typed && phase !== 'sent') void dropTyped(token, typed);
     onClose();
   };
@@ -110,6 +116,7 @@ export function AlertReplySheet({ target, typed, draft, token, onClose }: { targ
   const lost = reply.written && reply.korean ? missingNumbers(reply.written, reply.korean) : [];
   const shown = !['loading', 'unread', 'editing', 'converting'].includes(phase);
   const done = phase === 'sent';
+  const copyButton = (text: string) => <button type="button" className="cg-button ar-second" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}>{copied ? '복사했어요' : '이 글 복사'}</button>;
   const stuck = phase === 'unknown' || phase === 'stale' || phase === 'blocked';
   return (
     <Sheet title={title} onClose={close}>
@@ -118,7 +125,14 @@ export function AlertReplySheet({ target, typed, draft, token, onClose }: { targ
         {guest && <div className="ar-guest"><p className="ar-label">손님 글</p><p className="ph-no-capture">{guest.textKo || guest.text || '글이 아닌 것을 보내셨어요.'}</p></div>}
         {phase === 'loading' && <p role="status" className="ar-wait">{draft ? 'AI가 답을 쓰고 있어요' : '적으신 답을 가져오고 있어요'}</p>}
         {phase === 'converting' && <><p className="ar-label">적으신 글</p><p className="ph-no-capture ar-words">{korean}</p><p role="status" className="ar-wait">{language}로 바꾸고 있어요</p></>}
-        {phase === 'unread' && <><p role="alert" className="ar-trouble">손님 글을 읽지 못했어요.</p><GoButton onClick={() => { void start(); }}>다시 읽기</GoButton></>}
+        {phase === 'unread' && (
+          <>
+            {korean.trim() !== '' && <><p className="ar-label">적으신 글</p><p className="ph-no-capture ar-words">{korean}</p></>}
+            <p role="alert" className="ar-trouble">손님 글을 읽지 못했어요. 답은 아직 나가지 않았어요.</p>
+            <GoButton onClick={() => { void start(); }}>다시 읽기</GoButton>
+            {korean.trim() !== '' && copyButton(korean)}
+          </>
+        )}
         {trouble && phase === 'editing' && <p role="alert" className="ar-trouble">{trouble}</p>}
         {phase === 'editing' && guest && (
           <>
@@ -138,7 +152,7 @@ export function AlertReplySheet({ target, typed, draft, token, onClose }: { targ
             {SAID[phase] && <p role="alert" className="ar-trouble">{SAID[phase]}</p>}
             {done ? <p role="status" className="ar-done">보냈어요</p>
               : stuck ? null : <GoButton className="ar-send" busy={phase === 'sending'} onClick={() => { void send(); }}>보내기</GoButton>}
-            {(phase === 'stale' || phase === 'blocked') && <button type="button" className="cg-button ar-second" onClick={() => { void navigator.clipboard?.writeText(reply.text).then(() => setCopied(true), () => undefined); }}>{copied ? '복사했어요' : '이 글 복사'}</button>}
+            {(phase === 'stale' || phase === 'blocked') && copyButton(reply.text)}
             {!done && !stuck && <button type="button" className="cg-button ar-second" disabled={phase === 'sending'} onClick={() => { setTrouble(''); setPhase('editing'); }}>한국어로 고치기</button>}
           </>
         )}

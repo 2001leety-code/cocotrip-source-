@@ -160,4 +160,32 @@ describe('알림에서 넘어온 답장', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(of('/api/admin-owner-alerts', 'DELETE')).toHaveLength(1);
   });
+
+  it('손님 글을 못 읽어도 적은 글을 보여 주고, 묻지 않고 지우지 않는다', async () => {
+    const good = routes;
+    routes = (url, method, body) => (url.startsWith('/api/admin-external-inbox') ? { ok: false } : good(url, method, body));
+    const onClose = open();
+    await screen.findByText(/손님 글을 읽지 못했어요/);
+    await screen.findByText('네, 한 대로 잡을게요.');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(button('자세한 화면으로'));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('먼저 복사해 주세요'));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(of('/api/admin-owner-alerts', 'DELETE')).toHaveLength(0);
+    routes = good;
+    fireEvent.click(button('다시 읽기'));
+    await screen.findByText(ENGLISH);
+  });
+
+  it('적은 글을 아직 못 가져왔으면 그렇게 말하고 묻는다', async () => {
+    const good = routes;
+    routes = (url, method, body) => (url.startsWith('/api/admin-owner-alerts') ? { ok: false } : good(url, method, body));
+    const onClose = open();
+    await screen.findByText(/손님 글을 읽지 못했어요|못 읽었어요/);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(button('자세한 화면으로'));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('아직 못 가져왔어요'));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(of('/api/admin-owner-alerts', 'DELETE')).toHaveLength(0);
+  });
 });
