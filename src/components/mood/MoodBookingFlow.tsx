@@ -6,6 +6,8 @@ import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'rea
 import vanPhoto from '@/assets/mood/van.webp';
 import { AddressAutocomplete, type AddressResult } from '@/components/charter/AddressAutocomplete';
 import { MoodMonth } from '@/components/mood/MoodMonth';
+import { useTapRest } from '@/components/mood/moodCalm';
+import { hasMoodBookingStarted } from '@/lib/moodBookingDates';
 import { MoodDigits, MoodStamp, MoodVan } from '@/components/mood/moodMotion';
 import {
   SERVICE_LABEL, clockLabel, formatBalance, moodDateParts, shortPlace, sketchRoute, type MoodRoute,
@@ -55,9 +57,11 @@ function FlapClock({ value, onChange }: { value: string; onChange: (value: strin
   );
 }
 
-function shiftTime(value: string, minutes: number): string {
+/** 적힌 시각에서 꼭 그만큼만 옮긴다. 날이 바뀌면 null (단추를 끈다). */
+function shiftTime(value: string, minutes: number): string | null {
   const [h, m] = (/^\d{2}:\d{2}$/.test(value) ? value : '10:00').split(':').map(Number);
-  const total = Math.min(23 * 60 + 30, Math.max(0, Math.round((h * 60 + m + minutes) / 30) * 30));
+  const total = h * 60 + m + minutes;
+  if (total < 0 || total >= 24 * 60) return null;
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
@@ -154,6 +158,9 @@ export function MoodBookingFlow({
   const what = airport ? `${MOOD_AIRPORT_LABEL[form.airportCode]} ${form.airportDirection === 'pickup' ? '픽업' : '샌딩'}` : `${SERVICE_LABEL[form.serviceType]} ${form.durationHours}시간`;
   const mile = [airport ? '공항' : SERVICE_LABEL[form.serviceType], `${day}일 ${form.startTime}`, names[names.length - 1] || '주소 없이', ''];
   const past = !allowPast && form.date < today;
+  // 오늘인데 시각이 지났으면 막지는 않고(이미 떠난 차를 적는 일이 있다) 직원이 취소할 수 없게 된다는 것만 미리 알린다.
+  const lateStart = !allowPast && !past && Boolean(form.date && form.startTime) && hasMoodBookingStarted(form.date, form.startTime);
+  const lateNote = lateStart && <p className="mp-note is-stop" role="status">이미 지난 시각이에요. 이대로 예약하면 취소는 운영자에게 부탁해야 해요.</p>;
   const bothEnds = Boolean(form.origin.trim() && form.destination.trim());
   const nextLabel = step === 0
     ? form.servicePicked ? '다음' : '무엇을 부를지 골라 주세요'
@@ -165,6 +172,11 @@ export function MoodBookingFlow({
   const nextDisabled = step === 0 ? !form.servicePicked
     : step === 1 ? past || !form.date || !form.startTime || block.blocked
       : step === 2 ? Boolean(routeProblem) : submitDisabled;
+  const earlier = shiftTime(form.startTime, -30);
+  const later = shiftTime(form.startTime, 30);
+  // '다음'과 '예약하기'는 같은 자리다. 걸음이나 금액이 막 바뀌었으면 연달아 누른 것으로 보고 받지 않는다.
+  const restKey = step === 3 ? `3|${submitLabel}|${message?.text || ''}|${submitting}` : String(step);
+  const rested = useTapRest(restKey, step === 3 ? 'money' : 'step');
   const pickOrigin = (place: AddressResult | null) => { form.setOriginPlace(place); if (place) setSpot(form.destination.trim() ? null : 'destination'); };
   const pickDestination = (place: AddressResult | null) => { form.setDestinationPlace(place); if (place) setSpot(form.origin.trim() ? null : 'origin'); };
 
@@ -226,9 +238,9 @@ export function MoodBookingFlow({
                 title={<input type="date" aria-label="날짜" value={form.date} min={allowPast ? undefined : today} onChange={(event) => { if (event.target.value) form.setDate(event.target.value); }} />} />
               <div className="mp-ctl"><span>출발 시각</span>
                 <div className="mp-stepper">
-                  <button type="button" className="mp-b" aria-label="30분 앞으로" onClick={() => form.setStartTime(shiftTime(form.startTime, -30))}>−</button>
+                  <button type="button" className="mp-b" aria-label="30분 앞으로" disabled={!earlier} onClick={() => { if (earlier) form.setStartTime(earlier); }}>−</button>
                   <FlapClock value={form.startTime} onChange={form.setStartTime} />
-                  <button type="button" className="mp-b" aria-label="30분 뒤로" onClick={() => form.setStartTime(shiftTime(form.startTime, 30))}>+</button>
+                  <button type="button" className="mp-b" aria-label="30분 뒤로" disabled={!later} onClick={() => { if (later) form.setStartTime(later); }}>+</button>
                 </div>
               </div>
               {!airport && (
@@ -243,6 +255,7 @@ export function MoodBookingFlow({
               {block.blocked && form.startTime && (
                 <p className="mp-note is-stop" role="alert">{block.availabilityReady ? `${block.rule?.reason} 때문에 ${form.date} ${form.startTime} 시작 예약을 할 수 없습니다.` : MOOD_BOOKING_AVAILABILITY_UNAVAILABLE_MESSAGE}</p>
               )}
+              {lateNote}
               {timeLimitedButAllowed && (
                 <p className="mp-note" role="status">시간 제한 통과: {form.date} {form.startTime} 시작 가능 · 제한은 시작 시각에만 적용됩니다. 주소·동선 확인 후 예약해 주세요.</p>
               )}
@@ -325,13 +338,15 @@ export function MoodBookingFlow({
                 {done && <MoodStamp className="mp-stamp-mid">예약 완료</MoodStamp>}
                 <div className="mp-perf" />
                 <label className="mp-in"><span>타는 분</span><input value={form.influencerName} onChange={(event) => form.setInfluencerName(event.target.value)} maxLength={100} placeholder="이름 또는 활동명" aria-label="탑승 인플루언서" /></label>
-                <label className="mp-in is-tall"><span>기사님께<br />한마디</span><textarea value={form.note} onChange={(event) => form.setNote(event.target.value)} maxLength={500} rows={2} placeholder="항공편, 짐, 만날 곳" aria-label="예약·전달 메모" /></label>
+                <label className="mp-in is-tall"><span>기사님께<br />한마디</span><textarea value={form.note} onChange={(event) => form.setNote(event.target.value)} maxLength={500} rows={2} placeholder="항공편, 짐, 만날 곳" aria-label="예약·전달 메모" aria-describedby="mood-note-hint" /></label>
+                <p id="mood-note-hint" className="mp-under" style={{ margin: '-2px 0 8px', textAlign: 'left' }}>이 메모는 복사하는 글과 동선표에도 나와요.</p>
                 <div className="mp-line"><span>{what}{airport ? ' (정액)' : ''}</span><span>{formatKRW(breakdown.baseKRW)}</span></div>
                 {breakdown.distanceSurchargeKRW > 0
                   ? <div className="mp-line"><span>{airport ? `돌아가는 거리 ${breakdown.km.toLocaleString('ko-KR')}km × ${MOOD_SURCHARGE_PER_KM}원` : `거리 ${breakdown.km.toLocaleString('ko-KR')}km (50km 넘음)`}</span><span>+{formatKRW(breakdown.distanceSurchargeKRW)}</span></div>
                   : route && !airport && <div className="mp-line"><span>거리 {route.km.toLocaleString('ko-KR')}km</span><span>0원</span></div>}
                 {(breakdown.tollKRW > 0 || (route && !airport)) && <div className="mp-line"><span>톨비</span><span>{breakdown.tollKRW > 0 ? '+' : ''}{formatKRW(breakdown.tollKRW)}</span></div>}
                 <div className="mp-line is-sum"><span>예약하고 남는 돈</span><span>{formatBalance(balanceKRW - breakdown.amountKRW)}</span></div>
+                {!done && lateNote}
                 {balanceKRW - breakdown.amountKRW < 0 && <p className="mp-bad" style={{ fontSize: 13, marginTop: 4 }}>예약 시 잔액이 마이너스가 됩니다 (외상 허용)</p>}
               </div>
               {bothEnds && (
@@ -351,7 +366,8 @@ export function MoodBookingFlow({
         {message && <p className={`mp-pay-msg ${message.kind === 'ok' ? 'is-ok' : ''}`} role={message.kind === 'ok' ? undefined : 'alert'}>{message.text}</p>}
         <div className="mp-row"><span>{form.servicePicked ? what : '무엇을 부를까요'}</span><MoodDigits className="mp-big" value={form.servicePicked ? breakdown.amountKRW : 0} /></div>
         <button type="button" className={`mp-next mp-b mp-sign-font ${submitting ? 'is-sending mp-go' : ''}`} disabled={nextDisabled || done} style={done ? { background: '#fff', color: '#17191d' } : undefined}
-          onClick={() => { if (step < 3) go(step + 1); else onSubmit(); }}>
+          onClick={() => { if (!rested()) return; if (step < 3) go(step + 1); else onSubmit(); }}>
+          {step === 3 && !nextDisabled && !submitting && !done && <i key={restKey} className="mp-arm" aria-hidden="true" />}
           {done ? '예약됐어요' : submitting ? <><span className="sr-only">예약 중…</span><MoodVan dark /></> : nextLabel}
         </button>
       </div></div>

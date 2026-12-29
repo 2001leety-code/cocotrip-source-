@@ -423,3 +423,7 @@ button.mp-plaque{min-height:40px!important;top:128px;text-decoration:underline;t
 @media (prefers-reduced-motion:reduce){.mp .mp-list :is(.mp-torn-l,.mp-torn-r){animation-duration:.01ms!important}}
 .mp .mp-opt.is-car.is-short{height:150px}
 .mp .mp-opt.is-car.is-short img{width:40%}
+/* 확인 걸음에 막 왔을 때 예약 단추가 차오른다. 차는 동안에는 눌러도 예약되지 않는다. */
+.mp-arm{position:absolute;inset:0;background:#8c8471;opacity:.55;transform-origin:right;pointer-events:none;animation:mp-arm 1s linear both}
+@keyframes mp-arm{to{transform:scaleX(0)}}
+.mp-stepper>button:disabled{opacity:.35}

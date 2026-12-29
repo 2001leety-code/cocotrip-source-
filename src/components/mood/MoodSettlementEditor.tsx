@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 
+import { useTapRest } from '@/components/mood/moodCalm';
 import { authFetch } from '@/lib/authFetch';
 import { openDaumPostcode } from '@/lib/daumPostcode';
 import { formatKRW, MOOD_MAX_DURATION_HOURS, MOOD_MIN_DURATION_HOURS, type MoodServiceType } from '@/lib/moodPricing';
@@ -668,6 +669,7 @@ export function MoodSettlementApprovalPanel({
 }: SettlementApprovalPanelProps) {
   const approval = booking.settlementApproval;
   const [pendingAction, setPendingAction] = useState<'approve' | 'withdraw' | 'replace' | null>(null);
+  const rested = useTapRest(String(pendingAction), 'money'); // 첫 확인을 두 번 눌러 마지막 확인까지 넘어가지 않게
   const [changeRequestOpen, setChangeRequestOpen] = useState(false);
   const [changeReason, setChangeReason] = useState('');
   const [acknowledgePendingTolls, setAcknowledgePendingTolls] = useState(false);
@@ -880,7 +882,7 @@ export function MoodSettlementApprovalPanel({
           <p className="text-[11px] font-bold" style={{ color: palette.text }}>{formatKRW(baselineAmountKRW)}에서 {formatKRW(approval.finalAmountKRW)}으로 바뀌며, {proposalDeltaText(approval.deltaKRW)}이 잔액에 반영됩니다.</p>
           <p className="mt-1 text-[10px]" style={{ color: palette.dim }}>확정 뒤 금액을 바꾸려면 양측이 정정 제안을 다시 확인해야 합니다.</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => { void respond('approve'); }} disabled={submitting} className={`rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#17191d' }}>{submitting ? '확정 중…' : `${formatKRW(approval.finalAmountKRW)} 최종 확인`}</button>
+            <button type="button" onClick={() => { if (rested()) void respond('approve'); }} disabled={submitting} className={`rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#17191d' }}>{submitting ? '확정 중…' : `${formatKRW(approval.finalAmountKRW)} 최종 확인`}</button>
             <button type="button" onClick={() => setPendingAction(null)} disabled={submitting} className={`rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.card, border: palette.border, color: palette.dim }}>다시 보기</button>
           </div>
         </div>

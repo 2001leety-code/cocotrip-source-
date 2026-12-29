@@ -367,6 +367,29 @@ function validateBookingMoney(booking) {
   validateTollEntries(booking.tollEntries);
 }
 
+/**
+ * 달마다 쓴 돈 { 'YYYY-MM': 원 }. 목록이 한도에서 잘리면 화면이 센 값은 모자라므로 여기서 모두 센다.
+ * 필요한 칸만 읽는다. 세다 실패해도 포털은 열려야 하므로 null 을 준다.
+ */
+async function countSpendByMonth(db, clientId) {
+  try {
+    const snap = await db.collection('mood_bookings').where('clientId', '==', clientId)
+      .select('date', 'status', 'amountKRW', 'finalAmountKRW').get();
+    const sums = {};
+    snap.docs.forEach((doc) => {
+      const b = doc.data() || {};
+      const amount = typeof b.finalAmountKRW === 'number' ? b.finalAmountKRW : b.amountKRW;
+      if (b.status === 'cancelled' || !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '') || !Number.isSafeInteger(amount)) return;
+      const month = b.date.slice(0, 7);
+      sums[month] = (sums[month] || 0) + amount;
+    });
+    return sums;
+  } catch (err) {
+    console.error('[mood-data] monthly spend failed:', err.message);
+    return null;
+  }
+}
+
 export default async function handler(req, res) {
   const JSON_HEADERS = { 'Cache-Control': 'no-store', ...buildAdminJsonCors(req, { methods: CORS_METHODS, headers: 'Authorization, Content-Type' }) };
 
@@ -519,6 +542,9 @@ export default async function handler(req, res) {
       };
     });
 
+    const truncated = !healthCheckOnly && bookingsSnap.docs.length >= BOOKING_LIST_LIMIT;
+    const spendByMonth = truncated ? await countSpendByMonth(db, clientId) : null;
+
     res.writeHead(200, JSON_HEADERS);
     return res.end(JSON.stringify({
       ok: true,
@@ -529,7 +555,8 @@ export default async function handler(req, res) {
           ? { name: '', balanceKRW: null }
           : { name: clientData.name || clientId, balanceKRW: currentBalanceKRW },
         // 가장 최근에 만든 것부터 한도까지만 준다. 오래된 것이 빠졌으면 화면이 그렇다고 말하게 알린다.
-        truncated: !healthCheckOnly && bookingsSnap.docs.length >= BOOKING_LIST_LIMIT,
+        truncated,
+        spendByMonth, // 목록이 잘렸을 때만. 못 셌으면 null 이고 화면은 목록에 있는 것만 센다.
         bookings: healthCheckOnly ? bookings.map(() => ({})) : bookings,
         bookingAvailability,
         isAdmin: admin,

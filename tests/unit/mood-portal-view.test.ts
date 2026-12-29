@@ -19,11 +19,11 @@ describe('끝난 운행과 정산 차례', () => {
     const b = booking();
     for (const at of ['2026-12-29T09:00', '2026-12-29T19:00', '2026-12-29T22:29']) {
       expect(bookingFlow(b, STAFF, kst(at)).awaitingOperator).toBe(false);
-      expect(sortMoodBookings([b], STAFF, '2026-12-29', kst(at)).settle).toHaveLength(0);
-      expect(sortMoodBookings([b], STAFF, '2026-12-29', kst(at)).upcoming).toHaveLength(1);
+      expect(sortMoodBookings([b], STAFF, kst(at)).settle).toHaveLength(0);
+      expect(sortMoodBookings([b], STAFF, kst(at)).upcoming).toHaveLength(1);
     }
     expect(bookingFlow(b, STAFF, kst('2026-12-29T22:30')).awaitingOperator).toBe(true);
-    expect(sortMoodBookings([b], STAFF, '2026-12-29', kst('2026-12-29T22:30')).settle).toHaveLength(1);
+    expect(sortMoodBookings([b], STAFF, kst('2026-12-29T22:30')).settle).toHaveLength(1);
   });
 
   it('운영자는 운행이 시작되면 정산할 수 있고, 시작 전에는 없다', () => {
@@ -42,11 +42,11 @@ describe('끝난 운행과 정산 차례', () => {
     expect(bookingFlow(b, BOSS).myTurn).toBe(true);
     expect(bookingFlow(b, STAFF).myTurn).toBe(false);
     expect(bookingFlow(b, ADMIN).myTurn).toBe(false);
-    expect(sortMoodBookings([b], BOSS, '2026-12-29').myTurn).toHaveLength(1);
+    expect(sortMoodBookings([b], BOSS).myTurn).toHaveLength(1);
   });
 
   it('취소된 예약은 어느 묶음에도 없다', () => {
-    const out = sortMoodBookings([booking({ status: 'cancelled' })], STAFF, '2026-12-29', kst('2026-12-29T09:00'));
+    const out = sortMoodBookings([booking({ status: 'cancelled' })], STAFF, kst('2026-12-29T09:00'));
     expect([out.active, out.upcoming, out.settle].flat()).toHaveLength(0);
     expect(out.byDate).toEqual({});
   });
@@ -82,7 +82,22 @@ describe('표지판 글자', () => {
   });
 });
 
+describe('자정을 넘기는 운행', () => {
+  it('어제 밤에 시작해 아직 달리는 운행은 끝날 때까지 예정에 남는다', () => {
+    const b = booking({ date: '2026-12-28', startTime: '22:00', durationHours: 4 });
+    expect(sortMoodBookings([b], STAFF, kst('2026-12-29T00:30')).upcoming).toHaveLength(1);
+    expect(sortMoodBookings([b], STAFF, kst('2026-12-29T02:00')).upcoming).toHaveLength(0);
+    expect(sortMoodBookings([b], STAFF, kst('2026-12-29T02:00')).settle).toHaveLength(1);
+    expect(dayLabel('2026-12-28', '2026-12-29')).toBe('어제');
+  });
+});
+
 describe('달마다 쓴 돈', () => {
+  it('목록이 잘리면 서버가 모두 센 값을 쓴다', () => {
+    const months = moodSpendByMonth([booking()], '2026-12-29', true, { '2026-12': 900_000, '2026-11': 300_000 });
+    expect(months).toHaveLength(12);
+    expect(months.slice(-2).map((m) => m.amountKRW)).toEqual([300_000, 900_000]);
+  });
   it('정산이 끝난 것은 최종 금액으로, 열두 달을 센다', () => {
     const months = moodSpendByMonth([
       booking({ date: '2026-11-02', finalAmountKRW: 150_000, status: 'completed' }), booking(), booking({ date: '2026-12-01' }),

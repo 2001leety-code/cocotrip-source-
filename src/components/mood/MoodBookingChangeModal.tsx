@@ -30,6 +30,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { useTapRest } from '@/components/mood/moodCalm';
 import { authFetch } from '@/lib/authFetch';
 import { openDaumPostcode } from '@/lib/daumPostcode';
 import { formatKRW, type MoodAirportCode, type MoodServiceType } from '@/lib/moodPricing';
@@ -504,6 +505,7 @@ function BookingChangeApprovalModal({
 }: Props) {
   const approval = booking.bookingChangeApproval as BookingChangeApprovalSummary;
   const [confirming, setConfirming] = useState(false);
+  const rested = useTapRest(String(confirming), 'money'); // 첫 확인을 두 번 눌러 마지막 확인까지 넘어가지 않게
   const [submitting, setSubmitting] = useState<'approve' | 'withdraw' | null>(null);
   const [message, setMessage] = useState('');
   const inFlightRef = useRef(false);
@@ -763,7 +765,7 @@ function BookingChangeApprovalModal({
               <div className="rounded-2xl border border-white/20 bg-white/10 p-4">
                 <p id="mood-change-final-impact" className="text-sm font-bold">{formatKRW(approval.oldAmountKRW)}에서 {formatKRW(approval.amountKRW)}으로 바뀌며, {pendingDeltaText(approval.adjustmentKRW)}이 잔액에 반영됩니다.</p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button ref={finalApproveButtonRef} type="button" onClick={() => { void respond('approve'); }} disabled={Boolean(submitting)} aria-describedby="mood-change-final-impact" className="mood-primary-action min-h-12 rounded-2xl bg-[#0B5D3B] px-3 text-sm font-black disabled:opacity-40">{submitting === 'approve' ? '확정 중…' : `${formatKRW(approval.amountKRW)} 최종 확인`}</button>
+                  <button ref={finalApproveButtonRef} type="button" onClick={() => { if (rested()) void respond('approve'); }} disabled={Boolean(submitting)} aria-describedby="mood-change-final-impact" className="mood-primary-action min-h-12 rounded-2xl bg-[#0B5D3B] px-3 text-sm font-black disabled:opacity-40">{submitting === 'approve' ? '확정 중…' : `${formatKRW(approval.amountKRW)} 최종 확인`}</button>
                   <button type="button" onClick={() => setConfirming(false)} disabled={Boolean(submitting)} className="min-h-12 rounded-2xl border border-white/15 bg-white/5 px-3 text-sm font-bold disabled:opacity-40">다시 보기</button>
                 </div>
               </div>

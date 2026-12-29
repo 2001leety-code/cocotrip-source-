@@ -94,6 +94,7 @@ export interface MoodData {
   bookingAvailability: MoodBookingAvailability | null;
   /** 오래된 예약이 빠진 목록인가 (서버는 최근에 만든 200건까지만 준다). */
   truncated?: boolean;
+  spendByMonth?: Record<string, number> | null;
 }
 
 export type LedgerTab = 'today' | 'upcoming' | 'settle' | 'calendar' | 'all';
@@ -322,6 +323,7 @@ function dateParts(iso: string): { year: number; month: number; day: number; wee
   return { year, month, day, weekday: WEEKDAY[new Date(year, (month || 1) - 1, day || 1).getDay()] || '' };
 }
 
+// 날짜는 한국 날짜 하루를 뜻한다. 이번 주 칸은 오늘(inclusive)부터 6일 뒤(inclusive)까지 7칸이고, 운행이 끝나는 시각은 exclusive 다(그 시각부터 끝난 운행).
 export function addDaysISO(iso: string, delta: number): string {
   const { year, month, day } = dateParts(iso);
   const d = new Date(year, month - 1, day + delta);
@@ -334,6 +336,7 @@ export { dateParts as moodDateParts };
 export function dayLabel(iso: string, today: string): string {
   if (iso === today) return '오늘';
   if (iso === addDaysISO(today, 1)) return '내일';
+  if (iso === addDaysISO(today, -1)) return '어제';
   const { month, day, weekday } = dateParts(iso);
   return `${month}/${day} ${weekday}`;
 }
@@ -411,25 +414,26 @@ export function bookingFlow(b: MoodBooking, viewer: { isAdmin: boolean; canAppro
 }
 
 /** 현황에 쓰는 묶음. 취소된 예약은 배차도 청구도 없어 모두에서 뺀다(운영자 2026-07-28). */
-export function sortMoodBookings(bookings: MoodBooking[], viewer: { isAdmin: boolean; canApprove: boolean }, today: string, nowMs = Date.now()) {
+export function sortMoodBookings(bookings: MoodBooking[], viewer: { isAdmin: boolean; canApprove: boolean }, nowMs = Date.now()) {
   const byTime = (a: MoodBooking, b: MoodBooking) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`);
   const active = bookings.filter((b) => b.status !== 'cancelled').sort(byTime);
   const open = active.filter((b) => b.status !== 'completed');
   const ended = (b: MoodBooking) => hasMoodBookingEnded(b.date, b.startTime, b.durationHours, nowMs);
   return {
     active,
-    upcoming: open.filter((b) => b.date >= today && !ended(b)),
+    upcoming: open.filter((b) => !ended(b)), // 자정을 넘겨 달리는 어제 운행도 끝날 때까지 남는다
     settle: active.filter((b) => { const f = bookingFlow(b, viewer, nowMs); return f.needsSettlement || f.hasOpenSettlementProposal || f.hasOpenBookingChange; }),
     myTurn: active.filter((b) => bookingFlow(b, viewer, nowMs).myTurn),
     byDate: active.reduce<Record<string, MoodBooking[]>>((all, b) => { if (b.date) (all[b.date] = all[b.date] || []).push(b); return all; }, {}),
   };
 }
 
-/** 최근 열두 달에 쓴 돈. 목록이 잘려 왔으면 가장 오래된 달은 덜 셌을 수 있어 뺀다. */
-export function moodSpendByMonth(active: MoodBooking[], today: string, truncated = false): Array<{ month: string; amountKRW: number }> {
+/** 최근 열두 달에 쓴 돈. 목록이 잘려 왔으면 서버가 모두 세어 준 값(counted)을 쓰고, 그것도 없으면 덜 셌을 수 있는 오래된 달은 뺀다. */
+export function moodSpendByMonth(active: MoodBooking[], today: string, truncated = false, counted: Record<string, number> | null = null): Array<{ month: string; amountKRW: number }> {
   const now = monthKeyFromISO(today);
   const sums: Record<string, number> = {};
   for (const b of active) sums[monthKeyFromISO(b.date)] = (sums[monthKeyFromISO(b.date)] || 0) + bookingAmount(b);
+  if (counted) return Array.from({ length: 12 }, (_, index) => addMonths(now, index - 11)).map((month) => ({ month, amountKRW: counted[month] || 0 }));
   const oldest = active.length ? monthKeyFromISO(active[0].date) : now;
   return Array.from({ length: 12 }, (_, index) => addMonths(now, index - 11))
     .filter((month) => !truncated || month > oldest || month === now)

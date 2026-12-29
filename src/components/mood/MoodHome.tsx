@@ -119,7 +119,7 @@ export function MoodHome({
   }
 
   const viewer = { isAdmin: data.isAdmin, canApprove: Boolean(data.canApproveSettlement) };
-  const { active, upcoming, settle, myTurn, byDate } = sortMoodBookings(data.bookings || [], viewer, today);
+  const { active, upcoming, settle, myTurn, byDate } = sortMoodBookings(data.bookings || [], viewer);
   const availability = data.bookingAvailability;
   const byChip = ledgerTab !== 'calendar';
   const list = ledgerTab === 'calendar' ? byDate[selectedDate] || [] : ledgerTab === 'settle' ? settle : ledgerTab === 'all' ? [...active].reverse() : upcoming;
@@ -128,7 +128,7 @@ export function MoodHome({
   const nextStops = next ? cleanStops(next.breakdown) : [];
   const goal = next ? (nextStops.length > 1 ? shortPlace(nextStops[nextStops.length - 1]) : bookingServiceTitle(next)) : '';
   const weekStart = selectedDate > addDaysISO(today, 6) && !byChip ? selectedDate : today;
-  const spend = moodSpendByMonth(active, today, data.truncated);
+  const spend = moodSpendByMonth(active, today, data.truncated, data.spendByMonth);
   const top12 = Math.max(1, ...spend.map((m) => m.amountKRW));
   const restriction = getMoodBookingDateRestriction(selectedDate, availability);
   const mark = (iso: string): MoodDayMark => ({

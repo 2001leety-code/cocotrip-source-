@@ -37,12 +37,13 @@ function memoryDb() {
   let auto = 0;
   const snap = (path: string) => ({ exists: docs.has(path), id: path.split('/')[1], data: () => (docs.has(path) ? structuredClone(docs.get(path)) : undefined) });
   const ref = (path: string) => ({ path, id: path.split('/')[1], get: async () => snap(path) });
-  const query = (name: string, filters: Array<(d: any) => boolean> = []): any => ({
+  const query = (name: string, filters: Array<(d: any) => boolean> = [], max = Infinity): any => ({
     where: (field: string, _op: string, value: unknown) => query(name, [...filters, (d) => d[field] === value]),
     orderBy: () => query(name, filters),
-    limit: () => query(name, filters),
+    limit: (n: number) => query(name, filters, n),
+    select: () => query(name, filters, max),
     get: async () => {
-      const found = [...docs.keys()].filter((k) => k.startsWith(`${name}/`) && filters.every((f) => f(docs.get(k)))).map(snap);
+      const found = [...docs.keys()].filter((k) => k.startsWith(`${name}/`) && filters.every((f) => f(docs.get(k)))).slice(0, max).map(snap);
       return { docs: found, empty: found.length === 0, size: found.length };
     },
   });
@@ -326,5 +327,19 @@ describe('주소록', () => {
     expect(result.status).toBe(200);
     expect(world.db.docs.get('mood_places/p1').isDirector).toBe(false);
     expect(world.db.docs.get('mood_places/p2').isDirector).toBe(false);
+  });
+});
+
+describe('달마다 쓴 돈', () => {
+  it('목록이 200건에서 잘리면 서버가 취소를 뺀 모든 예약으로 달마다 센다', async () => {
+    const first = await book(STAFF);
+    expect(first.status).toBe(200);
+    const made = world.db.docs.get(`mood_bookings/${first.json.data.bookingId}`);
+    expect((await portal()).json.data).toMatchObject({ truncated: false, spendByMonth: null });
+    for (let i = 0; i < 230; i++) world.db.docs.set(`mood_bookings/x${i}`, { ...made, date: '2027-02-03', ...(i === 0 ? { status: 'cancelled' } : {}) });
+    world.db.docs.set('mood_bookings/other', { ...made, clientId: 'B', date: '2027-02-03' });
+    const { data } = (await portal()).json;
+    expect(data.bookings).toHaveLength(200);
+    expect(data).toMatchObject({ truncated: true, spendByMonth: { [made.date.slice(0, 7)]: made.amountKRW, '2027-02': 229 * made.amountKRW } });
   });
 });

@@ -14,6 +14,7 @@
  * 남색 판에 노란 단추(MOOD 화면 색). 운영자 전용이라 한국어 단일.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTapRest } from '@/components/mood/moodCalm';
 import { moodBookingErrorMessage, moodPriceChangeMessage, readMoodPriceChange } from '@/lib/moodBookingErrors';
 import { authFetch } from '@/lib/authFetch';
 import { MoodRouteMap } from '@/components/MoodRouteMap';
@@ -211,6 +212,8 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
   const [booking, setBooking] = useState(false);
   const [bookingComplete, setBookingComplete] = useState(false);
   const [bookMsg, setBookMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  // '한 건 더'나 금액이 바뀌었다는 답 바로 뒤에, 같은 자리의 '이대로 예약'까지 연달아 눌리지 않게 한다.
+  const rested = useTapRest(`${bookingComplete}|${bookMsg?.text || ''}`, 'money');
   const [courseMoodPercentages, setCourseMoodPercentages] = useState<number[]>([]);
   const bookingBlockStatus = getMoodBookingBlockStatus(date, startTime, bookingAvailability);
   const bookingBlocked = bookingBlockStatus.blocked;
@@ -1312,7 +1315,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
           ) : (
             <button
               type="button"
-              onClick={() => { void handleBook(); }}
+              onClick={() => { if (rested()) void handleBook(); }}
               disabled={booking || !canBook || bookingBlocked}
               className="mood-primary-action min-h-12 w-full rounded-xl px-4 font-bold disabled:opacity-50"
               style={{ background: C.accent, color: '#17191d' }}

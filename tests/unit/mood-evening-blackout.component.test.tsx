@@ -50,6 +50,10 @@ import '../../src/components/mood/MoodBookingBlockManager';
 import '../../src/components/mood/MoodBookingFlow';
 import { MoodAiBooking } from '../../src/components/mood/MoodAiBooking';
 import { MoodBookingChangeModal, type ChangeableMoodBooking } from '../../src/components/mood/MoodBookingChangeModal';
+import { TAP_REST } from '../../src/components/mood/moodCalm';
+
+// 연달아 누름을 막는 짧은 쉼은 mood-portal-refresh 시험에서 따로 본다. 여기서는 곧바로 이어 누른다.
+beforeEach(() => { TAP_REST.step = 0; TAP_REST.money = 0; });
 
 const parseResponse = {
   ok: true,

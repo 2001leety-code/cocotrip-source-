@@ -22,7 +22,11 @@ vi.mock('@/components/MoodRouteMap', () => ({
 }));
 
 import { MoodAiBooking } from '../../src/components/mood/MoodAiBooking';
+import { TAP_REST } from '../../src/components/mood/moodCalm';
 import { openMoodBookingAvailabilityFixture } from '../helpers/mood-booking-availability';
+
+// 연달아 누름을 막는 짧은 쉼은 '한 건 더' 시험에서만 켠다.
+beforeEach(() => { TAP_REST.step = 0; TAP_REST.money = 0; });
 
 const OPEN_BOOKING_AVAILABILITY = openMoodBookingAvailabilityFixture();
 
@@ -505,7 +509,11 @@ describe('MoodAiBooking 예약 중복 방지와 최소 동선', () => {
     expect(onViewStatus).toHaveBeenCalledTimes(1);
     expect(authFetchMock.mock.calls.filter((call) => String(call[0]).includes('mood-book'))).toHaveLength(1);
 
+    TAP_REST.money = 1000;
     fireEvent.click(screen.getByRole('button', { name: '같은 내용으로 한 건 더' }));
     expect(screen.getByRole('button', { name: '이대로 예약' })).toBeEnabled();
+    // '한 건 더'를 두 번 눌러도 같은 자리의 예약 단추까지 눌리지 않는다.
+    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    expect(authFetchMock.mock.calls.filter((call) => String(call[0]).includes('mood-book'))).toHaveLength(1);
   });
 });

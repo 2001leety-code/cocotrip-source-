@@ -1,5 +1,6 @@
 /** 예약 표를 누르면 아래에서 올라오는 한 장. 동선, 금액, 할 수 있는 일을 모두 여기서 본다. */
 import { lazy, Suspense, useState } from 'react';
+import { useTapRest } from '@/components/mood/moodCalm';
 import { MoodHoldButton, MoodSheet, MoodStamp } from '@/components/mood/moodMotion';
 import {
   bookingAmount, bookingFlow, bookingServiceTitle, cleanStops, clockLabel, formatBalance, googleDirectionsUrl, moodDateParts, naverDirectionsUrl, shortPlace,
@@ -23,6 +24,7 @@ export function MoodBookingSheet({
 }) {
   const [settlement, setSettlement] = useState<SettlementMode | null>(null);
   const [asking, setAsking] = useState(false);
+  const rested = useTapRest(String(asking), 'money');
   const viewer = { isAdmin: data.isAdmin, canApprove: Boolean(data.canApproveSettlement) };
   const flow = bookingFlow(b, viewer);
   const completed = b.status === 'completed';
@@ -128,7 +130,7 @@ export function MoodBookingSheet({
           이 예약을 취소하면 <b>{formatKRW(b.amountKRW)}</b>이 잔액으로 환불됩니다. 배차도 함께 취소돼요. 되돌릴 수 없습니다.
           {started && <b style={{ display: 'block', marginTop: 4 }}>이미 시작 시각이 지난 예약이에요. 실제로 운행했는지 먼저 확인해 주세요.</b>}
           <div className="mp-two">
-            <button type="button" className="mp-b is-red" disabled={cancelling} onClick={onCancel}>{cancelling ? '취소 중…' : '진짜 취소하기'}</button>
+            <button type="button" className="mp-b is-red" disabled={cancelling} onClick={() => { if (rested()) onCancel(); }}>{cancelling ? '취소 중…' : '진짜 취소하기'}</button>
             <button type="button" className="mp-b" disabled={cancelling} onClick={() => setAsking(false)}>그대로 두기</button>
           </div>
         </div>

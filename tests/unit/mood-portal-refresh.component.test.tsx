@@ -21,6 +21,10 @@ vi.mock('@/components/charter/AddressAutocomplete', () => ({
 import MoodPortal from '../../src/pages/MoodPortal';
 import '../../src/components/mood/MoodBookingFlow';
 import '../../src/components/mood/MoodBookingSheet';
+import { TAP_REST } from '../../src/components/mood/moodCalm';
+
+// 연달아 누름을 막는 짧은 쉼은 아래 '연달아 누르기'에서 켜고 본다. 나머지는 곧바로 이어 누른다.
+beforeEach(() => { TAP_REST.step = 0; TAP_REST.money = 0; });
 
 const booking = { id: 'b1', date: '2026-12-30', startTime: '09:00', durationHours: 4, serviceType: 'vehicle', amountKRW: 120_000, status: 'confirmed', createdByEmail: 'a', createdAt: 1, breakdown: { origin: '강남역', destination: '잠실', baseKRW: 120_000 } };
 let list: unknown[] = [];
@@ -174,4 +178,87 @@ it('읽지 못하면 다시 읽기 단추와 서버가 준 말을 함께 보인�
   down = false;
   fireEvent.click(button('다시 읽기'));
   expect(await screen.findByText('1,000,000원', { selector: '.sr-only' })).toBeInTheDocument();
+});
+
+describe('연달아 누르기', () => {
+  const pause = (ms: number) => act(async () => { await new Promise((done) => { setTimeout(done, ms); }); });
+  const toWhere = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: '예약하기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '차 부르기' })).toBeTruthy());
+    fireEvent.click(button(/^차와 기사님/));
+    fireEvent.click(button('다음')); fireEvent.click(button('다음'));
+  };
+
+  it('"주소 없이 다음"을 빠르게 여러 번 눌러도 확인 화면을 보기 전에는 예약되지 않는다', async () => {
+    TAP_REST.money = 300;
+    render(<MoodPortal />);
+    await waitFor(() => expect(button('예약하기')).toBeEnabled());
+    await toWhere();
+    fireEvent.click(button('주소 없이 다음'));
+    for (const gap of [0, 100, 150, 150]) { await pause(gap); fireEvent.click(button('90,000원 예약하기')); }
+    expect(calls('/api/mood-book')).toHaveLength(0);
+    await pause(350);
+    fireEvent.click(button('90,000원 예약하기'));
+    await waitFor(() => expect(calls('/api/mood-book')).toHaveLength(1));
+  });
+
+  it('확인 걸음에서 닫았다가 "차 부르기"를 두 번 눌러 열어도 예약되지 않는다', async () => {
+    TAP_REST.money = 300;
+    render(<MoodPortal />);
+    await waitFor(() => expect(button('예약하기')).toBeEnabled());
+    await toWhere();
+    fireEvent.click(button('주소 없이 다음')); fireEvent.click(button('닫기'));
+    fireEvent.click(await screen.findByRole('button', { name: '차 부르기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '90,000원 예약하기' }));
+    await pause(50);
+    expect(calls('/api/mood-book')).toHaveLength(0);
+  });
+
+  it('서버가 금액이 바뀌었다고 답한 직후의 누름은 새 금액으로 예약하지 않는다', async () => {
+    const real = authFetchMock.getMockImplementation() as (u: string, i?: RequestInit) => Promise<unknown>;
+    authFetchMock.mockImplementation(async (url: string, init?: RequestInit) => (String(url).includes('/api/mood-book') ? response({ ok: false, error: 'TOO_LATE' }, 409) : real(url, init)));
+    render(<MoodPortal />);
+    await waitFor(() => expect(button('예약하기')).toBeEnabled());
+    await toWhere();
+    fireEvent.click(button('주소 없이 다음'));
+    TAP_REST.money = 300;
+    fireEvent.click(button('90,000원 예약하기'));
+    await screen.findByRole('alert');
+    fireEvent.click(button('90,000원 예약하기'));
+    await pause(50);
+    expect(calls('/api/mood-book')).toHaveLength(1);
+  });
+
+  it('"길게 누르기 어려워요"를 두 번 눌러도 취소되지 않는다', async () => {
+    TAP_REST.money = 300;
+    render(<MoodPortal />);
+    await openTicket();
+    fireEvent.click(button('길게 누르기 어려워요'));
+    fireEvent.click(button('진짜 취소하기'));
+    expect(calls('/api/mood-cancel')).toHaveLength(0);
+    await pause(700);
+    fireEvent.click(button('진짜 취소하기'));
+    await waitFor(() => expect(calls('/api/mood-cancel')).toHaveLength(1));
+  });
+});
+
+describe('출발 시각 단추', () => {
+  it('적힌 시각에서 꼭 30분만 옮기고, 날이 바뀌는 쪽은 꺼진다', async () => {
+    render(<MoodPortal />);
+    await waitFor(() => expect(button('예약하기')).toBeEnabled());
+    fireEvent.click(button('예약하기'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '차 부르기' })).toBeTruthy());
+    fireEvent.click(button(/^차와 기사님/)); fireEvent.click(button('다음'));
+    const time = screen.getByLabelText('시작 시각') as HTMLInputElement;
+    fireEvent.change(time, { target: { value: '14:20' } });
+    fireEvent.click(button('30분 뒤로')); expect(time.value).toBe('14:50');
+    fireEvent.click(button('30분 앞으로')); expect(time.value).toBe('14:20');
+    expect(screen.queryByText(/이미 지난 시각이에요/)).toBeNull();
+    fireEvent.change(time, { target: { value: '08:30' } });
+    expect(screen.getByText(/이미 지난 시각이에요/)).toBeInTheDocument(); expect(button('다음')).toBeEnabled();
+    fireEvent.change(time, { target: { value: '23:45' } });
+    expect(button('30분 뒤로')).toBeDisabled(); expect(time.value).toBe('23:45');
+    fireEvent.change(time, { target: { value: '00:10' } });
+    expect(button('30분 앞으로')).toBeDisabled();
+  });
 });
