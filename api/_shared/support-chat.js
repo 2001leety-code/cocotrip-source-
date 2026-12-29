@@ -12,7 +12,8 @@
 import { DIETARY, FOOD_ENTRY, cleanEntryIds, customerLanguage, loadDraftEntries } from './support-manual-draft.js';
 import { MANUAL_HANDOFF } from './support-manual.js';
 import { allergyNow, helpBlock, helpByWords, IN_DANGER, isHelp, KEEP_RECEIPT } from './support-manual-help.js';
-import { driverArrived, driverMissing, driverOnlyIf, inThePast, lostSomething, maybeUrgentWords, onlyRealTrouble, realTrouble, surelyUrgent, waitsLong } from './support-urgent.js';
+import { driverArrived, driverMissing, driverOnlyIf, inThePast, lostSomething, maybeUrgentWords, onlyRealTrouble, realTrouble, surelyUrgent, TOOK_TAXI, waitsLong } from './support-urgent.js';
+import { FOUND_AGAIN, sureQuestion } from './support-sure.js';
 import { CHAT_PRICE_TOURS } from './support-manual-prices.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
 
@@ -468,7 +469,7 @@ function findHelp({ text, ids, danger, unwell, waiting, calm, back, lost, recent
   // Something was lost and somebody is followed or threatened: 119, 112 and our team come first, the entry about lost things under them.
   const picked = ids.find(id => isHelp(id) && id !== EMERGENCY_ENTRY && !(id === LOST_ENTRY && (back || realTrouble(text) || urgent === 'yes')));
   if (danger) return '';
-  if (picked === 'MEET-5' && urgent === 'yes') return picked; // the AI named the driver first
+  if (picked === 'MEET-5' && urgent === 'yes') return inThePast(text) && TOOK_TAXI.test(text) && ids.includes('HELP-11') ? 'HELP-11' : picked; // the AI named the driver first; "yesterday we took a taxi" waits for nobody
   const found = words && !(words === LOST_ENTRY && urgent === 'yes') ? words : picked;
   // "The driver is late. This is unacceptable": whoever still waits needs the driver first, and staff rings at night too (PC check, 2026-12-29).
   if (COMPLAINT_OR_TAXI.has(found)) {
@@ -611,12 +612,29 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
   return answerFrom(blocks, language, staff, staff ? `${why}${shown.length ? `: ${shown.join(', ')}` : ''}` : '', known ? ids : [], gap, deadline, brief && NOT_THEIR_FAULT.test(text));
 }
 
+/** The whole message is one plain question of support-sure.js: its answer, whatever the AI picked. Not while something is still going on for this guest. */
+function sureAnswer({ raw, entries = [], customerText, earlier = [], onTheSpot = false, language: given = '' }) {
+  const sure = sureQuestion(customerText);
+  if (!sure) return null;
+  const before = said(earlier).slice(-3);
+  if (before.some(one => maybeUnwell(one, [])) || (sure.pick !== FOUND_AGAIN && (onTheSpot || before.some(one => surelyUrgent(one) || driverMissing(one))))) return null;
+  const block = typeof sure.pick === 'string' ? (entries.length ? entries : loadChatEntries()).find(item => item.id === sure.pick) : sure.pick;
+  if (!block) return null;
+  const heard = parseChatChoice(raw)?.lang;
+  const lang = [given, heard].find(one => LANGUAGES.includes(one)) || customerLanguage(String(customerText).slice(0, 4000));
+  const staff = sure.pick === FOUND_AGAIN || NEEDS_STAFF.has(block.id) || block.id.startsWith('CHG-');
+  const known = typeof sure.pick === 'string' ? [block.id] : [];
+  return { ...answerFrom([block], lang, staff, staff ? `담당자 확인이 필요한 답: ${block.id}` : '', known, false, null), urgent: false };
+}
+
 /**
  * The answer, and whether staff is woken for it at night (urgent, 2026-12-29). The AI marks what is urgent, together with the entries that it picks. The words
  * can only add to it. Where the AI said nothing about it, or its line cannot be read, whatever goes to our team rings at night as well.
  */
 export function composeChatReply(input) {
   const { raw, customerText, earlier = [], onTheSpot = false, maybeWaiting = false } = input;
+  const sure = sureAnswer(input);
+  if (sure) return sure;
   const judged = parseChatChoice(raw)?.urgent || '';
   const own = `${customerText || ''}\n${joined(customerText)}`; // one sentence can come in two messages
   const answer = composeAnswer(input);

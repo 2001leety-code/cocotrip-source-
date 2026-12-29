@@ -93,7 +93,7 @@ const BOOKED_THEN = /(?:예약|결제)(?:은|는|을|를)? ?(?:어제|그제|지
 const LATER = /\byesterday\b|\blast (?:night|week|month|time)\b|어제|그제|그저께|지난 ?(?:주|달|번|밤|여행|투어|[월화수목금토일]요일)|昨日|先日|昨天|前天|上次/iu;
 /** It is over: a day that has passed, and no word of now. "I booked yesterday" says nothing about when the driver was late. */
 export const inThePast = text => { const own = plain(text).replace(BOOKED_THEN, ' '); return LATER.test(own) && !NOW.test(own); };
-const TOOK_TAXI = /\b(?:took|taken|had to (?:take|get)|paid for|got|called)\b.{0,16}\btaxi\b|택시(?:를|로)? ?.{0,8}(?:탔|탄|타고 ?(?:왔|갔|와|가)|불렀|잡았)|タクシー(?:に|で|を).{0,8}(?:乗った|乗りました|行きました|来ました|使い)|(?:打|坐|叫)了.{0,4}(?:车|車|的)/iu;
+export const TOOK_TAXI = /\b(?:took|taken|had to (?:take|get)|paid for|got|called)\b.{0,16}\btaxi\b|택시(?:를|로)? ?.{0,8}(?:탔|탄|타고 ?(?:왔|갔|와|가)|불렀|잡았)|タクシー(?:に|で|を).{0,8}(?:乗った|乗りました|行きました|来ました|使い)|(?:打|坐|叫)了.{0,4}(?:车|車|的)/iu;
 export const DRIVER_AWAY = rx(
   "\\b(?:driver|van|car|guide|bus)\\b[^.!?]{0,24}\\b(?:is (?:\\w+ )?late|(?:isn(?:'|’)?t|is not) (?:here|there|coming)|\\d+ (?:min(?:ute)?s?|hours?) late|never (?:came|showed|arrived)|(?:has(?:n(?:'|’)?t)|did(?:n(?:'|’)?t)|has not|did not|didnt|hasnt) (?:\\w+ )?(?:come|came|arrived?|show(?:n|ed)?|turn(?:ed)?)|no[- ]?show|left without)\\b", "\\b(?:driver|he|she)\\b.{0,20}\\b(?:not|isn(?:'|’)?t|doesn(?:'|’)?t|won(?:'|’)?t|never|didn(?:'|’)?t) (?:answer\\w*|reply\\w*|respond\\w*|pick\\w* up)\\b",
   '\\b(?:no|not a) (?:sign of (?:the|our|my) )?(?:driver|van) (?:here|there|yet|has|came)\\b|\\bno sign of (?:the|our|my) (?:driver|van|car|guide)\\b|\\bstill waiting for (?:the|our|my) (?:driver|van|car|guide|pick-?up)\\b',
