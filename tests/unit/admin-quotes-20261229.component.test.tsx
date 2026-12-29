@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+// 견적과 보증금 화면: 견적 만들기부터 잔금까지 누르는 순서, 꺼져 있을 때와 못 읽었을 때의 말.
+import React from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAdminQuotesHandler } from '../../api/admin-quotes.js';
+import { forgetQuotesOn } from '@/hooks/useQuotesOn';
+import { seedFromSender } from '@/lib/depositQuotes';
+import { forgetJobs } from '@/lib/jobs';
+import { createFakeFirestore, FieldValue } from '../helpers/fake-firestore.js';
+
+void React;
+const auth = vi.hoisted(() => ({ user: { email: 'admin@test.invalid', uid: 'a', getIdToken: async () => 'token' }, loading: false, error: null }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }));
+const { default: AdminQuotes } = await import('../../src/pages/AdminQuotes');
+const { MakeQuoteLink } = await import('../../src/components/short/MakeQuoteLink');
+
+let posts: Record<string, unknown>[] = [];
+let lose = '';
+function serve(on = true) {
+  const db = createFakeFirestore(on ? { 'admin_config/runtime_flags': { deposit_quote_enabled: true } } : {});
+  const handler = createAdminQuotesHandler({ authenticate: async () => ({ ok: true, uid: 'a' }), loadDb: async () => db, loadStamp: async () => () => FieldValue.serverTimestamp() } as unknown as Parameters<typeof createAdminQuotesHandler>[0]);
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+    const body = init.body ? JSON.parse(String(init.body)) : undefined;
+    if (body) posts.push(body);
+    let status = 0; let text = '';
+    await handler({ method: init.method || 'GET', headers: {}, body, query: url.includes('only=flag') ? { only: 'flag' } : {} }, { writeHead: (code: number) => { status = code; }, end: (value: string) => { text = value; } });
+    if (body && body.action === lose) throw new TypeError('network'); // 서버는 했는데 답이 끊겼다
+    return { ok: status === 200, status, json: async () => JSON.parse(text) };
+  }));
+}
+const day = (plus: number) => new Date(Date.now() + 9 * 3_600_000 + plus * 86_400_000).toISOString().slice(0, 10);
+const show = (state?: unknown) => render(<MemoryRouter initialEntries={[{ pathname: '/admin/quotes', state }]}><AdminQuotes /></MemoryRouter>);
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+beforeEach(() => {
+  posts = []; lose = '';
+  HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+  HTMLDialogElement.prototype.close = function close() { this.open = false; };
+  Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => undefined) } });
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => { cleanup(); forgetJobs(); forgetQuotesOn(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+async function make() {
+  await waitFor(() => expect(screen.getByRole('button', { name: '견적 만들기' })).toHaveProperty('disabled', false));
+  press('견적 만들기');
+  type('손님 이름', 'Mina Test');
+  press('다음');
+  type('1일째 날짜', day(3));
+  press('하루 더');
+  type(/전체 금액/, '700000');
+  expect(screen.getByRole('dialog').textContent).toContain('140,000원 ($104)');
+  expect(within(screen.getByRole('dialog')).getAllByText('280,000원')).toHaveLength(2);
+  press('보낼 글 보기');
+  await screen.findByText('손님께 갈 글');
+}
+
+describe('견적과 보증금 화면', () => {
+  it('견적 만들기부터 잔금까지 간다', async () => {
+    serve();
+    show();
+    await make();
+    press('글이 맞아요');
+    expect(screen.getByRole('button', { name: '글 복사하기' })).toHaveProperty('disabled', true);
+    screen.getAllByRole('checkbox').forEach((tick) => fireEvent.click(tick));
+    press('글 복사하기');
+    await screen.findByText('손님께 보내셨나요?');
+    expect(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]).toContain('KRW 280,000 on the day');
+    press('네, 보냈어요');
+    await screen.findByText('보냄');
+    press('닫기');
+    press(/Mina Test/);
+    press('보증금 들어왔어요');
+    // 돈이 들어왔다고 적는 단추는 스쳐서 되지 않는다.
+    fireEvent.click(screen.getByRole('button', { name: '꾹 눌러 확인' }));
+    expect(posts.map((post) => post.action)).toEqual(['create', 'sent']);
+    fireEvent.click(screen.getByRole('button', { name: /한 번 더 누르면/ }));
+    await screen.findByText('보증금 받음');
+    press('확인');
+    press('현금으로 받음');
+    expect(screen.getByText(/현금영수증을 5일 안에/)).toBeTruthy();
+    press('네, 받았어요');
+    await screen.findByText('잔금 받음');
+    press('확인');
+    press('카드로 받음');
+    expect(screen.queryByText(/현금영수증/)).toBeNull();
+    press('네, 받았어요');
+    await screen.findByText('모두 받은 돈');
+    expect(posts.map((post) => post.action)).toEqual(['create', 'sent', 'deposit', 'collect', 'collect']);
+  });
+
+  it('답이 끊기면 됐다고 하지 않고 단추를 거둔다', async () => {
+    serve();
+    show();
+    await make();
+    lose = 'cancel';
+    press('그만두기');
+    fireEvent.click(screen.getByRole('button', { name: '꾹 눌러 그만두기' }));
+    fireEvent.click(screen.getByRole('button', { name: /한 번 더 누르면/ }));
+    await screen.findByText(/됐는지 답을 못 받았어요/);
+    expect(screen.queryByText('그만둠')).toBeNull();
+    expect(screen.queryByRole('button', { name: /꾹 눌러/ })).toBeNull();
+  });
+
+  it('날마다 다르게 적은 잔금은 합이 맞아야 저장된다', async () => {
+    serve();
+    show({ quote: { guestName: 'Seed Guest', guestEmail: 'seed@example.test', date: day(5), pax: 3 } });
+    expect((await screen.findByLabelText('손님 이름') as HTMLInputElement).value).toBe('Seed Guest');
+    press('다음');
+    press('하루 더');
+    type(/전체 금액/, '700,000');
+    press('날마다 다르게');
+    type('1일째 잔금', '300000');
+    expect(screen.getByText('20,000원이 넘어요.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '보낼 글 보기' })).toHaveProperty('disabled', true);
+    type('2일째 잔금', '260000');
+    press('보낼 글 보기');
+    await screen.findByText('손님께 갈 글');
+    expect((posts[0].quote as { days: { balanceKRW: number }[] }).days.map((item) => item.balanceKRW)).toEqual([300_000, 260_000]);
+  });
+
+  it('꺼져 있으면 꺼져 있다고 하고, 못 읽으면 없다고 하지 않는다', async () => {
+    serve(false);
+    const off = show();
+    await screen.findByText('아직 켜지 않은 기능이에요.');
+    off.unmount();
+    render(<MemoryRouter><MakeQuoteLink seed={{}} /></MemoryRouter>);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('link')).toBeNull();
+    cleanup();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    show();
+    await screen.findByText('견적을 못 읽었어요. 없다는 뜻이 아니에요.');
+    expect(screen.queryByText('보낼 견적이 없어요.')).toBeNull();
+    expect(screen.getByRole('button', { name: '견적 만들기' })).toHaveProperty('disabled', true);
+  });
+
+  it('메일의 보낸 사람에서 이름과 주소를 나눈다', () => {
+    expect(seedFromSender('"Mina Test" <mina@example.test>')).toEqual({ guestName: 'Mina Test', guestEmail: 'mina@example.test' });
+    expect(seedFromSender('mina@example.test')).toEqual({ guestEmail: 'mina@example.test' });
+    expect(seedFromSender('손님')).toEqual({});
+  });
+});

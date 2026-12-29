@@ -16,6 +16,7 @@ import { ShortMenu } from '@/components/short/ShortMenu';
 import { keysAreReady, onControlLock } from '@/lib/controlLockState';
 import { ShortWarn } from '@/components/short/ShortParts';
 import { useBackCloses } from '@/hooks/useBackCloses';
+import { useQuotesOn } from '@/hooks/useQuotesOn';
 import { useShortView } from '@/lib/shortView';
 import { watchFresh } from '@/lib/watchFresh';
 import { adminErrorText } from '@/lib/adminErrorText';
@@ -73,6 +74,7 @@ export default function Admin() {
   const { t } = useLanguage();
   const ta = t.admin;
   const short = useShortView();
+  const quotes = useQuotesOn();
   const keysReady = useSyncExternalStore(onControlLock, keysAreReady, () => false);
 
   // ── 무드 선불 충전 모달 (어드민 인라인 — /mood 이동 없이 여기서 충전) ──
@@ -568,7 +570,7 @@ export default function Admin() {
           {error ? <ShortWarn>{error}</ShortWarn> : null}
           <ShortMenu cards={statusCards} failed={pendingState === 'failed'} visitors={visitorsError ? 'failed' : visitors ? visitors.today.uniqueVisitors : null}
             open={{ drivers: () => setDriversOpen(true), topup: () => setMoodTopupOpen(true), access: () => setMoodAccessOpen(true), places: () => setMoodPlacesOpen(true) }}
-            visitorsView={<>{visitorsView}<button type="button" onClick={loadVisitors} disabled={visitorsLoading} className="cg-button mt-3 w-full">{visitorsLoading ? '읽는 중' : '다시 읽기'}</button></>} sheetView={sheetView} tourForm={tourForm} onTestPush={handleTestPushClick} pushTesting={pushTesting} />
+            visitorsView={<>{visitorsView}<button type="button" onClick={loadVisitors} disabled={visitorsLoading} className="cg-button mt-3 w-full">{visitorsLoading ? '읽는 중' : '다시 읽기'}</button></>} sheetView={sheetView} tourForm={tourForm} onTestPush={handleTestPushClick} pushTesting={pushTesting} quotes={quotes} />
         </main>
         {modals}
       </div>

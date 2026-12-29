@@ -1,11 +1,12 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, BellRing, BookOpen, Calculator, CalendarDays, CalendarX, ChartColumn, ChartPie, CirclePlus, ClipboardCheck, CreditCard, Fingerprint, Flag, Footprints, Gauge, Inbox, KeyRound, Languages, ListFilter, ListTodo, MailWarning, Map as MapIcon, MapPin, MessageCircleQuestion, Newspaper, Package, Percent, Route, Search, Send, Star, Table, Ticket, TriangleAlert, Users, Wallet } from 'lucide-react';
+import { Bell, BellRing, BookOpen, Calculator, CalendarDays, CalendarX, ChartColumn, ChartPie, CirclePlus, ClipboardCheck, CreditCard, FileText, Fingerprint, Flag, Footprints, Gauge, Inbox, KeyRound, Languages, ListFilter, ListTodo, MailWarning, Map as MapIcon, MapPin, MessageCircleQuestion, Newspaper, Package, Percent, Route, Search, Send, Star, Table, Ticket, TriangleAlert, Users, Wallet } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ReadSheet } from '@/components/glance/Sheet';
 import { ShortTabs, ShortWarn } from '@/components/short/ShortParts';
 import { keysAreReady, onControlLock } from '@/lib/controlLockState';
+import { QUOTES_PAGE } from '@/lib/depositQuotes';
 
 type Tab = 'guest' | 'money' | 'mood' | 'goods' | 'look';
 type Panel = 'visitors' | 'sheet' | 'tour';
@@ -13,10 +14,10 @@ const CARD: Record<string, string> = { '입금 확인 대기': '입금 대기', 
 interface Item { icon: LucideIcon; name: string; note: string; href?: string; press?: () => void; busy?: boolean }
 
 /** 전체 메뉴 짧게 보기: 네 숫자, 갈래 다섯, 고른 갈래의 이름만. 이름 아래 말은 한 줄로 줄이고 지우지 않는다. */
-export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetView, tourForm, onTestPush, pushTesting }: {
+export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetView, tourForm, onTestPush, pushTesting, quotes = false }: {
   cards: { label: string; value: string; meta: string; href: string; strong: boolean }[]; failed: boolean; visitors: number | null | 'failed';
   open: Record<'drivers' | 'topup' | 'access' | 'places', () => void>;
-  visitorsView: ReactNode; sheetView: ReactNode; tourForm: ReactNode; onTestPush: () => void; pushTesting: boolean;
+  visitorsView: ReactNode; sheetView: ReactNode; tourForm: ReactNode; onTestPush: () => void; pushTesting: boolean; /** 견적과 보증금(deposit_quote_enabled) */ quotes?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>('guest');
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -28,6 +29,7 @@ export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetVi
       { icon: Route, name: '배차 시간표', note: '기사님마다 하루', href: '/admin/ops?tab=dispatch' }, { icon: Send, name: '기사 연락', note: '수락과 거절', href: '/admin/ops?tab=telegram' },
       { icon: MessageCircleQuestion, name: '리뷰와 문의', note: '예약 손님 문의', href: '/admin/ops?tab=review' }, { icon: Star, name: '후기 관리', note: '공개할지 고르기', href: '/admin/reviews' },
       { icon: Flag, name: '커뮤니티', note: '신고된 글', href: '/admin/community' }, { icon: BellRing, name: '배차 바로가기', note: '알림 받을 기사님', press: open.drivers },
+      ...(quotes ? [{ icon: FileText, name: '견적과 보증금', note: '만들기, 잔금 받기', href: QUOTES_PAGE }] : []),
     ],
     money: [
       { icon: ChartColumn, name: '매출', note: '기간별, 상품별', href: '/admin/sales' }, { icon: CreditCard, name: '결제', note: '입금 확인, 환불', href: '/admin/payments' },

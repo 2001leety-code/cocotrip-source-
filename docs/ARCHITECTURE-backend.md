@@ -195,6 +195,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `push_subscriptions/{uid_subId}` | owner | VAPID Web Push for the site's own alerts. The rules refuse deletes, the owner's too: turning alerts off unsubscribes the browser and overwrites the record without its address, and `_send-push.js` deletes it at the next send. Dispatch alerts do not use it: their phones are kept on the invitation (`dispatch_members.phones`). |
 | `earlybird/{docId}` | public-read | Counter. |
 | `reviews` | server-create, admin-mod | Public read. Schema validated in rules. |
+| `deposit_quotes` | server-only | 견적 손님의 이름, 메일, 보증금, 날마다의 현장 잔금 (`api/admin-quotes.js`) |
 | `charter_inquiries` | public-create, admin-mod | "전세차량 견적 요청" email-scoped. |
 | `pending_free_claims` | public-create, admin-mod | Free-plan claims. |
 | `calendar_blocks` | admin-only | Vehicle/driver downtime. |

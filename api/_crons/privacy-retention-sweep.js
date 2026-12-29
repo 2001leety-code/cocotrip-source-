@@ -667,6 +667,10 @@ function wholeDocTargets(run, ctx) {
     // 처리 끝 시각: 답장·종료는 updatedAtMs(숫자)에, 만들 때는 updatedAt(Timestamp)에 남는다 → 가장 늦은 것. 범위는 만든 날.
     target('charter_inquiries', 'createdAt', cutoffDate(run, THIRTY_DAYS), THIRTY_DAYS, {
       baseOf: d => R.latestMs(d.updatedAtMs, d.updatedAt, d.createdAt), hold: d => (R.inquiryClosed(d.status) ? null : 'heldOpen') }),
+    // 보증금이 안 들어온 견적 = 여행 마지막 날과 마지막으로 만진 날 가운데 늦은 날 + 1개월. 돈을 받은 견적은 예약과 같은 계약 기록이라 남긴다.
+    target('deposit_quotes', 'updatedAtMs', cutoffMs(run, MONTH), MONTH, {
+      baseYmd: d => [R.msToKstYmd(d.updatedAtMs), ...(Array.isArray(d.days) ? d.days.map(day => day.date) : [])].filter(R.validYmd).sort().pop() || null,
+      hold: d => (d.status === 'paid' || d.status === 'done' ? 'heldPaid' : null) }),
     target('chat_sessions', 'lastMessageAt', cutoffDate(run, MONTH), MONTH, {
       baseOf: d => d.lastMessageAt, remove: (doc, d) => deleteChatSession(run, doc, d) }),
     target('instagram_talks', 'updatedAtMs', cutoffMs(run, THIRTY_DAYS), THIRTY_DAYS, {
