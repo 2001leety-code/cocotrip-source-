@@ -103,11 +103,19 @@ describe('promisedStart — 투어 예약창이 약속한 출발 시각 (2026-12
   it.each([
     ['투어 예약창', { product: 'charter_majang', memo }, '09:00'],
     ['예약 문서 꼴', { productType: 'charter_seoraksan', memo }, '07:30'],
-    ['약속하지 않은 투어', { product: 'charter_seoul_city', memo }, ''],
+    ['약속하지 않은 투어', { product: 'charter_dmz', memo }, ''],
+    ['서울 출발 경주(2026-12-29)', { product: 'charter_gyeongju_seoul', memo }, '06:00'],
     ['나이트투어(집합 시각은 따로 나온다)', { product: 'tour_seoul_night', memo }, ''],
     ['같은 상품 코드의 차터·플랜 예약', { product: 'charter_majang', memo: 'Notes: hi' }, ''],
     ['memo 없음', { product: 'charter_majang' }, ''], ['빈 예약', null, ''],
   ])('%s', (_name, booking, expected) => { expect(promisedStart(booking)).toBe(expected); });
+  it('표준보다 일찍 떠나는 투어는 실제 출발부터 24시간을 센다. 결제 때 얼린 값이 있는 예약은 짧아지지 않는다', () => {
+    for (const [productType, at] of [['charter_gyeongju_seoul', '06:00'], ['charter_danyang', '07:00'], ['charter_nami_chuncheon', '08:00']]) {
+      expect(refundStartTime({ productType, memo }), productType).toBe(at);
+      expect(refundStartTime({ productType, memo, refundStartTime: '09:00' }), productType).toBe('09:00');
+      expect(refundStartTime({ productType, pickupTime: '10:30' }), productType).toBe('10:30'); // 같은 코드의 차터는 고른 시각
+    }
+  });
 });
 
 describe('pickedOrderTime — 주문 때 픽업 시각이 손님이 고른 시각인가', () => {

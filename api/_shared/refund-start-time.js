@@ -24,6 +24,10 @@ export const PAGE_START = {
   tour_seoul_night: MEETING_POINT_TIME,
   charter_seoraksan: '07:30', // 새 코스(PR #1645) — 이 값이 없으면 09:00 부터 세어 출발 22시간 30분 전까지 환불된다
   charter_winter_snow: '10:00',
+  // 2026-12-29 운영자가 정한 출발 시각. 표준(09:00)보다 이른 셋은 여기 있어야 24시간을 실제 출발부터 센다. 결제 때 refundStartTime 을 얼린 예약은 그대로다.
+  charter_gyeongju_seoul: '06:00',
+  charter_danyang: '07:00',
+  charter_nami_chuncheon: '08:00',
   // charter_dmz 는 일부러 없다: 새 코스(#1661, 2026-12-23)는 09:00 서울 출발 = 아래 표준. 옛 코스(08:30)로 앞으로 갈 예약은 없다(운영자 확인 2026-12-23).
 };
 
@@ -37,6 +41,13 @@ export const PROMISED_START = {
   charter_suwon: '09:00',
   charter_winter_snow: '10:00',
   charter_majang: '09:00',
+  // 2026-12-29 운영자가 정한 여섯 투어
+  charter_seoul_city: '09:00',
+  charter_seoul_suburb: '09:00', // 강화
+  charter_busan: '09:00',
+  charter_nami_chuncheon: '08:00',
+  charter_danyang: '07:00',
+  charter_gyeongju_seoul: '06:00',
 };
 
 /** 투어 예약창에서 온 예약이고 그 투어가 출발 시각을 약속했으면 그 시각, 아니면 ''. 같은 상품 코드의 차터·플랜 예약에는 붙이지 않는다. */
