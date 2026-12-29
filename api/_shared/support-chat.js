@@ -119,13 +119,6 @@ export const SHORT_DEADLINE = {
   ja: '開始まで24時間以上あるツアーや車のご予約は、開始の24時間前（韓国時間）までにキャンセルされますと全額返金いたします。ご予約はマイページ、または予約確認メールの予約管理リンクからご覧いただけます。',
   zh: '距离开始还有24小时以上的行程或用车预订，在开始前24小时（韩国时间）之前取消，可全额退款。预订可在我的页面或预订确认邮件中的预订管理链接查看。',
 };
-/** One sentence of the same, for a brief answer to somebody who waits for a person and names no booking and no reason. */
-export const STILL_FREE = {
-  ko: '저희 투어나 차량 예약이 있으시면 시작 24시간 전(한국 시각)까지는 취소하셔도 전액 환불됩니다.',
-  en: 'If you have a tour or vehicle booking with us, you can cancel it for a full refund until 24 hours before the start (Korea time).',
-  ja: '当社のツアーや車のご予約がある場合は、開始の24時間前（韓国時間）までのキャンセルで全額返金いたします。',
-  zh: '如果您已有我们的行程或用车预订，在开始前24小时（韩国时间）之前取消可全额退款。',
-};
 // Every cancellation, change and refund gets the same reply, whatever the reason and whatever the model picked: the hand-over, then
 // WRONG_PAYMENT, the rule CXL-1 (24 hours, and the cases our team decides) and where the guest sees the booking. Nothing here reads
 // what the money was for: the reply answers "is it free to cancel?" and "I was charged twice" at once, each with its own sentence.
@@ -148,6 +141,7 @@ const asksBack = text => BACK_WORDS.test(text.replace(TAX_REFUND, ' '));
 // miss that half of the message. So the word alone brings the team, whatever the model picked.
 const GAVE_MONEY = /예약금|청구|초과|차액|과금|보증금|계약금|선금|환급|입금|송금|(?:낸|냈|보낸|보냈|지불한|지불했|결제한|결제했|결제된) ?(?:던 ?)?(?:돈|금액|거|것|건|는데|어|습)|내 돈|제 돈|\bovercharg|\bdeposits?\b|\bpaid\b|\b(?:was|were|been|got|already) charged\b|\bcharged (?:me|us|my|twice)\b|\b(?:my|our) money\b|\bmoney (?:i|we)\b|予約金|内金|前金|手付|預り金|入金|振り?込|(?:払|支払)(?:った|いました|い済)|订金|訂金|定金|押金|付的钱|付的錢|付了|付过|付過|已付|已支付|支付了|交的钱|交的錢|交了|我的钱|我的錢|转账|轉賬|轉帳/i;
 // The model says it too (money=, judged apart from its choice of entries, no answer counts as yes), for wordings and languages no list knows.
+const DEPOSIT = /예약금|보증금|계약금|선금|\bdeposits?\b|予約金|内金|前金|手付金?|订金|訂金|定金|押金/gi;
 const namesGivenMoney = (text, choice) => (Boolean(choice) && choice.money !== 'no') || asksBack(text) || TAX_WORDS.test(text) || text.search(TAX_REFUND) !== -1 || GAVE_MONEY.test(text);
 export const WRONG_PAYMENT = {
   ko: '저희 코코트립에 잘못 결제되었거나 두 번 결제된 금액, 결제만 되고 예약이 없는 금액은 담당자가 따로 확인합니다. 아래 취소 규칙은 그런 금액에 적용되지 않습니다.',
@@ -293,9 +287,9 @@ const CONSUMED = /\b(?:ate|eaten|eating|drank|drunk|drinking|swallowed|tasted|ha
 // 이 항목은 "담당자가 확인하겠습니다"로 끝난다 → 답은 바로 나가지만 담당자에게도 급한 표시로 간다.
 // The tax answer (INFO-12) too: whether the same message also asks for money back from us cannot be told from words for certain, so the
 // team always sees it.
-const NEEDS_STAFF = new Set([TAX_ENTRY, 'TOUR-2', 'TOUR-3', 'SHOW-5', 'CHAR-9', 'CAR-5', 'CAR-6', 'CAR-9', 'PAY-4', 'PAY-7', 'FOOD-1', 'INFO-2', FOOD_ENTRY,
+const NEEDS_STAFF = new Set([TAX_ENTRY, 'TOUR-3', 'SHOW-5', 'CHAR-9', 'CAR-5', 'CAR-6', 'CAR-19', 'PAY-4', 'PAY-7', 'INFO-2', FOOD_ENTRY,
   'TOUR-21', 'TOUR-24', 'TOUR-36', 'CHAR-10', 'CHAR-11', 'CAR-11', 'MEET-7', 'MEET-5', 'MEET-6', 'CAR-10', 'CAR-12',
-  'TOUR-41', 'TOUR-42', 'TOUR-46', 'TOUR-47', 'TOUR-48', 'TOUR-49', 'CAR-14', 'CHAR-12', 'PLAN-5',
+  'TOUR-41', 'TOUR-42', 'TOUR-46', 'TOUR-48', 'TOUR-49', 'CAR-14', 'CHAR-12', 'PLAN-5',
   'CAR-15', 'CAR-17', 'AIR-12', 'AIR-13', 'TOUR-50', 'INFO-26', 'INFO-28',
   'CHG-4', 'HELP-12', 'TOUR-63', 'INFO-29']);
 
@@ -414,17 +408,58 @@ function changeAnswer() {
   return [HANDOFF_REPLY, ...(rule ? [WRONG_PAYMENT, rule, NOT_SHOP_TAX] : []), CHANGE];
 }
 
-// For a brief answer. PRICE: the message asks about money or a booking. OWN_BOOKING: a booking may exist. MAY_NOT_COME: the trip may not happen.
+// For a brief answer. PRICE: the message asks about money or a booking. OWN_BOOKING: a booking may exist.
 // MONEY_OR_SHOP: a charge, a refund or a purchase stands in it. Each hit only adds a paragraph that is true for everybody, so all four are wide.
 const PRICE = /how much|pric|\bcosts?\b|\brates?\b|\bfares?\b|\bfees?\b|quot|cheap|expensive|\bbook|\breserv|얼마|가격|요금|비용|견적|금액|예약|いくら|料金|値段|価格|費用|見積|予約|多少钱|多少錢|价格|價格|费用|費用|报价|報價|预订|預訂|预约|預約|订|訂|怎么收/iu;
-const OWN_BOOKING = /\bbooked\b|\b(?:my|our|the|this) (?:booking|reservation|order|tour|trip|van|driver|pick-?up)\b|\bpaid\b|confirm|예약(?:했|한|된|을 ?했|번호|이 ?되|확인)|결제(?:했|한)|확정|予約(?:し(?:た|まし|て)|済|番号|でき|確認)|支払(?:い済|った|いまし)|(?:已|我).{0,6}(?:预订|預訂|预约|預約|订|訂|付)|[订訂付预約约].{0,2}了|确认|確認/iu;
-const MAY_NOT_COME = /cancel|refund|\bdelay|\blate\b|\bmiss|postpone|resched|can ?not (?:come|make|go|join)|can'?t (?:come|make|go|join)|won'?t|unable|not able|\bill\b|sick|weather|\brain|snow|typhoon|storm|strike|취소|환불|연기|미루|늦|지연|연착|결항|못 ?가|못 ?갈|날씨|비가|비 ?오|눈이|태풍|파업|아파|아프|キャンセル|返金|延期|遅|欠航|行けな|行けま|天気|天候|雨|雪が|大雪|台風|体調|取消|退款|延期|改期|晚点|晚點|延误|延誤|去不了|来不了|來不了|天气|天氣|下雨|下雪|雪下|台风|颱風|生病/iu;
+const OWN_BOOKING = /\bbooked\b|\b(?:my|our) (?:booking|reservation|order|tour|trip|van|driver|pick-?up)\b|\b(?:the|this) (?:booking|reservation|order)\b|\bpaid\b|confirm|예약(?:했|한|된|을 ?했|번호|이 ?되|확인)|결제(?:했|한)|확정|予約(?:し(?:た|まし|て)|済|番号|でき|確認)|支払(?:い済|った|いまし)|(?:已|我).{0,6}(?:预订|預訂|预约|預約|订|訂|付)|[订訂付预約约].{0,2}了|确认|確認/iu;
 // The reasons that a person decides, beside a driver who is late. A hit only puts the longer rule in the place of the shorter one, so "눈" and "비" stand here without their many endings.
 const NOT_THEIR_FAULT = /weather|\brain|snow|typhoon|storm|flood|\bstrike|\bic[ey]\b|\bfog|\bwind|cancell?ed|날씨|눈|비(?!용)|빗|폭우|호우|장마|폭설|빙판|결빙|한파|안개|강풍|태풍|파업|결항|통제|天気|天候|雨|雪|霧|強風|凍結|台風|欠航|ストライキ|ストで|天气|天氣|雾|霧|大风|大風|结冰|結冰|台风|颱風|取消|罢工|罷工/iu;
 const MONEY_OR_SHOP = /refund|money|\bpa(?:y|id)|charg|\bcards?\b|deposit|twice|double|\btax|\bvat\b|shop|purchase|bought|receipt|환불|돌려|돈|결제|카드|두 ?번|중복|세금|면세|쇼핑|영수증|返金|払|決済|カード|二重|税|買|領収|退|钱|錢|付款|支付|扣|卡|税|稅|买|買|收据|收據/iu;
 
+/** A short message that asks to move the booking to another day, and maybe what that costs. */
+const DATE_MOVE = /\b(?:chang\w*|mov(?:e|ing)|switch\w*)\b[^.!?]{0,40}\b(?:dates?|day|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may \d|june|july|august|september|october|november|december)\b|\breschedul|\bpostpone|(?:날짜|예약일|요일|\d+일|다른 ?날)[^.!?]{0,14}(?:변경|바꾸|바꿀|바꿔|옮기|옮길|미루|미룰)|(?:日付|日にち|日程|\d+日|別の日)[^。！？]{0,12}(?:変更|変え|ずら)|改期|(?:改|换|換|更改|变更|變更|推迟|推遲)[^。！？]{0,8}(?:日期|日子|一天|\d+[号號日])|日期[^。！？]{0,6}(?:改|换|換|变更|變更)/iu;
+// "Can we change the pickup place on May 5?" and "환전" name a day, and what changes is something else.
+const THE_DATE = /\bdates?\b|\b(?:another|other|different) day\b|resched|postpone|날짜|예약일|다른 ?날|미루|미룰|日付|日にち|日程|別の日|日期|改期|日子|推迟|推遲/iu;
+const OTHER_THING = /\bmoney\b|\bcash\b|currency|\bclothes\b|\bhotel|\bplaces?\b|\bstops?\b|\blocation|\bdriver|\bnames?\b|돈|달러|장소|호텔|이름|인원|옷|기사|場所|ホテル|名前|人数|両替|ドライバー|地点|地點|酒店|名字|人數|司机|司機|钱|錢/iu;
+const DATE_WORDS = { test: text => DATE_MOVE.test(text) && (THE_DATE.test(text) || !OTHER_THING.test(text)) };
+/** What is covered and how much: only then a person looks at the policy. "Is the van insured?" is answered at once (operator, 2026-12-29). */
+const INSURANCE_DETAIL = /how much|\bamounts?\b|\blimits?\b|\bup to\b|coverage|\bcovers?\b|\bcovered\b|what .{0,20}insur|which .{0,20}insur|얼마|금액|한도|범위|어디까지|누구까지|무엇을|뭘 |뭐를|어떤 ?보험|몇 ?(?:원|억|만)|손님(?:도|까지)|승객|いくら|金額|範囲|どこまで|何が|何を|限度|多少|金额|金額|范围|範圍|额度|額度|哪些|乘客/iu;
+/** The same said twice: an entry that a fuller one beside it already says, unless the message asks for what only it says. */
+const SAID_ALREADY = [['FOOD-1', ['TOUR-2', 'TOUR-62'], /night|charter|concert|나이트|야간|차터|콘서트|ナイト|チャーター|夜游|夜遊|包车|包車/iu],
+  ['AIR-14', ['AIR-3'], /\bsims?\b|esim|exchange|\bmoney\b|\batm\b|toilet|restroom|bathroom|유심|이심|환전|화장실|両替|シム|トイレ|换钱|換錢|换汇|电话卡|電話卡|洗手间|洗手間|厕所/iu]];
 /** "What is your refund policy?": the rule is the whole answer. */
 const ASKS_THE_RULE = /polic(?:y|ies)|\brules?\b|\bterms\b|규정|정책|규칙|약관|規定|ポリシー|ルール|政策|规定|规则|規則/iu;
+
+// ── 취소 안내 ── (운영자 2026-12-29 15:59 "취소안내 왜 특별한 경우아닌이상 절대 나오면안돼")
+// Until then every reply that named our team ended with our cancellation rule, so that no wait cost a free cancellation. Now it goes out only to a guest who
+// speaks of cancelling, of a refund or of another day, or who says that they cannot come. The words decide it, not the AI's choice of entries.
+const GIVES_UP = /\bcall(?:ing)? (?:it |the (?:tour|trip) )?off\b|\bback(?:ing)? out of\b|\bno longer (?:want|need|coming|going|able)|\bsomething (?:has |had |just )?c[oa]me up\b|\bplans? (?:\w+ )?changed?\b|\bget (?:back )?the full amount\b|없던 ?(?:걸|일)|무를 ?수|무르(?:고|려|면)|전액[^.!?]{0,8}(?:돌려|돌아|환급|반환)|사정이 ?생|(?<!큰 ?)일이 ?생|계획이 ?(?:바뀌|변경)|안 ?(?:가려고|가기로|갈래)|やめたい|やめます|中止したい|予定が変わ|都合が(?:悪|つか)|不去了|不想去了|不要了|(?:临时|臨時|突然)有事|计划(?:有变|变了|改变)|計劃(?:有變|變了|改變)/iu;
+const CANNOT_COME = new RegExp([
+  "\\b(?:i|we|he|she|they|(?:my|our) \\w+) (?:\\w+ )?(?:can(?:not|'?t| not)|could(?: not|n'?t)|won'?t be able to|will not be able to|(?:am|are|is|'m|'re) (?:not able|unable) to|may not|might not)(?: be able to)? (?:come|make it|make (?:the|our|my) (?:tour|trip|booking|pick-?up)|join|attend|travel|go)\\b(?! (?:in|into|to|up|inside|through|near|there|far|long)\\b)", "\\b(?:we|i) (?:can(?:not|'?t| not)|won'?t) (?:go|travel) to\\b[^.!?]{0,40}\\b(?:today|tomorrow|any ?more)\\b(?! ?\\?)", "\\b(?:won'?t|will not) (?:come|be coming|make it|be there|attend)\\b",
+  '참[석가] ?(?:하기 ?)?(?:이|가)? ?(?:어려|어렵|힘들|못|불가)|못 ?(?:갈 ?(?:것|거|듯)|가게|갑니다|가겠|가요(?! ?[?？])|올 ?(?:것|거|듯)|오게|옵니다|와요(?! ?[?？]))|결항|안 ?뜬대',
+  '行け(?:なく|そうに(?:あり|な)|ません(?!か)|ない(?!か|の|場所|所|ところ))|参加でき(?:なく|ません(?!か)|ない(?!か|の))|欠航|運休', '(?:去|来|來|参加|參加)不了(?!的|[吗嗎])|不能(?:参加|參加|去|来|來)了|(?:没法|沒法|无法|無法)(?:去|来|來|参加|參加)(?!的)|停飞|停飛',
+].join('|'), 'iu');
+// "Can I get my bag back?" is about a thing. Whatever else a guest wants back can be the money for a booking.
+const THING_BACK = /\b(?:bags?|luggage|suitcases?|phones?|passports?|wallets?|cameras?|things?|jackets?|coats?|umbrellas?|taxi)\b|가방|짐|캐리어|폰|여권|지갑|카메라|물건|외투|우산|택시|バッグ|カバン|荷物|スマホ|携帯|パスポート|財布|傘|忘れ物|タクシー|包(?!车|車|括|含)|行李|手机|手機|护照|護照|钱包|錢包|东西|東西|出租车|出租車|打车|打車/iu;
+// "Can I get the tour fee and the VAT refunded?" asks for ours beside the shop's tax.
+const OUR_PRICE = /투어 ?(?:비|요금|예약|값|가격)|예약|\bbooking|\btour (?:price|fee|refund|payment)|ツアー(?:代|料金)|予約|团费|團費|预订|預訂|预约|預約/iu;
+const CHARGED = /청구|초과|과금|차액|빠져나|출금|charg|\bdebit|請求|引き落|多く払|扣|多付|多收/iu;
+const MONEY_BACK = { test: text => GAVE_MONEY.test(text) || /돈|요금|금액|\bmoney\b|\bfares?\b|\bpa(?:y|id)|お金|代金|料金|钱(?!包)|錢(?!包)|款|车费|車費|费用|費用/iu.test(text) };
+/** The guest speaks of cancelling, of money back for a booking, of another day, or cannot come. choice = what the AI read, only for a language that no list here knows. */
+export const mayReadCancelRule = (value, choice = null) => {
+  const text = `${value || ''}\n${joined(value)}`;
+  return CANCEL_WORDS.test(text) || REFUND_WORDS.test(text.replace(TAX_REFUND, ' ')) || (REFUND_WORDS.test(text) && OUR_PRICE.test(text)) || DATE_WORDS.test(text) || GIVES_UP.test(text) || CANNOT_COME.test(text) || (asksBack(text) && ((!THING_BACK.test(text) && !TAX_WORDS.test(text)) || MONEY_BACK.test(text)))
+    || Boolean(choice && !LANGUAGES.includes(choice.lang) && choice.money !== 'no' && choice.ids.some(id => /^(?:CXL|CHG)-/.test(id)));
+};
+const RULE_CLAUSE = { ko: /취소 규칙과 상관없이 /g, en: /, whatever the cancellation rule says/g, ja: /キャンセル規定とは関係なく、/g, zh: /无论取消规则如何，/g };
+const CANCEL_BLOCKS = new Set([OWN_CANCEL, WHILE_WAITING, SHORT_DEADLINE, ASK_BACK, WRONG_PAYMENT, NOT_SHOP_TAX, TAX_OR_BOOKING, CHANGE, WHERE]);
+const bare = block => Object.fromEntries(LANGUAGES.map(lang => [lang, block[lang].replace(RULE_CLAUSE[lang], '')]));
+const PLAIN_WRONG_CHARGE = bare(WRONG_CHARGE);
+/** "Please give my umbrella back": the one line of GIVE_BACK that fits. */
+const THING_LINE = Object.fromEntries(LANGUAGES.map(lang => [lang, GIVE_BACK[lang].split('\n').at(-2).slice(2)]));
+/** The same blocks without a word about our cancellation rule. */
+const withoutCancelRule = (blocks, shopTax = false) => blocks.filter(block => !CANCEL_BLOCKS.has(block) && !/^CXL-/.test(block.id || ''))
+  .map(block => (block === WRONG_CHARGE ? PLAIN_WRONG_CHARGE : block === GIVE_BACK ? (shopTax ? SHOP_TAX : THING_LINE) : block));
 
 /** The AI itself failed: hand the whole message over. */
 export function chatFailureReply(language, customerText = '', earlier = [], brief = false, signs = {}) {
@@ -433,12 +468,12 @@ export function chatFailureReply(language, customerText = '', earlier = [], brie
   const note = 'AI 오류로 답하지 못함';
   let entries;
   try { entries = loadChatEntries(); } catch {
-    return { ...answerFrom([...(maybeUnwell(customerText, said(earlier)) ? [EMERGENCY_BLOCK] : []), HANDOFF_REPLY], lang, true, note), urgent: true };
+    return { ...answerFrom([...(maybeUnwell(customerText, said(earlier)) ? [EMERGENCY_BLOCK] : []), HANDOFF_REPLY], lang, true, note, [], false, mayReadCancelRule(customerText) ? WHILE_WAITING : null), urgent: true };
   }
   // What can be told without the AI is the same as when its answer cannot be read.
   const told = composeChatReply({ ...signs, raw: '', entries, customerText, earlier, brief });
   // The note says when staff rings again at night, so an accident stays one although the AI failed.
-  return { ...told, ...(String(customerText || '').trim() ? {} : answerFrom([HANDOFF_REPLY], lang, true, note, [], false, brief ? STILL_FREE : WHILE_WAITING)), escalate: true, urgent: true, // nobody has judged it
+  return { ...told, ...(String(customerText || '').trim() ? {} : answerFrom([HANDOFF_REPLY], lang, true, note, [], false, null)), escalate: true, urgent: true, // nobody has judged it
     note: isUrgentNote(told.note) ? `${told.note} (${note})` : note };
 }
 
@@ -510,17 +545,24 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
   // A cancellation named in the message always brings our whole rule, under the tax answer too. Beside a tax refund the words "refund" and "change" do
   // not: they are the shop's as often as ours, and OWN_CANCEL under the tax answer tells both halves of our rule and where to cancel.
   // Beside a consumer agency's rule ours stays out: a person weighs it.
-  const changes = !NAMES_A_RULE.test(text) && (ids.some(id => /^(?:CXL|CHG)-/.test(id)) || CANCEL_WORDS.test(text) || (asksRefundOrChange(text) && !tax));
+  const changes = !NAMES_A_RULE.test(text) && (ids.some(id => /^(?:CXL|CHG)-/.test(id)) || CANCEL_WORDS.test(text) || DATE_WORDS.test(text) || (asksRefundOrChange(text) && !tax));
   const back = asksBack(text) && !tax;
+  // The one gate for every word about cancelling: all blocks of this reply go through it.
+  const asked = mayReadCancelRule(text, choice);
+  const say = (parts, lang, escalate, note, chosen, gap, deadline, wholeRule) => {
+    const left = asked ? parts : withoutCancelRule(parts, TAX_WORDS.test(text));
+    return answerFrom(left.length ? left : [HANDOFF_REPLY], lang, escalate, note, chosen, gap, asked ? deadline : null, wholeRule);
+  };
   const dietary = DIETARY.test(text);
-  const givenMoney = namesGivenMoney(text, choice);
+  // "Can I pay only a deposit first?" has given nobody any money: the AI says so (money=no) and picked the entry about it, and only the word "deposit" is left.
+  const givenMoney = namesGivenMoney(text, choice) && !(brief && choice?.status === 'answer' && choice.money === 'no' && ids.includes('PAY-8') && !namesGivenMoney(text.replace(DEPOSIT, ' '), choice));
   // "We found our son, thank you" while the daughter is still missing: after trouble a thank-you alone does not end it, and our team looks at the chat (PC check, 2026-12-29).
-  if (known && choice.status === 'thanks' && !danger && !waiting && said(earlier).some(hadTrouble)) return answerFrom([AFTER_TROUBLE], language, true, '급한 일 뒤의 인사', [], false, null);
-  if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !back && !tax && !dietary && !givenMoney && !maybeUrgent) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
+  if (known && choice.status === 'thanks' && !danger && !waiting && said(earlier).some(hadTrouble)) return say([AFTER_TROUBLE], language, true, '급한 일 뒤의 인사', [], false, null);
+  if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !back && !tax && !dietary && !givenMoney && !maybeUrgent) return say([choice.status === 'hello' ? HELLO : THANKS], language, false);
 
   // Something went wrong (2026-12-29): one text that fits, and nothing about prices or tours under it. The words find it also when the model did not.
   // "The Fair Trade Commission's standard says 20%": the manual does not weigh such a rule. A person answers, and nobody is told that there is none.
-  if (NAMES_A_RULE.test(text) && !danger && !waiting) return answerFrom([HANDOFF_REPLY], language, true, '보상 기준이나 법을 물음', known ? ids : [], false, null);
+  if (NAMES_A_RULE.test(text) && !danger && !waiting) return say([HANDOFF_REPLY], language, true, '보상 기준이나 법을 물음', known ? ids : [], false, null);
   const helpId = findHelp({ text, ids, danger, unwell, waiting, calm, back, lost: !changes && !back && !tax && !givenMoney && lostSomething(text), urgent: judged, recent: [...said(earlier).slice(-2), text].join('\n') });
   if (helpId) {
     const inDanger = IN_DANGER.has(helpId);
@@ -534,33 +576,43 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
       ...(wantsBack && helpId !== 'HELP-6' ? [ASK_BACK] : []), ...(wantsBack || helpId === 'HELP-6' ? [SHORT_DEADLINE] : []),
       ...(!inDanger && ids.includes(QUOTE_ENTRY) ? [QUOTE] : [])];
     const why = ['INFO-6', 'HELP-1', 'HELP-10'].includes(helpId) ? '아프거나 다쳤을 수 있음' : NOT_NOW.has(helpId) && !(helpId === 'HELP-11' && driverMissing(text)) ? '담당자 확인이 필요한 답' : '급한 일일 수 있음';
-    return { ...answerFrom(parts, language, true, `${why}: ${[helpId, ...others].join(', ')}`, known ? ids : [], false, null), help: helpId };
+    return { ...say(parts, language, true, `${why}: ${[helpId, ...others].join(', ')}`, known ? ids : [], false, null), help: helpId };
   }
 
   // A brief answer to "can I change the date?" is about the date, not about refunds, and "what is your refund policy?" is answered by the rule alone
   // (operator 2026-12-29: no gap, no filler). Any word of money, a shop, a reason or a cancellation keeps the longer reply below. Our team is told in every case.
+  const quiet = !tax && !back && !danger && !here && !maybeUrgent && !dietary && !paidTwice(text) && !CANCEL_WORDS.test(text) && !REFUND_WORDS.test(text);
   const plainMoney = !tax && !back && !danger && !here && !maybeUrgent && !GAVE_MONEY.test(text) && !TAX_WORDS.test(text) && !dietary;
+  const others = ids.filter(id => !/^(?:CXL|CHG)-/.test(id) && !isHelp(id) && id !== QUOTE_ENTRY && !sellsOnline(byId.get(id))).slice(0, 2);
+  const found = () => `취소·변경·환불 문의: ${(ids.length ? ids : ['CHG-1']).join(', ')}`;
+  // Another day: how, until when and what it costs, on every channel and also without the AI. "I paid already" is true of every booking and changes nothing.
+  if (changes && quiet && DATE_WORDS.test(text) && byId.has('CHG-1')) {
+    const own = ids.filter(id => id.startsWith('CHG-')).slice(0, 2);
+    const all = [...(own.length ? own : ['CHG-1']), ...(known ? others : [])].map(id => byId.get(id)).filter(Boolean);
+    // The weather, a strike or a question that the manual did not answer: a person says the rest.
+    return say(own.length && choice?.status === 'answer' && !NOT_THEIR_FAULT.test(text) && !ids.includes(QUOTE_ENTRY) ? all : [...all, CHAT_REST], language, true, found(), known ? ids : [], false, null);
+  }
   if (brief && changes && known && plainMoney) {
-    const cxl = ids.some(id => id.startsWith('CXL-'));
-    const others = ids.filter(id => !/^(?:CXL|CHG)-/.test(id) && !isHelp(id) && id !== QUOTE_ENTRY && !sellsOnline(byId.get(id))).slice(0, 2);
-    const found = () => `취소·변경·환불 문의: ${ids.join(', ')}`;
-    if (!CANCEL_WORDS.test(text) && !REFUND_WORDS.test(text) && !cxl && !NOT_THEIR_FAULT.test(text) && choice.money === 'no') {
+    if (quiet && !NOT_THEIR_FAULT.test(text) && choice.money === 'no' && !ids.some(id => id.startsWith('CXL-'))) {
       const own = ids.filter(id => id.startsWith('CHG-')).slice(0, 2);
-      if (!own.length && choice.status === 'answer' && others.length === ids.length && others.length) return answerFrom(others.map(id => byId.get(id)), language, true, found(), ids, false, null);
-      // The entry itself says how, until when and what our team does. Only a message that the manual did not answer gets the hand-over above it.
-      const all = [...(own.length ? own : ['CHG-1']), ...others].map(id => byId.get(id)).filter(Boolean);
-      return own.length && choice.status === 'answer' ? answerFrom(all, language, true, found(), ids, false, null)
-        : answerFrom([HANDOFF_REPLY, ...all], language, true, found(), ids, false, STILL_FREE);
+      const all = [...own, ...others].map(id => byId.get(id)).filter(Boolean);
+      return say(choice.status === 'answer' && all.length ? all : all.length ? [...all, CHAT_REST] : [HANDOFF_REPLY], language, true, found(), ids, false, null);
     }
     if (ASKS_THE_RULE.test(text) && ![...said(earlier), text].some(one => OWN_BOOKING.test(one)) && byId.has('CXL-1') && !ids.some(id => id.startsWith('CHG-'))) {
-      return answerFrom([byId.get('CXL-1'), WHERE, ...others.map(id => byId.get(id))], language, true, found(), ids, false, null);
+      return say([byId.get('CXL-1'), WHERE, ...others.map(id => byId.get(id))], language, true, found(), ids, false, null);
     }
   }
 
   const urgent = maybeUrgent && !danger;
+  // "Where can I change money?" and a wrong pick of the AI name our rule too. The team still hears of it, and the guest reads the answer to the question.
+  const rule = changes && asked;
+  // The AI says "money" when it is not sure. Without a word about money in the message the lines about it stay out of a brief answer.
+  const moneyWords = GAVE_MONEY.test(text.replace(TAX_REFUND, ' ')) || back || (!tax && TAX_WORDS.test(text)) || !LANGUAGES.includes(choice?.lang || language);
   const answers = known && ['answer', 'partial'].includes(choice.status);
   const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && tax) && !(id === LOST_ENTRY && back) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
-  const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
+  const once = picked.map(id => (id === 'CAR-9' && INSURANCE_DETAIL.test(text) && byId.has('CAR-19') ? 'CAR-19' : id))
+    .filter((id, at, all) => all.indexOf(id) === at && !(id === 'CAR-9' && all.includes('CAR-19')) && !SAID_ALREADY.some(([less, more, own]) => id === less && !own.test(text) && more.some(one => all.includes(one))));
+  const kept = once.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
   // "Which airports?" (AIR-1) alone is no answer to "can you pick us up at 2 am?", and Claude picked just that (2026-12-27). No reading of clock times in four
   // languages: whoever reads about pickups also reads when we drive and which hours cost more, after the other answers. Nobody loses it for a word: whether the guest stands there now cannot be read for certain.
   if (kept.includes('AIR-1') && !ids.includes(NIGHT_ENTRY) && byId.has(NIGHT_ENTRY) && !danger) {
@@ -573,28 +625,29 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
   // who waits for a person still reads until when a cancellation is free, in one sentence; the whole rule with its exceptions where a booking or a
   // reason shows. Only a question that the manual answers in full, with our team told besides (NEEDS_STAFF), goes without.
   const quoted = quote && !(brief && !ids.includes(QUOTE_ENTRY) && !PRICE.test(text) && kept.some(id => /cocotripkr\.com\//.test(byId.get(id).en)));
-  const deadline = danger && !changes && !back && !tax && !givenMoney && !ANOTHER_DAY.test(text) ? null : !brief || danger || urgent || here || back || [...said(earlier), text].some(one => OWN_BOOKING.test(one) || MAY_NOT_COME.test(one)) ? WHILE_WAITING
-    : !kept.length || choice?.status !== 'answer' ? STILL_FREE : null;
+  const deadline = danger && !changes && !back && !tax && !givenMoney && !ANOTHER_DAY.test(text) ? null : WHILE_WAITING; // only for a guest who asked: say()
 
   const blocks = [
     // The hand-over goes first when a booking page follows: 119 and 112 stand above every link, also for a word no list knows.
     ...(danger ? [EMERGENCY_BLOCK] : []),
     // Words of a fire, a missing child or a threat, and the model heard no emergency: 119 and 112 stand first and staff is called. No answer is taken away.
     // "We can't find our driver" is such a message too: that guest reads that staff was told just now and to stay where they meet.
-    ...((changes || back || quote) && !danger ? [HANDOFF_REPLY] : urgent ? [waiting ? ON_THE_SPOT_REST : HANDOFF_REPLY] : []),
-    ...(back ? [GIVE_BACK, ...(changes ? [] : [OWN_CANCEL])] : []),
-    ...(changes ? [...(tax ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : []), ...changeAnswer().slice(1).filter(block => !(tax && block === NOT_SHOP_TAX)
+    ...((rule || back || quote) && !danger ? [HANDOFF_REPLY] : urgent ? [waiting ? ON_THE_SPOT_REST : HANDOFF_REPLY] : []),
+    ...(back ? [GIVE_BACK, ...(rule ? [] : [OWN_CANCEL])] : []),
+    ...(rule ? [...(tax ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : []), ...changeAnswer().slice(1).filter(block => !(tax && block === NOT_SHOP_TAX)
       && !(brief && [WRONG_PAYMENT, NOT_SHOP_TAX].includes(block) && !back && !givenMoney && ![...said(earlier), text].some(one => MONEY_OR_SHOP.test(one)))).map(block => (brief && !tax && block === CHANGE ? WHERE : block))] : []),
-    ...(tax && !changes ? [byId.get(TAX_ENTRY), NOT_BOOKING, WRONG_CHARGE, OWN_CANCEL] : []),
+    ...(tax && !rule ? [byId.get(TAX_ENTRY), ...(asked || moneyWords ? [NOT_BOOKING, WRONG_CHARGE, OWN_CANCEL] : [])] : []),
     ...kept.map(id => byId.get(id)),
     ...(quoted ? [QUOTE] : []),
   ];
-  const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY))
+  const partial = !known || quote || choice.status !== 'answer' || kept.length < once.length || (dietary && !ids.includes(FOOD_ENTRY))
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefundOrChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
-  const whole = !(changes || back || tax || kept.length || quote);
+  const whole = !(rule || back || tax || kept.length || quote);
   // INFO-6 already says that our team was told and calls back.
   if (whole && !urgent && !danger) blocks.push(waiting ? ON_THE_SPOT_REST : HANDOFF_REPLY);
-  if (givenMoney && !tax && !changes && !back) blocks.push(...(TAX_WORDS.test(text) ? [SHOP_TAX, WRONG_CHARGE, OWN_CANCEL] : [WRONG_CHARGE, OWN_CANCEL, SHOP_TAX]));
+  // "I paid the deposit, may I have a receipt?" is no wrong charge.
+  const charged = asked || CHARGED.test(text) || paidTwice(text);
+  if (givenMoney && moneyWords && !tax && !rule && !back) blocks.push(...(TAX_WORDS.test(text) ? [SHOP_TAX, ...(charged ? [WRONG_CHARGE, OWN_CANCEL] : [])] : [...(charged ? [WRONG_CHARGE, OWN_CANCEL] : []), ...(asked ? [SHOP_TAX] : [])]));
   // "We have been waiting at the airport for 30 minutes" and the model picked only the airport answer: the guest still reads that staff knows.
   const left = waiting && !whole && !urgent && !danger && !changes && !back && !quote;
   if (left) blocks[waitsLong(text) ? 'unshift' : 'push'](ON_THE_SPOT_REST);
@@ -611,7 +664,7 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
   // A gap = the manual had no answer for all or a part of it. Emergencies, changes, "give it back" and prices have their own fixed answer.
   const gap = !danger && !urgent && !changes && !back && !quote && known && (whole || choice.status === 'partial');
   // "Our driver is late and a typhoon is coming": the short line for a guest who waits names no exception, so that guest reads the whole rule (PC check, 2026-12-27).
-  return answerFrom(blocks, language, staff, staff ? `${why}${shown.length ? `: ${shown.join(', ')}` : ''}` : '', known ? ids : [], gap, deadline, brief && NOT_THEIR_FAULT.test(text));
+  return say(blocks, language, staff, staff ? `${why}${shown.length ? `: ${shown.join(', ')}` : ''}` : '', known ? ids : [], gap, deadline, brief && NOT_THEIR_FAULT.test(text));
 }
 
 /** Somebody was missing, hurt, threatened or without a driver in a former message. */
@@ -637,7 +690,7 @@ function sureAnswer({ raw, entries = [], customerText, earlier = [], onTheSpot =
   const lang = [given, heard].find(one => LANGUAGES.includes(one)) || customerLanguage(String(customerText).slice(0, 4000));
   const staff = sure.pick === FOUND_AGAIN || NEEDS_STAFF.has(block.id) || block.id.startsWith('CHG-');
   const known = typeof sure.pick === 'string' ? [block.id] : [];
-  return { ...answerFrom([block], lang, staff, staff ? `담당자 확인이 필요한 답: ${block.id}` : '', known, false, null), urgent: false };
+  return { ...answerFrom([block], lang, staff, staff ? `${String(block.id).startsWith('CHG-') ? '취소·변경·환불 문의' : '담당자 확인이 필요한 답'}: ${block.id}` : '', known, false, null), urgent: false };
 }
 
 /**

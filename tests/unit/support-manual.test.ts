@@ -106,7 +106,7 @@ describe('manual content', () => {
       'TOUR-16': { en: ['Seoul Night Tour', 'two days before the tour', 'full refund', 'your own group only'], ko: ['서울 나이트투어', '이틀 전', '전액 환불', '손님 일행만'], ja: ['ソウルナイトツアー', '2日前', '全額返金', 'お客様のグループだけ'], zh: ['首尔夜游', '出发前2天', '全额退款', '您自己的团队'] },
       'TOUR-17': { en: ['per person for 2 hours', 'paid on site'], ko: ['1인당 2시간', '현장에서'], ja: ['1名様2時間', '現地で'], zh: ['每人2小时', '现场支付'] },
       'CHAR-7': { en: ['charter', 'Hotels, meals and entrance fees are not included'], ko: ['차터', '호텔, 식사, 입장료는 포함되지 않습니다'], ja: ['チャーター', 'ホテル、お食事、入場料は含まれません'], zh: ['包车', '不含酒店、餐食和门票'] },
-      'CAR-9': { en: ['our team', 'travel insurance is not included'], ko: ['담당자', '여행자 보험은 포함되지 않습니다'], ja: ['担当者', '旅行保険は含まれません'], zh: ['工作人员', '不含个人旅行保险'] },
+      'CAR-9': { en: ['our vehicles are insured', 'travel insurance is not included'], ko: ['보험에 들어 있습니다', '여행자 보험은 포함되지 않습니다'], ja: ['保険に加入しています', '旅行保険は含まれません'], zh: ['都有保险', '不含个人旅行保险'] },
       'SHOW-4': { en: ['deadline for a new booking stays the same'], ko: ['새 예약의 마감은 그대로'], ja: ['新しいご予約の締め切りは変わりません'], zh: ['新预订的截止时间不变'] },
       'TOUR-8': { en: ['Mondays in March, June, September and December', 'On other Mondays', 'if you agree'], ko: ['3·6·9·12월 월요일에는 쉽니다', '다른 월요일', '동의하시면'], ja: ['3・6・9・12月の月曜日は休み', 'そのほかの月曜日', 'ご同意'], zh: ['3、6、9、12月的周一休息', '其他周一', '同意'] },
       'TOUR-2': { en: ['Day tour prices', 'ferry'], ko: ['당일 투어', '배표'], ja: ['日帰りツアー', '船'], zh: ['一日游', '船票'] },

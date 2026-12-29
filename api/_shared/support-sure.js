@@ -9,10 +9,10 @@ import { plain } from './support-urgent.js';
 
 /** 투어 중에 사고가 나면 어떻게 하는지. 보상과 보험금은 약속하지 않는다. */
 export const IF_ACCIDENT = { id: 'IF-ACCIDENT',
-  ko: '사고가 나면 손님의 안전이 먼저입니다. 다친 분이 있으면 119, 경찰이 필요하면 112에 바로 전화하고 안전한 곳으로 옮겨 주세요. 여기에 적어 주시면 담당자에게 바로 알림이 갑니다. 일정을 이어 갈지, 다른 차나 날짜로 바꿀지, 취소할지는 담당자가 상황을 확인하고 손님과 함께 정합니다. 개인 여행자 보험은 포함되지 않으니 필요하시면 따로 준비해 주세요.',
-  en: 'If there is an accident, your safety comes first. Call 119 if anyone is hurt or 112 for the police, and move to a safe place. Write to us here and our team is alerted right away. Our team then checks the situation and decides together with you whether to go on, change the vehicle or date, or cancel. Personal travel insurance is not included, so please arrange your own if you would like it.',
-  ja: '万一事故が起きたときは、お客様の安全が第一です。けが人がいれば119、警察が必要なら112にすぐ電話し、安全な場所に移動してください。こちらにお書きいただくと、担当者にすぐ通知が届きます。続けるか、車や日付を変えるか、キャンセルするかは、担当者が状況を確認し、お客様と相談して決めます。個人の旅行保険は含まれませんので、必要な方は別途ご準備ください。',
-  zh: '如果发生事故，您的安全最重要。有人受伤请马上拨打119，需要警察请拨打112，并移动到安全的地方。在这里留言，工作人员会马上收到提醒。之后是继续行程、更换车辆或日期，还是取消，由工作人员确认情况后与您一起决定。不包含个人旅行保险，如有需要请自行准备。' };
+  ko: '사고가 나면 손님의 안전이 먼저입니다. 다친 분이 있으면 119, 경찰이 필요하면 112에 바로 전화하고 안전한 곳으로 옮겨 주세요. 여기에 적어 주시면 담당자에게 바로 알림이 갑니다. 그 뒤의 일정은 담당자가 상황을 확인하고 손님과 함께 정합니다. 개인 여행자 보험은 포함되지 않으니 필요하시면 따로 준비해 주세요.',
+  en: 'If there is an accident, your safety comes first. Call 119 if anyone is hurt or 112 for the police, and move to a safe place. Write to us here and our team is alerted right away. Our team then checks the situation and decides together with you how to go on. Personal travel insurance is not included, so please arrange your own if you would like it.',
+  ja: '万一事故が起きたときは、お客様の安全が第一です。けが人がいれば119、警察が必要なら112にすぐ電話し、安全な場所に移動してください。こちらにお書きいただくと、担当者にすぐ通知が届きます。その後の予定は、担当者が状況を確認し、お客様と相談して決めます。個人の旅行保険は含まれませんので、必要な方は別途ご準備ください。',
+  zh: '如果发生事故，您的安全最重要。有人受伤请马上拨打119，需要警察请拨打112，并移动到安全的地方。在这里留言，工作人员会马上收到提醒。之后的行程由工作人员确认情况后与您一起决定。不包含个人旅行保险，如有需要请自行准备。' };
 /** 찾던 사람을 찾았다는 글. 다른 한 분을 아직 못 찾았을 수도 있으니, 그때 할 일을 함께 말한다. */
 export const FOUND_AGAIN = { id: 'FOUND-AGAIN',
   ko: '찾으셨다니 정말 다행입니다. 아직 못 찾은 분이 있으면 지금 바로 112에 전화하고 여기에 적어 주세요. 담당자도 이 대화를 확인하겠습니다.',
@@ -56,6 +56,32 @@ const SURE = [
     '(?:can|could|may) (?:i|we) pay (?:the driver |your driver )?(?:in |by |with )?cash(?: to the driver)?(?: on the day(?: of the tour)?)?',
     '(?:당일에? ?)?(?:기사(?:님)?(?:께|에게|한테) ?)?(?:당일에? ?)?현금(?:으로|도)? ?(?:내도|결제해도|드려도|낼 ?수|결제할 ?수) ?(?:되나요|돼요|있나요|있을까요|될까요)',
     '(?:当日に?)?(?:ドライバーに)?現金で(?:払えますか|支払えますか|支払いできますか|払ってもいいですか)', '(?:当天)?(?:可以|能)(?:当天)?(?:用|付|给司机付?)?现金(?:付款|支付)?(?:给司机)?[吗嗎]')],
+  // 매주 모아 고치기(2026-12-29): 손님이 자주 묻는 말인데 AI 가 어떤 날은 사람에게 넘기거나 묻지 않은 취소 이야기를 붙인 물음.
+  ['FOOD-1', false, whole(
+    '(?:is|are) (?:lunch|dinner|breakfast|food|meals?)(?: (?:and|or) (?:lunch|dinner|drinks))? included(?: (?:in|on|with) (?:the|your|this|a) (?:day )?(?:tours?|price|tour price))?', 'does (?:the|your|this) (?:day )?tour(?: price)? include (?:lunch|dinner|breakfast|food|meals?)',
+    '(?:(?:투어|투어 ?값|가격|요금)(?:에|에는)? ?)?(?:점심|저녁|아침|식사|밥)(?:은|는|이|가|도|값도|값은)? ?(?:(?:투어|투어 ?값|가격|요금)(?:에|에는)? ?)?(?:포함(?:인가요|되나요|돼요|되어 ?있나요|돼 ?있나요|이에요|된 ?건가요)|들어 ?있나요|나오나요|주나요)',
+    '(?:ツアー(?:料金)?に)?(?:昼食|ランチ|夕食|食事|お食事)は(?:ツアー(?:料金)?に)?(?:含まれていますか|含まれますか|付いていますか|込みですか)', '(?:行程|团费|價格|价格|费用|一日游)?(?:里|中)?(?:包含|包括|包|含)(?:午餐|晚餐|早餐|餐食|餐|吃饭)[吗嗎]', '(?:午餐|晚餐|餐食|餐费)(?:包含|包括)(?:在内|在行程(?:费用)?(?:里|内|中))?[吗嗎]')],
+  ['CHG-1', false, whole(
+    '(?:can|could|may) (?:i|we) (?:change|move) (?:the|my|our) (?:booking |tour |reservation )?date(?: (?:of|for) (?:my|our|the) (?:booking|tour|reservation))?(?:(?:\\?|,)?(?: and)? is there (?:a|any) (?:change |extra )?(?:fee|charge)(?: for (?:it|that|this))?)?', '(?:can|could|may) (?:i|we) reschedule(?: (?:my|our|the) (?:booking|tour|reservation))?',
+    '(?:예약|투어)? ?(?:날짜|예약일)(?:를|을|는)? ?(?:변경할 ?수 ?있나요|바꿀 ?수 ?있나요|변경 ?(?:가능한가요|되나요|돼요)|바꿔도 ?되나요)(?:(?:\\?|,)? ?수수료(?:가|는|도)? ?(?:있나요|드나요|붙나요|얼마인가요))?',
+    '(?:予約(?:の)?|ツアーの)?(?:日付|日にち|日程)(?:を|は|の)?変更(?:できますか|は?可能ですか)(?:(?:？|\\?|、)?手数料は(?:かかりますか|ありますか))?', '(?:我)?(?:可以|能)(?:更)?改(?:预订(?:的)?)?日期[吗嗎](?:(?:？|\\?|，|,)?(?:要|需要|有)?手续费[吗嗎])?')],
+  ['PAY-8', false, whole(
+    '(?:can|could|may) (?:i|we) (?:just |only )?pay (?:just |only )?(?:a|the) deposit(?: (?:first|now|only))?(?:(?: and| then)? (?:pay )?the rest (?:later|on the day))?', '예약금만 ?(?:먼저 ?)?(?:내도 ?되나요|내면 ?되나요|낼 ?수 ?있나요|결제할 ?수 ?있나요)(?:[?,]? ?나머지는 ?(?:당일에|나중에) ?(?:내도 ?되나요|낼 ?수 ?있나요))?',
+    '(?:先に)?予約金だけ(?:先に)?(?:払えますか|支払えますか|払ってもいいですか)', '(?:可以|能)(?:先)?只(?:先)?付(?:订金|定金|押金)[吗嗎]')],
+  ['TOUR-47', false, whole(
+    '(?:do|does|will|is|are) (?:the|your) (?:day )?tours? (?:still )?(?:run(?:ning)?|go(?: ahead)?|happen|on|operate) (?:in the rain|if it rains|when it rains|in rain)', 'what (?:happens )?if it rains(?: on the (?:day|tour day|day of the tour))?', '비가? ?(?:와도|오면|올 ?때도) ?(?:투어(?:는|를|가)? ?)?(?:하나요|해요|가나요|진행하나요|진행되나요|어떻게 ?(?:되나요|하나요))',
+    '雨(?:でも|が降っても|の場合も)ツアーは(?:ありますか|行われますか|開催されますか|催行されますか)', '下雨(?:天)?(?:也|还|還)?(?:出发|走|去|有行程|照常(?:出发|进行)?)[吗嗎]')],
+  ['CAR-14', false, whole(
+    '(?:can|could|may) (?:i|we) (?:leave|keep) (?:my|our|the) (?:big |large )?(?:luggage|suitcases?|bags?|baggage) in the (?:car|van|vehicle)(?: (?:all day|during the (?:day )?tour|while we (?:look around|visit|tour)))?', '(?:큰 ?)?(?:가방|캐리어|짐)(?:을|를|은)? ?(?:(?:하루 ?종일|투어 ?(?:동안|중에)) ?)?차에 ?(?:(?:하루 ?종일|투어 ?(?:동안|중에)) ?)?(?:둬도|두어도|놔둬도|놓아도|실어 ?둬도) ?(?:되나요|돼요|괜찮나요)',
+    '(?:大きな)?(?:スーツケース|荷物)を(?:一日中|ツアー中|観光中)?車に(?:置いておけますか|置いておいてもいいですか|置いたままにできますか)', '(?:大)?(?:行李箱?|箱子)(?:可以|能)(?:一整天|全天)?(?:放在|留在)车(?:上|里)[吗嗎]')],
+  ['CAR-9', false, whole(
+    "(?:are|is) (?:your|the) (?:cars?|vans?|vehicles?) (?:fully )?insured", '(?:do|does) (?:you|your (?:cars?|vans?|vehicles?)|the (?:car|van|vehicle)) have (?:car |vehicle )?insurance', 'is there (?:car |vehicle )?insurance(?: (?:on|for) the (?:car|van|vehicle))?',
+    '(?:자동차|차량|차) ?보험(?:은|이|도|에)? ?(?:되나요|돼요|있나요|들어 ?있나요|가입(?:되어|돼) ?있나요|들었나요|포함(?:인가요|되나요))', '(?:차|차량|자동차)(?:는|가|은)? ?보험(?:이|에)? ?(?:들어 ?있나요|되나요|돼요|있나요|가입(?:되어|돼) ?있나요)',
+    '(?:車|車両)は保険に(?:入っていますか|加入していますか)', '(?:你们的?)?(?:车|车辆)(?:有|上了?|买了?)保险[吗嗎]')],
+  ['AIR-3', false, whole(
+    "(?:what )?(?:if|when) (?:my|our|the) flight is (?:late|delayed),? (?:does|will|do) (?:the|our|my|your) driver wait(?: for (?:me|us))?(?:\\? ?(?:and )?is there (?:an? )?(?:extra |additional )?(?:charge|fee|cost))?", '(?:does|will) (?:the|our|my|your) driver wait (?:for (?:me|us) )?if (?:my|our|the) flight is (?:late|delayed)(?:\\? ?(?:and )?is there (?:an? )?(?:extra |additional )?(?:charge|fee|cost))?',
+    '비행기(?:가)? ?(?:늦으면|연착되면|지연되면) ?(?:기사(?:님)?(?:이|가|은)? ?)?(?:기다려 ?주(?:시)?나요|기다리(?:시)?나요)(?:[?,]? ?추가 ?(?:요금|비용)(?:이|도|은)? ?(?:있나요|드나요|붙나요))?',
+    '飛行機が遅れ(?:たら|た場合)、?(?:ドライバーは)?待って(?:くれますか|もらえますか)(?:(?:？|\\?|、)?追加料金は(?:かかりますか|ありますか))?', '(?:如果)?(?:飞机|航班)(?:晚点|延误)(?:了)?[,，]?司机会等(?:我们|我)?[吗嗎](?:(?:？|\\?)?(?:要|需要|有)?(?:额外|另外)?(?:加钱|收费|费用)[吗嗎])?')],
   [FOUND_AGAIN, false, whole(
     "we(?:'ve| have)? found (?:him|her|them|(?:my|our) (?:son|daughter|child|kid|mother|mom|father|dad|friend|husband|wife))(?:[,.! ]+(?:thank you|thanks)(?: so much| very much)?)?(?:[.!, ]+(?:he|she|they) (?:was|were|is|are) (?:in|at) the (?:gift shop|shop|store|restroom|toilet|bathroom|lobby|entrance|cafe|van|car))?",
     '(?:아까 ?)?(?:못 ?찾던 ?|잃어버린 ?)?(?:아이|아들|딸|엄마|어머니|아빠|아버지|일행|남편|아내|친구)(?:를|을)? ?찾았(?:어요|습니다)(?:[.! ]*(?:정말 ?)?(?:감사합니다|고맙습니다|감사해요|고마워요))?',

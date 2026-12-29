@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { HELP_TEXT, MANUAL_HELP, helpBlock, helpByWords } from '../../api/_shared/support-manual-help.js';
 import { MANUAL_NEW, MANUAL_SHORT } from '../../api/_shared/support-manual-short.js';
 import { inTrouble, mayWaitForTheDriver, waitsForTheDriver } from '../../api/_shared/auto-reply-center.js';
-import { CHANGE, HANDOFF_REPLY, SHORT_DEADLINE, STILL_FREE, WHERE, buildChatInstruction, chatFailureReply, composeChatReply, isUrgentNote, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
+import { CHANGE, SHORT_DEADLINE, WHERE, buildChatInstruction, chatFailureReply, composeChatReply, isUrgentNote, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
 type Lang = typeof LANGS[number];
@@ -89,17 +89,21 @@ describe('a brief answer is about what was asked', () => {
       const answer = brief(lang, DATE[lang], 'CHG-1');
       expect(answer.reply).toBe(byId.get('CHG-1')![lang]);
       const open = brief(lang, DATE[lang], 'none', 'handoff');
-      expect(open.reply).toBe([HANDOFF_REPLY[lang], byId.get('CHG-1')![lang], STILL_FREE[lang]].join('\n\n'));
+      expect(open.reply.split('\n\n')[0]).toBe(byId.get('CHG-1')![lang]);
+      expect(open.reply).not.toContain(byId.get('CXL-1')![lang]);
       expect(answer).toMatchObject({ escalate: true }); expect(answer.note).toMatch(/^취소·변경/);
     }
     expect(brief('en', 'I typed the wrong flight number, can I change it?', 'CHG-4').reply).toContain(byId.get('CHG-4')!.en);
     expect(brief('en', 'Can we change the places on the tour?', 'TOUR-21').reply).toBe(byId.get('TOUR-21')!.en);
   });
-  it('money, a reason or a cancellation beside it still brings the whole rule', () => {
-    for (const text of ['I paid already, can I change the date?', 'There is a typhoon, can I change the date?', 'Can I change the date or cancel?', 'Change my date or give me a refund']) {
+  it('a cancellation or a refund beside it still brings the whole rule; a payment made or a reason does not', () => {
+    for (const text of ['Can I change the date or cancel?', 'Change my date or give me a refund']) {
       expect(brief('en', text, 'CHG-1').reply, text).toContain(byId.get('CXL-1')!.en);
     }
-    expect(brief('en', 'Can I change the date?', 'CHG-1', 'answer', 'yes').reply).toContain(byId.get('CXL-1')!.en);
+    for (const text of ['I paid already, can I change the date?', 'There is a typhoon, can I change the date?', 'Can I change the date?']) {
+      expect(brief('en', text, 'CHG-1', 'answer', 'yes').reply.startsWith(byId.get('CHG-1')!.en), text).toBe(true);
+      expect(brief('en', text, 'CHG-1', 'answer', 'yes').reply, text).not.toContain(byId.get('CXL-1')!.en);
+    }
   });
   it('a question about the refund policy gets the rule and where to see a booking, and nothing before it', () => {
     const texts = { ko: '환불 규정이 어떻게 되나요?', en: 'What is your refund policy?', ja: '返金規定はどうなっていますか？', zh: '退款政策是什么？' };
