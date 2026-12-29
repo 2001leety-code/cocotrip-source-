@@ -1,13 +1,15 @@
 /** quote-pay.js 를 진짜 PayPal, Firestore, 알림에 잇는다. 규칙은 거기에 있다. */
 import { FieldValue } from 'firebase-admin/firestore';
 import { getPaypalAccessToken, resolveIsSandbox } from './paypal.js';
-import { notify } from './notify.js';
+import { notify, within } from './notify.js';
 import { startOwnerAlert } from './owner-alerts.js';
 import { escapeTelegram as esc } from './escape.js';
 import { createQuotePay } from './quote-pay.js';
 import { usdText } from './deposit-quote.js';
 
 const TIMEOUT_MS = 20_000;
+/** 웹훅은 30초 안에 답해야 한다. 견적의 돈인지 묻다가 운영자 알림을 못 보내는 일이 없게 짧게 묻는다. */
+const LOOK_MS = 5_000;
 
 /** 지금 배포가 쓰는 PayPal. 미리보기에서 시험 결제가 안 켜져 있으면 null = 결제하지 않는다. */
 export function quotePayEnv() {
@@ -43,7 +45,7 @@ export const paypalFor = (env) => ({
   },
   /** 이 돈이 어느 주문의 것인가. PayPal 이 모른다고 하면 null, 잠깐 답이 없으면 던진다(PayPal 이 소식을 다시 보낸다). */
   async captured(captureID) {
-    const { status, body } = await call(env, `/captures/${encodeURIComponent(captureID)}`, { base: '/v2/payments' });
+    const { status, body } = await within(LOOK_MS, call(env, `/captures/${encodeURIComponent(captureID)}`, { base: '/v2/payments' }), { status: 0 });
     if (!status || status === 429 || status >= 500) throw new Error(`CAPTURE_NOT_READABLE_${status}`);
     if (status !== 200 || !body) return null;
     return { quoteID: body.custom_id || '', orderID: body.supplementary_data?.related_ids?.order_id || '' };
@@ -69,12 +71,14 @@ const NEWS = {
   refundFailedLook: '🔴 견적 보증금 환불이 실패했어요. 손님께 돈이 안 갔어요. 그 사이 예약을 고치거나 지우셔서 예약은 되돌리지 않았어요. PayPal 에서 다시 돌려주시거나, 여행을 그대로 가면 컨트롤에서 보증금을 받은 것으로 눌러 주세요',
   refused: '견적 보증금을 PayPal 이 받지 않았어요. 손님이 다시 내야 해요',
 };
+/** @returns {Promise<boolean>} 갔는가 */
 async function tell(kind, quote) {
   const days = quote.days.map((day) => day.date.slice(5).replace('-', '/')).join(', ');
   const text = `${NEWS[kind]}\n${esc(quote.guestName)} ${quote.pax}명, ${days}\n보증금 ${quote.depositKRW.toLocaleString('ko-KR')}원 (${usdText(quote.depositUsdCents)})${quote.pay && quote.pay.refundedCents ? `\n돌려준 돈 ${usdText(quote.pay.refundedCents)}` : ''}\n컨트롤 > 견적과 보증금`;
   // 들어온 돈은 컨트롤 앱이 이름과 금액까지 알린다. 앱이 못 알리면 이 글이 텔레그램으로 간다(owner-app-first.js).
   const options = kind === 'paid' ? { app: startOwnerAlert('deposit_paid', { once: quote.id, ref: quote.id }) } : { ownerAlert: kind.startsWith('return') ? 'refund' : 'payment_issue' };
-  await notify(kind === 'paid' ? 'booking' : 'admin', text, options).catch((error) => console.warn('[quote-pay] notify 실패:', error.message));
+  const sent = await notify(kind === 'paid' ? 'booking' : 'admin', text, options).catch((error) => { console.warn('[quote-pay] notify 실패:', error.message); return { ok: false }; });
+  return !sent || sent.ok !== false || sent.suppressed === true; // 미리보기는 일부러 안 보낸다
 }
 
 /** @returns {ReturnType<typeof createQuotePay> | null} */

@@ -93,6 +93,7 @@ export default function QuotePayPage() {
     const settle = (next: string) => {
       if (next === 'paid' || next === 'checking') { setQuote((now) => (now ? { ...now, state: next } : now)); return; }
       if (next === 'closed') { setPhase('closed'); return; }
+      if (next === 'refunded') { void load(); return; }
       setPaypal('ready');
       setProblem('declined');
     };
@@ -147,7 +148,7 @@ export default function QuotePayPage() {
                 {state === 'checking' && <p className="booking-view-say">{copy.checkingBody}</p>}
                 {state === 'open' && <p className="quote-pay-now"><span>{copy.deposit}</span><strong>{quote.depositUSD}</strong><small>{won(quote.depositKRW)}</small></p>}
                 <dl className="booking-view-rows quote-pay-rows">
-                  {state !== 'open' && <div><dt>{copy.depositWord}</dt><dd>{quote.depositUSD} ({won(quote.depositKRW)})</dd></div>}
+                  {state !== 'open' && <div><dt>{copy.depositWord}</dt><dd>{quote.depositUSD}{quote.depositKRW ? ` (${won(quote.depositKRW)})` : ''}</dd></div>}
                   {state !== 'refunded' && quote.days.map((day) => <div key={day.date}><dt>{dayOf(day.date, shown)}<small>{copy.balance}, {copy.onDay}</small></dt><dd>{won(day.balanceKRW)}</dd></div>)}
                   {state !== 'refunded' && <div><dt>{copy.total}<small>{copy.guests(quote.pax)}</small></dt><dd>{won(quote.totalKRW)}</dd></div>}
                 </dl>

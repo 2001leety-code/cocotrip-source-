@@ -255,7 +255,8 @@ async function answerQuoteRefund(res, { adminDb, event, eventId, eventType, veri
     });
   } catch (e) {
     // 견적인지 못 알아봐도 운영자 알림은 먼저 간다(한 번). 견적의 돈이었으면 다시 온 소식이 마저 적는다.
-    if (alarm) await alarm();
+    // 알림이 안 갔으면 알렸다고 적지 않는다. 다시 온 소식이 다시 알린다.
+    if (alarm && !await alarm()) return respondRetryable(res, 'quote_refund_not_written', e.message) || true;
     await logWebhookEvent({ db: adminDb, environment: verifiedEnvironment, eventId, eventType, status: QUOTE_UNSURE, detail: { captureId } });
     respondRetryable(res, 'quote_refund_not_written', e.message);
     return true;
@@ -336,8 +337,9 @@ async function logWebhookEventStrict({ db, eventId, eventType, status, detail, e
 /** 받은 돈. PayPal 은 거의 늘 달러다 — 다른 통화면 통화 이름을 같이 적는다. */
 const receivedText = (amount, currency) => (!currency || currency === 'USD' ? usdText(amount) : `${amount} ${currency}`);
 
+/** @returns {Promise<boolean>} 갔는가. 부른 곳은 대부분 보지 않는다(알림 때문에 처리를 멈추지 않는다). */
 async function alertAdmin(text) {
-  try { await notify('admin', text); } catch {}
+  try { const sent = await notify('admin', text); return !sent || sent.ok !== false || sent.suppressed === true; } catch { return false; }
 }
 
 /**
@@ -736,7 +738,7 @@ export default async function handler(req, res) {
           //   견적의 주문에는 custom_id 에 견적 번호가 있다. 다른 결제는 견적을 읽지 않으므로 여기서 늦어지거나 막히지 않는다.
           let quoteOrder = false;
           try {
-            quoteOrder = isQuoteId(event?.resource?.custom_id) && Boolean(await liveQuotePay(adminDb)?.settleOrder(paypalOrderId));
+            quoteOrder = isQuoteId(event?.resource?.custom_id) && Boolean(await liveQuotePay(adminDb)?.settleOrder(paypalOrderId, event.resource.custom_id));
           } catch (e) {
             return respondRetryable(res, 'quote_deposit_not_settled', e.message);
           }

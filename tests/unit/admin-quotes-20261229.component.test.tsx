@@ -127,6 +127,26 @@ describe('견적과 보증금 화면', () => {
     expect(row.textContent).toContain('₩280,000');
   });
 
+  it('링크로 받은 견적에 보증금을 또 받았으면 적을 수 있고, 목록에 두 번 들어옴이 보인다', async () => {
+    serve(true, true);
+    const view = show();
+    await make();
+    const { id } = posts[0] as { id: string };
+    await shop.collection('deposit_quotes').doc(id).update({ status: 'paid', depositBy: 'paypal', pay: { n: 1, orderID: 'O1', state: 'captured', captureID: 'C1' } });
+    view.unmount();
+    show();
+    press(await screen.findByRole('button', { name: /Mina Test/ }).then(() => /Mina Test/));
+    press('보증금을 또 받았어요');
+    expect(screen.getByText(/예약은 그대로예요/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '꾹 눌러 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: /한 번 더 누르면/ }));
+    await screen.findByText('두 번 받음');
+    press('확인');
+    expect(screen.getByRole('alert').textContent).toContain('두 번 들어왔어요');
+    press('닫기');
+    expect((await screen.findByRole('button', { name: /Mina Test/ })).textContent).toContain('두 번 들어옴');
+  });
+
   it('PayPal 이 답하지 않은 견적은 링크 돈인지 다른 길로 받은 돈인지 골라 적는다', async () => {
     for (const [button, from] of [['링크로 들어왔어요', 'link'], ['다른 길로 받았어요', 'other']]) {
       posts = [];

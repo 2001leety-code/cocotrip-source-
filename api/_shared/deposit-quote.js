@@ -101,7 +101,7 @@ export const nextDay = (quote) => quote.days.find((day) => day.state === 'due') 
  * 한 걸음. 바뀐 칸만 돌려준다. 이미 된 일을 또 시키면 같은 답을 주고 아무것도 바꾸지 않는다(답이 끊겨 다시 눌러도 두 번 되지 않게).
  * @returns {{ ok: true, patch: Record<string, any>|null } | { ok: false, code: string, error: string }}
  */
-export function stepQuote(quote, action, { date, method, nowMs, by, online = false } = {}) {
+export function stepQuote(quote, action, { date, method, nowMs, by, online = false, other = false } = {}) {
   const at = { updatedAtMs: nowMs, updatedBy: by };
   const later = no('STATE', '그사이 이 견적이 바뀌었어요. 새로 읽고 다시 봐 주세요.');
   if (action === 'sent') {
@@ -112,7 +112,8 @@ export function stepQuote(quote, action, { date, method, nowMs, by, online = fal
     if (quote.status === 'paid' || quote.status === 'done') return { ok: true, patch: null };
     // 손님이 링크로 냈으면(online) 운영자가 '보냈어요'를 아직 안 눌렀어도 받은 것이다.
     // 그만둔 견적에 뒤늦게 들어온 돈은 저절로 되살리지 않고, 운영자가 보고 눌러 되살린다.
-    if (quote.pay && quote.pay.state === 'refunded') return no('REFUNDED', '보증금을 이미 돌려준 견적이에요. 다시 하려면 새 견적을 만들어 주세요.');
+    // 링크 돈을 돌려준 뒤 다른 길로 받은 보증금(other)은 적을 수 있다.
+    if (quote.pay && quote.pay.state === 'refunded' && !other) return no('REFUNDED', '보증금을 이미 돌려준 견적이에요. 다시 하려면 새 견적을 만들어 주세요.');
     if (!(online ? ['draft', 'sent'] : ['sent', 'canceled']).includes(quote.status)) return later;
     return { ok: true, patch: { status: quote.days.every(isCollected) ? 'done' : 'paid', depositAtMs: nowMs, depositBy: by, ...at } };
   }

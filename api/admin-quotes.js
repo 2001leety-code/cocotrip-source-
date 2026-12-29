@@ -4,7 +4,8 @@
  *   GET            → { ok, enabled, quotes }                     quotes 는 켜져 있을 때만
  *   GET ?only=flag → { ok, enabled, money }                     money = PayPal 로 들어온 돈 화면(paypal-money.js)을 메뉴에 낼지
  *   POST { action: 'create', id, quote }                          id 는 화면이 만든다. 같은 id 를 또 보내면 새로 만들지 않는다
- *   POST { action: 'sent' | 'deposit' | 'cancel', id, rev }   링크의 돈을 확인해야 하는 견적의 deposit 에는 from: 'link' | 'other' 가 꼭 있다
+ *   POST { action: 'sent' | 'deposit' | 'cancel', id, rev }   링크의 돈을 확인해야 하는 견적의 deposit 에는 from: 'link' | 'other' 가 꼭 있다.
+ *                                                             이미 링크로 받은 견적에 'other' 를 보내면 '두 번 받음'으로 적는다(rev 와 상관없이)
  *   POST { action: 'collect' | 'missed' | 'undo', id, rev, date, method }
  *   POST { action: 'ride-got' | 'ride-undo', id, balanceKRW, method }   사이트에서 보증금만 낸 예약(site-deposit.js)의 잔금. id = 예약 번호
  *
@@ -77,31 +78,47 @@ async function create(db, { id, quote: input }, by, nowMs, payOn) {
   });
 }
 
+const isCanceled = (row) => [row.status, row.adminStatus].some((word) => /^cancel/i.test(word || ''));
+
 async function step(db, { action, id, rev, date, method, from }, by, nowMs, serverTimestamp, payOn) {
   const ref = db.collection(DEPOSIT_QUOTES).doc(id);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return { status: 404, body: { ok: false, code: 'NOT_FOUND', error: '이 견적을 찾지 못했어요.' } };
     const quote = snap.data();
-    const next = stepQuote(quote, action, { date, method, nowMs, by });
+    const next = stepQuote(quote, action, { date, method, nowMs, by, other: from === 'other' });
     if (!next.ok) return { status: 409, body: next };
+    // 링크의 돈이 먼저 확정됐는데 다른 길로도 받았다. 링크의 돈은 겹친 돈이라, 그것만 돌려줘도 예약이 남게 적는다.
+    // 화면을 연 뒤에 확정되는 일이 흔해서 rev 를 보지 않는다. 더하기만 하는 사실이라 다른 기기에서 고친 것을 지우지 않는다.
+    if (!next.patch && action === 'deposit' && from === 'other' && quote.pay && quote.pay.state === 'captured' && !quote.pay.extra) {
+      const twice = { ...quote, pay: { ...quote.pay, extra: true, state: 'review' }, rev: quote.rev + 1, updatedAtMs: nowMs, updatedBy: by };
+      tx.set(ref, twice);
+      return { status: 200, body: { ok: true, quote: shown(id, twice, payOn) } };
+    }
     if (!next.patch) return { status: 200, body: { ok: true, quote: shown(id, quote, payOn), already: true } };
     // 화면이 본 뒤에 다른 기기에서 바뀌었으면 하지 않는다.
     if (rev !== quote.rev) return { status: 409, body: { ok: false, code: 'CHANGED', error: '그사이 이 견적이 바뀌었어요. 새로 읽고 다시 봐 주세요.' } };
     // 손님이 링크로 내는 중이면 그만두거나 손으로 확인하지 않는다. 답을 알게 되면(길어도 몇 분) 저절로 정해진다.
     if ((action === 'cancel' || action === 'deposit') && isPaying(quote)) return { status: 409, body: { ok: false, code: 'PAYING', error: '손님이 지금 내는 중이에요. 5분 뒤에 새로 읽어 주세요.' } };
     const after = { ...quote, ...next.patch, rev: quote.rev + 1 };
+    if (after.pay && after.pay.unsaid) after.pay = { ...after.pay, unsaid: null }; // 운영자가 이미 이 견적을 봤다. 못 간 알림을 다시 보내지 않는다
     if (action === 'deposit') {
       if (after.pay && NEEDS_LOOK.includes(after.pay.state)) {
         // 어느 돈을 보고 확인했는지 적는다. 다른 길로 받았으면 링크의 돈은 겹친 돈이라, 나중에 그것만 돌려줘도 예약이 남는다.
         if (from !== 'link' && from !== 'other') return { status: 400, body: { ok: false, code: 'FROM', error: '링크로 들어온 돈인지, 다른 길로 받은 돈인지 골라 주세요.' } };
         after.pay = from === 'link' ? { ...after.pay, state: 'captured' } : { ...after.pay, extra: true };
       } else if (from === 'other' && after.pay) after.pay = { ...after.pay, extra: true };
+      if (after.pay && after.pay.undo) { const { undo: _done, ...pay } = after.pay; after.pay = pay; } // 운영자가 다시 정했다. 옛 모습으로 되돌릴 일이 없다
       // 읽기를 먼저 다 하고 쓴다(Firestore 트랜잭션 규칙). 이미 있으면 덮지 않는다: 캘린더에서 고친 것이 사라지지 않게.
       const rows = quoteBookings(id, after).map((row) => ({ ...row, ref: db.collection('bookings').doc(row.id) }));
       const there = [];
-      for (const row of rows) there.push((await tx.get(row.ref)).exists);
-      rows.forEach((row, i) => { if (!there[i]) tx.set(row.ref, { ...row.data, createdAt: serverTimestamp() }); });
+      for (const row of rows) { const snap = await tx.get(row.ref); there.push(snap.exists ? snap.data() : null); }
+      rows.forEach((row, i) => {
+        if (!there[i]) tx.set(row.ref, { ...row.data, createdAt: serverTimestamp() });
+        // 그만둔 견적을 다시 살린다: 취소로 적힌 예약은 다시 확정으로. 날짜, 기사, 메모처럼 사람이 고친 것은 그대로 둔다.
+        else if (quote.status === 'canceled' && isCanceled(there[i])) tx.update(row.ref, { status: row.data.status, adminStatus: row.data.adminStatus, balanceDueKRW: row.data.balanceDueKRW });
+        else if (quote.status === 'canceled' && !there[i].balanceDueKRW) tx.update(row.ref, { balanceDueKRW: row.data.balanceDueKRW });
+      });
     }
     if (['collect', 'missed', 'undo'].includes(action)) {
       const i = after.days.findIndex((day) => day.date === date);

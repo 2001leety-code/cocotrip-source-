@@ -99,6 +99,7 @@ export default function AdminQuotes() {
   const whenOf = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}${date === today ? '\n오늘' : ''}`;
   const rowOf = (quote: DepositQuote): { value: string; word: string; tone: ShortTone } => {
     if (quote.pay === 'review') return { value: won(quote.depositKRW), word: '보증금 확인', tone: 'bad' };
+    if (quote.pay === 'twice') return { value: won(quote.depositKRW), word: '두 번 들어옴', tone: 'bad' };
     if (quote.status === 'draft') return { value: won(quote.totalKRW), word: '보낼 글 있음', tone: 'warn' };
     if (quote.status === 'sent') return { value: won(quote.depositKRW), word: '보증금 기다림', tone: 'plain' };
     if (quote.status === 'canceled') return { value: won(quote.totalKRW), word: quote.pay === 'refunded' ? '돌려줌' : '그만둠', tone: 'quiet' };

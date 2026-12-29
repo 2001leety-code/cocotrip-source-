@@ -7,7 +7,7 @@ import { quoteBookings, readQuote } from '../../api/_shared/deposit-quote.js';
 const notifySpy = vi.fn<(...args: any[]) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
 let db: any;
 vi.mock('../../api/_shared/paypal.js', () => ({ getPaypalAccessToken: async () => ({ accessToken: 'tok', baseUrl: 'https://api.paypal.com' }), resolveIsSandbox: () => false }));
-vi.mock('../../api/_shared/notify.js', () => ({ notify: (...args: any[]) => notifySpy(...args) }));
+vi.mock('../../api/_shared/notify.js', async (original) => ({ ...(await original<any>()), notify: (...args: any[]) => notifySpy(...args) }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
@@ -76,6 +76,25 @@ describe('웹훅: 견적 보증금', () => {
     global.fetch = vi.fn(async (url: any, init: any) => (String(url).includes('/v2/payments/captures/') ? { ok: false, status: 404, text: async () => '{}' } : (real as any)(url, init))) as never;
     expect(await send(failed)).toMatchObject({ status: 200, json: { status: 'unmatched' } });
     expect(notifySpy).toHaveBeenCalledTimes(1);
+  });
+  it('환불 실패 알림이 안 갔으면 알렸다고 적지 않고, 다시 온 소식이 다시 알린다', async () => {
+    const real = global.fetch;
+    global.fetch = vi.fn(async (url: any, init: any) => (String(url).includes('/v2/payments/captures/') ? { ok: false, status: 500, text: async () => '{}' } : (real as any)(url, init))) as never;
+    notifySpy.mockResolvedValueOnce({ ok: false }).mockRejectedValueOnce(new Error('NETWORK'));
+    const failed = { ...refund('R9', '50.00', 'CAPOTHER'), event_type: 'PAYMENT.REFUND.FAILED' };
+    for (let n = 0; n < 4; n += 1) expect((await send(failed)).status).toBe(503);
+    expect(notifySpy).toHaveBeenCalledTimes(3); // 두 번 못 갔고, 셋째에 갔고, 그 뒤로는 조용하다
+  });
+  it('PayPal 이 견적인지 답하지 않고 매달려도 환불 실패 알림은 간다', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const real = global.fetch;
+      global.fetch = vi.fn((url: any, init: any) => (String(url).includes('/v2/payments/captures/') ? new Promise(() => {}) : (real as any)(url, init))) as never;
+      const answer = send({ ...refund('R9', '50.00', 'CAPOTHER'), event_type: 'PAYMENT.REFUND.FAILED' });
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(notifySpy).toHaveBeenCalledTimes(1);
+      expect((await answer).status).toBe(503);
+    } finally { vi.useRealTimers(); }
   });
   it('견적의 돈이 아닌 환불은 하던 대로 운영자를 부른다', async () => {
     expect((await send(refund('R1', '50.00', 'CAPOTHER'))).json.status).toBe('unmatched');
