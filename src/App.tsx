@@ -120,7 +120,7 @@ const PwaUpdateDevHarness = import.meta.env.DEV
   ? lazy(() => import('@/pages/PwaUpdateDevHarness'))
   : null;
 
-// A page file that a new release replaced is handled for every page at once: ErrorBoundary + lib/staleRelease.ts.
+// A page file that did not arrive (new release, dropped connection) is handled for every page at once: ErrorBoundary + lib/staleRelease.ts.
 const PlanDetailPage = lazy(() => import('@/pages/PlanDetailPage'));
 const SharedCoursePage = lazy(() => import('@/pages/SharedCoursePage')); // 코스 빌더 공유 수신 /s/:id (2026-07-04)
 const ToursPage = lazy(page('/tours', () => import('@/pages/ToursPage')));

@@ -12,7 +12,7 @@ const reload = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/sentry', () => ({ captureException: vi.fn() }));
 vi.mock('@/lib/staleRelease', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/staleRelease')>();
-  return { ...real, reloadForNewRelease: () => real.reloadForNewRelease(reload) };
+  return { ...real, reloadOnce: () => real.reloadOnce(reload) };
 });
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
-describe('a page file that a new release replaced', () => {
+describe('a page file that did not arrive', () => {
   it('reloads once, with the loading screen and not the error screen', async () => {
     const fetch = live(page('entry-new2'));
     vi.stubGlobal('fetch', fetch);
@@ -59,6 +59,16 @@ describe('a page file that a new release replaced', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('reloads once too when the connection dropped for a moment, and then shows the error screen', async () => {
+    vi.stubGlobal('fetch', live(page('entry-old1'))); // the release this window runs
+    open(GONE);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    cleanup();
+    open(GONE); // the file is really missing
+    await waitFor(() => expect(errorScreen()).not.toBeNull());
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('works again for the release after that', async () => {
     vi.stubGlobal('fetch', live(page('entry-new2')));
     open(GONE);
@@ -75,12 +85,6 @@ describe('the error screen stays as it was', () => {
     await waitFor(() => expect(errorScreen()).not.toBeNull());
     expect(reload).not.toHaveBeenCalled();
   };
-
-  it('when the site has no newer release', async () => {
-    vi.stubGlobal('fetch', live(page('entry-old1')));
-    open(GONE);
-    await shown();
-  });
 
   it('when there is no internet', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));

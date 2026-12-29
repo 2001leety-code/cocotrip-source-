@@ -6,7 +6,7 @@ import { captureException } from '@/lib/sentry';
 import { EcError, EcRouteFallback } from '@/components/ui/states';
 import { WHATSAPP_URL } from '@/lib/contact';
 import { isPaymentLikelyInProgress } from '@/lib/paymentOpen';
-import { isMissingFileError, reloadForNewRelease } from '@/lib/staleRelease';
+import { isMissingFileError, reloadOnce } from '@/lib/staleRelease';
 
 interface Props {
   children: ReactNode;
@@ -16,7 +16,7 @@ interface State {
   hasError: boolean;
   error: Error | null;
   componentStack: string | null;
-  /** A page file was missing: asking whether a new release replaced it, before the error screen is drawn. */
+  /** A page file was missing: asking whether to open the address again, before the error screen is drawn. */
   checking: boolean;
 }
 
@@ -27,7 +27,7 @@ interface State {
  * - 4-lang fallback UI (title / description / contact / retry)
  * - 개발 환경(import.meta.env.DEV)에선 stack trace + 원문 메시지 노출
  * - WhatsApp 문의 링크 (번호는 src/lib/contactInfo.js)
- * - 새 배포로 옛 화면 파일이 사라져서 못 연 것이면 같은 주소를 한 번만 다시 연다 (lib/staleRelease.ts)
+ * - 화면 파일을 못 받은 것이면 (새 배포로 사라졌거나 통신이 잠깐 끊김) 같은 주소를 한 번만 다시 연다 (lib/staleRelease.ts)
  *
  * SSR 무관 — class component는 클라이언트 hydration 후 동작.
  */
@@ -48,7 +48,7 @@ export class ErrorBoundary extends Component<Props, State> {
     console.error('[ErrorBoundary]', error, info.componentStack);
 
     if (this.state.checking) {
-      void reloadForNewRelease().then((reloading) => {
+      void reloadOnce().then((reloading) => {
         if (!reloading) this.setState({ checking: false });
       });
     }
