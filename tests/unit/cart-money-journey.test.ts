@@ -160,13 +160,13 @@ it('a night tour put in the cart at US$49 a person is not charged at the new pri
 
 it('a Suwon tour put in the cart at US$280 is not charged at the new price before the guest has seen it', async () => {
   const suwon = { ...item('suwon', 280), productType: 'charter_suwon', booking: { ...item('suwon').booking, productType: 'charter_suwon' } };
-  expect((await call(createCartOrder, { items: [suwon] })).json).toMatchObject({ ok: false, code: 'PRICE_CHANGED', lineUSD: ['300.00'] });
-  expect((await call(createCartOrder, { items: [suwon], shownLineUSD: [280] })).json).toMatchObject({ code: 'PRICE_CHANGED', lineUSD: ['300.00'] });
+  expect((await call(createCartOrder, { items: [suwon] })).json).toMatchObject({ ok: false, code: 'PRICE_CHANGED', lineUSD: ['299.00'] });
+  expect((await call(createCartOrder, { items: [suwon], shownLineUSD: [280] })).json).toMatchObject({ code: 'PRICE_CHANGED', lineUSD: ['299.00'] });
   expect(state.calls).toEqual([]);
-  expect((await call(createCartOrder, { items: [suwon], shownLineUSD: [300] })).json.data.usdAmount).toBe('300.00');
+  expect((await call(createCartOrder, { items: [suwon], shownLineUSD: [299] })).json.data.usdAmount).toBe('299.00');
 });
 
-it('a Suwon tour page still showing US$280 gets no order and a refresh message in the guest language; US$300 sells', async () => {
+it('a Suwon tour page still showing US$280 gets no order and a refresh message in the guest language; US$299 sells', async () => {
   const order = (expectedUSD, language) => call(createPaypalOrder, { productType: 'charter_suwon', passengers: 2, dateStart: '2030-01-05', dateEnd: '2030-01-05', pickupTime: '09:00', durationDays: 1, tourPage: 'tour-suwon-folk-village', expectedUSD, language });
   for (const [language, text] of [['en', /refresh this page/], ['ja', /再読み込み/], ['zh', /刷新页面/], ['ko', /새로 고친/]]) {
     const stopped = await order(280, language);
@@ -174,8 +174,8 @@ it('a Suwon tour page still showing US$280 gets no order and a refresh message i
     expect(stopped.json.error).toMatch(text);
   }
   expect(state.calls).toEqual([]);
-  expect((await order(300, 'en')).status).toBe(200);
-  expect(state.charged).toBe('300.00');
+  expect((await order(299, 'en')).status).toBe(200);
+  expect(state.charged).toBe('299.00');
 });
 
 it('includes the verified session modifier and preserves that amount after capture', async () => {
@@ -212,7 +212,7 @@ it('stops when a price changed after the item was added, gives the seats back, a
   });
   const items = [item('same'), { ...item('late'), booking: { ...item('late').booking, pickupTime: '23:00',
     tourId: 'tour-seoul-city', tourSlotId: 'late', bookingDate: '2030-01-05', slotCapacity: 2 } }];
-  const stopped = await call(createCartOrder, { items, shownLineUSD: [259, 300] });
+  const stopped = await call(createCartOrder, { items, shownLineUSD: [259, 299] });
   expect(stopped.status).toBe(409);
   expect(stopped.json).toMatchObject({ ok: false, code: 'PRICE_CHANGED', lineUSD: ['259.00', '323.00'] });
   expect(state.calls).toEqual([]);
@@ -325,7 +325,7 @@ it('a failed processor call keeps the language for the retry', async () => {
 
 // 2026-12-23 겨울 눈썰매 코스: 눈썰매장이 닫은 뒤 날짜는 장바구니에서도 결제 주문을 만들지 않는다.
 it('refuses a cart holding a seasonal course after its last date, before any PayPal order', async () => {
-  const late = { id: 'late', productType: 'charter_winter_snow', priceKRW: 416000, displayName: 'Winter course', booking: { productType: 'charter_winter_snow', passengers: 2, dateStart: '2030-01-05', dateEnd: '2030-01-05', pickupTime: '10:00' } };
+  const late = { id: 'late', productType: 'charter_winter_snow', priceKRW: 417000, displayName: 'Winter course', booking: { productType: 'charter_winter_snow', passengers: 2, dateStart: '2030-01-05', dateEnd: '2030-01-05', pickupTime: '10:00' } };
   const result = await call(createCartOrder, { items: [item('a'), late] });
   expect(result.status).toBe(410);
   expect(result.json).toMatchObject({ ok: false, code: 'SEASON_ENDED', itemIndex: 1 });
@@ -342,7 +342,7 @@ it.each(['charter_seoul_city', 'charter_seoraksan'])('refuses a cart holding %s 
 });
 
 it('refuses a cart holding a new course on a day the operator closed, and takes the next open day', async () => {
-  const on = (date) => ({ id: date, productType: 'charter_suwon', priceKRW: 405000, displayName: 'Suwon', booking: { productType: 'charter_suwon', passengers: 2, dateStart: date, dateEnd: date, pickupTime: '09:00' } });
+  const on = (date) => ({ id: date, productType: 'charter_suwon', priceKRW: 404000, displayName: 'Suwon', booking: { productType: 'charter_suwon', passengers: 2, dateStart: date, dateEnd: date, pickupTime: '09:00' } });
   await state.db.collection('tour_availability').doc('tour-suwon-folk-village').collection('dates').doc('2030-01-05').set({ status: 'blackout' });
   const refused = await call(createCartOrder, { items: [on('2030-01-05')] });
   expect(refused.status).toBe(410);

@@ -58,7 +58,7 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
           <ShortNote title="정산할 예약" label="10% 넘게 다르면 정산해요">
             <p>예상 금액으로 받은 차터 예약입니다. 알림이 잘 갔는지와는 상관없이 보입니다.</p>
             <p><b>언제:</b> 운행한 거리나 시간이 예상과 10% 넘게 다르면 직접 정산합니다. 딱 10%는 정산이 없습니다. 운행 뒤 1영업일 안에, 내역서를 먼저 보냅니다.</p>
-            <p><b>최저 요금:</b> 카드에 없는 곳의 하루 투어를 최저 요금(9인승 343,200원, 부산 쪽 출발 450,000원)으로 받았으면 짧게 운행해도 환불하지 않습니다.</p>
+            <p><b>최저 요금:</b> 카드에 없는 곳의 하루 투어를 최저 요금(9인승 403,000원, 부산 쪽 출발 457,000원. 값을 올리기 전 예약은 343,200원과 450,000원)으로 받았으면 짧게 운행해도 환불하지 않습니다.</p>
             <p><b>예전 동의문:</b> 2026-12-14 동의문 개정 전 판으로 동의한 예약은 10% 언저리에서 손님에게 유리하게 정산합니다.</p>
           </ShortNote>
         ) : tab === 'stuck' ? (
@@ -83,7 +83,7 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
           <ShortFacts rows={[['받은 금액', wonFirst(open)], ['이용일', open.tourDate ? open.tourDate : '없음'], ['손님', open.userEmail], ['예약번호', open.bookingRef ? open.bookingRef : open.bookingId]]} />
           <div className="cs-read mt-3 border-t border-white/[0.09] pt-3">
             <p className="text-amber-200">운행한 거리나 시간이 예상과 10% 넘게 다를 때만 정산합니다. 딱 10%는 정산이 없습니다.</p>
-            <p>카드에 없는 곳의 하루 투어를 최저 요금(9인승 343,200원, 부산 쪽 출발 450,000원)으로 받았으면 짧게 운행해도 환불하지 않습니다. 그 밖의 예약에는 해당하지 않습니다.</p>
+            <p>카드에 없는 곳의 하루 투어를 최저 요금(9인승 403,000원, 부산 쪽 출발 457,000원. 값을 올리기 전 예약은 343,200원과 450,000원)으로 받았으면 짧게 운행해도 환불하지 않습니다. 그 밖의 예약에는 해당하지 않습니다.</p>
             <p>2026-12-14 전에 동의한 예약은 10% 언저리에서 손님에게 유리하게 정산합니다.</p>
           </div>
         </ReadSheet>
