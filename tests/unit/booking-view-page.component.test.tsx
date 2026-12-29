@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** /booking/view (2026-12-29): the view-only page behind the mail's "View my booking" button. */
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 void React;
@@ -77,6 +77,7 @@ describe('/booking/view', () => {
     const now = vi.spyOn(Date, 'now');
     go('#t=TOKEN-1');
     await screen.findByText('09:30');
+    await act(async () => {}); // 글이 뜬 뒤 '돌아오면 다시 읽기'가 붙을 때까지 (바쁜 기계에서 먼저 눌려 실패했다)
     fetchMock.mockRejectedValue(new Error('offline'));
     now.mockReturnValue(new Date().getTime() + 3600_000);
     fireEvent(window, new Event('focus'));
