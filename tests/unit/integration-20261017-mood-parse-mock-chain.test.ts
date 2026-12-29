@@ -75,7 +75,7 @@ import { MOOD_PARSE_FIXTURE } from '../../api/_shared/llm/mock.js';
 import { resolveLlmApiKey, resolveLlmProvider } from '../../api/_shared/llm/index.js';
 
 function call(headers: Record<string, string>) {
-  const req = { method: 'POST', headers: { authorization: 'Bearer t', ...headers }, body: { text: '■ 9:30 신라호텔 픽업\n■ 오후 3시 인천공항 T2 드랍' } };
+  const req = { method: 'POST', headers: { authorization: 'Bearer t', ...headers }, body: { text: '■ 9:30 신라호텔(서울 중구 동호로 249) 픽업\n■ 11:00 강남 코엑스(서울 강남구 영동대로 513) 도착\n■ 오후 3시 인천공항 T2 드랍' } };
   const out: { status?: number; body?: MoodBody } = {};
   const res = {
     writeHead(s: number) { out.status = s; return res; },

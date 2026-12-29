@@ -20,6 +20,7 @@
 import { MOOD_BOOK_CUT_TEXT, moodFaultText } from '@/components/mood/moodFault';
 import { GuardIfOwner } from '@/components/OwnerGuard';
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
+import type { MoodPasteKeeper } from '@/components/mood/MoodAiBooking';
 import { useAuth } from '@/hooks/useAuth';
 import { signInWithGoogle } from '@/lib/firebase-auth';
 import { authFetch } from '@/lib/authFetch';
@@ -120,6 +121,11 @@ function Portal() {
   const [dataLoading, setDataLoading] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const dataRequestSeq = useRef(0);
+  // '일정 붙여넣기'에 적던 것. 현황에 다녀와도 남고, 로그인한 사람이 바뀌면 지운다. 기기에는 저장하지 않는다.
+  const [pasteKeeper] = useState<MoodPasteKeeper>(() => {
+    let draft: ReturnType<MoodPasteKeeper['load']> = null;
+    return { load: () => draft, save: (next) => { draft = next; } };
+  });
   const accountSessionSeqRef = useRef(0);
   const activeAccountIdentityRef = useRef(accountIdentity);
   const latestAvailabilityRevisionRef = useRef(-1);
@@ -325,6 +331,7 @@ function Portal() {
     setDataLoading(false);
     setForbidden(false);
     setPortalTab('status');
+    pasteKeeper.save(null);
     // 앞 사람이 열어 둔 예약, 적던 예약, 알림도 함께 내린다.
     setOpenBookingId(null);
     setSelectedBooking(null);
@@ -337,7 +344,7 @@ function Portal() {
     setFlowLeaving(false);
     clearForm();
     if (accountIdentity) void loadData(undefined, accountIdentity);
-  }, [accountIdentity, loadData, clearForm]);
+  }, [accountIdentity, loadData, clearForm, pasteKeeper]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const handleBookingAvailabilityUpdated = useCallback((nextAvailability: MoodBookingAvailability) => {
@@ -1169,7 +1176,7 @@ function Portal() {
             <div className="mp-pane">
             {portalTab === 'ai' && (
               <Suspense fallback={paneWait}>
-                <MoodAiBooking clientId={data?.clientId || ''} bookingAvailability={bookingAvailability} onBooked={() => { void loadData(data?.clientId); }} onViewStatus={() => setPortalTab('status')} />
+                <MoodAiBooking clientId={data?.clientId || ''} bookingAvailability={bookingAvailability} onBooked={() => { void loadData(data?.clientId); }} onViewStatus={() => setPortalTab('status')} keeper={pasteKeeper} />
               </Suspense>
             )}
             {/* 업체별 견적서는 실제 예약·잔액·결제와 분리된 관리자 전용 도구다. 프론트 숨김은 UX이고 API도 관리자 권한을 재검증한다. */}
