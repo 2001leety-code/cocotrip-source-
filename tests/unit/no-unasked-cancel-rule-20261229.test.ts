@@ -365,8 +365,15 @@ describe('묻지 않은 취소 안내는 0번', () => {
     ['thanks', 'en', 'Today was wonderful, thank you', false], ['thanks', 'ja', '今日はありがとうございました', false],
     ['thanks', 'ko', '오늘 감사합니다', false], ['thanks', 'ko', '오늘 정말 즐거웠어요. 감사합니다', false],
     ['thanks', 'zh', '今天谢谢', false], ['thanks', 'zh', '今天很开心，谢谢', false],
+    ['thanks', 'en', 'Tonight thanks', true], ['thanks', 'en', 'This evening, thank you', true],
+    ['thanks', 'en', 'Tonight was wonderful, thank you', false], ['thanks', 'en', 'Thank you for tonight', false],
+    ['thanks', 'en', 'This evening was wonderful, thank you', false], ['thanks', 'en', 'Thank you for this evening', false],
+    ['thanks', 'ko', '오늘 저녁 감사합니다', true], ['thanks', 'ko', '오늘 밤 감사합니다😊', true],
     ['thanks', 'ko', '오늘 밤. 감사합니다', true], ['thanks', 'ko', '오늘 밤 정말 좋았어요. 감사합니다', false],
-    ['thanks', 'ja', '今夜。ありがとうございます', true], ['thanks', 'ja', '今夜はありがとうございました', false],
+    ['thanks', 'ja', '今夜ありがとうございます', true], ['thanks', 'ja', '今晩ありがとう', true],
+    ['thanks', 'ja', '今夜。ありがとうございます', true], ['thanks', 'ja', '今夜はありがとうございました', true],
+    ['thanks', 'ja', '今晩は楽しかったです。ありがとうございます', false],
+    ['thanks', 'zh', '今晚谢谢！', true], ['thanks', 'zh', '今天晚上谢谢', true],
     ['thanks', 'zh', '今晚，谢谢', true], ['thanks', 'zh', '今晚很开心，谢谢', false],
     ['thanks', 'ko', '네, 보내세요. 감사합니다', true], ['thanks', 'ko', '되세요. 감사합니다', true],
     ['thanks', 'ko', '계세요. 감사합니다', true], ['thanks', 'ko', '가세요. 감사합니다', true],
@@ -387,7 +394,10 @@ describe('묻지 않은 취소 안내는 0번', () => {
     });
     expect(auto.escalate).toBe(alert);
     if (question === 'Thank you for your quick reply') expect(auto.reason).toBe('personal');
-    else expect(auto.reply).toContain(status === 'hello' ? 'CocoTrip' : '😊');
+    else {
+      expect(auto.reply).toContain(status === 'hello' ? 'CocoTrip' : '😊');
+      expect(auto.reply).not.toMatch(CANCEL);
+    }
   });
   it('감사 인사로 닫는 것은 글 전체가 인사일 때만이다. 다른 말이 있으면 AI 가 무엇이라 적어도 담당자가 본다', () => {
     const lang = (t: string) => (/[가-힣]/.test(t) ? 'ko' : /[ぁ-んァ-ン]/.test(t) ? 'ja' : /[一-龥]/.test(t) ? 'zh' : 'en');
