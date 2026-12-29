@@ -708,7 +708,10 @@ export default async function handler(req, res) {
           }
           if (quoteOrder) {
             try {
-              await logWebhookEventStrict({ db: adminDb, environment: verifiedEnvironment, eventId, eventType, status: 'processed', detail: { reason: 'quote_deposit', paypalOrderId, paypalTxId, amountUSD, currency } });
+              await logWebhookEventStrict({
+                db: adminDb, environment: verifiedEnvironment, eventId, eventType,
+                status: 'processed', detail: { reason: 'quote_deposit', paypalOrderId, paypalTxId, amountUSD, currency },
+              });
             } catch (e) {
               return respondRetryable(res, 'processed_log_write_failed', e.message);
             }
