@@ -20,7 +20,8 @@ export function hhmm(s) {
  *    슬롯 줄은 늘 맨 끝 조각 'Slot: <id> @ H:MM …' (손님 메모가 앞에 있어 맨 끝만 본다).
  *  - 플랜 카드(InlineBookingCard): 첫 조각 'Inline booking from plan …' 바로 다음 'Time: H:MM'
  *    (머리 찾기 = planCardHead — 장바구니 Notes·경로 칸처럼 손님 글 속에 꾸민 머리는 안 읽는다).
- * 슬롯 없는 투어는 시각이 없다(TourBookingDialog 의 pickupTime="09:00" 은 마감 검사용 고정값이라 안 쓴다).
+ * 슬롯 없는 투어는 memo 에 시각이 없다(TourBookingDialog 의 pickupTime="09:00" 은 마감 검사용 고정값이라 안 쓴다).
+ * 투어 페이지가 출발 시각을 약속한 투어는 처리기가 refund-start-time.js promisedStart 로 채운다.
  */
 /**
  * 플랜 카드 머리 조각의 자리. 진짜 플랜 카드 memo 는 머리가 늘 첫 조각이다(InlineBookingCard).
@@ -35,10 +36,16 @@ export function planCardHead(parts) {
   return -1;
 }
 
+/** 투어 예약창(TourBookingDialog)이 쓴 memo 인가 — 맨 앞 세 조각이 'Tour: …' · '<n> pax' · '<XX> driver'. */
+export function isTourWindowMemo(memo) {
+  const parts = typeof memo === 'string' ? memo.split(' | ') : [];
+  return /^Tour: /.test(parts[0] || '') && /^\d{1,2} pax$/.test(parts[1] || '') && /^(EN|JA|ZH|KO) driver$/.test(parts[2] || '');
+}
+
 export function memoPickupTime(memo) {
   if (typeof memo !== 'string' || !memo) return null;
   const parts = memo.split(' | ');
-  if (/^Tour: /.test(parts[0]) && /^\d{1,2} pax$/.test(parts[1] || '') && /^(EN|JA|ZH|KO) driver$/.test(parts[2] || '')) {
+  if (isTourWindowMemo(memo)) {
     const slot = /^Slot: \S+ @ (\d{1,2}:\d{2})(?=\s|$)/.exec(parts[parts.length - 1]);
     return slot ? hhmm(slot[1]) : null;
   }
