@@ -11,9 +11,17 @@ import { TOURS } from '../../src/data/tours';
 
 void React;
 const pay = vi.hoisted(() => { vi.stubEnv('VITE_FEATURE_TOUR_BOOKING_MINIMAL', 'true'); return ({ shown: null as 'busy' | (() => void) | null, tell: null as ((next: unknown) => void) | null, props: {} as Record<string, unknown> }); }); // 지금 사이트와 같은 설정
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null, loading: false, error: null }) }));
+type Who = { uid: string; email: string } | null;
+const who = vi.hoisted(() => ({ now: null as { uid: string; email: string } | null, loading: false, tell: new Set<() => void>(), synced: [] as Array<[string, string]> }));
+vi.mock('@/hooks/useAuth', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return { useAuth: () => {
+    useSyncExternalStore((f) => { who.tell.add(f); return () => who.tell.delete(f); }, () => `${who.now?.uid}:${who.loading}`);
+    return { user: who.now, loading: who.loading, error: null };
+  } };
+});
 vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: null, loading: false }) }));
-vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: () => undefined }));
+vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: (phone: string) => { if (who.now && phone.replace(/\D/g, '').length > 6) who.synced.push([who.now.uid, phone]); } }));
 vi.mock('@/lib/firebase', () => ({ db: {}, auth: { currentUser: null } }));
 vi.mock('@/lib/firebase-auth', () => ({ auth: { currentUser: null } }));
 vi.mock('@/lib/analytics', () => ({ trackDateSelect: vi.fn(), trackTourBookingStart: vi.fn(), trackTourStep: vi.fn(), getAttributionSnapshot: () => null }));
@@ -25,7 +33,13 @@ vi.mock('@/components/PayPalBookingButton', () => ({
 const { TourBookingDialog } = await import('../../src/components/tours/TourBookingDialog');
 
 const later = (ms = 40) => act(() => new Promise<void>((done) => { setTimeout(done, ms); }));
-const back = async (n = 1) => { window.history.go(-n); await later(); };
+// 실제로 뒤로 간 것(popstate)을 본 다음에 잰다 — 정한 시간만 기다리면 컴퓨터가 바쁠 때 늦어 떨어졌다.
+const back = async (n = 1) => {
+  const moved = new Promise<void>((done) => { window.addEventListener('popstate', () => done(), { once: true }); setTimeout(done, 3000); });
+  window.history.go(-n);
+  await act(() => moved);
+  await later();
+};
 const depth = () => (window.history.state as { bookingDepth?: number } | null)?.bookingDepth || 0;
 const press = async (name: string | RegExp) => { fireEvent.click(screen.getByRole('button', { name })); await later(); };
 const type = (placeholder: string, value: string) => fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
@@ -68,7 +82,7 @@ const fill = () => {
 };
 const missing = () => screen.queryByTestId('tour-step2-missing')?.textContent || '';
 
-beforeEach(() => { vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 }))); visits.length = 0; pay.props = {}; pay.tell = null; vi.setSystemTime(new Date('2030-01-10T03:00:00Z')); });
+beforeEach(() => { who.now = null; who.loading = false; who.synced.length = 0; vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 }))); visits.length = 0; pay.props = {}; pay.tell = null; vi.setSystemTime(new Date('2030-01-10T03:00:00Z')); });
 afterEach(async () => { cleanup(); await later(); localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('투어 예약창에서 폰의 뒤로', () => {
@@ -213,5 +227,94 @@ describe('빈칸 안내', () => {
     fireEvent.click(screen.getByLabelText('I agree to all items below'));
     await later();
     expect(screen.getByRole('button', { name: '결제' })).toBeTruthy();
+  });
+});
+
+describe('계정이 바뀌면', () => {
+  const A: Who = { uid: 'a', email: 'a@example.com' };
+  const B: Who = { uid: 'b', email: 'b@example.com' };
+  const signIn = async (next: Who, loading = false) => { act(() => { who.now = next; who.loading = loading; who.tell.forEach((f) => f()); }); await later(); };
+  const phone = () => (document.querySelector('input[inputmode="tel"]') as HTMLInputElement).value;
+  const typed = () => [read('HONG'), read('GILDONG'), phone(), read(HOTEL), read('Messenger ID or number'), read(NOTES)];
+  const saved = () => JSON.stringify({ ...localStorage });
+
+  it('다른 계정이 되거나 로그아웃하면 앞사람이 적은 것과 동의가 남지 않고, 그 번호가 새 계정에 저장되지 않는다', async () => {
+    for (const next of [B, null]) {
+      who.now = A;
+      const view = await start();
+      await toStep2();
+      fill();
+      fireEvent.click(screen.getByLabelText('I agree to all items below'));
+      await later();
+      await signIn(next);
+      expect(typed(), String(next?.uid)).toEqual(['', '', '', '', '', '']);
+      expect(read('you@email.com')).toBe(next?.email || '');
+      expect((screen.getByLabelText('I agree to all items below') as HTMLInputElement).checked).toBe(false);
+      expect(who.synced.filter(([uid]) => uid !== 'a')).toEqual([]);
+      await later(600); // 저장은 0.5초 뒤
+      expect(saved()).not.toMatch(/1012345678|Myeongdong|mina-id|child seat/);
+      view.unmount();
+      localStorage.clear();
+    }
+  });
+
+  it('로그인하지 않고 적다가 로그인하면 적은 글이 남는다', async () => {
+    await start();
+    await toStep2();
+    fill();
+    await signIn(B);
+    expect(typed()).toEqual(['KIM', 'MINA', '1012345678', 'L7 Myeongdong', 'mina-id', 'child seat']);
+    expect(read('you@email.com')).toBe('mina@example.com');
+  });
+
+  it('기기에 저장된 글도 적은 계정이 아니면 돌려주지 않고, 같은 계정이면 돌려준다', async () => {
+    who.now = A;
+    const first = await start();
+    await toStep2();
+    fill();
+    await later(600);
+    first.unmount();
+    who.now = null; who.loading = true; // 새로고침: 누구인지 아직 모른다
+    const again = await start();
+    await signIn(A);
+    await press('Open booking');
+    expect(read(HOTEL)).toBe('L7 Myeongdong');
+    again.unmount();
+    who.now = B;
+    await start();
+    await press('Open booking');
+    expect([phone(), read(HOTEL), read(NOTES)]).toEqual(['', '', '']);
+  });
+
+  it('돈을 처리하는 동안에는 결제 단추를 지키고, 끝나면 비운다', async () => {
+    who.now = A;
+    await start();
+    await toStep2();
+    fill();
+    fireEvent.click(screen.getByLabelText('I agree to all items below'));
+    await later();
+    act(() => pay.tell!('busy'));
+    await signIn(B);
+    expect(screen.getByRole('button', { name: '결제' })).toBeTruthy();
+    expect(who.synced.filter(([uid]) => uid === 'b')).toEqual([]);
+    act(() => pay.tell!(null));
+    await later();
+    expect(typed()).toEqual(['', '', '', '', '', '']);
+  });
+});
+
+describe('결제를 처리하거나 확인하는 동안', () => {
+  it('연락처와 동의 칸을 잠그고, 끝나면 푼다 (메일을 지우거나 동의를 풀면 결제 단추가 사라져 확정 안내를 놓쳤다)', async () => {
+    await start();
+    await toStep2();
+    fill();
+    fireEvent.click(screen.getByLabelText('I agree to all items below'));
+    await later();
+    const boxes = () => [screen.getByPlaceholderText('you@email.com'), screen.getByPlaceholderText(HOTEL), document.querySelector('input[inputmode="tel"]')!, screen.getByLabelText('I agree to all items below')];
+    act(() => pay.tell!('busy'));
+    expect(boxes().every((box) => box.matches(':disabled'))).toBe(true);
+    act(() => pay.tell!(null));
+    expect(boxes().some((box) => box.matches(':disabled'))).toBe(false);
+    expect(read('you@email.com')).toBe('mina@example.com');
   });
 });

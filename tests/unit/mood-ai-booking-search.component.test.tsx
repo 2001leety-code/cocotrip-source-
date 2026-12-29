@@ -22,7 +22,11 @@ vi.mock('@/components/MoodRouteMap', () => ({
 }));
 
 import { MoodAiBooking } from '../../src/components/mood/MoodAiBooking';
+import { TAP_REST } from '../../src/components/mood/moodCalm';
 import { openMoodBookingAvailabilityFixture } from '../helpers/mood-booking-availability';
+
+// 연달아 누름을 막는 짧은 쉼은 '한 건 더' 시험에서만 켠다.
+beforeEach(() => { TAP_REST.step = 0; TAP_REST.money = 0; });
 
 const OPEN_BOOKING_AVAILABILITY = openMoodBookingAvailabilityFixture();
 
@@ -82,7 +86,7 @@ describe('MoodAiBooking 주소 검색 UI (PR1 실렌더 잠금)', () => {
     await renderAndParse();
 
     // 1) 실패 stop 두 버튼 다 렌더
-    expect(screen.getByRole('button', { name: /🔍 검색/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /검색/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /주소로 확인/ })).toBeTruthy();
     // 안내문이 '검색으로 장소를 찾아 선택' 톤 (그냥 '확인' UX 회귀 방지)
     expect(screen.getByText(/검색으로 장소를 찾아 선택/)).toBeTruthy();
@@ -95,7 +99,7 @@ describe('MoodAiBooking 주소 검색 UI (PR1 실렌더 잠금)', () => {
     await renderAndParse();
 
     // 검색 실행 — 실패 stop 라벨('인천공항 터미널2')로 place-search 호출
-    fireEvent.click(screen.getByRole('button', { name: /🔍 검색/ }));
+    fireEvent.click(screen.getByRole('button', { name: /검색/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const calledUrl = String(fetchMock.mock.calls[0][0]);
     expect(calledUrl).toContain('/api/place-search');
@@ -171,14 +175,14 @@ describe('MoodAiBooking 날짜별 예약 분리 (PR3 실렌더 잠금)', () => {
 
     // 첫 그룹(7/15) 활성 — 동선 2개 + 해당 날짜 항공편만
     expect(screen.getByText(/동선 2개 \(07\/15\)/)).toBeTruthy();
-    expect(screen.getByText(/✈️ KE765 15:10/)).toBeTruthy();
+    expect(screen.getByText(/KE765 15:10/)).toBeTruthy();
     expect(screen.queryByText(/KE764/)).toBeNull();
 
     // 칩 전환 → 7/18 그룹 + 항공편 교체
     fireEvent.click(chip18);
     await waitFor(() => {
       expect(screen.getByText(/동선 2개 \(07\/18\)/)).toBeTruthy();
-      expect(screen.getByText(/✈️ KE764 11:00/)).toBeTruthy();
+      expect(screen.getByText(/KE764 11:00/)).toBeTruthy();
       expect(screen.queryByText(/KE765/)).toBeNull();
     });
   });
@@ -311,8 +315,8 @@ describe('MoodAiBooking 자동 채움 · 동선 편집', () => {
     expect(screen.getByText(/AI가 채움/)).toBeTruthy();
     expect(screen.getByText(/실제 운행 시간이 맞는지 확인/)).toBeTruthy();
     // 각 지점에 시각 배지
-    expect(screen.getByText(/🕘 09:30/)).toBeTruthy();
-    expect(screen.getByText(/🕘 15:00/)).toBeTruthy();
+    expect(screen.getByText(/09:30 · AI 원문/)).toBeTruthy();
+    expect(screen.getByText(/15:00 · AI 원문/)).toBeTruthy();
   });
 
   it('중간 도착·재출발 시각을 고치면 routeSchedule로 저장하고 청구 이용시간은 바꾸지 않는다', async () => {
@@ -505,7 +509,29 @@ describe('MoodAiBooking 예약 중복 방지와 최소 동선', () => {
     expect(onViewStatus).toHaveBeenCalledTimes(1);
     expect(authFetchMock.mock.calls.filter((call) => String(call[0]).includes('mood-book'))).toHaveLength(1);
 
+    TAP_REST.money = 1000;
     fireEvent.click(screen.getByRole('button', { name: '같은 내용으로 한 건 더' }));
     expect(screen.getByRole('button', { name: '이대로 예약' })).toBeEnabled();
+    // '한 건 더'를 두 번 눌러도 같은 자리의 예약 단추까지 눌리지 않는다.
+    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    expect(authFetchMock.mock.calls.filter((call) => String(call[0]).includes('mood-book'))).toHaveLength(1);
   });
+});
+
+it('가운데 장소를 빼고 새로 넣은 뒤 새 장소를 골라도 남은 장소는 그대로다', async () => {
+  const last = { order: 3, label: '성수 스튜디오', address: '서울 성동구 성수로 7', lat: 37.54, lng: 127.05, action: 'dropoff', matchedFromPlacebook: false, geocodeOk: true };
+  const real = authFetchMock.getMockImplementation() as (u: string) => Promise<unknown>;
+  authFetchMock.mockImplementation(async (url: string) => (String(url).includes('mood-parse-schedule')
+    ? { status: 200, json: async () => ({ ...PARSE_RESPONSE, stops: [...PARSE_RESPONSE.stops.slice(0, 2), last] }) } : real(url)));
+  await renderAndParse();
+  fireEvent.click(screen.getByRole('button', { name: '알촌 을지로점 빼기' }));
+  fireEvent.click(screen.getByRole('button', { name: /빠진 장소 추가/ }));
+  const boxes = screen.getAllByRole('textbox').filter((el) => (el as HTMLInputElement).tagName === 'INPUT' && (el as HTMLInputElement).value === '');
+  fireEvent.change(boxes[boxes.length - 1], { target: { value: '인천공항' } });
+  const search = screen.getAllByRole('button', { name: /^검색$/ });
+  expect(search).toHaveLength(1);
+  fireEvent.click(search[0]);
+  fireEvent.click(await screen.findByRole('button', { name: /인천국제공항 제2여객터미널/ }));
+  expect(screen.getAllByText('서울 성동구 성수로 7').length).toBeGreaterThan(0);
+  expect(screen.getAllByRole('button', { name: /빼기$/ }).map((el) => el.getAttribute('aria-label'))).toEqual(['이사님 픽업 빼기', '성수 스튜디오 빼기', '인천국제공항 제2여객터미널 빼기']);
 });

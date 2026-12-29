@@ -44,6 +44,7 @@ import { computeRoute } from './_shared/mood-route.js';
 import { buildRouteSnapshot } from './_shared/mood-route-snapshot.js';
 import { normalizeMoodRouteSchedule } from './_shared/mood-route-schedule.js';
 import { notify } from './_shared/notify.js';
+import { checkMoodBookingDateRange } from './_shared/mood-booking-dates.js';
 import { escapeTelegram } from './_shared/escape.js';
 import {
   checkMoodBookingAvailability,
@@ -182,6 +183,9 @@ export default async function handler(req, res) {
   const note = String(body.note || '').slice(0, 500).trim();
   const influencerName = String(body.influencerName || '').slice(0, 100).trim();
   const idempotencyKey = String(body.idempotencyKey || '').trim();
+  // 화면에 보여 준 금액. 서버가 다시 잰 금액이 이보다 크면 빼지 않고 새 금액을 알려 준다(표시가 = 차감액).
+  // 금액 계산에는 쓰지 않는다. 옛 화면은 보내지 않으므로 없으면 예전처럼 진행한다.
+  const expectedAmountKRW = body.expectedAmountKRW === undefined ? null : body.expectedAmountKRW;
 
   if (!clientId || typeof clientId !== 'string') {
     res.writeHead(400, JSON_HEADERS);
@@ -215,6 +219,12 @@ export default async function handler(req, res) {
     res.writeHead(400, JSON_HEADERS);
     return res.end(JSON.stringify({ ok: false, error: 'origin·destination 은 함께 입력' }));
   }
+  // 경유지만 있고 출발·도착이 없으면 거리를 못 재는데도 기본요금이 빠지고, 저장된 예약이
+  // 포털 조회(mood-data) 전체를 막았다(2026-12-29). mood-change 와 같은 코드로 거절한다.
+  if (waypoints.length && !origin) {
+    res.writeHead(400, JSON_HEADERS);
+    return res.end(JSON.stringify({ ok: false, error: 'ROUTE_ENDPOINTS_REQUIRED' }));
+  }
   if (waypoints.length > 5) {
     res.writeHead(400, JSON_HEADERS);
     return res.end(JSON.stringify({ ok: false, error: 'WAYPOINT_LIMIT_EXCEEDED' }));
@@ -222,6 +232,10 @@ export default async function handler(req, res) {
   if (origin.length > 300 || destination.length > 300 || waypoints.some((waypoint) => waypoint.length > 300)) {
     res.writeHead(400, JSON_HEADERS);
     return res.end(JSON.stringify({ ok: false, error: 'INVALID_ROUTE_INPUT' }));
+  }
+  if (expectedAmountKRW !== null && (!Number.isSafeInteger(expectedAmountKRW) || expectedAmountKRW < 0)) {
+    res.writeHead(400, JSON_HEADERS);
+    return res.end(JSON.stringify({ ok: false, error: 'INVALID_EXPECTED_AMOUNT' }));
   }
   if (idempotencyKey.length < 8 || idempotencyKey.length > 200) {
     res.writeHead(400, JSON_HEADERS);
@@ -293,6 +307,13 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(initialReplay.ok
         ? { ok: true, data: initialReplay.responseData }
         : { ok: false, error: initialReplay.error }));
+    }
+
+    // 지난 날짜는 운영자만 적을 수 있다(지난 운행 기록용). 2년 넘게 먼 날짜는 연도 오타로 본다.
+    const dateRange = checkMoodBookingDateRange(String(date), { allowPast: isAdmin });
+    if (!dateRange.ok) {
+      res.writeHead(400, JSON_HEADERS);
+      return res.end(JSON.stringify({ ok: false, error: dateRange.error }));
     }
 
     let bookingAvailability;
@@ -385,6 +406,22 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify({ ok: false, error: 'INVALID_PRICING_RESULT' }));
     }
     const { amountKRW, baseKRW, ratePerHour, distanceSurchargeKRW } = priced;
+    if (expectedAmountKRW !== null && amountKRW > expectedAmountKRW) {
+      // 같은 요청이 방금 먼저 성공했으면 그 결과가 정본이다.
+      const lateReplay = await readStoredBookingResponse(idempotencyRef, payloadHash);
+      if (!lateReplay.missing) {
+        res.writeHead(lateReplay.ok ? 200 : 409, JSON_HEADERS);
+        return res.end(JSON.stringify(lateReplay.ok
+          ? { ok: true, data: lateReplay.responseData }
+          : { ok: false, error: lateReplay.error }));
+      }
+      res.writeHead(409, JSON_HEADERS);
+      return res.end(JSON.stringify({
+        ok: false,
+        error: 'PRICE_CHANGED',
+        data: { amountKRW, km: priced.km, tollKRW: priced.tollKRW },
+      }));
+    }
     // 예약 doc 에 저장할 breakdown (mood-data 차감 리스트에서 노출).
     const breakdown = {
       baseKRW,

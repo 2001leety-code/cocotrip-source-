@@ -104,3 +104,34 @@ describe('address mini map — SDK auth failure', () => {
     sheet.remove();
   });
 });
+
+describe('결과를 누르면 바로 정하는 주소 칸 (무드)', () => {
+  it('"맞음"을 따로 누르지 않아도 고른 주소가 정해진다', async () => {
+    const onChange = vi.fn();
+    render(<AddressAutocomplete {...props} onChange={onChange} pickAtOnce />);
+    await search('Seoul');
+    fireEvent.click(screen.getByRole('button', { name: /Seoul Station/ }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0]).toMatchObject({ name: 'Seoul Station', originalAddress: '서울특별시 용산구 한강대로 405', lat: 37.55, lng: 126.97 });
+    expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+  });
+  it('검색어를 고치면 앞 결과를 곧바로 치워, 옛 결과가 정해지지 않는다', async () => {
+    render(<AddressAutocomplete {...props} pickAtOnce />);
+    await search('Seoul');
+    expect(screen.getByRole('button', { name: /Seoul Station/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Seoul Forest' } });
+    expect(screen.queryByRole('button', { name: /Seoul Station/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/No results/)).not.toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(screen.getByRole('button', { name: /Seoul Station/ })).toBeInTheDocument();
+  });
+  it('다른 화면에서는 지금처럼 확인을 묻는다', async () => {
+    const onChange = vi.fn();
+    render(<AddressAutocomplete {...props} onChange={onChange} />);
+    await search('Seoul');
+    fireEvent.click(screen.getByRole('button', { name: /Seoul Station/ }));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});

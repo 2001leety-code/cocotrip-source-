@@ -323,14 +323,17 @@ export default async function handler(req, res) {
         return { ok: true, replayed: false, response, proposal, booking, priced: validated.value.priced };
       }
 
-      if (proposal.status !== 'awaiting_mood') return { ok: false, status: 409, error: 'PROPOSAL_NOT_AWAITING' };
+      // MOOD 가 수정을 요청한 제안도 운영자가 거둘 수 있어야 한다. 안 그러면 취소·변경이 막힌 채 남는다.
+      const withdrawable = action === 'withdraw' && proposal.status === 'changes_requested';
+      if (proposal.status !== 'awaiting_mood' && !withdrawable) return { ok: false, status: 409, error: 'PROPOSAL_NOT_AWAITING' };
       const approval = booking.settlementApproval;
       if (
         !approval
         || approval.proposalId !== proposalId
         || approval.version !== proposal.version
-        || approval.status !== 'awaiting_mood'
-        || currentRevision !== proposal.bookingRevisionAfterProposal
+        || approval.status !== proposal.status
+        // 수정 요청이 revision 을 하나 올렸다. 그 사이 다른 변경은 막혀 있다.
+        || currentRevision !== proposal.bookingRevisionAfterProposal + (withdrawable ? 1 : 0)
       ) {
         return { ok: false, status: 409, error: 'SETTLEMENT_APPROVAL_MISMATCH' };
       }
