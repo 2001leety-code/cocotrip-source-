@@ -87,16 +87,16 @@ afterEach(() => {
 });
 
 describe('실제 노출 차터 카드 가격 정본', () => {
-  it('서울 출발 경주 화면가는 정본 ₩630,000이고 서버 대조 USD도 함께 넘긴다', () => {
+  it('서울 출발 경주 화면가는 정본 ₩633,000이고 서버 대조 USD도 함께 넘긴다', () => {
     render(<CharterInlineAd region="gyeongju" planId="plan-gj" />);
     const option = screen.getByTestId('option-charter_gyeongju_seoul');
     expect(option.getAttribute('data-price')).toBe(String(DAILY_TOUR_PRICES['gyeongju-day'].priceKRW));
-    expect(option.getAttribute('data-price')).toBe('630000');
-    expect(option.getAttribute('data-expected-usd')).toBe(String(charterUsdFromKrw(630000)));
+    expect(option.getAttribute('data-price')).toBe('633000');
+    expect(option.getAttribute('data-expected-usd')).toBe(String(charterUsdFromKrw(633000)));
     expect(screen.getByTestId('inline-subtitle').textContent).toContain('10시간/일');
   });
 
-  it('부산은 busan-day 정본 키의 ₩450,000·10시간을 사용한다', () => {
+  it('부산은 busan-day 정본 키의 ₩457,000·10시간을 사용한다', () => {
     render(<CharterInlineAd region="busan" planId="plan-busan" />);
     const option = screen.getByTestId('option-charter_busan');
     expect(option.getAttribute('data-price')).toBe(String(DAILY_TOUR_PRICES['busan-day'].priceKRW));
@@ -151,7 +151,7 @@ describe('실제 노출 차터 카드 문의 연결', () => {
     render(<CharterInlineAd region="busan" planId="plan-busan-mixed" plan={plan} />);
 
     expect(screen.queryByRole('button', { name: '이 일정으로 견적 문의' })).toBeNull();
-    expect(screen.getByTestId('option-charter_busan').getAttribute('data-price')).toBe('450000');
+    expect(screen.getByTestId('option-charter_busan').getAttribute('data-price')).toBe('457000');
     cleanup();
     render(<CharterInlineAd region="busan" planId="plan-busan-mixed" plan={{ itinerary: plan.itinerary }} />);
     expect(screen.queryByRole('button', { name: '이 일정으로 견적 문의' })).toBeNull();
@@ -232,7 +232,7 @@ describe('전체 차터 배너 문의 연결', () => {
     expect(at(['N서울타워'], ['명동 서울']).textContent).toContain('350,000');
   });
   it('스타리아 1대 값은 7명까지만 보인다', () => {
-    expect(banner('Busan', '해운대', 7).textContent).toContain('₩450,000');
+    expect(banner('Busan', '해운대', 7).textContent).toContain('₩457,000');
     cleanup();
     const box = banner('Busan', '해운대', 8);
     expect(box.textContent).not.toContain('₩');

@@ -9,6 +9,7 @@ import { InlineBookingCard, type InlineBookingOption } from './InlineBookingCard
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import { COMBO_PACKAGES, computeComboPriceKRW } from '@/data/charterPricing';
+import { charterUsdFromKrw } from '@/lib/charterUsd';
 
 interface TourPackageInlineAdProps {
   region?: string;
@@ -97,6 +98,7 @@ export function TourPackageInlineAd({ region, defaultDate, defaultPax, planId }:
     productType: c.productType,
     label: c[lang],
     priceKRW: c.priceKRW,
+    expectedUSD: charterUsdFromKrw(c.priceKRW), // 손님이 본 값 — 값이 바뀌기 전에 연 화면이면 서버가 주문을 만들지 않는다
     detail: c[`sub${lang.charAt(0).toUpperCase()}${lang.slice(1)}` as 'subKo' | 'subEn' | 'subJa' | 'subZh'],
   }));
 
