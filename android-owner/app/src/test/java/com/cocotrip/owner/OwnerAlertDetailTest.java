@@ -14,7 +14,6 @@ import android.app.RemoteInput;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
 import android.text.Spanned;
@@ -40,7 +39,6 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
-import org.robolectric.util.ReflectionHelpers;
 
 /** Who wrote and what, and the buttons under an alert. The look and the phone lock are checked on a virtual phone. */
 @RunWith(RobolectricTestRunner.class)
@@ -117,34 +115,21 @@ public final class OwnerAlertDetailTest {
     return shadowOf(manager).getNotification(TAG, 1);
   }
 
-  /** Who wrote and what: never on a locked screen. */
-  private Notification words() {
-    return shadowOf(manager).getNotification(OwnerPush.wordsTag(TAG), 1);
-  }
-
   private static String title(Notification of) {
     return of.extras.getCharSequence(Notification.EXTRA_TITLE).toString();
   }
 
   @Test
-  public void showsWhoWroteWhatAndALockedScreenGetsOnlyTheShortText() throws Exception {
+  public void showsWhoWroteWhatAndKeepsTheShortTextForAPhoneThatHidesContent() throws Exception {
     answers("200 OK", RICH, 0);
     service.receive(alert());
-    Notification rich = words();
+    Notification rich = shown();
     assertEquals("Bruno 님 메일 답장", title(rich));
     assertEquals("한 대로 할게요.", rich.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString());
-    assertEquals(Notification.VISIBILITY_SECRET, rich.visibility);
-    Notification shortText = shown();
-    assertEquals("메일 답장 · 요금·견적", title(shortText));
-    assertNull(shortText.actions);
-    assertFalse(shortText.extras.toString().contains("Bruno"));
-    // One group: an unlocked phone shows the words in place of the short text, and only the short text rings.
-    assertEquals(TAG, rich.getGroup());
-    assertEquals(TAG, shortText.getGroup());
-    assertTrue((shortText.flags & Notification.FLAG_GROUP_SUMMARY) != 0);
-    assertEquals(0, rich.flags & Notification.FLAG_GROUP_SUMMARY);
-    assertEquals(Notification.GROUP_ALERT_SUMMARY, rich.getGroupAlertBehavior());
-    assertEquals(Notification.GROUP_ALERT_SUMMARY, shortText.getGroupAlertBehavior());
+    assertEquals(Notification.VISIBILITY_PRIVATE, rich.visibility);
+    assertEquals("메일 답장 · 요금·견적", title(rich.publicVersion));
+    assertNull(rich.publicVersion.actions);
+    assertEquals(1, shadowOf(manager).size()); // One event, one alert: it rings once and nothing is left behind.
     assertEquals(app.getColor(R.color.owner_alert_accent), rich.color);
     assertEquals("https://cocotripkr.com" + INBOX, shadowOf(rich.contentIntent).getSavedIntent().getDataString());
     assertEquals(1, asked.size());
@@ -159,7 +144,7 @@ public final class OwnerAlertDetailTest {
   public void theReplyButtonTakesTextAfterThePhoneLockAndTheOtherOpensItsScreen() throws Exception {
     answers("200 OK", RICH, 0);
     service.receive(alert());
-    Notification.Action[] actions = words().actions;
+    Notification.Action[] actions = shown().actions;
     assertEquals(2, actions.length);
     assertEquals("답장하기", actions[0].title.toString());
     for (Notification.Action action : actions) {
@@ -176,7 +161,7 @@ public final class OwnerAlertDetailTest {
     OwnerPush.removeOpened(app, draft); // What the opened screen does.
     assertEquals(0, shadowOf(manager).size());
     service.receive(alert());
-    OwnerPush.removeOpened(app, shadowOf(words().contentIntent).getSavedIntent()); // A tap on the alert itself.
+    OwnerPush.removeOpened(app, shadowOf(shown().contentIntent).getSavedIntent()); // A tap on the alert itself.
     assertEquals(0, shadowOf(manager).size());
   }
 
@@ -185,8 +170,6 @@ public final class OwnerAlertDetailTest {
     service.receive(alert()); // Nobody listens.
     assertEquals("메일 답장 · 요금·견적", title(shown()));
     assertNull(shown().actions);
-    assertNull(shown().getGroup());
-    assertNull(words());
     answers("404 Not Found", "{\"ok\":false}", 0);
     service.receive(alert());
     assertEquals("메일 답장 · 요금·견적", title(shown()));
@@ -197,7 +180,7 @@ public final class OwnerAlertDetailTest {
     OwnerMessagingService.detailFirstMs = 1;
     answers("200 OK", RICH, 300);
     service.receive(alert());
-    assertEquals("Bruno 님 메일 답장", title(words()));
+    assertEquals("Bruno 님 메일 답장", title(shown()));
     manager.cancelAll();
     Thread sweeping = new Thread(() -> {
       try {
@@ -269,14 +252,14 @@ public final class OwnerAlertDetailTest {
   @Test
   public void underAnOpenAlertListNothingOpensUnseenAndTheAlertSaysThatNothingWentOut() throws Exception {
     OwnerReplyActivity activity = typedAndTaken();
-    until(() -> { settle(); return words() != null && app.getString(R.string.owner_typed_unsent).equals(title(words())); });
+    until(() -> { settle(); return shown() != null && app.getString(R.string.owner_typed_unsent).equals(title(shown())); });
     assertFalse(activity.isFinishing());
     assertNull(shadowOf(activity).getNextStartedActivity());
-    assertTrue(words().extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains(TYPED));
-    assertEquals(Notification.VISIBILITY_SECRET, words().visibility);
-    assertEquals(1, words().actions.length);
-    assertEquals(app.getString(R.string.owner_typed_check), words().actions[0].title.toString());
-    assertEquals("https://cocotripkr.com" + READY, shadowOf(words().actions[0].actionIntent).getSavedIntent().getDataString());
+    assertTrue(shown().extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains(TYPED));
+    assertEquals(Notification.VISIBILITY_PRIVATE, shown().visibility);
+    assertEquals(1, shown().actions.length);
+    assertEquals(app.getString(R.string.owner_typed_check), shown().actions[0].title.toString());
+    assertEquals("https://cocotripkr.com" + READY, shadowOf(shown().actions[0].actionIntent).getSavedIntent().getDataString());
     activity.onWindowFocusChanged(true); // The owner closes the list by hand.
     settle();
     assertEquals("https://cocotripkr.com" + READY, shadowOf(activity).getNextStartedActivity().getDataString());
@@ -288,7 +271,7 @@ public final class OwnerAlertDetailTest {
   public void aSecondReplyTypedBeforeTheFirstIsCheckedKeepsBoth() throws Exception {
     answers("200 OK", "{\"ok\":true,\"open\":\"" + READY + "\"}", 0);
     OwnerReplyActivity first = type(TYPED).start().resume().get();
-    until(() -> { settle(); return words() != null && app.getString(R.string.owner_typed_unsent).equals(title(words())); });
+    until(() -> { settle(); return shown() != null && app.getString(R.string.owner_typed_unsent).equals(title(shown())); });
     String other = "owner-" + "d".repeat(64);
     Intent second = OwnerReplyActivity.intent(app, "Mina 님", "내일 가요.", other, SEND, "https://cocotripkr.com" + INBOX);
     assertTrue((second.getFlags() & Intent.FLAG_ACTIVITY_MULTIPLE_TASK) != 0);
@@ -297,37 +280,23 @@ public final class OwnerAlertDetailTest {
     results.putCharSequence(OwnerReplyActivity.TYPED, "일곱 시에 만나요.");
     RemoteInput.addResultsToIntent(new RemoteInput[] {new RemoteInput.Builder(OwnerReplyActivity.TYPED).build()}, second, results);
     Robolectric.buildActivity(OwnerReplyActivity.class, second).create().start().resume();
-    until(() -> { settle(); return asked.size() == 2 && shadowOf(manager).getNotification(OwnerPush.wordsTag(other), 1) != null
-        && app.getString(R.string.owner_typed_unsent).equals(title(shadowOf(manager).getNotification(OwnerPush.wordsTag(other), 1))); });
+    until(() -> { settle(); return asked.size() == 2 && shadowOf(manager).getNotification(other, 1) != null
+        && app.getString(R.string.owner_typed_unsent).equals(title(shadowOf(manager).getNotification(other, 1))); });
     assertEquals("일곱 시에 만나요.", new JSONObject(asked.get(1)).getString("reply"));
-    assertTrue(words().extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains(TYPED));
+    assertTrue(shown().extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains(TYPED));
     assertFalse(first.isFinishing());
   }
 
   @Test
-  public void theShortTextOfALockedScreenLeadsToTheTypedWordsToo() throws Exception {
+  public void aLockedScreenKeepsTheShortTextAfterTyping() throws Exception {
     answers("200 OK", RICH, 0);
     service.receive(alert());
     server.close();
     typedAndTaken();
-    until(() -> { settle(); return app.getString(R.string.owner_typed_unsent).equals(title(words())); });
-    assertEquals("메일 답장 · 요금·견적", title(shown()));
+    until(() -> { settle(); return app.getString(R.string.owner_typed_unsent).equals(title(shown())); });
+    assertEquals("메일 답장 · 요금·견적", title(shown().publicVersion));
+    assertFalse(shown().publicVersion.extras.toString().contains(TYPED));
     assertEquals("https://cocotripkr.com" + READY, shadowOf(shown().contentIntent).getSavedIntent().getDataString());
-  }
-
-  @Test
-  public void anAndroidWithoutGroupsShowsOnlyTheShortText() {
-    OwnerAlertDetail detail = OwnerAlertDetail.parse(RICH);
-    int real = Build.VERSION.SDK_INT;
-    ReflectionHelpers.setStaticField(Build.VERSION.class, "SDK_INT", 23); // Only Android 14 is simulated here.
-    try {
-      OwnerPush.show(app, "메일 답장 · 요금·견적", "읽고 답장해 주세요.", TAG, SEND, detail);
-    } finally {
-      ReflectionHelpers.setStaticField(Build.VERSION.class, "SDK_INT", real);
-    }
-    assertNull(words());
-    assertEquals("메일 답장 · 요금·견적", title(shown()));
-    assertFalse(shown().extras.toString().contains("Bruno"));
   }
 
   @Test
@@ -335,14 +304,14 @@ public final class OwnerAlertDetailTest {
     answers("200 OK", "{\"ok\":true,\"open\":\"" + READY + "\"}", 0);
     ActivityController<OwnerReplyActivity> controller = type(TYPED).start().resume();
     OwnerReplyActivity activity = controller.get();
-    until(() -> { settle(); return words() != null && words().actions.length == 1 && words().actions[0].getRemoteInputs() == null; });
+    until(() -> { settle(); return shown() != null && shown().actions.length == 1 && shown().actions[0].getRemoteInputs() == null; });
     activity.onWindowFocusChanged(true); // The list closes for a moment before the other screen comes.
     controller.pause();
     settle();
     controller.stop();
     assertTrue(activity.isFinishing());
     assertNull(shadowOf(activity).getNextStartedActivity());
-    assertNotNull(words()); // Its own screen clears it (OwnerLauncherActivity).
+    assertNotNull(shown()); // Its own screen clears it (OwnerLauncherActivity).
   }
 
   @Test
@@ -350,8 +319,8 @@ public final class OwnerAlertDetailTest {
     OwnerReplyActivity activity = type("네, 한 대로 잡을게요.").get();
     until(activity::isFinishing);
     assertNull(shadowOf(activity).getNextStartedActivity());
-    assertEquals("네, 한 대로 잡을게요.", words().extras.getCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY)[0].toString());
-    assertEquals(app.getString(R.string.owner_typed_failed), words().extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString());
-    assertEquals(1, words().actions[0].getRemoteInputs().length);
+    assertEquals("네, 한 대로 잡을게요.", shown().extras.getCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY)[0].toString());
+    assertEquals(app.getString(R.string.owner_typed_failed), shown().extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString());
+    assertEquals(1, shown().actions[0].getRemoteInputs().length);
   }
 }

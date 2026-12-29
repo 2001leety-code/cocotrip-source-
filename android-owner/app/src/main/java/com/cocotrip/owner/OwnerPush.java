@@ -199,52 +199,45 @@ final class OwnerPush {
 
   /**
    * The same tag replaces the earlier notification and stays quiet, so one event never rings twice.
-   * detail: who wrote and what, from our own server. Those words are a second notification that Android never puts on a locked
-   * screen, grouped under the short one as chat apps do: an unlocked phone shows only the words, a locked one only the short text.
-   * The short one rings.
+   * detail: who wrote and what, from our own server. A locked screen shows the short text instead when the phone hides private
+   * content there. An app cannot decide that for the owner: words kept off every locked screen (a second, secret notification)
+   * left a locked phone with nothing to see at all (virtual phone, 2026-12-29).
    */
   static void show(Context context, String title, String body, String tag, String send, OwnerAlertDetail detail) {
-    // Android 6 has no groups, so its locked screen could show the words: there the alert keeps the short text and opens the screen.
-    boolean rich = detail != null && detail.title != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N;
+    boolean rich = detail != null && detail.title != null;
     String page = detail == null ? null : detail.url;
-    Notification.Builder shortText = base(context, title, body, tag, page);
-    if (!rich) {
-      if (detail != null) for (OwnerAlertDetail.Action action : detail.actions) shortText.addAction(openAction(context, action.label, action.url, tag));
-      notify(context, tag, shortText);
-      return;
+    Notification.Builder builder = base(context, rich ? detail.title : title, rich ? detail.body : body, tag, page);
+    if (rich) hidden(builder, base(context, title, body, tag, page).build());
+    if (detail != null) {
+      for (OwnerAlertDetail.Action action : detail.actions) {
+        builder.addAction(action.reply && rich && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+            ? replyAction(context, action.label, detail.title, detail.body, tag, send, action.url)
+            : openAction(context, action.label, action.url, tag));
+      }
     }
-    Notification.Builder words = base(context, detail.title, detail.body, tag, page);
-    for (OwnerAlertDetail.Action action : detail.actions) {
-      words.addAction(action.reply
-          ? replyAction(context, action.label, detail.title, detail.body, tag, send, action.url)
-          : openAction(context, action.label, action.url, tag));
-    }
-    showWords(context, tag, words);
-    shortText.setGroup(tag).setGroupSummary(true);
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) shortText.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
-    notify(context, tag, shortText);
+    notify(context, tag, builder);
   }
 
   private static void notify(Context context, String tag, Notification.Builder builder) {
     context.getSystemService(NotificationManager.class).notify(tag, NOTIFICATION_ID, builder.build());
   }
 
-  /** Guest words, or what the owner typed. Never on a locked screen, and quiet by itself. */
-  private static void showWords(Context context, String tag, Notification.Builder words) {
-    words.setVisibility(Notification.VISIBILITY_SECRET).setGroup(tag);
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) words.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
-    else legacyQuiet(words);
-    notify(context, wordsTag(tag), words);
+  /** instead: what a locked screen shows on a phone that hides content. Null = Android's own "content hidden". */
+  private static Notification.Builder hidden(Notification.Builder words, Notification instead) {
+    return words.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(instead);
   }
 
-  static String wordsTag(String tag) {
-    return tag + "/words";
+  private static Notification shortTextOf(Context context, String tag) {
+    for (StatusBarNotification item : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
+      if (tag.equals(item.getTag())) return item.getNotification().publicVersion;
+    }
+    return null;
   }
 
   /** After typing: what was written stays readable in the alert until the reply screen has it. Same words, same button. */
   static void showTyped(Context context, String title, String body, String tag, String send, String page, String typed, int state) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return; // Nobody can type into an alert there.
-    showWords(context, tag, base(context, title, body, tag, page)
+    notify(context, tag, hidden(base(context, title, body, tag, page), shortTextOf(context, tag))
         .setSubText(context.getString(state))
         .setRemoteInputHistory(new CharSequence[] {typed})
         .addAction(replyAction(context, context.getString(R.string.owner_reply), title, body, tag, send, page)));
@@ -252,18 +245,13 @@ final class OwnerPush {
 
   /** Android leaves the alert list open after typing, and an app cannot close it. So the alert itself says that nothing went out yet. */
   static void showUnsent(Context context, String tag, String page, String typed) {
-    // The short text on a locked screen leads to the typed words too.
-    for (StatusBarNotification item : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
-      if (tag.equals(item.getTag())) notify(context, tag, Notification.Builder.recoverBuilder(context, item.getNotification()).setContentIntent(opening(context, page, tag)));
-    }
-    showWords(context, tag, base(context, context.getString(R.string.owner_typed_unsent), context.getString(R.string.owner_typed_words, typed), tag, page)
+    notify(context, tag, hidden(base(context, context.getString(R.string.owner_typed_unsent), context.getString(R.string.owner_typed_words, typed), tag, page),
+        shortTextOf(context, tag))
         .addAction(openAction(context, context.getString(R.string.owner_typed_check), page, tag)));
   }
 
   static void remove(Context context, String tag) {
-    NotificationManager manager = context.getSystemService(NotificationManager.class);
-    manager.cancel(tag, NOTIFICATION_ID);
-    manager.cancel(wordsTag(tag), NOTIFICATION_ID);
+    context.getSystemService(NotificationManager.class).cancel(tag, NOTIFICATION_ID);
   }
 
   /** Still in the list: the owner has not opened or swept it away meanwhile. */
@@ -274,7 +262,7 @@ final class OwnerPush {
     return false;
   }
 
-  /** A tap on a button does not clear the alert, and a tap on the words leaves the short text on some phones: the opened screen clears both. */
+  /** A tap on a button does not clear the alert, so the opened screen does (OwnerLauncherActivity). */
   static void removeOpened(Context context, Intent opened) {
     String tag = opened.getStringExtra(OPENED_TAG);
     if (tag != null) remove(context, tag);
@@ -343,11 +331,6 @@ final class OwnerPush {
   private static Notification.Builder legacyBuilder(Context context) {
     return new Notification.Builder(context)
         .setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
-  }
-
-  @SuppressWarnings("deprecation") // Android 7: only the short text rings.
-  private static void legacyQuiet(Notification.Builder words) {
-    words.setDefaults(0);
   }
 
   private static String cut(String text) {
