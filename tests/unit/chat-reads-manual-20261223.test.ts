@@ -230,7 +230,7 @@ describe('one answer for every price and booking question', () => {
       }
     }
     // Only a tax word somewhere, and the model did not pick the tax: it can be the tax in our price, so the reply names each case and none is lost.
-    for (const text of ['명동에서 산 화장품 영수증으로 공항에서 환급받으려면 어디로 가나요?', '요금은 부가세 포함인가요? 쇼핑할 때 낸 세금은 공항에서 돌려받나요?',
+    for (const text of ['명동에서 산 화장품 영수증으로 공항에서 환급받으려면 어디로 가나요?',
       '투어 요금에 부가세가 포함되나요? 출발 얼마 전까지 전액 돌려받을 수 있나요?', '투어 요금에 부가세가 포함되나요? 어제 차에 두고 내린 지갑은 어디서 돌려받나요?']) {
       for (const [raw, other] of [['CHECK | status=answer | lang=en | money=no | entries=PAY-6', 'PAY-6'], ['CHECK | status=handoff | lang=en | money=yes | entries=none', ''], [line('hello', 'en', 'none'), '']]) {
         const result = reply(raw, text);
@@ -243,6 +243,12 @@ describe('one answer for every price and booking question', () => {
         expect(result.undelivered, text).not.toMatch(/our team (?:will|checks)/i);
         expect(result.escalate, text).toBe(true);
       }
+    }
+    // The tax in our price and the tax of a shop, and nothing given back by us: the shop's counter, and no rule that nobody asked for (operator, 2026-12-29).
+    for (const raw of ['CHECK | status=answer | lang=en | money=no | entries=PAY-6', 'CHECK | status=handoff | lang=en | money=yes | entries=none']) {
+      const result = reply(raw, '요금은 부가세 포함인가요? 쇼핑할 때 낸 세금은 공항에서 돌려받나요?');
+      for (const sent of [result.reply, result.undelivered]) { expect(sent).toContain('refund counter at the airport'); expect(sent).not.toContain(OWN_CANCEL.en); }
+      expect(result.escalate).toBe(true);
     }
     // Only the shop's tax: no whole rule about bookings, no booking page. A tour named beside it: the two lines tell both halves of our rule.
     for (const raw of [line('answer', 'ko', 'INFO-12'), line('handoff', 'ko', 'none')]) for (const text of ['공항에서 부가가치세 환급 신청했는데 언제 카드로 환불되나요?', '출발 12시간 전인데 투어비랑 부가세를 환불받을 수 있나요?',
