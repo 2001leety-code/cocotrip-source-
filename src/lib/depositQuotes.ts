@@ -5,6 +5,11 @@ export interface DepositQuote {
   id: string; guestName: string; guestEmail: string; language: QuoteLanguage; pax: number; days: QuoteDay[];
   totalKRW: number; depositKRW: number; depositUsdCents: number; krwPerUsd: number;
   status: 'draft' | 'sent' | 'paid' | 'done' | 'canceled'; rev: number; createdAtMs: number; updatedAtMs: number; sentAtMs: number | null; depositAtMs: number | null;
+  stopWait?: boolean;
+  /** 손님이 낼 링크. 스위치가 꺼져 있으면 null */
+  payLink?: string | null;
+  /** busy = 손님이 내는 중, review = PayPal 을 열어 볼 일, link = 링크로 받음 */
+  pay?: 'busy' | 'review' | 'link' | null;
 }
 /** 문의 화면에서 견적 만들기로 넘어올 때 함께 가져오는 것. 주소창에 남지 않게 화면 상태로만 넘긴다. */
 export interface QuoteSeed { guestName?: string; guestEmail?: string; date?: string; pax?: number }

@@ -29,7 +29,7 @@ const CONTENT = {
       },
       {
         title: 'Article 3 (Fees and Payment)',
-        body: '1. Fees for all travel products follow the prices specified on the website and must be paid through designated payment methods (PayPal, bank transfer, etc.).\n\n2. Fees specify included items (vehicle, guide, entrance fees, etc.) and excluded items for each product, so please check them when booking.\n\n3. All payments must be completed before the booking is confirmed; otherwise, the booking may be automatically canceled.',
+        body: '1. Fees for all travel products follow the prices specified on the website and must be paid through designated payment methods (PayPal, bank transfer, etc.).\n\n2. Fees specify included items (vehicle, guide, entrance fees, etc.) and excluded items for each product, so please check them when booking.\n\n3. The amount shown at checkout must be paid before the booking is confirmed; otherwise, the booking may be automatically canceled. When checkout shows a deposit, only the deposit is paid then, and the balance shown there is paid on the day of the service.',
       },
       {
         title: 'Article 4 (Cancellation and Refund Policy)',
@@ -63,7 +63,7 @@ const CONTENT = {
       },
       {
         title: '제3조 (요금 및 결제)',
-        body: '1. 모든 여행 상품의 요금은 웹사이트에 명시된 가격을 따르며, 지정된 결제 수단(PayPal, 계좌이체 등)을 통해 결제해야 합니다.\n\n2. 요금은 각 상품별로 포함 사항(차량, 가이드, 입장료 등)과 불포함 사항이 명시되어 있으므로 예약 시 확인하시기 바랍니다.\n\n3. 모든 결제는 예약 확정 전에 완료되어야 하며, 그렇지 않을 경우 예약이 자동 취소될 수 있습니다.',
+        body: '1. 모든 여행 상품의 요금은 웹사이트에 명시된 가격을 따르며, 지정된 결제 수단(PayPal, 계좌이체 등)을 통해 결제해야 합니다.\n\n2. 요금은 각 상품별로 포함 사항(차량, 가이드, 입장료 등)과 불포함 사항이 명시되어 있으므로 예약 시 확인하시기 바랍니다.\n\n3. 결제 화면에 표시된 금액은 예약 확정 전에 결제되어야 하며, 그렇지 않을 경우 예약이 자동 취소될 수 있습니다. 결제 화면에 보증금이 표시된 상품은 보증금만 먼저 결제하고, 함께 표시된 잔금은 이용 당일에 냅니다.',
       },
       {
         title: '제4조 (취소 및 환불 정책)',
@@ -97,7 +97,7 @@ const CONTENT = {
       },
       {
         title: '第3条（料金およびお支払い）',
-        body: '1. すべての旅行商品の料金はウェブサイトに掲載された価格に従い、指定のお支払い方法（PayPal、銀行振込など）で決済いただきます。\n\n2. 各商品ごとに含まれるもの（車両、ガイド、入場料など）と含まれないものが明記されておりますので、ご予約時にご確認ください。\n\n3. お支払いは予約確定前に完了する必要があります。完了しない場合、ご予約は自動的にキャンセルされる場合があります。',
+        body: '1. すべての旅行商品の料金はウェブサイトに掲載された価格に従い、指定のお支払い方法（PayPal、銀行振込など）で決済いただきます。\n\n2. 各商品ごとに含まれるもの（車両、ガイド、入場料など）と含まれないものが明記されておりますので、ご予約時にご確認ください。\n\n3. お支払い画面に表示された金額は、予約確定前にお支払いいただく必要があります。完了しない場合、ご予約は自動的にキャンセルされる場合があります。お支払い画面に予約金が表示された商品は、予約金のみを先にお支払いいただき、あわせて表示された残金は利用当日にお支払いいただきます。',
       },
       {
         title: '第4条（キャンセルおよび返金ポリシー）',
@@ -131,7 +131,7 @@ const CONTENT = {
       },
       {
         title: '第三条（费用及支付）',
-        body: '1. 所有旅行产品的费用按网站上标明的价格执行，须通过指定支付方式（PayPal、银行转账等）支付。\n\n2. 各产品的费用明确标注了包含项目（车辆、导游、门票等）和不包含项目，请在预订时确认。\n\n3. 所有付款须在预订确认前完成，否则预订可能被自动取消。',
+        body: '1. 所有旅行产品的费用按网站上标明的价格执行，须通过指定支付方式（PayPal、银行转账等）支付。\n\n2. 各产品的费用明确标注了包含项目（车辆、导游、门票等）和不包含项目，请在预订时确认。\n\n3. 付款页面显示的金额须在预订确认前支付，否则预订可能被自动取消。付款页面显示订金的产品，仅需先支付订金，同时显示的余款在使用当天支付。',
       },
       {
         title: '第四条（取消与退款政策）',

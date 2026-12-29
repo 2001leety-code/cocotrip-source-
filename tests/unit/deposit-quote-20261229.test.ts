@@ -16,7 +16,7 @@ describe('견적의 셈', () => {
   it('70만원은 보증금 14만원과 하루 28만원씩이 된다', () => {
     expect(depositOf(700_000, 20)).toBe(140_000);
     expect(splitBalance(560_000, 2)).toEqual([280_000, 280_000]);
-    expect(usdText(usdCentsOf(140_000))).toBe('$104');
+    expect(usdText(usdCentsOf(140_000))).toBe('$103.70');
     expect(QUOTE_KRW_PER_USD).toBe(pricing.charter_usd_fix_rate);
   });
 
@@ -48,7 +48,7 @@ describe('견적의 셈', () => {
 
   it('달러와 환율은 화면이 보낸 것을 쓰지 않고, 날짜는 앞선 날부터 놓는다', () => {
     const read = readQuote({ ...input, depositUsdCents: 1, krwPerUsd: 1 }, { today: TODAY }) as Any;
-    expect(read.quote).toMatchObject({ depositUsdCents: 10_400, krwPerUsd: 1350 });
+    expect(read.quote).toMatchObject({ depositUsdCents: 10_370, krwPerUsd: 1350 });
     expect(read.quote.days.map((day: Any) => day.date)).toEqual(['2027-05-03', '2027-05-04']);
   });
 
@@ -57,7 +57,7 @@ describe('견적의 셈', () => {
     for (const language of ['en', 'ja', 'zh']) {
       const letter = quoteLetter({ ...quote, language });
       for (const text of [letter.guest.text, letter.korean.text]) {
-        for (const part of ['700,000', '140,000', '$104', '280,000', 'Mina Test']) expect(text).toContain(part);
+        for (const part of ['700,000', '140,000', '$103.70', '280,000', 'Mina Test']) expect(text).toContain(part);
         expect(text).not.toMatch(/속초|설악산|[\u{1F300}-\u{1FAFF}]|–|—/u);
       }
     }
@@ -84,7 +84,7 @@ describe('견적의 셈', () => {
     const { quote } = readQuote(input, { today: TODAY }) as Any;
     const rows = quoteBookings(ID, quote);
     expect(rows.map((row: Any) => [row.id, row.data.tourDate, row.data.balanceDueKRW, row.data.productType])).toEqual([[`MANUAL-${ID}-1`, '2027-05-03', 280_000, '설악산'], [`MANUAL-${ID}-2`, '2027-05-04', 280_000, '속초']]);
-    expect(rows.reduce((sum: number, row: Any) => sum + (recordedUSD(row.data) as number), 0)).toBe(104);
+    expect(rows.reduce((sum: number, row: Any) => sum + (recordedUSD(row.data) as number), 0)).toBeCloseTo(103.7, 2);
     expect(rows[0].data).toMatchObject({ createdBy: 'admin', userEmail: '', guestEmail: 'mina@example.test', status: 'confirmed' });
     expect(bookingBalance({ state: 'due' })).toEqual({ balancePaidKRW: 0, balancePaidMethod: '', balancePaidAtMs: null });
   });
@@ -114,7 +114,7 @@ describe('견적 저장', () => {
   it('만들기부터 잔금 끝까지 간다', async () => {
     const { call, doc } = server();
     let quote = (await call({ action: 'create', id: ID, quote: input })).body.quote;
-    expect(quote).toMatchObject({ status: 'draft', rev: 1, depositUsdCents: 10_400 });
+    expect(quote).toMatchObject({ status: 'draft', rev: 1, depositUsdCents: 10_370 });
     quote = (await call({ action: 'sent', id: ID, rev: quote.rev })).body.quote;
     expect(await doc(`bookings/MANUAL-${ID}-1`)).toBeNull();
     quote = (await call({ action: 'deposit', id: ID, rev: quote.rev })).body.quote;

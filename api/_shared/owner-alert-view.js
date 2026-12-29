@@ -283,6 +283,17 @@ export function alertView(kind, note, booking, now) {
     str(n.money), n.what && kind === 'refund' ? n.what : '') || '눌러서 확인해 주세요.', kind === 'refund' ? screen : bookingPath(n.ref));
 }
 
+/** 견적 손님의 보증금이 들어왔다. 이름은 운영자가 견적에 적은 부르는 이름이고, 메일이나 번호처럼 생겼으면 make 가 버린다. */
+export function depositView(_id, q, now) {
+  const days = Array.isArray(q.days) ? q.days : [];
+  const left = days.reduce((sum, day) => sum + (Number(day.balanceKRW) || 0), 0);
+  const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
+  const deposit = Number(q.depositKRW) > 0 ? won(q.depositKRW) : '';
+  if (!str(q.guestName).trim() || !deposit) return null;
+  return make(`${cut(str(q.guestName).trim(), 24)} 님 보증금 ${deposit} 들어왔어요`,
+    lines(join(koDates(days.map((day) => str(day.date)).join(' '), now), people(q.pax)), left ? `남은 ${won(left)}은 여행 날 현장에서 받아요.` : '') || '눌러서 견적을 확인해 주세요.', '/admin/quotes');
+}
+
 // ── 읽기 ──
 const BOOKING_FIELDS = ['status', 'product', 'productType', 'memo', 'tourDate', 'dateStart', 'bookingDate', 'startTime', 'pickupTime', 'airport', 'paxCount', 'passengers',
   'pickupLocation', 'dropoffLocation', 'amountUSD', 'amountKRW', 'priceUSD', 'priceKRW', 'bookingRef', 'parentOrderID'];
@@ -295,6 +306,7 @@ export const OWNER_VIEW_FIELDS = Object.freeze({
   cs_tickets: ['priority', 'issue'],
   external_inbox_messages: ['channel', 'kind', 'subject', 'text', 'mailSort'],
   messages: ['from', 'text', 'ts'],
+  deposit_quotes: ['guestName', 'pax', 'depositKRW', 'days'],
 });
 
 async function readOne({ db, documentId }, name, id) {
@@ -312,6 +324,7 @@ async function build(services, source, id, data, now, secret) {
     const note = data.note && typeof data.note === 'object' ? data.note : null;
     const opened = note ? openOwnerRef(note.ref, secret) : '';
     const ref = /^[\w-]{1,80}$/.test(opened) ? opened : '';
+    if (data.kind === 'deposit_paid') { const quote = ref ? await readOne(services, 'deposit_quotes', ref) : null; return quote && depositView(ref, quote, now); }
     const booking = ref ? await readOne(services, 'bookings', ref) || await readOne(services, 'pending_bookings', ref) : null;
     const view = alertView(data.kind, note && { ...note, ref }, booking, now);
     return view && note && str(note.detail) ? { ...view, detail: note.detail } : view;

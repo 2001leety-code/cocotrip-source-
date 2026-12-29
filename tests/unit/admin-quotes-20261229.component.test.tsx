@@ -18,8 +18,8 @@ const { MakeQuoteLink } = await import('../../src/components/short/MakeQuoteLink
 
 let posts: Record<string, unknown>[] = [];
 let lose = '';
-function serve(on = true) {
-  const db = createFakeFirestore(on ? { 'admin_config/runtime_flags': { deposit_quote_enabled: true } } : {});
+function serve(on = true, link = false) {
+  const db = createFakeFirestore(on ? { 'admin_config/runtime_flags': { deposit_quote_enabled: true, quote_pay_enabled: link } } : {});
   const handler = createAdminQuotesHandler({ authenticate: async () => ({ ok: true, uid: 'a' }), loadDb: async () => db, loadStamp: async () => () => FieldValue.serverTimestamp() } as unknown as Parameters<typeof createAdminQuotesHandler>[0]);
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
@@ -52,7 +52,7 @@ async function make() {
   type('1일째 날짜', day(3));
   press('하루 더');
   type(/전체 금액/, '700000');
-  expect(screen.getByRole('dialog').textContent).toContain('140,000원 ($104)');
+  expect(screen.getByRole('dialog').textContent).toContain('140,000원 ($103.70)');
   expect(within(screen.getByRole('dialog')).getAllByText('280,000원')).toHaveLength(2);
   press('보낼 글 보기');
   await screen.findByText('손님께 갈 글');
@@ -90,6 +90,28 @@ describe('견적과 보증금 화면', () => {
     press('네, 받았어요');
     await screen.findByText('모두 받은 돈');
     expect(posts.map((post) => post.action)).toEqual(['create', 'sent', 'deposit', 'collect', 'collect']);
+  });
+
+  it('결제 링크를 켜면 손님 글에 링크가 들어 있고, 보낸 뒤에는 링크 복사가 큰 단추다', async () => {
+    vi.stubEnv('PAYPAL_ENV', 'live'); vi.stubEnv('VERCEL_ENV', 'production');
+    serve(true, true);
+    show();
+    await make();
+    press('글이 맞아요');
+    screen.getAllByRole('checkbox').forEach((tick) => fireEvent.click(tick));
+    press('글 복사하기');
+    await screen.findByText('손님께 보내셨나요?');
+    const link = /https:\/\/\S+\/quote#t=q[0-9a-f]{24}\.[\w-]{22}/.exec(String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]));
+    expect(link).not.toBeNull();
+    press('네, 보냈어요');
+    await screen.findByText('보냄');
+    press('닫기');
+    press(/Mina Test/);
+    press('결제 링크 복사');
+    expect(vi.mocked(navigator.clipboard.writeText).mock.calls[1][0]).toBe(link && link[0]);
+    press('다른 길로 받았어요');
+    expect(screen.getByRole('button', { name: '꾹 눌러 확인' })).toBeTruthy();
+    vi.unstubAllEnvs();
   });
 
   it('답이 끊기면 됐다고 하지 않고 단추를 거둔다', async () => {

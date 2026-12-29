@@ -348,6 +348,7 @@
     },
     { "source": "/booking/manage", "destination": "/index.html" },
     { "source": "/booking/view", "destination": "/index.html" },
+    { "source": "/quote", "destination": "/index.html" },
     { "source": "/((?!api/).*)", "destination": "/api/not-found" }
   ]
 }

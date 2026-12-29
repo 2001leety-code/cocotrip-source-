@@ -33,6 +33,7 @@
  *   PAYPAL_CLIENT_SECRET      — 기존
  *   PAYPAL_WEBHOOK_TOLERANCE  — amount 매칭 허용오차 (옵션, default 0.01 = 1%)
  */
+import { liveQuotePay } from './_shared/quote-pay-live.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
@@ -697,6 +698,22 @@ export default async function handler(req, res) {
             console.log('[paypal-webhook] PayPal-direct capture ack (no alert):', paypalOrderId);
             res.writeHead(200, JSON_HEADERS);
             return res.end(JSON.stringify({ ok: true, status: 'already_confirmed' }));
+          }
+          // 2026-12-29: 견적 손님의 보증금 링크(quote-pay.js). 화면이 답을 못 받았어도 여기서 마저 확인한다. 우리 견적의 주문이 아니면 아래로 간다.
+          let quoteOrder = false;
+          try {
+            quoteOrder = Boolean(await liveQuotePay(adminDb)?.settleOrder(paypalOrderId));
+          } catch (e) {
+            return respondRetryable(res, 'quote_deposit_not_settled', e.message);
+          }
+          if (quoteOrder) {
+            try {
+              await logWebhookEventStrict({ db: adminDb, environment: verifiedEnvironment, eventId, eventType, status: 'processed', detail: { reason: 'quote_deposit', paypalOrderId, paypalTxId, amountUSD, currency } });
+            } catch (e) {
+              return respondRetryable(res, 'processed_log_write_failed', e.message);
+            }
+            res.writeHead(200, JSON_HEADERS);
+            return res.end(JSON.stringify({ ok: true, status: 'quote_deposit' }));
           }
           // r19: verified CAPTURED for an order we voided (tombstone) — keep the payment evidence, quarantine for review,
           //   alert. No booking, no refund (the operator decides). Store failure => PayPal retries the event.
