@@ -670,7 +670,8 @@ function wholeDocTargets(run, ctx) {
     // 보증금이 안 들어온 견적 = 여행 마지막 날과 마지막으로 만진 날 가운데 늦은 날 + 1개월. 돈을 받은 견적은 예약과 같은 계약 기록이라 남긴다.
     target('deposit_quotes', 'updatedAtMs', cutoffMs(run, MONTH), MONTH, {
       baseYmd: d => [R.msToKstYmd(d.updatedAtMs), ...(Array.isArray(d.days) ? d.days.map(day => day.date) : [])].filter(R.validYmd).sort().pop() || null,
-      hold: d => (d.status === 'paid' || d.status === 'done' ? 'heldPaid' : null) }),
+      // 링크로 낸 돈이 아직 정리되지 않은 견적(quote-pay.js: 답을 모름, 확인할 일)도 남긴다.
+      hold: d => (d.status === 'paid' || d.status === 'done' || (d.pay && !['open', 'dead'].includes(d.pay.state)) ? 'heldPaid' : null) }),
     target('chat_sessions', 'lastMessageAt', cutoffDate(run, MONTH), MONTH, {
       baseOf: d => d.lastMessageAt, remove: (doc, d) => deleteChatSession(run, doc, d) }),
     target('instagram_talks', 'updatedAtMs', cutoffMs(run, THIRTY_DAYS), THIRTY_DAYS, {
