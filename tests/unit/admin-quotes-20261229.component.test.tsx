@@ -46,7 +46,12 @@ beforeEach(() => {
   Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => undefined) } });
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
-afterEach(() => { cleanup(); forgetJobs(); forgetQuotesOn(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(async () => {
+  cleanup(); forgetJobs(); forgetQuotesOn(); vi.unstubAllGlobals(); vi.restoreAllMocks();
+  // 닫힌 창의 뒤로 가기 칸이 다 치워진 뒤에 다음 시험을 연다. 늦게 오면 다음 시험의 창을 닫는다(컴퓨터가 바쁠 때).
+  await new Promise((done) => { setTimeout(done, 0); });
+  await waitFor(() => expect(Boolean((window.history.state as { sheetBack?: number } | null)?.sheetBack)).toBe(false));
+});
 // 창을 닫은 뒤 뒤로 가기 칸을 치우는 일(sheetBack)이 잠깐 뒤에 돈다. 그 전에 시험이 끝나면 없는 화면을 만져 오류로 남는다.
 afterAll(async () => { await new Promise((done) => { setTimeout(done, 1_200); }); });
 
