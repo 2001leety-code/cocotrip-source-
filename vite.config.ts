@@ -23,7 +23,8 @@ import { liveAuthDomain } from "./scripts/lib/auth-domain.mjs"
 if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'feat/home-v3-design') process.env.VITE_FEATURE_HOME_V3 = 'true';
 
 // Whose name Google's sign-in window shows. Only the live build can move to our own domain, see the file above.
-const AUTH_DOMAIN = liveAuthDomain(process.env);
+const USE_OWN_HOST = true;
+const AUTH_DOMAIN = liveAuthDomain(process.env, USE_OWN_HOST);
 if (AUTH_DOMAIN) process.env.VITE_FIREBASE_AUTH_DOMAIN = AUTH_DOMAIN;
 
 // PRERENDER=1 빌드에서만 사용.
