@@ -37,6 +37,7 @@ const LOST_THING = rx(
   `${THING_CJK}(?:さん)?[がをはも]?(?:まだ|急に|どこにも|なかなか|全然){0,2}(?:${LOST_JA}|見つか)`, `${ITEM_ZH}(?:也|都|突然|刚刚|剛剛|刚才|剛才|好像|还|還){0,2}(?:${GONE_ZH}|找到)`,
   `(?:找不到|丢了|丟了|不见了|不見了)(?:我|我们|我們|他|她|的|${PERSON_ZH}(?=的)){0,3}${THING_CJK}`,
 );
+// "아이 둘이 미아가 됐어요": 미아 names the lost child by itself. 미아동, 미아역, 미아사거리 are places in Seoul, so they are left out here and in IN_TROUBLE.
 const GONE = rx(
   `\\b(?:lost|(?:can(?:'?t| ?not)|could ?n[o']?t) (?:find|see)|missing|disappeared|got separated from|separated from|no idea where)\\b[^.!?]{0,24}\\b${PERSON_EN}\\b(?!'s)`,
   `\\bwhere(?:'s| is| are) (?:my|our) (?:\\w+ ){0,2}${PERSON_EN}\\b(?!'s|,? \\w*(?:seat|ticket|menu|meal|bag|price|room))`,
