@@ -21,7 +21,7 @@ const TOUR_TO_CHARTER_KEY: Record<string, string | null> = {
   'tour-danyang':        'danyang-day',
   'tour-ganghwa':        'seoul-suburb',
   'tour-dmz':            'dmz',
-  'tour-nami-chuncheon': 'nami-chuncheon', // 2026-12-23 운영자: 이 투어만 10시간 ₩405,000
+  'tour-nami-chuncheon': 'nami-chuncheon', // 2026-12-23 운영자: 이 투어만 10시간 값이 따로 있다 (2026-12-29 부터 ₩404,000)
   'tour-gyeongju':       'gyeongju-day',   // 서울 출발
   'tour-busan-day':      'busan-day',
   // 투어 상세에서만 파는 코스 — 값은 spec.course_tour_prices (차터 화면 목록에는 안 나온다)
@@ -869,7 +869,7 @@ const TOURS_RAW: Tour[] = [
       ja: '冬のソナタで有名になったロマンチックなナミ島と、タッカルビ・マッコクスで有名な春川を合わせて楽しむコース。船でナミ島に渡りメタセコイア並木を散歩、プチフランスでドラマのロケ地を巡り、本場の春川タッカルビでしめくくり。',
       zh: '将因韩剧《冬季恋歌》而闻名的浪漫南怡岛与以辣炒鸡出名的春川完美结合。乘船登上南怡岛，漫步水杉小路，再逛小法兰西的韩剧取景地，最后品尝正宗春川辣炒鸡。',
     },
-    priceFrom: 300, // fallback only: pricing_spec single_tour_prices.nami-chuncheon (₩405,000) overrides
+    priceFrom: 299, // fallback only: pricing_spec single_tour_prices.nami-chuncheon overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 10,
@@ -999,7 +999,7 @@ const TOURS_RAW: Tour[] = [
       ja: '甘川文化村から始まり、チャガルチ市場で昼食を楽しみ、龍頭山公園・釜山タワーを巡った後、広安里と海雲台のビーチへ向かう1日コースです。',
       zh: '从甘川文化村出发，在札嘎其市场享用午餐，参观龙头山公园·釜山塔后，再前往广安里和海云台海滩。',
     },
-    priceFrom: 327, // from spec.daily_tour_prices.busan-day.priceUSD — SSOT 일치 (B9-38: $415→$327, ₩572K→₩450K 시장 평균)
+    priceFrom: 339, // fallback only — spec daily_tour_prices.busan-day overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 10, // spec.daily_tour_prices.busan-day.hours 일치 (B9-38: 12→10, 시장 평균 KKday/Klook/KoreaTravelEasy 9-10h)
@@ -1071,7 +1071,7 @@ const TOURS_RAW: Tour[] = [
       ja: '朝7時30分にソウルのホテルを出発し、山と海を1日で楽しみます。雪岳山の小公園から新興寺まで歩くか、ケーブルカーで権金城へ。束草観光水産市場でランチのあと、東海を見下ろす洛山寺に立ち寄り、19時ごろソウルに戻ります。お車はご一行様専用です。',
       zh: '早上7:30从首尔酒店出发，一天看遍山与海。您可以从雪岳山小公园步行到新兴寺，或乘缆车登上权金城；在束草观光水产市场用午餐后，前往俯瞰东海的洛山寺，约19:00回到首尔。车辆仅供您一行使用。',
     },
-    priceFrom: 415, // fallback only — spec course_tour_prices.seoraksan-sokcho overrides
+    priceFrom: 419, // fallback only — spec course_tour_prices.seoraksan-sokcho overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 11.5,
@@ -1143,7 +1143,7 @@ const TOURS_RAW: Tour[] = [
       ja: '釜山にご滞在の方のための慶州日帰りコースです。朝9時に釜山のホテルを出発して仏国寺を見学し、韓屋が並ぶ皇理団キルでランチ。午後は新羅の王たちが眠る大陵苑と瞻星台を歩き、月精橋、東宮と月池に立ち寄って19時ごろ釜山に戻ります。ソウルを往復しないので、慶州で過ごす時間が長くなります。',
       zh: '为住在釜山的旅客准备的庆州一日行程。上午9:00从釜山酒店出发，参观佛国寺，在韩屋小巷皇理团街用午餐。下午漫步新罗王陵大陵苑和瞻星台，再到月精桥、东宫与月池，约19:00回到釜山。无需往返首尔，在庆州的时间更充裕。',
     },
-    priceFrom: 360, // fallback only — spec course_tour_prices.gyeongju-from-busan overrides
+    priceFrom: 359, // fallback only — spec course_tour_prices.gyeongju-from-busan overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 10,
@@ -1214,7 +1214,7 @@ const TOURS_RAW: Tour[] = [
       ja: '長く車に乗らないソウル近郊コースです。韓国民俗村で昔の家や市場通りを見てランチをとり、正祖が滞在した華城行宮とユネスコ世界遺産の水原華城を歩きます。最後に、何階分もの高さに本が並ぶスターフィールド水原のピョルマダン図書館に立ち寄り、18時ごろソウルに戻ります。お子さまやご両親とのご旅行にも向いています。',
       zh: '无需长时间乘车的首尔近郊行程。先在韩国民俗村参观传统房屋和集市并用午餐，再漫步正祖曾居住的华城行宫和联合国教科文组织世界遗产水原华城。最后到水原Starfield，欣赏数层楼高书墙的星空图书馆，约18:00回到首尔。适合带孩子或陪父母同行。',
     },
-    priceFrom: 300, // fallback only — spec course_tour_prices.suwon-folk-village overrides
+    priceFrom: 299, // fallback only — spec course_tour_prices.suwon-folk-village overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 9,
@@ -1283,7 +1283,7 @@ const TOURS_RAW: Tour[] = [
       ja: 'スキーができなくても楽しめる冬のコースです。朝10時にソウルのホテルを出発し、洪川のビバルディパーク・スノーウィーランドに4時間滞在して雪そりと雪遊びを楽しみます（昼食の時間を含みます）。17時ごろ明かりが灯る加平の朝静樹木園でライトアップの中を歩き、20時ごろソウルに戻ります。初めて雪を見るご家族にもぴったりです。',
       zh: '不会滑雪也能尽兴的冬季行程。上午10:00从首尔酒店出发，在洪川维瓦尔第公园Snowyland停留四小时，玩雪橇和雪地游戏（含午餐时间）。约17:00，加平晨静树木园亮灯，漫步灯光庭园后约20:00回到首尔。很适合第一次看雪的家庭。',
     },
-    priceFrom: 308, // fallback only — spec course_tour_prices.winter-snow overrides
+    priceFrom: 309, // fallback only — spec course_tour_prices.winter-snow overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 10,
@@ -1332,7 +1332,7 @@ const TOURS_RAW: Tour[] = [
         answer: { ko: '이 코스는 눈썰매와 눈놀이만 합니다. 스키를 타고 싶으시면 메시지로 알려 주세요.', en: 'This tour is for sledding and snow play only. If you want to ski, send us a message.', ja: 'このコースは雪そりと雪遊びのみです。スキーをご希望の場合はメッセージでお知らせください。', zh: '本行程只有雪橇和雪地游戏。如想滑雪，请给我们留言。' } },
     ],
   },
-  // 2026-12-28 운영자: 마장호수 8시간 코스, 차 1대 343,200원.
+  // 2026-12-28 운영자: 마장호수 8시간 코스, 차 1대.
   {
     id: 'tour-majang-lake',
     slug: 'majang-lake-north-korea-view-tour',
@@ -1355,7 +1355,7 @@ const TOURS_RAW: Tour[] = [
       ja: 'ソウルから近い坡州をゆったり巡るコースです。朝は馬場湖で長さ220mの吊り橋を渡り、湖のほとりを歩きます。烏頭山統一展望台からは、漢江と臨津江が合流する場所の向こうに北朝鮮が見えます。統一東山で昼食をとり、坡州プレミアムアウトレットで買い物をして、17時ごろソウルに戻ります。DMZには入らないため、保安誓約書は必要ありません。',
       zh: '在离首尔不远的坡州轻松游玩一天。上午走过马场湖220米长的吊桥，在湖边散步。在乌头山统一展望台，可越过汉江与临津江的交汇处眺望朝鲜。在统一东山用午餐，到坡州名牌折扣购物中心购物，约17:00回到首尔。行程不进入DMZ，因此无需填写安全保证书。',
     },
-    priceFrom: 254, // fallback only — spec course_tour_prices.majang-lake overrides
+    priceFrom: 299, // fallback only — spec course_tour_prices.majang-lake overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 8,

@@ -46,10 +46,10 @@ afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe('공항·도시 카드에서 떠나 카드에 없는 곳으로 가는 하루 투어', () => {
   it.each([
-    ['서울 시내 → 월미도', 'SEL_METRO', WOLMIDO, 343_200],
-    ['인천공항 → 월미도', 'ICN', WOLMIDO, 343_200],
-    ['부산 시내 → 울산', 'BUS_METRO', ULSAN, 450_000],
-    ['제주공항 → 한림공원', 'CJU', HALLIM, 343_200],
+    ['서울 시내 → 월미도', 'SEL_METRO', WOLMIDO, 403_000],
+    ['인천공항 → 월미도', 'ICN', WOLMIDO, 403_000],
+    ['부산 시내 → 울산', 'BUS_METRO', ULSAN, 457_000],
+    ['제주공항 → 한림공원', 'CJU', HALLIM, 403_000],
   ])('%s: 바로 값이 나오고 거리 조회를 부르지 않는다', (_name, origin, dest, krw) => {
     const { quote, loading } = read(trip({ origin, ...dest } as Partial<WizardState>));
     expect(loading).toBe(false);
@@ -65,7 +65,7 @@ describe('공항·도시 카드에서 떠나 카드에 없는 곳으로 가는 �
       expect(read(card).quote).toEqual(read(hotel).quote);
       expect(resolveProductType(card)).toEqual(resolveProductType(hotel));
     }
-    expect(read(trip({ origin: 'SEL_METRO', ...DAEJEON })).quote!.subtotalKRW).toBeGreaterThan(343_200);
+    expect(read(trip({ origin: 'SEL_METRO', ...DAEJEON })).quote!.subtotalKRW).toBeGreaterThan(403_000);
   });
 
   it('추정가로 결제하는 길이다: 카드 상품도 장바구니 줄도 아니다', () => {
@@ -115,7 +115,7 @@ describe('공항·도시 카드에서 떠나 카드에 없는 곳으로 가는 �
     expect([read(udo).quote!.needsCustomQuote, resolveProductType(udo).payable]).toEqual([true, false]);
     const seongsan = trip({ origin: 'CJU', ...to('제주특별자치도 서귀포시 성산읍', 33.4581, 126.9425) });
     expect([read(seongsan).quote!.subtotalKRW, resolveProductType(seongsan).priceKRW]).toEqual([423_225, 423_225]); // 차로 가는 곳은 전과 같다
-    expect(read(trip({ ...wando, ...to('전라남도 완도군 약산면', 34.383, 126.905) })).quote!.subtotalKRW).toBe(343_200); // 다리로 간다
+    expect(read(trip({ ...wando, ...to('전라남도 완도군 약산면', 34.383, 126.905) })).quote!.subtotalKRW).toBe(403_000); // 다리로 간다
   });
 
   it('다리로 이어진 곳과 카드에 적힌 곳의 자리는 육지다', () => {
@@ -124,9 +124,9 @@ describe('공항·도시 카드에서 떠나 카드에 없는 곳으로 가는 �
       ['안면도 영목항', 36.3985, 126.4275], ['태안 만대항', 36.9627, 126.3021], ['선유도', 35.8112, 126.4095], ['자은도', 34.8936, 126.0337], ['안좌도 퍼플섬', 34.6937, 126.1016], ['진도 세방낙조', 34.4671, 126.0851],
       ['진도항', 34.3777, 126.1337], ['땅끝', 34.2987, 126.5257], ['완도항', 34.3166, 126.7594], ['여수 향일암', 34.5935, 127.8041], ['남해 미조항', 34.7117, 128.0467], ['통영 달아공원', 34.7736, 128.4051], ['거제 바람의언덕', 34.7441, 128.6636],
     ];
-    for (const [name, lat, lng] of land) expect(read(trip({ origin: 'SEL_METRO', ...at(name, lat, lng) })).quote!.subtotalKRW, name).toBeGreaterThanOrEqual(343_200);
+    for (const [name, lat, lng] of land) expect(read(trip({ origin: 'SEL_METRO', ...at(name, lat, lng) })).quote!.subtotalKRW, name).toBeGreaterThanOrEqual(403_000);
     for (const [name, lat, lng] of [['성산항', 33.4735, 126.9334], ['섭지코지', 33.4239, 126.9293], ['송악산', 33.1996, 126.2901], ['차귀도 포구', 33.3083, 126.1659]] as const) {
-      expect(read(trip({ origin: 'CJU', ...at(name, lat, lng) })).quote!.subtotalKRW, name).toBeGreaterThanOrEqual(343_200);
+      expect(read(trip({ origin: 'CJU', ...at(name, lat, lng) })).quote!.subtotalKRW, name).toBeGreaterThanOrEqual(403_000);
     }
   });
 });
@@ -167,7 +167,7 @@ describe('주소 아래 안내는 값과 다른 말을 하지 않는다', () => 
   it('위저드: 서울 시내에서 월미도를 고르면 값과 함께 "값이 나온다"고 한다', async () => {
     render(<CharterWizard language="en" returning={{ step: 3, ts: Date.now(), values: { state: trip({ origin: 'SEL_METRO', ...WOLMIDO }) } } as never} />);
     expect(await screen.findByText(/Price available for this place/)).toBeTruthy();
-    expect(document.body.textContent).toContain('343,200');
+    expect(document.body.textContent).toContain('403,000');
     expect(document.body.textContent).not.toContain('ask us on WhatsApp');
   });
 });
