@@ -33,6 +33,7 @@ const ASK_PERSON = { ko: '사람과 이야기하고 싶어요.', en: 'I would li
 
 const send = (res, status, payload) => { res.writeHead(status, HEADERS); return res.end(JSON.stringify(payload)); };
 const fail = (res, status, code) => send(res, status, { ok: false, code });
+const ymdInKorea = ms => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
 const timeOf = value => (typeof value?.toMillis === 'function' ? value.toMillis() : Number(value) || Date.now());
 
 async function readMessages(ref, after) {
@@ -80,6 +81,8 @@ export default async function handler(req, res) {
         message: action === 'person' ? ASK_PERSON[language] : text, messages, language, apiKey: resolveLlmApiKey('chat'),
         chatSession: { sessionId: chatId, uid: null, ownerFields: chatFields({ bookingID, booking, language }) },
         staffAnswering: staffIsAnswering(talk, nowMs), askPerson: action === 'person',
+        // 여행 날에 "어디서 만나요?"를 묻는 손님은 지금 기다리는 중일 수 있다: 그때는 정해 둔 답 대신 AI 와 급한 말 규칙이 본다.
+        beforeTrip: ymdInKorea(nowMs) < String(booking.tourDate || ''),
       });
       if (!turn.saved) return fail(res, 503, 'NOT_SAVED');
     }

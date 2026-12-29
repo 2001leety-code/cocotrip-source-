@@ -28,6 +28,9 @@ const { default: cancel } = await import('../../api/cancelBooking.js');
 const { createBookingManageToken } = await import('../../api/_shared/booking-manage-token.js');
 const { createBookingViewToken } = await import('../../api/_shared/booking-view-link.js');
 const { tellGuest, sendReplyMails, buildReplyMail, ALERT_TEXT } = await import('../../api/_shared/guest-reply-alert.js');
+const { MESSENGER_HOURS, withMessengerHours } = await import('../../api/_shared/messenger-hours.js');
+const { CHAT_REST, HANDOFF_REPLY, chatFailureReply, loadChatEntries } = await import('../../api/_shared/support-chat.js');
+const { BOOKING_CHAT_COPY } = await import('../../src/pages/bookingChatCopy');
 const { chatIdFor, createChatToken, canChat, MESSENGER_OPEN_DATE, AI_REST_MS, MAIL_AFTER_MS, guestPhone } = await import('../../api/_shared/guest-messenger.js');
 
 const NOW = Date.parse('2027-03-01T03:00:00Z');
@@ -208,7 +211,7 @@ describe('the AI and the person take turns', () => {
   it('"Talk to a person" tells staff without asking the AI, and says when they answer', async () => {
     const { json } = await ask({ action: 'person', bookingID: 'MEM1' }, { auth: member });
     expect(json.data.turn).toBe('waiting');
-    expect(json.data.messages.at(-1)).toMatchObject({ from: 'ai', text: expect.stringContaining('10:00 to 18:00') });
+    expect(json.data.messages.at(-1)).toMatchObject({ from: 'ai', text: expect.stringContaining('every day, 9:00 to 21:00 Korea time') });
     expect(s.generate).not.toHaveBeenCalled();
     expect(s.notify).toHaveBeenCalledTimes(1);
   });
@@ -328,4 +331,43 @@ describe('the guest hears about a reply', () => {
 it('the conversation is kept from the end of the trip, not from a message weeks before it', async () => {
   await ask({ action: 'send', bookingID: 'MEM1', text: 'Hi' }, { auth: member });
   expect(new Date(session(M).keepFromMs).toISOString()).toBe('2027-03-10T14:59:00.000Z');
+});
+
+/** 운영자 2026-12-29 "매일 9시~21시로", "메신저만 바꿔": 같은 화면에서 두 시간이 보이지 않는다. 다른 곳은 평일 10~18시 그대로다. */
+describe('the messenger answers every day from 9 to 21, only the messenger', () => {
+  const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
+  const NEW = { ko: '매일 9:00~21:00', en: 'very day, 9:00 to 21:00 Korea time', ja: '毎日9:00～21:00（韓国時間）', zh: '每天9:00至21:00（韩国时间）' };
+  /** 담당자의 시간을 평일이나 18시로 말하는 글. 환불의 "영업일", 투어가 쉬는 "평일 공휴일"은 아니다. */
+  const OLD = /10:00\D{1,6}18:00|10[~～-]18|on weekdays|lunch break|점심시간|昼休み|午休|(?:담당자|상담)[^.]{0,20}평일|対応時間[^。]{0,6}平日|(?:人工|工作人员)[^。]{0,12}工作日/;
+  it.each(LANGS)('the line on the screen (%s)', (lang) => {
+    expect(BOOKING_CHAT_COPY[lang].staffHours).toBe(MESSENGER_HOURS[lang]);
+    expect(MESSENGER_HOURS[lang]).toMatch(/9:00\D{1,4}21:00/);
+  });
+  it.each(LANGS)('every sentence the AI can send (%s)', (lang) => {
+    const manual = loadChatEntries() as any[];
+    const said = [HANDOFF_REPLY[lang], CHAT_REST[lang], ...manual.map((entry) => entry[lang]).filter(Boolean)];
+    expect(said.length).toBeGreaterThan(150);
+    expect(said.filter((text) => OLD.test(text)).length).toBeGreaterThan(4); // 정규식이 옛 글을 알아본다
+    expect(said.map((text) => withMessengerHours(text, manual)).filter((text) => OLD.test(text))).toEqual([]);
+    for (const text of [HANDOFF_REPLY[lang], CHAT_REST[lang]]) expect(withMessengerHours(text, manual)).toContain(NEW[lang]);
+    const untouched = manual.find((entry) => entry.id === 'CXL-3')[lang];
+    expect(withMessengerHours(untouched, manual)).toBe(untouched);
+  });
+  it.each([['ko', '언제 답을 받을 수 있나요?'], ['en', 'When do you answer?'], ['ja', 'いつ返事をもらえますか？'], ['zh', '你们什么时候回复？']] as const)('a real answer in %s, and what staff sees of it', async (language, question) => {
+    const text = `CHECK | status=answer | lang=${language} | money=no | entries=INFO-1`;
+    s.generate.mockResolvedValue({ response: { text: () => text, candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] } });
+    const { json } = await ask({ action: 'send', bookingID: 'MEM1', text: question, language }, { auth: member });
+    const reply = json.data.messages.at(-1).text;
+    expect(reply).toMatch(language === 'ko' ? /매일 9:00~21:00/ : /9:00\D{1,4}21:00/);
+    expect(reply).not.toMatch(OLD);
+    expect(s.notify.mock.lastCall![1]).not.toMatch(OLD);
+    s.generate.mockRejectedValue(new Error('down')); // AI 가 멈췄을 때 넘기는 글
+    const failed = await ask({ action: 'send', bookingID: 'MEM1', text: question, language }, { auth: member });
+    expect(failed.json.data.messages.at(-1).text).toContain(NEW[language]);
+  });
+  it('the site chat still says weekdays 10 to 18', async () => {
+    const { json } = await call(siteChat, { message: 'When do you answer?', language: 'en' });
+    expect(json.data.reply).toContain('weekdays 10:00 to 18:00 Korea time');
+    expect(chatFailureReply('en', 'x', [], true).reply).toContain('on weekdays, 10:00 to 18:00 Korea time');
+  });
 });

@@ -45,6 +45,7 @@ describe('BookingChatPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Talk to a person' })); await flush();
     expect(requests.at(-1)).toMatchObject({ action: 'person', bookingID: 'B1' }); // 글이 없는 대화는 대화 번호로 열리지 않는다
     expect(screen.getByText('We told our team')).toBeTruthy();
+    expect(screen.getByText('Every day 9:00 to 21:00, Korea time')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Talk to a person' })).toBeNull();
   });
   it('takes the token of the mail out of the address and sends no login with it', async () => {

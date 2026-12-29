@@ -18,7 +18,9 @@ import { buildChatTelegramMessage } from './_shared/chat-telegram-message.js';
 import { finishedModelText } from './_shared/support-manual-draft.js';
 import { inTrouble, mayWaitForTheDriver, waitsForTheDriver } from './_shared/auto-reply-center.js';
 import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, soundsHurt } from './_shared/support-chat.js';
-import { aiRestsInSiteChat } from './_shared/guest-messenger.js';
+import { aiRestsInSiteChat, isBookingChat } from './_shared/guest-messenger.js';
+import { withMessengerHours } from './_shared/messenger-hours.js';
+import { faqAnswer } from './_shared/support-faq.js';
 
 // ── Firebase Admin (카운터 전용, 공유 헬퍼 사용) ──────────────────────
 const counterDb = initAdminDb('chat');
@@ -132,7 +134,15 @@ async function checkRateLimit(userId, ip, guestSessionId = '') {
  *   staffAnswering?: boolean, askPerson?: boolean }} turn staffAnswering = 사람이 맡은 대화, askPerson = "사람과 이야기하기"를 누름
  * @returns {Promise<{ reply: string, escalated: boolean, saved: boolean, staffAnswering: boolean }>} reply 가 '' 이면 AI 는 쉬고 담당자가 답한다
  */
-export async function answerTurn({ message, messages = [], language, apiKey, chatSession, staffAnswering = false, askPerson = false }) {
+/** 급한 글을 담당자에게 넘겼고 담당자가 아직 답하지 않았는가. 못 읽으면 그렇다고 본다: 그때는 AI 가 앞 대화를 보고 답한다. */
+async function hasOpenTrouble(sessionId) {
+  try {
+    const talk = counterDb && (await counterDb.collection('chat_sessions').doc(sessionId).get()).data();
+    return (talk?.staffUrgentAtMs || 0) > (talk?.staffReplyAtMs || 0);
+  } catch { return true; }
+}
+
+export async function answerTurn({ message, messages = [], language, apiKey, chatSession, staffAnswering = false, askPerson = false, beforeTrip = false }) {
   const { sessionId, uid } = chatSession;
   // 2026-12-23 운영자 "하나로 합쳐야 돼": 챗봇도 응대 매뉴얼로만 답한다. AI 는 매뉴얼 번호만 고르고,
   //   손님에게 갈 글은 support-chat.js 가 매뉴얼 문장 그대로 만든다. 답이 없으면 담당자에게 넘긴다.
@@ -141,6 +151,9 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
   // What the message itself says about a guest who waits or is in trouble. It counts also when the AI fails.
   const signs = { onTheSpot: waitsForTheDriver(message), maybeWaiting: mayWaitForTheDriver(message), maybeUrgent: inTrouble(message) };
   let answer;
+  // 차례: 정해 둔 답(support-faq.js) > AI > 담당자 (운영자 2026-12-29). 사람이 답하는 중이거나 급한 일이 아직 열려 있으면 정해 둔 답도 끼어들지 않는다.
+  const fixed = staffAnswering || askPerson ? null : faqAnswer({ text: message, earlier, signs, beforeTrip });
+  const isFixed = Boolean(fixed) && !await hasOpenTrouble(sessionId);
   // 사람이 답하고 있으면 AI 는 끼어들지 않는다. 다쳤거나 기사가 안 온 글에만 119·112 안내를 바로 준다. 손님이 사람을 부르면 AI 를 부르지 않고 바로 넘긴다.
   const silent = staffAnswering && !askPerson && !soundsHurt(message) && !Object.values(signs).some(Boolean);
   // 담당자의 답에 "고마워요"만 온 글은 답을 기다리는 글이 아니다.
@@ -148,6 +161,7 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
   if (silent) answer = { reply: '', escalate: true, note: '', korean: '', language };
   else if (askPerson) answer = { ...chatFailureReply(language, '', [], true), urgent: false, note: '손님이 사람과 이야기하기를 눌렀음' };
   else if (staffAnswering) answer = { ...chatFailureReply(language, message, earlier, true, signs), note: '급한 글일 수 있음. 담당자가 맡은 대화라 AI 는 119·112 안내만 했음' };
+  else if (isFixed) answer = fixed;
   else try {
     const entries = loadChatEntries();
     // noThinking: Claude 는 속생각도 200토큰에서 쓴다. 속생각이 길어지면 고른 번호가 잘려 그 글이 담당자에게 넘어간다(2026-12-27 운영 실측: 같은 질문이 out=30 이다가 out=200).
@@ -168,6 +182,11 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
     console.error('[chat] AI error:', err.message);
     await captureError(err, { route: '/api/chat', userId: uid, language });
     answer = chatFailureReply(language, message, earlier, true, signs);
+  }
+  if (isBookingChat(sessionId)) {
+    // 메신저는 답하는 시간이 다르다. 전달하지 못했을 때의 글과 담당자가 보는 한국어도 손님이 본 글과 같게 한다.
+    const manual = loadChatEntries();
+    for (const key of ['reply', 'korean', 'undelivered', 'undeliveredKorean']) if (answer[key]) answer[key] = withMessengerHours(answer[key], manual);
   }
   const { escalate } = answer;
   let customerReply = answer.reply;
@@ -196,7 +215,10 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
     // 고객 메시지 번역 (Korean target).
     let detectedLang = language;
     let customerTranslationFailed = false;
-    try {
+    if (isFixed) { // 무슨 질문인지 이미 안다: 번역도 부르지 않는다
+      detectedLang = answer.language;
+      if (detectedLang !== 'ko') customerKo = answer.asks;
+    } else try {
       const det = await detectAndTranslate(message, 'ko');
       detectedLang = det.sourceLang || language;
       if (!det.isOriginal) {
@@ -214,6 +236,7 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
     const telegramMsg = buildChatTelegramMessage({
       escalate: escalate && !silent,
       staffAnswering: silent,
+      fixed: isFixed,
       sessionId,
       detectedLang,
       customerMessage: message,
