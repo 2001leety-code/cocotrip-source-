@@ -59,7 +59,8 @@ describe('뻔한 한 가지 물음에는 정해진 답', () => {
   });
   it('급한 일이 있던 대화는 감사 인사만으로 닫지 않고, 따로 적은 두 사람도 센다', () => {
     const thanks = (text: string, before: string[]) => composeChatReply({ raw: 'CHECK | status=thanks | lang=ko | money=no | urgent=no | entries=none', entries, customerText: text, earlier: before, brief: true });
-    for (const before of [['아들이랑 딸이 안 보여요'], ['아들이 안 보여요', '딸도 안 보여요']]) for (const text of ['아들 찾았어요. 감사합니다', '아들 찾았어요']) {
+    expect(thanks('감사합니다', ['미아동 호텔에서 타도 되나요?']).escalate).toBe(false);
+    for (const before of [['아들이랑 딸이 안 보여요'], ['아들이 안 보여요', '딸도 안 보여요'], ['아이 둘이 미아가 됐어요']]) for (const text of ['아들 찾았어요. 감사합니다', '아들 찾았어요']) {
       const answer = thanks(text, before);
       expect(answer.korean, text).toBe(AFTER_TROUBLE.ko);
       expect(answer.escalate, text).toBe(true);
@@ -88,6 +89,7 @@ describe('뻔한 한 가지 물음에는 정해진 답', () => {
     expect(now.urgent).toBe(true);
     const taxi = (customerText: string, lang: string) => composeChatReply({ raw: `CHECK | status=answer | lang=${lang} | money=no | urgent=yes | entries=MEET-5,HELP-11`, entries, brief: true, customerText });
     expect(taxi('어제 기사님이 안 와서 택시를 탔어요.', 'ko').korean).not.toContain('만나기로 한 곳에 계셔');
+    expect(taxi('어제는 택시를 탔어요. 기사님이 안 와요. 30분 기다리고 있어요.', 'ko').korean).toContain('만나기로 한 곳에 계셔');
     expect(taxi('We took a taxi yesterday. Today our driver is 30 minutes late.', 'en').reply).toContain('stay at the meeting place');
   });
 });
