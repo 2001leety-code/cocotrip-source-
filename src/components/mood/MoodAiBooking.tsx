@@ -11,7 +11,7 @@
  *
  * 🔴 금액은 표시만 프론트, 실제 청구는 항상 백엔드 재계산(P311). 거리요금/톨비는 예약 시 서버가 반영.
  *
- * 다크 톤(#0a0412 / #181b22, 포인트 #EA537E · #7C5CFC). 운영자 전용이라 한국어 단일.
+ * 남색 판에 노란 단추(MOOD 화면 색). 운영자 전용이라 한국어 단일.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { moodBookingErrorMessage, moodPriceChangeMessage, readMoodPriceChange } from '@/lib/moodBookingErrors';
@@ -48,18 +48,18 @@ import {
   type MoodRouteScheduleStop,
 } from '@/lib/moodRouteSchedule';
 
-// ── 디자인 토큰 (MoodPortal 과 동일 팔레트: dark navy + purple/pink) ──
+// ── 디자인 토큰 (MoodPortal 과 같은 색: 남색, 노랑) ──
 const C = {
-  card: 'rgba(15,18,32,0.92)',
-  cardBorder: '1px solid rgba(124,92,252,0.16)',
-  accent: 'linear-gradient(135deg, #7C5CFC, #EA537E)',
-  accentSolid: '#B668FC',
+  card: '#0C2534',
+  cardBorder: '1px solid rgba(255,255,255,0.16)',
+  accent: '#FFC915',
+  accentSolid: '#FFC915',
   text: '#ffffff',
-  textDim: 'rgba(255,255,255,0.55)',
+  textDim: 'rgba(255,255,255,0.75)',
   danger: '#f87171',
   ok: '#6ee7b7',
-  inputBg: 'rgba(124,92,252,0.06)',
-  inputBorder: '1px solid rgba(124,92,252,0.18)',
+  inputBg: 'rgba(255,255,255,0.08)',
+  inputBorder: '1px solid rgba(255,255,255,0.18)',
 };
 
 /** /api/mood-parse-schedule 응답의 stop 1건. */
@@ -126,7 +126,7 @@ const SERVICE_ORDER: MoodServiceType[] = ['vehicle', 'manager', 'airport'];
 const ACTION_BADGE: Record<ParsedStop['action'], { text: string; bg: string; fg: string }> = {
   pickup: { text: '픽업', bg: 'rgba(34,197,94,0.18)', fg: '#86efac' },
   dropoff: { text: '드롭', bg: 'rgba(239,68,68,0.18)', fg: '#fca5a5' },
-  arrive: { text: '도착', bg: 'rgba(124,92,252,0.20)', fg: '#c4b5fd' },
+  arrive: { text: '도착', bg: 'rgba(255,255,255,0.20)', fg: '#ffe08a' },
   via: { text: '경유', bg: 'rgba(245,158,11,0.18)', fg: '#fcd34d' },
 };
 
@@ -651,7 +651,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
         setBookingComplete(true);
         setBookMsg({
           kind: 'ok',
-          text: `예약 완료 — ${formatKRW(json.data.amountKRW)} 차감, 잔액 ${formatKRW(json.data.balanceKRW)}`,
+          text: `예약 완료. ${formatKRW(json.data.amountKRW)} 차감, 잔액 ${formatKRW(json.data.balanceKRW)}`,
         });
         onBooked();
       } else {
@@ -676,7 +676,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
     <div className="mood-surface rounded-2xl p-5 flex flex-col gap-4" style={{ background: C.card, border: C.cardBorder }}>
       <div>
         <h2 className="text-sm font-bold" style={{ color: C.text }}>
-          AI 일정 예약 <span style={{ color: C.accentSolid }}>✨</span>
+          일정 붙여넣기
         </h2>
         <p className="text-[11px] mt-0.5" style={{ color: C.textDim }}>
           MOOD 일정을 붙여넣으면 장소·서비스를 자동 인식합니다. 서비스는 예약 전 확정하세요.
@@ -698,7 +698,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
         onClick={() => { void handleParse(); }}
         disabled={parsing || !text.trim()}
         className="w-full py-3 rounded-xl font-bold transition-all hover:scale-[1.01] disabled:opacity-50"
-        style={{ background: C.accent, color: '#fff' }}
+        style={{ background: C.accent, color: '#17191d' }}
       >
         {parsing ? '일정 분석 중…' : '🔍 일정 분석'}
       </button>
@@ -731,7 +731,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                       }}
                       className="rounded-full px-3 py-1.5 text-[11px] font-bold transition-all"
                       style={active
-                        ? { background: C.accent, color: '#fff', border: '1px solid transparent' }
+                        ? { background: C.accent, color: '#17191d', border: '1px solid transparent' }
                         : { background: C.inputBg, border: C.inputBorder, color: C.textDim }}
                     >
                       {d.slice(5).replace('-', '/')} ({cnt}곳)
@@ -809,7 +809,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                         {s.matchedFromPlacebook && (
                           <span
                             className="rounded-full px-1.5 py-0.5 text-[9px] font-bold shrink-0"
-                            style={{ background: 'rgba(124,92,252,0.18)', color: '#c4b5fd' }}
+                            style={{ background: 'rgba(255,255,255,0.18)', color: '#ffe08a' }}
                           >
                             📒 주소록
                           </span>
@@ -836,7 +836,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                         disabled={i === 0}
                         aria-label={`${s.label} 위로`}
                         title="위로"
-                        className="h-11 w-11 rounded-lg text-sm outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-25"
+                        className="h-11 w-11 rounded-lg text-sm outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-25"
                         style={{ background: C.card, border: C.inputBorder, color: C.textDim }}
                       >
                         ↑
@@ -847,7 +847,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                         disabled={i === visibleStops.length - 1}
                         aria-label={`${s.label} 아래로`}
                         title="아래로"
-                        className="h-11 w-11 rounded-lg text-sm outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-25"
+                        className="h-11 w-11 rounded-lg text-sm outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-25"
                         style={{ background: C.card, border: C.inputBorder, color: C.textDim }}
                       >
                         ↓
@@ -925,7 +925,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                           onClick={() => { void handlePlaceSearch(s.order, s.address || s.label); }}
                           disabled={searchBusy === s.order}
                           className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold shrink-0 disabled:opacity-50"
-                          style={{ background: C.accent, color: '#fff' }}
+                          style={{ background: C.accent, color: '#17191d' }}
                         >
                           {searchBusy === s.order ? '검색 중…' : '🔍 검색'}
                         </button>
@@ -960,7 +960,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
 
                   <details className="pl-7">
                     <summary
-                      className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-violet-300 [&::-webkit-details-marker]:hidden"
+                      className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-amber-300 [&::-webkit-details-marker]:hidden"
                       style={{ background: C.card, border: C.inputBorder, color: C.text }}
                     >
                       <span className="min-w-0 truncate">
@@ -981,7 +981,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                             type="time"
                             value={scheduleStop.arrivalTime || ''}
                             onChange={(event) => updateStopScheduleTime(s.order, 'scheduleArrivalTime', event.target.value)}
-                            className="mt-1 min-h-11 w-full rounded-xl px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                            className="mt-1 min-h-11 w-full rounded-xl px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                             style={{ ...inputStyle, colorScheme: 'dark' }}
                           />
                         </label>
@@ -993,7 +993,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                             type="time"
                             value={scheduleStop.pickupTime || ''}
                             onChange={(event) => updateStopScheduleTime(s.order, 'schedulePickupTime', event.target.value)}
-                            className="mt-1 min-h-11 w-full rounded-xl px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                            className="mt-1 min-h-11 w-full rounded-xl px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                             style={{ ...inputStyle, colorScheme: 'dark' }}
                           />
                         </label>
@@ -1007,7 +1007,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                             type="button"
                             onClick={() => setStopWait(s.order, minutes)}
                             disabled={!scheduleStop.arrivalTime}
-                            className="min-h-11 rounded-xl px-2 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-40"
+                            className="min-h-11 rounded-xl px-2 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-40"
                             style={{ background: C.card, border: C.inputBorder, color: C.textDim }}
                           >
                             {minutes === 30 ? '30분 대기' : `${minutes / 60}시간 대기`}
@@ -1068,7 +1068,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                     className="py-3 rounded-xl text-sm font-semibold transition-all"
                     style={{
                       background: active ? C.accent : C.inputBg,
-                      color: active ? '#fff' : C.textDim,
+                      color: active ? '#17191d' : C.textDim,
                       border: active ? '1px solid transparent' : C.inputBorder,
                     }}
                   >
@@ -1098,7 +1098,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                         className="py-2.5 rounded-xl text-xs font-semibold transition-all"
                         style={{
                           background: active ? C.accent : C.inputBg,
-                          color: active ? '#fff' : C.textDim,
+                          color: active ? '#17191d' : C.textDim,
                           border: active ? '1px solid transparent' : C.inputBorder,
                         }}
                       >
@@ -1129,7 +1129,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                         className="py-2.5 rounded-xl text-xs font-semibold transition-all"
                         style={{
                           background: active ? C.accent : C.inputBg,
-                          color: active ? '#fff' : C.textDim,
+                          color: active ? '#17191d' : C.textDim,
                           border: active ? '1px solid transparent' : C.inputBorder,
                         }}
                       >
@@ -1270,7 +1270,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                 <span style={{ color: C.text }}>+{formatKRW(routeToll)}</span>
               </div>
             )}
-            <div className="h-px my-0.5" style={{ background: 'rgba(124,92,252,0.18)' }} />
+            <div className="h-px my-0.5" style={{ background: 'rgba(255,255,255,0.18)' }} />
             <div className="flex items-center justify-between">
               <span className="text-xs" style={{ color: C.textDim }}>예상 금액{routeKm > 0 ? ` (${routeKm.toLocaleString('ko-KR')}km 반영)` : ''}</span>
               <span className="text-lg font-bold" style={{ color: C.accentSolid }}>{formatKRW(estimate.amountKRW)}</span>
@@ -1292,8 +1292,8 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
               <button
                 type="button"
                 onClick={() => onViewStatus?.()}
-                className="mood-primary-action min-h-12 rounded-xl px-4 font-bold outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
-                style={{ background: C.accent, color: '#fff' }}
+                className="mood-primary-action min-h-12 rounded-xl px-4 font-bold outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                style={{ background: C.accent, color: '#17191d' }}
               >
                 예약 완료 ✓ · 현황 보기
               </button>
@@ -1304,7 +1304,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                   setBookMsg(null);
                   bookingRequestRef.current = { signature: '', key: '' };
                 }}
-                className="min-h-12 rounded-xl px-4 text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                className="min-h-12 rounded-xl px-4 text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                 style={{ background: C.inputBg, border: C.inputBorder, color: C.text }}
               >
                 같은 내용으로 한 건 더
@@ -1316,7 +1316,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
               onClick={() => { void handleBook(); }}
               disabled={booking || !canBook || bookingBlocked}
               className="mood-primary-action min-h-12 w-full rounded-xl px-4 font-bold disabled:opacity-50"
-              style={{ background: C.accent, color: '#fff' }}
+              style={{ background: C.accent, color: '#17191d' }}
             >
               {booking
                 ? '예약 중…'

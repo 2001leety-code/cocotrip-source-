@@ -46,6 +46,8 @@ vi.mock('@/components/mood/MoodBookingShareCard', () => ({
 }));
 
 import MoodPortal from '../../src/pages/MoodPortal';
+import '../../src/components/mood/MoodBookingBlockManager';
+import '../../src/components/mood/MoodBookingFlow';
 import { MoodAiBooking } from '../../src/components/mood/MoodAiBooking';
 import { MoodBookingChangeModal, type ChangeableMoodBooking } from '../../src/components/mood/MoodBookingChangeModal';
 
@@ -115,6 +117,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** 현황의 한 달 달력을 편다. */
+const openMonth = () => fireEvent.click(screen.getByRole('button', { name: '한 달 보기' }));
+/** 네 걸음 예약을 열고 매니저를 골라 '언제'까지 간다. */
+async function openWhen() {
+  fireEvent.click(screen.getByRole('button', { name: '예약하기' }));
+  await screen.findByRole('dialog', { name: '차 부르기' });
+  fireEvent.click(screen.getByRole('button', { name: /^매니저 한 시간/ }));
+  fireEvent.click(screen.getByRole('button', { name: '다음' }));
+}
+const next = (name: string | RegExp = '다음') => fireEvent.click(screen.getByRole('button', { name }));
+
 describe('MoodPortal 임시 저녁 제한 UI', () => {
   beforeEach(() => {
     // 임시 운영 정책을 검증하는 테스트이므로 실제 실행 날짜가 바뀌어도
@@ -145,12 +158,13 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
 
     render(<MoodPortal />);
     await screen.findByRole('note', { name: '예약 제한 안내' });
+    openMonth();
     window.dispatchEvent(new Event('focus'));
 
     expect(await screen.findByRole('alert', { name: '예약 차단 설정 오류' })).toHaveTextContent('예약 접수 일시 잠금');
     expect(screen.queryByRole('note', { name: '예약 제한 안내' })).not.toBeInTheDocument();
     expect(screen.getByRole('status', { name: '선택 날짜 예약 상태' })).toHaveTextContent('예약 차단 설정 확인 필요');
-    fireEvent.click(screen.getByRole('button', { name: '수기 예약' }));
+    await openWhen();
     expect(screen.getByRole('button', { name: '예약 차단 설정 확인 필요' })).toBeDisabled();
   });
 
@@ -174,6 +188,8 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
     });
 
     render(<MoodPortal />);
+    await screen.findByRole('button', { name: '한 달 보기' });
+    openMonth();
     expect(await screen.findByLabelText('운영 메모 있음, 예약 차단 아님: 차량 점검 예정')).toBeInTheDocument();
     expect(screen.getByText('📝 2026-08-29 운영 메모 · 예약 차단 아님')).toBeInTheDocument();
     expect(screen.getByRole('status', { name: '선택 날짜 예약 상태' })).toHaveTextContent('예약 가능');
@@ -193,6 +209,8 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
     });
 
     render(<MoodPortal />);
+    await screen.findByRole('button', { name: '한 달 보기' });
+    openMonth();
     expect(await screen.findByLabelText('운영 메모 있음, 예약 차단 아님: 차량 점검 예정')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '2026-08-29 · 오후 6시 이후 시작 예약 불가' })).toHaveTextContent('18시+');
     expect(screen.getByRole('status', { name: '선택 날짜 예약 상태' })).toHaveTextContent('오후 6시 이후 시작 예약 불가');
@@ -206,35 +224,38 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
     expect(notice).toHaveTextContent('이미 확정된 예약은 그대로 유효합니다');
     expect(notice).toHaveTextContent('관리자가 따로 연 날짜는 캘린더의 예약 가능 표시가 우선합니다');
 
+    openMonth();
     const limitedDay = screen.getByRole('button', { name: '2026-08-15 · 오후 6시 이후 시작 예약 불가' });
     expect(limitedDay).toHaveTextContent('18시+');
     fireEvent.click(limitedDay);
     expect(screen.getByRole('status')).toHaveTextContent('2026-08-15 · 오후 6시 이후 시작 예약 불가');
 
-    fireEvent.click(screen.getByRole('button', { name: '수기 예약' }));
+    await openWhen();
     fireEvent.change(screen.getByLabelText('날짜'), { target: { value: '2026-08-15' } });
+    expect(screen.getByRole('button', { name: '지난 날짜예요' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('날짜'), { target: { value: '2026-09-03' } });
     fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '18:00' } });
 
-    expect(screen.getByRole('alert')).toHaveTextContent('예약 운영 일정 때문에 2026-08-15 18:00 시작 예약을 할 수 없습니다');
+    expect(screen.getByRole('alert')).toHaveTextContent('예약 운영 일정 때문에 2026-09-03 18:00 시작 예약을 할 수 없습니다');
     expect(screen.getByRole('button', { name: '선택 시각 예약 불가' })).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '17:59' } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '예약하기' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
   });
 
   it('사진 속 9월 2일·5일 시작 시각은 예약 가능하고 5일의 종료 시각 기준 오해를 풀어 준다', async () => {
     render(<MoodPortal />);
     await screen.findByRole('note', { name: '예약 제한 안내' });
-    fireEvent.click(screen.getByRole('button', { name: '수기 예약' }));
+    await openWhen();
 
     fireEvent.change(screen.getByLabelText('날짜'), { target: { value: '2026-09-02' } });
     fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '14:00' } });
-    expect(screen.getByRole('button', { name: '예약하기' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
 
     fireEvent.change(screen.getByLabelText('날짜'), { target: { value: '2026-09-05' } });
     fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '14:20' } });
-    expect(screen.getByRole('button', { name: '예약하기' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
     expect(screen.getByRole('status')).toHaveTextContent('시간 제한 통과');
     expect(screen.getByRole('status')).toHaveTextContent('주소·동선 확인 후 예약해 주세요');
   });
@@ -242,21 +263,24 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
   it('수기 예약이 주소 때문에 막히면 날짜 대신 정확한 해결 방법을 버튼에 표시한다', async () => {
     render(<MoodPortal />);
     await screen.findByRole('note', { name: '예약 제한 안내' });
-    fireEvent.click(screen.getByRole('button', { name: '수기 예약' }));
+    await openWhen();
 
+    next();
     fireEvent.click(screen.getByRole('button', { name: '출발지 테스트 주소 선택' }));
     expect(screen.getByRole('button', { name: '출발지·도착지를 모두 입력해 주세요' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: '도착지 테스트 주소 선택' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '예약하기' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '다음' })).toBeEnabled());
+    next();
+    expect(screen.getByRole('button', { name: '120,000원 예약하기' })).toBeEnabled();
   });
 
   it('주소 경로를 계산하지 못하면 해결 문구를 표시하고 예약 요청을 보내지 않는다', async () => {
     routeShouldFail = true;
     render(<MoodPortal />);
     await screen.findByRole('note', { name: '예약 제한 안내' });
-    fireEvent.click(screen.getByRole('button', { name: '수기 예약' }));
-
+    await openWhen();
+    next();
     fireEvent.click(screen.getByRole('button', { name: '출발지 테스트 주소 선택' }));
     fireEvent.click(screen.getByRole('button', { name: '도착지 테스트 주소 선택' }));
 
@@ -313,12 +337,13 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
 
     render(<MoodPortal />);
     await screen.findByRole('note', { name: '예약 제한 안내' });
-    fireEvent.click(screen.getByText('예약 차단 관리'));
+    fireEvent.click(await screen.findByText('예약 차단 관리'));
     fireEvent.click(screen.getByRole('button', { name: '모든 차단 해제' }));
     fireEvent.click(screen.getByRole('button', { name: '모든 차단 해제 확인' }));
 
     expect(await screen.findByText('캘린더 반영 완료')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('note', { name: '예약 제한 안내' })).not.toBeInTheDocument());
+    openMonth();
     expect(screen.getByRole('button', { name: '2026-08-28' })).not.toHaveTextContent('18시+');
     expect(screen.getByRole('status', { name: '선택 날짜 예약 상태' })).toHaveTextContent('예약 가능');
     expect(moodDataCalls).toBe(1);
@@ -367,9 +392,10 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
 
     render(<MoodPortal />);
     await screen.findByRole('note', { name: '예약 제한 안내' });
+    openMonth();
     fireEvent.click(screen.getByRole('button', { name: '다음 달' }));
     expect(screen.getByRole('button', { name: '2026-09-04 · 오후 6시 이후 시작 예약 불가' })).toHaveTextContent('18시+');
-    fireEvent.click(screen.getByText('예약 차단 관리'));
+    fireEvent.click(await screen.findByText('예약 차단 관리'));
     fireEvent.click(screen.getByRole('button', { name: '+ 날짜 열기' }));
     fireEvent.click(screen.getByRole('button', { name: '기간' }));
     fireEvent.change(screen.getByLabelText('시작일'), { target: { value: '2026-09-03' } });
@@ -381,10 +407,10 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
     expect(screen.getByRole('button', { name: '2026-09-04' })).not.toHaveTextContent('18시+');
     fireEvent.click(screen.getByRole('button', { name: '2026-09-04' }));
     expect(screen.getByRole('status', { name: '선택 날짜 예약 상태' })).toHaveTextContent('예약 가능');
-    fireEvent.click(screen.getByRole('button', { name: '수기 예약' }));
+    await openWhen();
     fireEvent.change(screen.getByLabelText('날짜'), { target: { value: '2026-09-04' } });
     fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '18:00' } });
-    expect(screen.getByRole('button', { name: '예약하기' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
     expect(availabilityGetCalls).toBe(1);
   });
 
@@ -441,7 +467,8 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
 
     render(<MoodPortal />);
     await screen.findByRole('note', { name: '예약 제한 안내' });
-    fireEvent.click(screen.getByText('예약 차단 관리'));
+    openMonth();
+    fireEvent.click(await screen.findByText('예약 차단 관리'));
     fireEvent.click(screen.getByRole('button', { name: '모든 차단 해제' }));
     fireEvent.click(screen.getByRole('button', { name: '모든 차단 해제 확인' }));
     await screen.findByText('캘린더 반영 완료');
@@ -487,10 +514,12 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
     window.dispatchEvent(new Event('focus'));
     await waitFor(() => expect(authFetchMock.mock.calls.some((call) => String(call[0]).includes('/api/mood-booking-blocks'))).toBe(true));
 
-    fireEvent.click(screen.getByRole('button', { name: '수기 예약' }));
-    fireEvent.click(screen.getByRole('button', { name: '예약하기' }));
+    await openWhen();
+    next();
+    next('주소 없이 다음');
+    next('120,000원 예약하기');
     await waitFor(() => expect(moodDataCalls).toBe(2));
-    expect(await screen.findByText('예약 완료 — 120,000원 차감, 잔액 880,000원')).toBeInTheDocument();
+    expect(await screen.findByText('예약 완료. 120,000원 차감, 잔액 880,000원')).toBeInTheDocument();
 
     resolveAvailabilityGet?.(response({ ok: true, data: { bookingAvailability } }));
   });
@@ -537,6 +566,8 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
       },
     }));
 
+    await screen.findByRole('button', { name: '한 달 보기' });
+    openMonth();
     await waitFor(() => {
       expect(screen.getByRole('status', { name: '선택 날짜 예약 상태' })).toHaveTextContent('예약 가능');
     });

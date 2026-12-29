@@ -12,7 +12,7 @@
  *   - 정산 완료(finalAmountKRW) 시: 실제 시간 · 최종 금액 · 조정액
  *
  * booking 이 null 이면 아무것도 렌더하지 않음(모달 닫힘 상태).
- * 다크 톤(#0a0412 / #181b22, 포인트 #EA537E · #7C5CFC). 운영자 한국어 단일.
+ * 남색 판에 노란 단추(MOOD 화면 색). 운영자 한국어 단일.
  */
 import { useEffect, useState } from 'react';
 
@@ -28,17 +28,17 @@ import {
 
 const C = {
   overlay: 'rgba(5,2,12,0.72)',
-  card: '#181b22',
-  cardBorder: '1px solid rgba(124,92,252,0.22)',
-  accent: 'linear-gradient(135deg, #7C5CFC, #EA537E)',
-  accentSolid: '#B668FC',
+  card: '#0C2534',
+  cardBorder: '1px solid rgba(255,255,255,0.22)',
+  accent: '#FFC915',
+  accentSolid: '#FFC915',
   text: '#ffffff',
-  textDim: 'rgba(255,255,255,0.55)',
+  textDim: 'rgba(255,255,255,0.75)',
   danger: '#f87171',
   ok: '#6ee7b7',
-  line: 'rgba(124,92,252,0.16)',
-  chip: 'rgba(124,92,252,0.08)',
-  chipBorder: '1px solid rgba(124,92,252,0.16)',
+  line: 'rgba(255,255,255,0.16)',
+  chip: 'rgba(255,255,255,0.08)',
+  chipBorder: '1px solid rgba(255,255,255,0.16)',
 };
 
 const SERVICE_LABEL: Record<string, string> = { vehicle: '차량', airport: '공항', manager: '매니저' };
@@ -258,7 +258,7 @@ export function MoodReceiptModal({ booking, onClose }: MoodReceiptModalProps) {
                 <span
                   className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
                   style={{
-                    background: i === 0 ? '#22c55e' : i === stops.length - 1 ? '#ef4444' : C.accentSolid,
+                    background: i === 0 ? '#17191d' : i === stops.length - 1 ? '#c23b2a' : '#0B5D3B',
                     color: '#fff',
                   }}
                 >
@@ -480,7 +480,7 @@ export function MoodReceiptModal({ booking, onClose }: MoodReceiptModalProps) {
           type="button"
           onClick={onClose}
           className="mood-primary-action min-h-11 w-full rounded-xl px-4 font-bold"
-          style={{ background: C.accent, color: '#fff' }}
+          style={{ background: C.accent, color: '#17191d' }}
         >
           닫기
         </button>

@@ -34,9 +34,9 @@ import {
 } from '@/lib/vehicleQuote';
 import { getMoodQuoteText } from './moodQuoteI18n';
 
-const INPUT = 'min-h-11 w-full rounded-xl border border-violet-300/20 bg-violet-400/[0.06] px-3 py-2.5 text-[15px] leading-5 text-white placeholder:text-white/35 outline-none transition focus-visible:border-violet-300/70 focus-visible:ring-2 focus-visible:ring-violet-400/35';
-const BUTTON = 'min-h-11 rounded-xl border px-3 py-2 text-sm font-bold outline-none transition active:translate-y-px focus-visible:ring-2 focus-visible:ring-violet-300/70 disabled:cursor-not-allowed disabled:opacity-45';
-const CARD = 'rounded-2xl border border-violet-300/15 bg-[#0f1220]/95 p-3 shadow-[0_12px_36px_rgba(0,0,0,0.22)] sm:p-4';
+const INPUT = 'min-h-11 w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-[15px] leading-5 text-white placeholder:text-white/35 outline-none transition focus-visible:border-amber-300 focus-visible:ring-2 focus-visible:ring-amber-300/50';
+const BUTTON = 'min-h-11 rounded-xl border px-3 py-2 text-sm font-bold outline-none transition active:translate-y-px focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-45';
+const CARD = 'rounded-2xl border border-white/20 bg-[#0C2534] p-3 shadow-[0_12px_36px_rgba(0,0,0,0.22)] sm:p-4';
 
 interface ProfilesResponse {
   profiles: VehicleQuoteProfile[];
@@ -690,7 +690,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
               ))}
             </select>
           </label>
-          <button type="button" className={`${BUTTON} self-end border-violet-300/25 bg-violet-400/10 text-violet-100`} onClick={handleNewProfile}>
+          <button type="button" className={`${BUTTON} self-end border-white/20 bg-white/10 text-amber-200`} onClick={handleNewProfile}>
             + {t.newProfile}
           </button>
         </div>
@@ -704,7 +704,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
         </button>
 
         {profileEditorOpen && (
-          <div className="mt-3 rounded-xl border border-violet-300/15 bg-black/20 p-3">
+          <div className="mt-3 rounded-xl border border-white/20 bg-black/20 p-3">
             <p className="mb-2 text-[11px] leading-5 text-white/55">{t.rateUnitHint}</p>
             <div className="grid gap-2 sm:grid-cols-2">
               <QuoteField label={t.companyName} value={profileForm.companyName} onChange={(value) => updateProfileField('companyName', value)} />
@@ -729,7 +729,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
             </label>
             <button
               type="button"
-              className={`${BUTTON} mt-3 w-full border-transparent bg-gradient-to-r from-violet-600 to-pink-500 text-white shadow-lg shadow-violet-950/35`}
+              className={`${BUTTON} mt-3 w-full border-transparent bg-[#FFC915] text-[#17191d] shadow-lg shadow-black/20`}
               onClick={handleSaveProfile}
               disabled={profileSaving || !profileDirty}
             >
@@ -758,7 +758,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
         <p className="mt-2 text-xs leading-5 text-white/45">{t.analyzeHint}</p>
         <button
           type="button"
-          className={`${BUTTON} mt-3 w-full border-violet-300/30 bg-violet-500/20 text-violet-50`}
+          className={`${BUTTON} mt-3 w-full border-white/20 bg-white/10 text-amber-200`}
           onClick={handleAnalyze}
           disabled={parsing || rawText.trim().length < 2}
         >
@@ -806,7 +806,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
       <div className={CARD}>
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-base font-black">{t.stopSection}</h3>
-          <button type="button" className={`${BUTTON} shrink-0 border-violet-300/25 bg-violet-400/10 text-violet-100`} onClick={addStop}>
+          <button type="button" className={`${BUTTON} shrink-0 border-white/20 bg-white/10 text-amber-200`} onClick={addStop}>
             + {t.addStop}
           </button>
         </div>
@@ -820,7 +820,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
             return (
               <article key={stop.clientId} className="rounded-2xl border border-white/10 bg-black/25 p-3" aria-label={`${t.stop} ${index + 1}`}>
                 <div className="flex items-center gap-2">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-violet-600 to-pink-500 text-sm font-black">{index + 1}</span>
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#FFC915] text-[#17191d] text-sm font-black">{index + 1}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-black">{role}</p>
                     <p className={`text-[11px] ${isVehicleQuoteStopRouteReady(stop) ? 'text-emerald-300/80' : 'text-amber-200/85'}`}>
@@ -937,7 +937,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
         {previewStale && <p role="status" className="mt-3 text-sm text-amber-200">{t.previewNeedsRefresh}</p>}
         <button
           type="button"
-          className={`${BUTTON} mt-3 w-full border-transparent bg-gradient-to-r from-violet-600 to-pink-500 text-base text-white shadow-lg shadow-violet-950/40`}
+          className={`${BUTTON} mt-3 w-full border-transparent bg-[#FFC915] text-base text-[#17191d] shadow-lg shadow-black/20`}
           onClick={handlePreview}
           disabled={!canGenerate}
         >
@@ -949,13 +949,13 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
         <div className={CARD} data-testid="mood-vehicle-quote-preview">
           <h3 className="text-base font-black">{t.previewSection}</h3>
           <p className="mt-1 text-xs leading-5 text-white/45">{t.exactServerCopy}</p>
-          <div className="mt-3 rounded-2xl border border-violet-300/20 bg-gradient-to-br from-violet-500/10 to-pink-500/[0.06] p-3">
+          <div className="mt-3 rounded-2xl border border-white/20 bg-white/10 p-3">
             <div className="flex items-end justify-between gap-3 border-b border-white/10 pb-3">
               <div>
                 <p className="text-xs font-bold text-white/50">{t.routeSummary}</p>
                 <p className="mt-1 text-sm text-white/80">{t.distance} {preview.route.distanceKm}km · {t.drivingTime} {preview.route.durationMinutes === null ? '—' : `${preview.route.durationMinutes}${t.minutes}`}</p>
               </div>
-              <p className="shrink-0 text-right text-xl font-black text-pink-200">{formatKRW(preview.breakdown.totalKRW)}</p>
+              <p className="shrink-0 text-right text-xl font-black text-orange-200">{formatKRW(preview.breakdown.totalKRW)}</p>
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
               <BreakdownRow label={t.timeFee} value={formatKRW(preview.breakdown.timeFeeKRW)} />
@@ -985,7 +985,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
             {preview.documentText}
           </pre>
           <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-            <button type="button" className={`${BUTTON} border-transparent bg-gradient-to-r from-violet-600 to-pink-500 text-white`} onClick={handleCopy}>
+            <button type="button" className={`${BUTTON} border-transparent bg-[#FFC915] text-[#17191d]`} onClick={handleCopy}>
               {t.copyDocument}
             </button>
             <button type="button" className={`${BUTTON} border-white/15 bg-white/[0.05] text-white/80`} onClick={() => window.print()}>
@@ -1044,8 +1044,8 @@ function QuoteSelect({ label, value, options, onChange }: { label: string; value
 
 function QuoteCheckbox({ label, checked, disabled = false, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-bold text-white/70 outline-none focus-within:ring-2 focus-within:ring-violet-300/60 ${disabled ? 'cursor-not-allowed opacity-45' : ''}`}>
-      <input type="checkbox" className="size-4 accent-violet-500" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+    <label className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-bold text-white/70 outline-none focus-within:ring-2 focus-within:ring-amber-300 ${disabled ? 'cursor-not-allowed opacity-45' : ''}`}>
+      <input type="checkbox" className="size-4 accent-amber-400" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
       <span>{label}</span>
     </label>
   );
@@ -1053,8 +1053,8 @@ function QuoteCheckbox({ label, checked, disabled = false, onChange }: { label: 
 
 function QuoteRadio({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
   return (
-    <label className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold outline-none focus-within:ring-2 focus-within:ring-violet-300/60 ${checked ? 'border-violet-300/45 bg-violet-500/20 text-white' : 'border-white/10 bg-white/[0.03] text-white/60'}`}>
-      <input type="radio" name="mood-vehicle-quote-route-mode" className="size-4 accent-violet-500" checked={checked} onChange={onChange} />
+    <label className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold outline-none focus-within:ring-2 focus-within:ring-amber-300 ${checked ? 'border-white/20 bg-white/10 text-white' : 'border-white/10 bg-white/[0.03] text-white/60'}`}>
+      <input type="radio" name="mood-vehicle-quote-route-mode" className="size-4 accent-amber-400" checked={checked} onChange={onChange} />
       <span>{label}</span>
     </label>
   );
@@ -1064,7 +1064,7 @@ function BreakdownRow({ label, value, strong = false }: { label: string; value: 
   return (
     <div className="min-w-0">
       <dt className="truncate text-[11px] text-white/45">{label}</dt>
-      <dd className={`mt-0.5 break-words ${strong ? 'font-black text-pink-200' : 'font-bold text-white/85'}`}>{value}</dd>
+      <dd className={`mt-0.5 break-words ${strong ? 'font-black text-orange-200' : 'font-bold text-white/85'}`}>{value}</dd>
     </div>
   );
 }

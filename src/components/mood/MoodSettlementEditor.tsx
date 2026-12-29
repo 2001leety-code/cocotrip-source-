@@ -121,19 +121,19 @@ interface Props {
 }
 
 const palette = {
-  card: 'rgba(15,18,32,0.96)',
-  input: 'rgba(124,92,252,0.06)',
-  border: '1px solid rgba(124,92,252,0.20)',
+  card: '#0C2534',
+  input: 'rgba(255,255,255,0.08)',
+  border: '1px solid rgba(255,255,255,0.20)',
   text: '#ffffff',
-  dim: 'rgba(255,255,255,0.60)',
-  accent: '#B668FC',
+  dim: 'rgba(255,255,255,0.78)',
+  accent: '#FFC915',
   danger: '#f87171',
   ok: '#6ee7b7',
-  gradient: 'linear-gradient(135deg, #7C5CFC, #EA537E)',
+  gradient: '#FFC915',
 };
 
 const inputStyle = { background: palette.input, border: palette.border, color: palette.text };
-const focusClass = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950';
+const focusClass = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950';
 const formControlClass = `min-h-[44px] ${focusClass}`;
 const touchButtonClass = `min-h-[44px] ${focusClass}`;
 
@@ -477,7 +477,7 @@ export function MoodSettlementEditor({ booking, mode, onClose, onCompleted }: Pr
           <p className="text-sm font-black" style={{ color: palette.text }}>{mode === 'correction' ? '정산 정정' : '실제 이용 입력'}</p>
           <p className="text-[10px] mt-0.5" style={{ color: palette.dim }}>입력 → 서버 미리보기 → 운영자 확인 요청 → MOOD 확인 순서입니다.</p>
         </div>
-        <button type="button" onClick={onClose} className={`rounded-lg px-2.5 text-xs ${touchButtonClass}`} style={{ color: palette.dim, border: palette.border }}>닫기</button>
+        <button type="button" onClick={onClose} className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs ${touchButtonClass}`} style={{ color: palette.dim, border: palette.border }}>닫기</button>
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
@@ -509,7 +509,7 @@ export function MoodSettlementEditor({ booking, mode, onClose, onCompleted }: Pr
               ? [['manual', '실주행 직접 입력'], ['unchanged', '현재 거리 유지']]
               : [['manual', '실주행 직접 입력'], ['route', '주소로 재측정'], ['booked', '예약 거리 유지']]
             ).map(([value, label]) => (
-              <button key={value} type="button" onClick={() => setDistanceMode(value as DistanceMode)} className={`rounded-lg px-2 text-[11px] font-semibold ${touchButtonClass}`} style={{ background: distanceMode === value ? palette.gradient : palette.card, border: palette.border, color: palette.text }}>{label}</button>
+              <button key={value} type="button" onClick={() => setDistanceMode(value as DistanceMode)} className={`rounded-lg px-2 text-[11px] font-semibold ${touchButtonClass}`} style={{ background: distanceMode === value ? palette.gradient : palette.card, border: palette.border, color: distanceMode === value ? '#17191d' : palette.text }}>{label}</button>
             ))}
           </div>
           {distanceMode === 'manual' && (
@@ -601,7 +601,7 @@ export function MoodSettlementEditor({ booking, mode, onClose, onCompleted }: Pr
         </label>
       </div>
 
-      <button type="button" onClick={() => { void handlePreview(); }} disabled={previewing || submitting} className={`mt-3 w-full rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#fff' }}>{previewing ? '서버 계산 중…' : validPreview ? '금액 다시 미리보기' : '금액 미리보기'}</button>
+      <button type="button" onClick={() => { void handlePreview(); }} disabled={previewing || submitting} className={`mt-3 w-full rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#17191d' }}>{previewing ? '서버 계산 중…' : validPreview ? '금액 다시 미리보기' : '금액 미리보기'}</button>
 
       {validPreview && (
         <div className="mt-3 rounded-xl p-3" style={{ background: 'rgba(110,231,183,0.07)', border: '1px solid rgba(110,231,183,0.22)' }}>
@@ -617,7 +617,7 @@ export function MoodSettlementEditor({ booking, mode, onClose, onCompleted }: Pr
             <div className="flex justify-between"><span>MOOD 승인 시 예상 잔액</span><span style={{ color: palette.text }}>{formatKRW(validPreview.currentBalanceKRW)} → {formatKRW(validPreview.resultingBalanceKRW)}</span></div>
           </div>
           <p className="mt-2 text-[10px]" style={{ color: '#fde68a' }}>지금은 잔액이 바뀌지 않습니다. MOOD가 같은 금액을 확인해야 반영됩니다.</p>
-          <button type="button" onClick={() => { void handleConfirm(); }} disabled={submitting} className={`mt-3 w-full rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#fff' }}>{submitting ? '확인 요청 보내는 중…' : `MOOD에 ${formatKRW(validPreview.finalAmountKRW)} 확인 요청`}</button>
+          <button type="button" onClick={() => { void handleConfirm(); }} disabled={submitting} className={`mt-3 w-full rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#17191d' }}>{submitting ? '확인 요청 보내는 중…' : `MOOD에 ${formatKRW(validPreview.finalAmountKRW)} 확인 요청`}</button>
         </div>
       )}
 
@@ -845,7 +845,7 @@ export function MoodSettlementApprovalPanel({
       {awaitingMood && isAdmin && !pendingAction && (
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button type="button" onClick={() => setPendingAction('withdraw')} disabled={submitting} className={`rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.input, border: palette.border, color: palette.dim }}>요청만 철회</button>
-          <button type="button" onClick={() => setPendingAction('replace')} disabled={submitting} className={`rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#fff' }}>철회 후 새 제안</button>
+          <button type="button" onClick={() => setPendingAction('replace')} disabled={submitting} className={`rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#17191d' }}>철회 후 새 제안</button>
         </div>
       )}
 
@@ -855,7 +855,7 @@ export function MoodSettlementApprovalPanel({
             {pendingAction === 'replace' ? '현재 요청을 철회하고 같은 예약의 새 정산 제안을 작성합니다.' : '현재 정산 확인 요청을 철회합니다. 잔액은 바뀌지 않습니다.'}
           </p>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => { void respond('withdraw', pendingAction === 'replace'); }} disabled={submitting} className={`rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#fff' }}>{submitting ? '처리 중…' : pendingAction === 'replace' ? '철회하고 새로 작성' : '철회 확인'}</button>
+            <button type="button" onClick={() => { void respond('withdraw', pendingAction === 'replace'); }} disabled={submitting} className={`rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#17191d' }}>{submitting ? '처리 중…' : pendingAction === 'replace' ? '철회하고 새로 작성' : '철회 확인'}</button>
             <button type="button" onClick={() => setPendingAction(null)} disabled={submitting} className={`rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.card, border: palette.border, color: palette.dim }}>돌아가기</button>
           </div>
         </div>
@@ -865,12 +865,12 @@ export function MoodSettlementApprovalPanel({
         <button type="button" onClick={() => { void respond('withdraw'); }} disabled={submitting} className={`mt-3 w-full rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.input, border: palette.border, color: palette.dim }}>{submitting ? '처리 중…' : '제안 거두기 (잔액 변화 없음)'}</button>
       )}
       {changesRequested && isAdmin && (
-        <button type="button" onClick={() => onEdit && onEdit(approval.mode)} className={`mt-3 w-full rounded-xl px-3 text-xs font-black ${touchButtonClass}`} style={{ background: palette.gradient, color: '#fff' }}>요청 내용 반영해 다시 편집</button>
+        <button type="button" onClick={() => onEdit && onEdit(approval.mode)} className={`mt-3 w-full rounded-xl px-3 text-xs font-black ${touchButtonClass}`} style={{ background: palette.gradient, color: '#17191d' }}>요청 내용 반영해 다시 편집</button>
       )}
 
       {awaitingMood && !isAdmin && canApproveSettlement && !pendingAction && !changeRequestOpen && (
         <div className="mt-3 flex flex-col gap-2">
-          <button type="button" onClick={() => setPendingAction('approve')} disabled={submitting || (pendingIncludedTollCount > 0 && !acknowledgePendingTolls)} className={`w-full rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#fff' }}>{formatKRW(approval.finalAmountKRW)}으로 확정</button>
+          <button type="button" onClick={() => setPendingAction('approve')} disabled={submitting || (pendingIncludedTollCount > 0 && !acknowledgePendingTolls)} className={`w-full rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#17191d' }}>{formatKRW(approval.finalAmountKRW)}으로 확정</button>
           <button type="button" onClick={() => setChangeRequestOpen(true)} disabled={submitting} className={`w-full rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.input, border: palette.border, color: palette.text }}>수정 요청</button>
         </div>
       )}
@@ -880,7 +880,7 @@ export function MoodSettlementApprovalPanel({
           <p className="text-[11px] font-bold" style={{ color: palette.text }}>{formatKRW(baselineAmountKRW)}에서 {formatKRW(approval.finalAmountKRW)}으로 바뀌며, {proposalDeltaText(approval.deltaKRW)}이 잔액에 반영됩니다.</p>
           <p className="mt-1 text-[10px]" style={{ color: palette.dim }}>확정 뒤 금액을 바꾸려면 양측이 정정 제안을 다시 확인해야 합니다.</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => { void respond('approve'); }} disabled={submitting} className={`rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#fff' }}>{submitting ? '확정 중…' : `${formatKRW(approval.finalAmountKRW)} 최종 확인`}</button>
+            <button type="button" onClick={() => { void respond('approve'); }} disabled={submitting} className={`rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#17191d' }}>{submitting ? '확정 중…' : `${formatKRW(approval.finalAmountKRW)} 최종 확인`}</button>
             <button type="button" onClick={() => setPendingAction(null)} disabled={submitting} className={`rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.card, border: palette.border, color: palette.dim }}>다시 보기</button>
           </div>
         </div>
@@ -892,7 +892,7 @@ export function MoodSettlementApprovalPanel({
             <textarea value={changeReason} onChange={(event) => setChangeReason(event.target.value)} maxLength={500} rows={3} className={`mt-2 min-h-[88px] w-full resize-y rounded-xl px-3 py-2 text-xs ${focusClass}`} style={inputStyle} placeholder="예: 픽업 전 제외 거리를 48km로 확인해 주세요." />
           </label>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => { void respond('request_changes'); }} disabled={submitting || !changeReason.trim()} className={`rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#fff' }}>{submitting ? '전달 중…' : '수정 요청 보내기'}</button>
+            <button type="button" onClick={() => { void respond('request_changes'); }} disabled={submitting || !changeReason.trim()} className={`rounded-xl px-3 text-xs font-black disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.gradient, color: '#17191d' }}>{submitting ? '전달 중…' : '수정 요청 보내기'}</button>
             <button type="button" onClick={() => { setChangeRequestOpen(false); setChangeReason(''); }} disabled={submitting} className={`rounded-xl px-3 text-xs font-bold disabled:opacity-50 ${touchButtonClass}`} style={{ background: palette.card, border: palette.border, color: palette.dim }}>취소</button>
           </div>
         </div>
