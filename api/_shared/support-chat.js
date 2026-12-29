@@ -296,7 +296,7 @@ const NEEDS_STAFF = new Set([TAX_ENTRY, 'TOUR-2', 'TOUR-3', 'SHOW-5', 'CHAR-9', 
   'TOUR-21', 'TOUR-24', 'TOUR-36', 'CHAR-10', 'CHAR-11', 'CAR-11', 'MEET-7', 'MEET-5', 'MEET-6', 'CAR-10', 'CAR-12',
   'TOUR-41', 'TOUR-42', 'TOUR-46', 'TOUR-47', 'TOUR-48', 'TOUR-49', 'CAR-14', 'CHAR-12', 'PLAN-5',
   'CAR-15', 'CAR-17', 'AIR-12', 'AIR-13', 'TOUR-50', 'INFO-26', 'INFO-28',
-  'TOUR-19', 'TOUR-54', 'CHG-4', 'HELP-12', 'TOUR-63', 'INFO-29']);
+  'CHG-4', 'HELP-12', 'TOUR-63', 'INFO-29']);
 
 const CHAT_PRICES = new Set(CHAT_PRICE_TOURS.map(key => `PRICE-${key.toUpperCase()}`));
 

@@ -14,10 +14,10 @@ const C = '{num:cutoff.concert}';
 
 export const MANUAL_SHORT = {
   'TOUR-6': t(
-    '서울 시티 종일 투어는 약 9시간 동안 경복궁, 북촌한옥마을, 인사동과 익선동, 명동, 남산서울타워, 광장시장, 반포한강공원에 갑니다. 경복궁은 화요일에 쉽니다(화요일이 공휴일이면 열고, 공휴일이 끝난 첫날에 쉽니다). 남산은 케이블카나 순환버스로 갈아타고 그 요금은 따로 내십니다. 타워 전망대는 2027년 1월부터 3월까지 공사로 쉽니다.',
-    'The Seoul City Full-Day Tour takes about 9 hours: Gyeongbokgung Palace, Bukchon Hanok Village, Insadong and Ikseondong, Myeongdong, N Seoul Tower, Gwangjang Market and Banpo Hangang Park. The palace is closed on Tuesdays (if a Tuesday is a public holiday, it closes on the first day after the holiday instead). You go up Namsan by cable car or shuttle bus, paid separately. The tower observatory is closed for renovation from January to March 2027.',
-    'ソウルシティ終日ツアーは約9時間で、景福宮、北村韓屋村、仁寺洞と益善洞、明洞、Nソウルタワー、広蔵市場、盤浦漢江公園を回ります。景福宮は火曜日が休みです（火曜日が祝日の場合は開き、祝日明けの最初の日に休みます）。南山へはケーブルカーか循環バスに乗り換え、その料金は別途です。タワーの展望台は2027年1月から3月まで工事で休みます。',
-    '首尔城市全日游约9小时，游览景福宫、北村韩屋村、仁寺洞和益善洞、明洞、N首尔塔、广藏市场和盘浦汉江公园。景福宫周二休息（周二为公众假日时开放，改在假日后的第一天休息）。上南山需换乘缆车或循环巴士，费用另付。塔上观景台因施工于2027年1月至3月关闭。'),
+    '서울 시티 종일 투어는 서울 호텔에서 오전 9시에 떠나 경복궁, 북촌한옥마을, 인사동과 익선동, 명동, 남산서울타워, 광장시장, 반포한강공원을 돌고 오후 6시쯤 돌아옵니다. 경복궁은 화요일에 쉽니다(화요일이 공휴일이면 열고, 공휴일이 끝난 첫날에 쉽니다). 남산은 케이블카나 순환버스로 갈아타고 그 요금은 따로 내십니다. 타워 전망대는 2027년 1월부터 3월까지 공사로 쉽니다.',
+    'The Seoul City Full-Day Tour leaves your Seoul hotel at 9 AM, visits Gyeongbokgung Palace, Bukchon Hanok Village, Insadong and Ikseondong, Myeongdong, N Seoul Tower, Gwangjang Market and Banpo Hangang Park, and is back at about 6 PM. The palace is closed on Tuesdays (if a Tuesday is a public holiday, it closes on the first day after the holiday instead). You go up Namsan by cable car or shuttle bus, paid separately. The tower observatory is closed for renovation from January to March 2027.',
+    'ソウルシティ終日ツアーは、ソウルのホテルを午前9時に出発し、景福宮、北村韓屋村、仁寺洞と益善洞、明洞、Nソウルタワー、広蔵市場、盤浦漢江公園を回って、午後6時ごろ戻ります。景福宮は火曜日が休みです（火曜日が祝日の場合は開き、祝日明けの最初の日に休みます）。南山へはケーブルカーか循環バスに乗り換え、その料金は別途です。タワーの展望台は2027年1月から3月まで工事で休みます。',
+    '首尔城市全日游上午9点从首尔酒店出发，游览景福宫、北村韩屋村、仁寺洞和益善洞、明洞、N首尔塔、广藏市场和盘浦汉江公园，下午6点左右返回。景福宫周二休息（周二为公众假日时开放，改在假日后的第一天休息）。上南山需换乘缆车或循环巴士，费用另付。塔上观景台因施工于2027年1月至3月关闭。'),
   'TOUR-8': t(
     'DMZ·파주 투어는 약 9시간 동안 임진각 평화공원, 평화곤돌라, 오두산 통일전망대, 점심, 파주 프리미엄 아울렛에 갑니다. 개인 차량이 못 들어가는 제3땅굴, 도라전망대, 도라산역은 가지 않습니다. 곤돌라 표와 점심은 따로 내십니다. 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일, 3·6·9·12월 월요일에는 쉽니다. 다른 월요일과, 월요일이 낀 공휴일이나 연휴의 다음 날에는 오두산이 쉬어서, 예약할 때 손님이 동의하시면 대신 마장호수로 갑니다.',
     'The DMZ & Paju Day Tour takes about 9 hours: Imjingak Peace Park, the Peace Gondola, Odusan Unification Observatory, lunch and Paju Premium Outlets. It does not visit the 3rd Tunnel, Dora Observatory or Dorasan Station, where private vehicles cannot enter. Gondola tickets and lunch are paid separately. No tour on weekday public holidays, January 1, Seollal, Chuseok, gondola inspection days, or Mondays in March, June, September and December. On other Mondays and the day after holidays that include a Monday, Odusan is closed, so we go to Majang Lake if you agree.',
@@ -28,11 +28,21 @@ export const MANUAL_SHORT = {
     'The DMZ & Paju tour does not run on weekday public holidays, January 1, over the Seollal and Chuseok holidays, on the gondola inspection days (January 18 to 20, 2027), or on Mondays in March, June, September and December. On other Mondays, and on the day after a holiday period that includes a Monday, Odusan is closed, so the booking page offers Majang Lake instead at the same price, without the view into North Korea. The gondola can also stop at short notice in strong wind.',
     'DMZ・坡州ツアーは、平日の祝日、1月1日、ソルラルと秋夕の連休、ゴンドラ点検日（2027年1月18～20日）、3・6・9・12月の月曜日は休みです。そのほかの月曜日と、月曜日を含む祝日・連休の翌日は烏頭山が休みのため、予約画面で同じ料金の馬場湖コースをご案内します。このコースでは北朝鮮の眺めはありません。強風の際はゴンドラが急に止まることもあります。',
     'DMZ坡州行程在工作日的公众假日、1月1日、春节和中秋假期、缆车检修日（2027年1月18至20日）以及3、6、9、12月的周一休息。其他周一，以及含周一的假日或连休的次日，乌头山休息，预订页面会提供同价改去马场湖的路线，该路线看不到朝鲜。风大时缆车也可能临时停运。'),
+  'TOUR-11': t(
+    '남이섬·춘천 투어는 서울 호텔에서 오전 8시에 떠나 남이섬, 쁘띠프랑스, 춘천(닭갈비)을 돌고 오후 6시쯤 돌아옵니다. 배표(왕복 1인 {krw:single_tour_prices.nami-chuncheon.onsite_ferry_per_person})는 포함되지 않아 현장에서 내십니다. 가격이 바뀌기 전에 배표 포함으로 예약하신 분은 그대로 포함입니다. 10시간이 지난 추가 시간은 차량 1대당 1시간에 {krw:single_tour_prices.nami-chuncheon.onsite_overtime_per_hour}이고 현장에서 내십니다.',
+    'The Nami Island & Chuncheon tour leaves your Seoul hotel at 8 AM, visits Nami Island, Petite France and Chuncheon for dakgalbi (spicy chicken), and is back at about 6 PM. The ferry ticket ({krw:single_tour_prices.nami-chuncheon.onsite_ferry_per_person} per person, round trip) is not included and is paid on site. If you booked before the price change, when the ferry was listed as included, it is still included in your booking. Extra time after 10 hours is {krw:single_tour_prices.nami-chuncheon.onsite_overtime_per_hour} per hour per vehicle, paid on site.',
+    '南怡島・春川ツアーは、ソウルのホテルを午前8時に出発し、南怡島、プチフランス、春川（タッカルビ）を回って、午後6時ごろ戻ります。船のチケット（往復1人{krw:single_tour_prices.nami-chuncheon.onsite_ferry_per_person}）は含まれず、現地払いです。料金変更前に「船のチケット込み」でご予約済みの方は、そのまま含まれます。10時間以降の延長は車1台につき1時間{krw:single_tour_prices.nami-chuncheon.onsite_overtime_per_hour}で、現地払いです。',
+    '南怡岛春川行程上午8点从首尔酒店出发，游览南怡岛、小法兰西和春川（辣炒鸡排），下午6点左右返回。不含船票（往返每人{krw:single_tour_prices.nami-chuncheon.onsite_ferry_per_person}），请在现场支付。如果您在价格调整前以“含船票”预订，船票仍然包含在内。10小时后的加时为每辆车每小时{krw:single_tour_prices.nami-chuncheon.onsite_overtime_per_hour}，在现场支付。'),
   'TOUR-12': t(
-    '단양 투어는 서울에서 출발해 약 11시간 동안 도담삼봉, 단양강 잔도, 만천하스카이워크, 고수동굴에 갑니다. 스카이워크는 화요일에 쉬니(공휴일은 엶) 다른 날을 골라 주세요. 스카이워크 입장료 {place:만천하스카이워크}과 동굴 입장료 {place:고수동굴}, 점심은 현장에서 따로 내십니다.',
-    'The Danyang tour from Seoul takes about 11 hours: Dodamsambong, the Danyang River cliff trail, Mancheonha Skywalk and Gosu Cave. The skywalk is closed on Tuesdays except public holidays, so please pick another day. Entry to the skywalk ({place:만천하스카이워크}) and the cave ({place:고수동굴}) and lunch are paid on site.',
-    '丹陽ツアーはソウル発、約11時間で、島潭三峰、丹陽江桟道、満天下スカイウォーク、古藪洞窟を回ります。スカイウォークは火曜日が休み（祝日は営業）なので、別の日をお選びください。スカイウォーク（{place:만천하스카이워크}）と洞窟（{place:고수동굴}）の入場料、昼食は現地払いです。',
-    '丹阳行程从首尔出发，约11小时，游览岛潭三峰、丹阳江栈道、满天下天空步道和古薮洞窟。天空步道周二休息（公众假日开放），请选择其他日期。天空步道（{place:만천하스카이워크}）和洞窟（{place:고수동굴}）门票以及午餐需现场另付。'),
+    '단양 투어는 서울 호텔에서 오전 7시에 떠나 도담삼봉, 단양강 잔도, 만천하스카이워크, 고수동굴을 돌고 오후 6시쯤 돌아옵니다. 스카이워크는 화요일에 쉬니(공휴일은 엶) 다른 날을 골라 주세요. 스카이워크 입장료 {place:만천하스카이워크}과 동굴 입장료 {place:고수동굴}, 점심은 현장에서 따로 내십니다.',
+    'The Danyang tour leaves your Seoul hotel at 7 AM, visits Dodamsambong, the Danyang River cliff trail, Mancheonha Skywalk and Gosu Cave, and is back at about 6 PM. The skywalk is closed on Tuesdays except public holidays, so please pick another day. Entry to the skywalk ({place:만천하스카이워크}) and the cave ({place:고수동굴}) and lunch are paid on site.',
+    '丹陽ツアーは、ソウルのホテルを午前7時に出発し、島潭三峰、丹陽江桟道、満天下スカイウォーク、古藪洞窟を回って、午後6時ごろ戻ります。スカイウォークは火曜日が休み（祝日は営業）なので、別の日をお選びください。スカイウォーク（{place:만천하스카이워크}）と洞窟（{place:고수동굴}）の入場料、昼食は現地払いです。',
+    '丹阳行程上午7点从首尔酒店出发，游览岛潭三峰、丹阳江栈道、满天下天空步道和古薮洞窟，下午6点左右返回。天空步道周二休息（公众假日开放），请选择其他日期。天空步道（{place:만천하스카이워크}）和洞窟（{place:고수동굴}）门票以及午餐需现场另付。'),
+  'TOUR-13': t(
+    '부산 시티 투어는 부산 안에서 하는 투어이고 서울에서 출발하지 않습니다. 부산 호텔에서 오전 9시에 떠나 감천문화마을, 자갈치시장, 용두산공원, 광안리, 해운대를 돌고 오후 7시쯤 돌아옵니다. 자갈치시장은 매월 첫째·셋째·다섯째 화요일에 쉽니다.',
+    'The Busan City Day Tour runs within Busan and does not start in Seoul. It leaves your Busan hotel at 9 AM, visits Gamcheon Culture Village, Jagalchi Market, Yongdusan Park, Gwangalli and Haeundae, and is back at about 7 PM. Jagalchi Market is closed on the first, third and fifth Tuesdays of the month.',
+    '釜山シティツアーは釜山市内を巡るツアーで、ソウル発ではありません。釜山のホテルを午前9時に出発し、甘川文化村、チャガルチ市場、龍頭山公園、広安里、海雲台を回って、午後7時ごろ戻ります。チャガルチ市場は毎月第一・第三・第五火曜日が休みです。',
+    '釜山城市行程在釜山市内进行，不从首尔出发。上午9点从釜山酒店出发，游览甘川文化村、札嘎其市场、龙头山公园、广安里和海云台，下午7点左右返回。札嘎其市场在每月第一、第三和第五个周二休息。'),
   'TOUR-14': t(
     `서울 나이트투어는 1인 US$${NIGHT}이고, 오후 6시에 명동에서 출발해 약 4.5시간 걸립니다. 반포한강공원과 잠수교를 걷고, 이태원에서 고기구이로 저녁을 드신 뒤, 언덕 위 공원에서 야경을 보고 명동에서 끝납니다. 저녁값은 각자 내십니다. 반포 무지개분수는 3월 중순부터 10월까지만 합니다.`,
     `The Seoul Night Tour is US$${NIGHT} per person. It starts in Myeongdong at 6 PM and takes about 4.5 hours: a walk at Banpo Hangang Park and Jamsu Bridge, a Korean BBQ dinner in Itaewon, and city lights from a hilltop park, ending in Myeongdong. You pay for your own dinner. The Banpo Rainbow Fountain runs only from mid-March to October.`,
@@ -43,11 +53,12 @@ export const MANUAL_SHORT = {
     'The Seoraksan & Sokcho tour leaves your Seoul hotel at 7:30 AM, visits Seoraksan National Park, Sokcho Tourist & Fishery Market and Naksansa Temple, and is back at about 7 PM. The park is free. The cable car and meals are paid on site.',
     '雪岳山・束草ツアーは、ソウルのホテルを午前7:30に出発し、雪岳山国立公園、束草観光水産市場、洛山寺を回って、午後7時ごろ戻ります。公園の入場は無料で、ケーブルカーとお食事は現地払いです。',
     '雪岳山束草行程上午7:30从首尔酒店出发，游览雪岳山国立公园、束草观光水产市场和洛山寺，下午7点左右返回。公园免费入场，缆车和餐食需现场另付。'),
+  // 떠나는 시각: 서울 시티, 강화, 부산 시티 9시, 남이섬 8시, 단양 7시, 서울 출발 경주 6시는 운영자 결정 2026-12-29. 끝나는 때는 투어 화면의 걸리는 시간을 더한 값(서울 출발 경주는 편도 4시간으로 센 값).
   'TOUR-19': t(
-    '투어마다 떠나는 시각이 다릅니다. 설악산·속초는 오전 7:30, DMZ·파주는 오전 9시쯤, 수원화성·한국민속촌과 부산 출발 경주는 오전 9시에 떠납니다. 그 밖의 투어는 투어 이름을 알려 주시면 담당자가 시각을 확인해 드리겠습니다.',
-    'Each tour leaves at its own time: Seoraksan & Sokcho at 7:30 AM, DMZ & Paju at about 9 AM, Suwon Hwaseong & Korean Folk Village and Gyeongju from Busan at 9 AM. For any other tour, tell us its name and our team will check the time.',
-    '出発時刻はツアーごとに異なります。雪岳山・束草は午前7:30、DMZ・坡州は午前9時ごろ、水原華城・韓国民俗村と釜山発の慶州は午前9時の出発です。そのほかのツアーは、ツアー名をお知らせいただければ担当者が時刻を確認します。',
-    '每个行程的出发时间不同：雪岳山束草为上午7:30，DMZ坡州为上午9点左右，水原华城韩国民俗村和釜山出发的庆州为上午9点。其他行程请告诉我们行程名称，由工作人员为您确认时间。'),
+    '서울 호텔에서 떠나는 시각과 돌아오는 시각입니다. 경주 오전 6시~밤 10시쯤, 단양 7시~오후 6시쯤, 설악산·속초 7시 30분~오후 7시쯤, 남이섬·춘천 8시~오후 6시쯤, 서울 시티, DMZ·파주, 수원화성·한국민속촌, 강화 9시~오후 6시쯤, 마장호수 9시~오후 5시쯤입니다. 부산 시티와 부산 출발 경주는 부산 호텔에서 오전 9시에 떠나 오후 7시쯤 돌아옵니다. 교통에 따라 조금 달라집니다.',
+    'From your Seoul hotel: Gyeongju 6 AM to about 10 PM, Danyang 7 AM to about 6 PM, Seoraksan & Sokcho 7:30 AM to about 7 PM, Nami Island & Chuncheon 8 AM to about 6 PM, Seoul City, DMZ & Paju, Suwon Hwaseong & Korean Folk Village and Ganghwa 9 AM to about 6 PM, Majang Lake 9 AM to about 5 PM. From your Busan hotel: Busan City and Gyeongju 9 AM to about 7 PM. Return times shift a little with traffic.',
+    'ソウルのホテル出発：慶州は午前6時から午後10時ごろ、丹陽は午前7時から午後6時ごろ、雪岳山・束草は午前7:30から午後7時ごろ、南怡島・春川は午前8時から午後6時ごろ、ソウルシティ、DMZ・坡州、水原華城・韓国民俗村、江華は午前9時から午後6時ごろ、馬場湖は午前9時から午後5時ごろまで。釜山のホテル出発：釜山シティと慶州は午前9時から午後7時ごろまでです。戻りの時刻は交通状況により多少前後します。',
+    '从首尔酒店出发：庆州上午6点至晚上10点左右，丹阳上午7点至下午6点左右，雪岳山束草上午7:30至下午7点左右，南怡岛春川上午8点至下午6点左右，首尔城市、DMZ坡州、水原华城韩国民俗村和江华上午9点至下午6点左右，马场湖上午9点至下午5点左右。从釜山酒店出发：釜山城市和庆州上午9点至下午7点左右。返回时间会因交通略有变化。'),
   'TOUR-47': t(
     '비, 추위, 더위만으로 투어를 취소하지는 않습니다. 날씨 때문에 닫힌 곳은 다른 곳으로 바뀔 수 있습니다. 폭우, 폭설, 태풍처럼 다니기에 위험하면 담당자가 연락드려 함께 정합니다. 날씨 때문에 바꾸거나 취소하고 싶으시면 투어 이름과 날짜를 적어 주세요. 담당자가 확인하겠습니다.',
     'Rain, cold or heat alone does not cancel a tour. A stop that is closed because of the weather can be replaced with another one. If it is dangerous to travel, such as in a typhoon or very heavy rain or snow, our team contacts you and we decide together. To change or cancel because of the weather, tell us your tour and its date, and our team will check.',
@@ -147,15 +158,15 @@ const TOURS = ['src/data/tours.ts', 'api/_shared/place-facts.js'];
 /** 새 번호 (2026-12-29): 한 답에 묶여 있던 투어를 나눈 것과, 손님이 자주 묻는데 답이 없던 것. */
 export const MANUAL_NEW = [
   add('TOUR-53', 'tour', '강화 투어는 어디를 가나요?', t(
-    '강화 투어는 서울에서 출발해 약 9시간 동안 전등사, 광성보, 동막해변에 갑니다. 광성보 입장료 {place:광성보}과 점심은 현장에서 따로 내십니다.',
-    'The Ganghwa tour from Seoul takes about 9 hours: Jeondeungsa Temple, Gwangseongbo Fortress and Dongmak Beach. Entry to the fortress ({place:광성보}) and lunch are paid on site.',
-    '江華ツアーはソウル発、約9時間で、伝灯寺、広城堡、東幕海辺を回ります。広城堡の入場料（{place:광성보}）と昼食は現地払いです。',
-    '江华行程从首尔出发，约9小时，游览传灯寺、广城堡和东幕海边。广城堡门票（{place:광성보}）和午餐需现场另付。'), TOURS),
+    '강화 투어는 서울 호텔에서 오전 9시에 떠나 전등사, 광성보, 동막해변을 돌고 오후 6시쯤 돌아옵니다. 광성보 입장료 {place:광성보}과 점심은 현장에서 따로 내십니다.',
+    'The Ganghwa tour leaves your Seoul hotel at 9 AM, visits Jeondeungsa Temple, Gwangseongbo Fortress and Dongmak Beach, and is back at about 6 PM. Entry to the fortress ({place:광성보}) and lunch are paid on site.',
+    '江華ツアーは、ソウルのホテルを午前9時に出発し、伝灯寺、広城堡、東幕海辺を回って、午後6時ごろ戻ります。広城堡の入場料（{place:광성보}）と昼食は現地払いです。',
+    '江华行程上午9点从首尔酒店出发，游览传灯寺、广城堡和东幕海边，下午6点左右返回。广城堡门票（{place:광성보}）和午餐需现场另付。'), TOURS),
   add('TOUR-54', 'tour', '서울에서 출발하는 경주 투어는 어디를 가나요?', t(
-    '서울 출발 경주 투어는 불국사, 석굴암, 대릉원, 동궁과 월지에 갑니다. 편도 약 4시간을 차로 가는 아주 긴 하루이고, 시각은 담당자가 확인해 드립니다. 천마총 {place:대릉원·천마총}, 동궁과 월지 {place:동궁과 월지 (안압지)}과 점심은 현장에서 따로 내십니다. 부산에서 출발하는 경주 투어는 값과 들르는 곳이 다릅니다.',
-    'The Gyeongju tour from Seoul visits Bulguksa, Seokguram, Daereungwon and Donggung Palace and Wolji Pond. It is a very long day, about 4 hours by car each way, and our team will confirm the times. Cheonmachong Tomb ({place:대릉원·천마총}), Donggung and Wolji ({place:동궁과 월지 (안압지)}) and lunch are paid on site. The Gyeongju tour from Busan has a different price and different stops.',
-    'ソウル発の慶州ツアーは、仏国寺、石窟庵、大陵苑、東宮と月池を回ります。片道約4時間を車で移動するとても長い1日で、時刻は担当者が確認します。天馬塚（{place:대릉원·천마총}）、東宮と月池（{place:동궁과 월지 (안압지)}）、昼食は現地払いです。釜山発の慶州ツアーは料金と立ち寄り先が異なります。',
-    '首尔出发的庆州行程游览佛国寺、石窟庵、大陵苑、东宫与月池。单程开车约4小时，是非常长的一天，具体时间由工作人员确认。天马冢（{place:대릉원·천마총}）、东宫与月池（{place:동궁과 월지 (안압지)}）门票和午餐需现场另付。釜山出发的庆州行程价格和景点不同。'), TOURS),
+    '서울 출발 경주 투어는 서울 호텔에서 오전 6시에 떠나 불국사, 석굴암, 대릉원, 동궁과 월지를 돌고 밤 10시쯤 돌아옵니다. 편도 약 4시간을 차로 가는 아주 긴 하루입니다. 천마총 {place:대릉원·천마총}, 동궁과 월지 {place:동궁과 월지 (안압지)}과 점심은 현장에서 따로 내십니다. 부산에서 출발하는 경주 투어는 값과 들르는 곳이 다릅니다.',
+    'The Gyeongju tour from Seoul leaves your Seoul hotel at 6 AM, visits Bulguksa, Seokguram, Daereungwon and Donggung Palace and Wolji Pond, and is back at about 10 PM. It is a very long day, about 4 hours by car each way. Cheonmachong Tomb ({place:대릉원·천마총}), Donggung and Wolji ({place:동궁과 월지 (안압지)}) and lunch are paid on site. The Gyeongju tour from Busan has a different price and different stops.',
+    'ソウル発の慶州ツアーは、ソウルのホテルを午前6時に出発し、仏国寺、石窟庵、大陵苑、東宮と月池を回って、午後10時ごろ戻ります。片道約4時間を車で移動するとても長い1日です。天馬塚（{place:대릉원·천마총}）、東宮と月池（{place:동궁과 월지 (안압지)}）、昼食は現地払いです。釜山発の慶州ツアーは料金と立ち寄り先が異なります。',
+    '首尔出发的庆州行程上午6点从首尔酒店出发，游览佛国寺、石窟庵、大陵苑、东宫与月池，晚上10点左右返回。单程开车约4小时，是非常长的一天。天马冢（{place:대릉원·천마총}）、东宫与月池（{place:동궁과 월지 (안압지)}）门票和午餐需现场另付。釜山出发的庆州行程价格和景点不同。'), TOURS),
   add('TOUR-55', 'tour', '부산에서 출발하는 경주 투어는 어디를 가나요?', t(
     '부산 출발 경주 투어는 부산 호텔에서 오전 9시에 떠나 불국사, 황리단길, 대릉원과 첨성대, 월정교, 동궁과 월지를 돌고 오후 7시쯤 부산으로 돌아옵니다. 석굴암은 일정에 없습니다. 동궁과 월지 {place:동궁과 월지 (안압지)}, 천마총 안에 들어가시면 {place:대릉원·천마총}, 점심은 현장에서 따로 내십니다.',
     'The Gyeongju tour from Busan leaves your Busan hotel at 9 AM, visits Bulguksa, Hwangridan-gil, Daereungwon and Cheomseongdae, Woljeonggyo Bridge and Donggung Palace and Wolji Pond, and is back in Busan at about 7 PM. Seokguram is not on the route. Donggung and Wolji ({place:동궁과 월지 (안압지)}), Cheonmachong Tomb if you go inside ({place:대릉원·천마총}) and lunch are paid on site.',
