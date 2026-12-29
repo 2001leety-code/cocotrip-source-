@@ -39,7 +39,7 @@ const TYPED: Record<string, string[]> = {
   tip: ['팁은 꼭 줘야 해요?', '기사님께 팁 드려야 하나요?', 'Is tipping expected in Korea?', 'Do we have to tip the driver?', 'チップはいりますか', '需要给司机小费吗'],
   visa: ['비자 필요해요?', 'Do we need a K-ETA for Korea?', 'Is a visa required to enter Korea?', 'ビザは必要ですか', '去韩国需要签证吗'],
   esim: ['이심 추천해 주실 수 있나요?', 'Which eSIM should I buy?', 'eSIMのおすすめはありますか', '有eSIM吗'],
-  group: ['단체 견적 받고 싶어요', '15명 단체 투어 견적 부탁드립니다', 'Can I get a quote for a group of 20 people?', '20名の団体見積もりをお願いします', '20人团体报价'],
+  group: ['단체 견적 받고 싶어요', '15명 단체 투어 견적 부탁드립니다', 'Can I get a quote for a group of 20 people?', '20名の団体見積もりをお願いします', '请给20人团体报价'],
   book: ['예약은 어떻게 하나요?', '투어 예약 방법 알려주세요', 'How can we book?', 'Where do I book a tour?', '予約方法を教えてください', '怎么预订'],
   safe: ['여행자 보험과 안전 알려주세요', 'Can you tell me about travel insurance and safety?', '保険と安全について教えてください', '想了解保险和安全'],
   meet: ['기사님 어디서 만나요', 'Where will our driver meet us?', '運転手さんとはどこで会えますか', '司机在哪里见面'],
@@ -71,7 +71,13 @@ describe('a plain question is answered without the AI', () => {
     expect(faqQuestion(q)).toMatchObject({ language: lang, faq: { id } });
     const { reply } = await turn(q);
     expect(reply.length).toBeGreaterThan(10);
-    expect([s.generate, s.translate].map((mock) => mock.mock.calls.length)).toEqual([0, 0]);
+    expect(s.generate).not.toHaveBeenCalled();
+    // 담당자가 볼 문의만 손님 글을 번역한다.
+    const forStaff = faqAnswer({ text: q, beforeTrip: true })!.escalate && lang !== 'ko';
+    expect(s.translate).toHaveBeenCalledTimes(forStaff ? 1 : 0);
+    const alert = s.notify.mock.lastCall![1];
+    expect(alert.includes('🇰🇷 번역:</b> 번역')).toBe(forStaff);
+    expect(alert.includes('<b>문의 종류:</b>')).toBe(lang !== 'ko');
   });
   it.each(Object.entries(TYPED).flatMap(([id, list]) => list.map((q) => [id, q])))('typed, %s: %s', (id, q) => {
     expect(faqQuestion(q)?.faq.id).toBe(id);
@@ -95,6 +101,17 @@ describe('a plain question is answered without the AI', () => {
     expect(s.notify.mock.lastCall![1]).toContain('담당자가 볼 문의');
     expect(s.notify.mock.lastCall![1]).toContain('10명 단체 견적');
   });
+  it('what staff reads is what the guest wrote, not the usual question', async () => {
+    s.translate.mockResolvedValue({ sourceLang: 'zh', isOriginal: false, translation: '20명 단체 견적 부탁드립니다' });
+    await turn('20名の団体見積もりをお願いします', { language: 'ja' });
+    const alert = s.notify.mock.lastCall![1];
+    expect(alert).toContain('<b>🇰🇷 번역:</b> 20명 단체 견적 부탁드립니다');
+    expect(alert).toContain('<b>문의 종류:</b> 단체 견적 부탁드려요');
+    expect(alert).toContain('🌐 언어: ja');
+    await turn('可以送机吗？', { language: 'zh' });
+    expect(s.notify.mock.lastCall![1]).toContain('<b>문의 종류:</b> 공항 픽업 가능한가요?');
+    expect(s.notify.mock.lastCall![1]).not.toMatch(/번역:<\/b> 공항 픽업/);
+  });
   it('when the hand-over did not arrive, nothing is promised', async () => {
     s.notify.mockResolvedValue({ ok: false });
     const { reply, escalated } = await turn('Quote for a group of 10 please');
@@ -111,7 +128,7 @@ describe('one word more and the AI looks at it', () => {
     expect(MORE[lang].filter((text) => faqQuestion(text))).toEqual([]);
   });
   it.each(['How much is the DMZ tour?', 'How much are your tours for 10 people?', 'Can I cancel my tour?', 'What is your cancellation policy?', 'refund', 'refund policy', 'airport transfer', 'tour prices', 'Is the van insured?', 'Where is my driver?', 'DMZ 투어 가격 알려주세요',
-    '공항 픽업 해주세요', '투어 취소 어떻게 하나요?', '환불', '공항 픽업', '투어 가격', '空港送迎', '机场接送', '退款政策', '보험 되나요?', '기사님 어디 계세요?', 'ツアーをキャンセルしたいです', '司机在哪里？', '取消政策是什么？', '', '? ? ?', 'x'.repeat(5000)])('left to the AI: %s', (text) => {
+    '공항 픽업 해주세요', '투어 취소 어떻게 하나요?', '환불', '공항 픽업', '투어 가격', '空港送迎', '机场接送', '退款政策', 'AIプランナー', 'AI规划师', 'AI 플래너', 'AI planner', '团体报价', '20人团体报价', 'グループ見積り', '단체 견적', 'group quote', 'a quote for a group of 10', '有素食', '支持清真餐厅', 'ビーガン', 'eSIM', 'ツアー料金', '보험 되나요?', '기사님 어디 계세요?', 'ツアーをキャンセルしたいです', '司机在哪里？', '取消政策是什么？', '', '? ? ?', 'x'.repeat(5000)])('left to the AI: %s', (text) => {
     expect(faqQuestion(text)).toBeNull();
   });
   it('the AI is asked as before', async () => {

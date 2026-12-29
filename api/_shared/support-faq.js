@@ -8,6 +8,7 @@
  * 지키는 것
  *   - 글의 처음부터 끝까지가 그 질문 하나일 때만 맞는다. 인사말, 물음표, 띄어쓰기, 높임말만 다르게 본다.
  *     "공항 픽업"처럼 이름만 쓴 글은 앞의 물음에 대한 대답일 수 있어 맞지 않는다: 묻거나 부탁하는 말이 있어야 한다.
+ *     words 에 말투를 더할 때도 그 말이 빠지면 맞지 않게 적는다.
  *     날짜, 이름, 사람, 다른 물음이 한마디라도 더 있으면 null = 전처럼 AI 가 본다. 낱말이 들어 있는지로 정하지 않는다.
  *   - 앞에서 급한 일이나 기사님을 기다리는 말이 나온 대화는 여기서 답하지 않는다(faqAnswer 의 earlier, signs).
  *   - 답 글은 여기에 적지 않는다. ids 의 매뉴얼 문장을 그대로 읽으므로 매뉴얼을 고치면 여기도 바뀐다.
@@ -43,7 +44,7 @@ export const FAQ = [
     ko: [`공항(?:픽업|이동|송영)(?:서비스)?(?:도|이|은)?(?:${KO_CAN}|하나요|해주나요|해주시나요)`],
     en: ['(?:do|can|could) you (?:offer|provide|do|have|arrange) (?:an? )?airport (?:pick ?-?ups?|transfers?)(?: services?)?', 'is (?:an )?airport (?:pick ?-?up|transfer) (?:available|possible)'],
     ja: ['空港(?:送迎|ピックアップ|お迎え)(?:サービス)?(?:は|も)?(?:可能ですか|できますか|ありますか|お願いできますか)'],
-    zh: [`${ZH_YOU}(?:可以|能|能否|是否)?(?:提供|有|安排)?机场(?:接送|接机|送机)(?:服务)?吗`] } },
+    zh: [`${ZH_YOU}(?:可以|能|能否|是否)?(?:提供|有|安排)?(?:机场(?:接送|接机|送机)|接机|送机|接送机)(?:服务)?吗`] } },
   { id: 'kpop', ids: ['SHOW-1'], onlyText: true, asks: '공연 전용 밴은 얼마이고 어떻게 예약하나요?', words: {
     ko: [`(?:공연|콘서트)(?:전용)?밴(?:은|이)?(?:얼마(?:${KO_IS}|이고어떻게예약${KO_DO})|어떻게예약${KO_DO})`, `(?:공연|콘서트)(?:전용)?밴(?:가격|요금)(?:은|이|을)?(?:${KO_TELL}|얼마${KO_IS}|${KO_HOW})`],
     en: ['how much is (?:the |a |your )?concert (?:private )?van(?:,? and how (?:do|can) (?:i|we) book(?: it)?)?', 'how (?:do|can) (?:i|we) book (?:the |a |your )?concert (?:private )?van'],
@@ -57,13 +58,13 @@ export const FAQ = [
   { id: 'planner', ids: ['PLAN-1'], asks: 'AI 플래너 무엇이고 가격이 얼마인가요?', words: {
     ko: [`ai플래너(?:가|는|란|이)?(?:무엇|뭐|뭔)(?:${KO_IS}|가요|이고가격이얼마${KO_IS}|이고얼마${KO_IS})`, `ai플래너(?:는|가격은|가격이|요금은)?얼마${KO_IS}`],
     en: ["what(?:'s| is) (?:the |your )?ai (?:trip |travel )?planner(?:,? and how much(?: is it| does it cost)?)?", 'how much (?:is|does) (?:the |your )?ai (?:trip |travel )?planner(?: cost)?'],
-    ja: ['aiプランナー(?:とは|って)?(?:何ですか|なんですか)?[?、。]?(?:料金は(?:いくらですか)?)?', `aiプランナー(?:の)?料金(?:は|を)?(?:${JA_TELL}|${JA_IS})`],
+    ja: ['aiプランナー(?:とは|って)(?:何ですか|なんですか)?[?、。]?(?:料金は(?:いくらですか)?)?', 'aiプランナーは(?:何ですか|なんですか)', `aiプランナー(?:の)?料金(?:は|を)?(?:${JA_TELL}|${JA_IS})`],
     zh: ['ai(?:规划师|行程规划)是什么(?:[?,，]?(?:价格)?(?:多少|多少钱|是多少))?', 'ai(?:规划师|行程规划)(?:价格)?多少钱'] } },
   { id: 'food', ids: ['FOOD-2'], asks: '할랄/비건 식당 안내해 주시나요?', words: {
     ko: [`(?:할랄|비건|채식)(?:(?:/|,|이나|나|또는|과|하고|이랑)(?:할랄|비건|채식))?(?:식당|음식|식사|메뉴)?(?:도|을|를|이|은)?(?:${KO_CAN}|${KO_TELL}|추천해주세요|추천해주시나요)`],
     en: ['(?:do|can) you (?:support|offer|have|provide|recommend) (?:halal|vegan|vegetarian)(?: ?(?:or|and|/) ?(?:halal|vegan|vegetarian))?(?: (?:options?|food|meals?|restaurants?))?'],
     ja: ['(?:ハラール|ハラル|ビーガン|ベジタリアン)(?:(?:や|と|・|/)(?:ハラール|ハラル|ビーガン|ベジタリアン))?(?:の(?:食事|レストラン|お店))?(?:に対応していますか|は対応していますか|はありますか|は可能ですか)'],
-    zh: [`${ZH_YOU}(?:是否)?(?:支持|提供|有)(?:清真|素食)(?:(?:或|和|/|、)(?:清真|素食))?(?:餐厅|餐|选项)?(?:吗)?`] } },
+    zh: ['(?:清真|素食)(?:(?:或|和|/|、)(?:清真|素食))?(?:餐厅|餐|选项)?'].flatMap(food => [`${ZH_YOU}是否(?:支持|提供|有)${food}(?:吗)?`, `${ZH_YOU}(?:支持|提供|有)${food}吗`]) } },
   { id: 'tip', ids: ['PAY-3'], asks: '한국에서 팁 줘야 하나요?', words: {
     ko: ['(?:한국에서(?:는|도)?|한국은|기사님께|기사님한테|기사님에게)?팁(?:을|은|도)?(?:(?:꼭)?(?:줘야|드려야|내야|주어야)(?:하나요|해요|되나요|돼요|합니까|할까요)|필요한가요|있나요)'],
     en: [`(?:should|must) (?:i|we) tip(?: (?:the|my|our|your) driver| drivers)?${KOREA}`, `do (?:i|we) (?:need to|have to) tip(?: (?:the|my|our|your) driver| drivers)?${KOREA}`, `is tipping (?:expected|customary|required|necessary)${KOREA}`, `do people tip${KOREA}`],
@@ -81,9 +82,9 @@ export const FAQ = [
     zh: [`(?:请|能|可以)?推荐(?:一下|一个|一款)?e-?sim(?:卡)?(?:吗)?`, `${ZH_YOU}(?:有|卖|出售)e-?sim(?:卡)?吗`] } },
   { id: 'group', ids: ['INFO-2'], asks: '단체 견적 부탁드려요', words: {
     ko: ['(?:\\d{1,3}(?:명|인))?단체(?:여행|투어)?견적(?:을|좀)?(?:부탁드려요|부탁드립니다|부탁해요|부탁합니다|받고싶어요|받고싶습니다|받을수있나요|주세요|내주세요)'],
-    en: ['(?:(?:can|could|may) (?:i|we) (?:get|have) )?(?:a )?quote for (?:a |our )?group(?: of \\d{1,3}(?: people| persons| guests| pax)?)?'],
+    en: ['(?:can|could|may) (?:i|we) (?:get|have) (?:a )?quote for (?:a |our )?group(?: of \\d{1,3}(?: people| persons| guests| pax)?)?', '(?:a )?quote for (?:a |our )?group(?: of \\d{1,3}(?: people| persons| guests| pax)?)?,? please'],
     ja: ['(?:\\d{1,3}(?:名|人)の?)?(?:グループ|団体)(?:旅行|ツアー)?(?:の)?(?:お)?見積(?:も)?り?(?:を)?(?:お願いします|お願いできますか|いただけますか)'],
-    zh: ['(?:请(?:给)?)?(?:\\d{1,3}(?:人|位)(?:的)?)?团体报价(?:请|吗)?', '(?:可以|能)?(?:给|提供)?(?:\\d{1,3}(?:人|位)(?:的)?)团体报价吗'] } },
+    zh: ['请(?:给(?:我|我们)?)?(?:\\d{1,3}(?:人|位)(?:的)?)?团体报价', '(?:\\d{1,3}(?:人|位)(?:的)?)?团体报价请', '(?:可以|能)(?:给|提供)?(?:\\d{1,3}(?:人|位)(?:的)?)?团体报价吗'] } },
   { id: 'book', ids: ['QUOTE-1', 'PAY-1'], onlyText: true, asks: '어디서 예약하나요?', words: {
     ko: [`(?:투어)?예약(?:은|을)?(?:어디서|어디에서|어떻게)${KO_DO}`, `(?:투어(?:는|를|을)?)?(?:어디서|어디에서|어떻게)예약${KO_DO}`, `(?:투어)?예약(?:하는)?방법(?:은|을|이|좀)?(?:${KO_TELL}|${KO_HOW})`],
     en: [`(?:how|where) (?:do|can|should) (?:i|we) (?:book|reserve)(?: ${TOUR})?`, `how to book(?: ${TOUR})?`],
@@ -125,7 +126,7 @@ export function faqQuestion(text) {
   if (!own || own.length > 90) return null;
   const spoken = own.replace(POLITE_EN, '').replace(END, '');
   const joined = own.replace(SPACELESS, '');
-  const hit = COMPILED.find(({ language, words }) => words.test(language === 'en' ? spoken : joined));
+  const hit = COMPILED.find(({ language, words }) => (language === 'en' ? [spoken, own] : [joined]).some(one => words.test(one)));
   return hit ? { faq: hit.faq, language: hit.language } : null;
 }
 

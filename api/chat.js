@@ -215,12 +215,12 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
     // 고객 메시지 번역 (Korean target).
     let detectedLang = language;
     let customerTranslationFailed = false;
-    if (isFixed) { // 무슨 질문인지 이미 안다: 번역도 부르지 않는다
-      detectedLang = answer.language;
-      if (detectedLang !== 'ko') customerKo = answer.asks;
-    } else try {
+    // 정해 둔 답이고 담당자가 볼 일이 없으면 번역도 부르지 않는다: 알림에는 번역 대신 "문의 종류"를 적는다.
+    // 담당자가 볼 문의(단체 견적, 음식, 환불, 픽업 장소, 보험)는 인원 같은 말이 빠지지 않게 손님 글을 그대로 번역한다.
+    if (isFixed && (!escalate || answer.language === 'ko')) detectedLang = answer.language;
+    else try {
       const det = await detectAndTranslate(message, 'ko');
-      detectedLang = det.sourceLang || language;
+      detectedLang = isFixed ? answer.language : det.sourceLang || language;
       if (!det.isOriginal) {
         customerKo = det.translation;
         if (customerKo === null) customerTranslationFailed = true;
@@ -237,6 +237,7 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
       escalate: escalate && !silent,
       staffAnswering: silent,
       fixed: isFixed,
+      kind: isFixed && answer.language !== 'ko' ? answer.asks : '',
       sessionId,
       detectedLang,
       customerMessage: message,
