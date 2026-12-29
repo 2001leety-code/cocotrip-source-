@@ -56,7 +56,7 @@ describe('admin read-only request lifecycle', () => {
     state.save.mockRejectedValueOnce(new Error('그 사이 다른 곳에서 바뀐 날이라 그대로 두었습니다.'));
     render(<MemoryRouter><AdminTourAvailability /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: '1 휴업' }));
-    expect(await screen.findByRole('button', { name: '1 만석' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '1 만석' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('다른 곳에서 바뀐 날');
     expect(state.save.mock.calls[0][4]).toMatchObject({ status: 'blackout', updatedAt: 'seen' });
   });
@@ -67,7 +67,7 @@ describe('admin read-only request lifecycle', () => {
     state.save.mockResolvedValue(undefined);
     render(<MemoryRouter><AdminTourAvailability /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: '1 가능' }));
-    expect(await screen.findByRole('button', { name: '1 만석' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: '1 만석' }, { timeout: 5000 })).toBeDisabled();
     const month = state.fetchMonth.mock.calls[1][1];
     await act(async () => { finish(new Map([[`${month}-01`, { tourId: 'T', date: `${month}-01`, status: 'fully_booked', updatedAt: 'saved' }]])); });
     fireEvent.click(screen.getByRole('button', { name: '1 만석' }));

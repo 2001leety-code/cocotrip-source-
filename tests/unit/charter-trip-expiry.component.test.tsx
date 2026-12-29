@@ -12,7 +12,8 @@ import type { WizardState } from '../../src/components/charter/types';
 type Returning = { values: { state: WizardState }; step: number; ts: number } | null;
 type WizardProps = { returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, at: number) => void };
 const wizard = vi.hoisted(() => ({ props: null as unknown }));
-const account = vi.hoisted(() => ({ user: null as { email: string } | null, signOutUser: vi.fn() }));
+const account = vi.hoisted(() => ({ user: null as { email: string; uid?: string } | null, signOutUser: vi.fn() }));
+const pay = vi.hoisted(() => ({ tell: null as null | ((w: unknown) => void) }));
 const empty = vi.hoisted(() => () => null);
 
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en, changeLanguage: () => {} }) }));
@@ -33,7 +34,7 @@ vi.mock('@/components/charter/CharterWizard', () => ({
   CharterWizard: (props: WizardProps) => { wizard.props = props; return <p>wizard for {props.returning ? props.returning.values.state.origin : 'a new guest'}</p>; },
 }));
 vi.mock('@/components/PayPalBookingButton', () => ({
-  PayPalBookingButton: () => <div><button type="button">Pay</button><iframe title="PayPal" tabIndex={0} /></div>,
+  PayPalBookingButton: ({ onWindowChange }: { onWindowChange?: (w: unknown) => void }) => { pay.tell = onWindowChange || null; return <div><button type="button">Pay</button><iframe title="PayPal" tabIndex={0} /></div>; },
 }));
 vi.mock('@/components/tours/RefundPolicyModal', () => ({ RefundPolicyModal: ({ trigger }: { trigger: React.ReactNode }) => <>{trigger}</> }));
 
@@ -192,5 +193,48 @@ describe('결제 화면을 30분 넘게 비우면 덮는다', () => {
     pass(24 * 60 + 1);
     expect(paying()).toBe(false);
     expect(cover()).toBeNull();
+  });
+});
+
+// 2026-12-29: 결제 화면을 연 채 계정이 바뀌면 앞사람의 이름·전화가 그대로 보이고 그 이름으로 결제됐다.
+describe('결제 화면에서 계정이 바뀌면', () => {
+  afterEach(() => { account.user = null; });
+  const open = async (user: typeof account.user) => {
+    account.user = user;
+    const tree = () => <MemoryRouter initialEntries={['/charter']}><CharterNewPage /></MemoryRouter>;
+    const view = render(tree());
+    act(() => props().onComplete(TRIP, undefined, Date.now()));
+    await screen.findByRole('button', { name: 'Pay' });
+    return (next: typeof account.user) => { account.user = next; view.rerender(tree()); };
+  };
+  const A = { uid: 'a', email: 'a@example.test' };
+  const B = { uid: 'b', email: 'b@example.test' };
+
+  it.each([['다른 계정', B], ['로그아웃', null]])('%s: 연락처 없이 고른 여정만 들고 5단계로 돌아간다', async (_n, next) => {
+    const become = await open(A);
+    become(next);
+    expect(paying()).toBe(false);
+    expect(props().returning).toMatchObject({ values: { state: { origin: 'ICN', destinationKey: 'seoul-central' } }, step: 5 });
+    expect(JSON.stringify(props().returning)).not.toMatch(/FIXTURE GUEST|821000000000/);
+  });
+
+  it('로그인하지 않은 손님이 여기서 로그인하면 그대로 이어 간다', async () => {
+    const become = await open(null);
+    become(B);
+    expect(paying()).toBe(true);
+    expect(props().returning).toBeNull();
+  });
+
+  it('돈을 처리하거나 결과 창이 떠 있는 동안에는 치우지 않는다', async () => {
+    const become = await open(A);
+    act(() => pay.tell!('busy'));
+    become(B);
+    expect(paying()).toBe(true);
+    const close = vi.fn();
+    act(() => pay.tell!(close));
+    expect(paying()).toBe(true);
+    expect(close).not.toHaveBeenCalled(); // 결과 창을 저절로 닫지 않는다
+    act(() => pay.tell!(null));
+    expect(paying()).toBe(false);
   });
 });
