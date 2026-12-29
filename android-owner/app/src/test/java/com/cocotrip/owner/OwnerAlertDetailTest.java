@@ -11,7 +11,10 @@ import android.app.Application;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.RemoteInput;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
 import android.text.Spanned;
@@ -37,6 +40,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
 /** Who wrote and what, and the buttons under an alert. The look and the phone lock are checked on a virtual phone. */
 @RunWith(RobolectricTestRunner.class)
@@ -278,6 +282,52 @@ public final class OwnerAlertDetailTest {
     assertEquals("https://cocotripkr.com" + READY, shadowOf(activity).getNextStartedActivity().getDataString());
     assertTrue(activity.isFinishing());
     assertEquals(0, shadowOf(manager).size());
+  }
+
+  @Test
+  public void aSecondReplyTypedBeforeTheFirstIsCheckedKeepsBoth() throws Exception {
+    answers("200 OK", "{\"ok\":true,\"open\":\"" + READY + "\"}", 0);
+    OwnerReplyActivity first = type(TYPED).start().resume().get();
+    until(() -> { settle(); return words() != null && app.getString(R.string.owner_typed_unsent).equals(title(words())); });
+    String other = "owner-" + "d".repeat(64);
+    Intent second = OwnerReplyActivity.intent(app, "Mina 님", "내일 가요.", other, SEND, "https://cocotripkr.com" + INBOX);
+    assertTrue((second.getFlags() & Intent.FLAG_ACTIVITY_MULTIPLE_TASK) != 0);
+    assertEquals(ActivityInfo.LAUNCH_MULTIPLE, app.getPackageManager().getActivityInfo(new ComponentName(app, OwnerReplyActivity.class), 0).launchMode);
+    Bundle results = new Bundle();
+    results.putCharSequence(OwnerReplyActivity.TYPED, "일곱 시에 만나요.");
+    RemoteInput.addResultsToIntent(new RemoteInput[] {new RemoteInput.Builder(OwnerReplyActivity.TYPED).build()}, second, results);
+    Robolectric.buildActivity(OwnerReplyActivity.class, second).create().start().resume();
+    until(() -> { settle(); return asked.size() == 2 && shadowOf(manager).getNotification(OwnerPush.wordsTag(other), 1) != null
+        && app.getString(R.string.owner_typed_unsent).equals(title(shadowOf(manager).getNotification(OwnerPush.wordsTag(other), 1))); });
+    assertEquals("일곱 시에 만나요.", new JSONObject(asked.get(1)).getString("reply"));
+    assertTrue(words().extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains(TYPED));
+    assertFalse(first.isFinishing());
+  }
+
+  @Test
+  public void theShortTextOfALockedScreenLeadsToTheTypedWordsToo() throws Exception {
+    answers("200 OK", RICH, 0);
+    service.receive(alert());
+    server.close();
+    typedAndTaken();
+    until(() -> { settle(); return app.getString(R.string.owner_typed_unsent).equals(title(words())); });
+    assertEquals("메일 답장 · 요금·견적", title(shown()));
+    assertEquals("https://cocotripkr.com" + READY, shadowOf(shown().contentIntent).getSavedIntent().getDataString());
+  }
+
+  @Test
+  public void anAndroidWithoutGroupsShowsOnlyTheShortText() {
+    OwnerAlertDetail detail = OwnerAlertDetail.parse(RICH);
+    int real = Build.VERSION.SDK_INT;
+    ReflectionHelpers.setStaticField(Build.VERSION.class, "SDK_INT", 23); // Only Android 14 is simulated here.
+    try {
+      OwnerPush.show(app, "메일 답장 · 요금·견적", "읽고 답장해 주세요.", TAG, SEND, detail);
+    } finally {
+      ReflectionHelpers.setStaticField(Build.VERSION.class, "SDK_INT", real);
+    }
+    assertNull(words());
+    assertEquals("메일 답장 · 요금·견적", title(shown()));
+    assertFalse(shown().extras.toString().contains("Bruno"));
   }
 
   @Test

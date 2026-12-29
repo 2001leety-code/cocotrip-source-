@@ -177,6 +177,28 @@ describe('알림에서 넘어온 답장', () => {
     await screen.findByText(ENGLISH);
   });
 
+  it('다시 읽은 뒤 고친 글을, 늦게 온 앞의 읽기가 되돌리지 않는다', async () => {
+    const good = fetch as unknown as (url: string, init?: RequestInit) => Promise<unknown>;
+    let late: (() => void) | null = null;
+    let guestReads = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/admin-external-inbox') && ++guestReads === 1) return { ok: false, status: 503, json: async () => ({ ok: false }) };
+      if (url.startsWith('/api/admin-owner-alerts') && !late) {
+        await new Promise<void>((resolve) => { late = resolve; });
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: { text: '아홉 시에 가요' } }) };
+      }
+      return good(url, init);
+    }));
+    open();
+    await screen.findByText(/손님 글을 읽지 못했어요/);
+    fireEvent.click(button('다시 읽기'));
+    await screen.findByText(ENGLISH);
+    fireEvent.click(button('한국어로 고치기'));
+    fireEvent.change(document.querySelector('textarea') as HTMLElement, { target: { value: '열 시에 가요' } });
+    await act(async () => { late!(); await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect((document.querySelector('textarea') as HTMLTextAreaElement).value).toBe('열 시에 가요');
+  });
+
   it('적은 글을 아직 못 가져왔으면 그렇게 말하고 묻는다', async () => {
     const good = routes;
     routes = (url, method, body) => (url.startsWith('/api/admin-owner-alerts') ? { ok: false } : good(url, method, body));

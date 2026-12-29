@@ -36,7 +36,8 @@ public final class OwnerReplyActivity extends Activity {
     return new Intent(context, OwnerReplyActivity.class)
         .setData(Uri.parse("owner-reply:" + tag)) // One pending intent for each alert.
         .putExtra(TITLE, title).putExtra(BODY, body).putExtra(TAG, tag).putExtra(SEND, send).putExtra(PAGE, page)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        // A second reply typed while the first still waits gets a screen of its own, so neither text is lost.
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
   }
 
   @Override

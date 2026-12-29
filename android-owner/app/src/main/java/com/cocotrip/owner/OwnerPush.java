@@ -204,7 +204,8 @@ final class OwnerPush {
    * The short one rings.
    */
   static void show(Context context, String title, String body, String tag, String send, OwnerAlertDetail detail) {
-    boolean rich = detail != null && detail.title != null;
+    // Android 6 has no groups, so its locked screen could show the words: there the alert keeps the short text and opens the screen.
+    boolean rich = detail != null && detail.title != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N;
     String page = detail == null ? null : detail.url;
     Notification.Builder shortText = base(context, title, body, tag, page);
     if (!rich) {
@@ -214,13 +215,9 @@ final class OwnerPush {
     }
     Notification.Builder words = base(context, detail.title, detail.body, tag, page);
     for (OwnerAlertDetail.Action action : detail.actions) {
-      words.addAction(action.reply && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+      words.addAction(action.reply
           ? replyAction(context, action.label, detail.title, detail.body, tag, send, action.url)
           : openAction(context, action.label, action.url, tag));
-    }
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) { // No groups yet: the owner's phone setting decides what a locked screen shows.
-      notify(context, tag, words.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(shortText.build()));
-      return;
     }
     showWords(context, tag, words);
     shortText.setGroup(tag).setGroupSummary(true);
@@ -236,6 +233,7 @@ final class OwnerPush {
   private static void showWords(Context context, String tag, Notification.Builder words) {
     words.setVisibility(Notification.VISIBILITY_SECRET).setGroup(tag);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) words.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
+    else legacyQuiet(words);
     notify(context, wordsTag(tag), words);
   }
 
@@ -254,6 +252,10 @@ final class OwnerPush {
 
   /** Android leaves the alert list open after typing, and an app cannot close it. So the alert itself says that nothing went out yet. */
   static void showUnsent(Context context, String tag, String page, String typed) {
+    // The short text on a locked screen leads to the typed words too.
+    for (StatusBarNotification item : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
+      if (tag.equals(item.getTag())) notify(context, tag, Notification.Builder.recoverBuilder(context, item.getNotification()).setContentIntent(opening(context, page, tag)));
+    }
     showWords(context, tag, base(context, context.getString(R.string.owner_typed_unsent), context.getString(R.string.owner_typed_words, typed), tag, page)
         .addAction(openAction(context, context.getString(R.string.owner_typed_check), page, tag)));
   }
@@ -341,6 +343,11 @@ final class OwnerPush {
   private static Notification.Builder legacyBuilder(Context context) {
     return new Notification.Builder(context)
         .setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
+  }
+
+  @SuppressWarnings("deprecation") // Android 7: only the short text rings.
+  private static void legacyQuiet(Notification.Builder words) {
+    words.setDefaults(0);
   }
 
   private static String cut(String text) {

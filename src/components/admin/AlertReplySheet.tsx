@@ -33,6 +33,7 @@ export function AlertReplySheet({ target, typed, draft, token, onClose }: { targ
   const requestId = useRef('');
   const live = useRef(true);
   const going = useRef(false);
+  const reading = useRef(0);
   const writing = useRef<AbortController | null>(null);
 
   const convert = useCallback(async (about: AlertGuest, words: string) => {
@@ -55,13 +56,15 @@ export function AlertReplySheet({ target, typed, draft, token, onClose }: { targ
   }, [token]);
 
   const start = useCallback(async () => {
+    const mine = ++reading.current; // 늦게 온 앞의 읽기가 그사이 고친 글을 덮지 않게
+    const mineStill = () => live.current && reading.current === mine;
     setPhase('loading');
     setTrouble('');
     setCopied(false);
     try {
       // 적은 글을 먼저 받아 둔다: 손님 글을 못 읽어도 화면에 남고, 모르는 사이에 지워지지 않는다.
-      const [about, words] = await Promise.all([loadGuest(token, target), typed ? readTyped(token, typed).then((text) => { if (live.current) { setFetched(true); setKorean(text); } return text; }) : '']);
-      if (!live.current) return;
+      const [about, words] = await Promise.all([loadGuest(token, target), typed ? readTyped(token, typed).then((text) => { if (mineStill()) { setFetched(true); setKorean(text); } return text; }) : '']);
+      if (!mineStill()) return;
       setGuest(about);
       if (typed) {
         if (words.trim()) await convert(about, words);
@@ -71,17 +74,17 @@ export function AlertReplySheet({ target, typed, draft, token, onClose }: { targ
       if (!draft || about.channel === 'chat') { setPhase('editing'); return; }
       try {
         const made = await suggestReply(token, target.id, about.channel);
-        if (!live.current) return;
+        if (!mineStill()) return;
         requestId.current = crypto.randomUUID();
         setReply({ text: made.text, korean: made.korean, written: '' });
         setKorean(made.korean);
         setPhase('ready');
       } catch {
-        if (!live.current) return;
+        if (!mineStill()) return;
         setTrouble('AI 초안을 만들지 못했어요. 한국어로 적으시면 손님 말로 바꿔 드려요.');
         setPhase('editing');
       }
-    } catch { if (live.current) setPhase('unread'); }
+    } catch { if (mineStill()) setPhase('unread'); }
   }, [convert, draft, target, token, typed]);
 
   useEffect(() => {

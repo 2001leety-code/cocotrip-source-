@@ -60,7 +60,7 @@
       android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
       android:excludeFromRecents="true"
       android:exported="false"
-      android:launchMode="singleTop"
+      android:launchMode="standard"
       android:taskAffinity=""
       android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <!-- Android Browser Helper creates the site-settings shortcut during startup. -->
