@@ -92,17 +92,8 @@ export const lostSomething = text => (plain(text).match(LOST_THING) || []).some(
 const NOW = /\b(?:still|now|today|tonight|this (?:morning|afternoon|evening))\b|아직|지금|오늘|여전히|계속|째|まだ|今(?![度年月週])|本日|还没|還沒|现在|現在|今天/iu;
 const BOOKED_THEN = /(?:예약|결제)(?:은|는|을|를)? ?(?:어제|그제|지난 ?[주달번]에?)|(?:予約|支払い?)は(?:昨日|先日)|(?:预订|預訂|预约|預約|订|訂)是(?:昨天|前天)|(?:어제|그제|지난 ?[주달번]에?|昨日|先日|昨天|前天|上次)[^.!?。\n]{0,12}(?:예약|결제|予約|支払|预订|預訂|预约|預約|订|訂|付)|\b(?:booked|paid|reserved|booking|reservation|ordered)\b(?: \w+){0,4} (?:yesterday|last (?:night|week|month))\b|\b(?:yesterday|last (?:night|week|month)),? (?:we|i) (?:booked|paid|reserved)\b/giu;
 const LATER = /\byesterday\b|\blast (?:night|week|month|time)\b|어제|그제|그저께|지난 ?(?:주|달|번|밤|여행|투어|[월화수목금토일]요일)|昨日|先日|昨天|前天|上次/iu;
-// "I still have the receipt", "아직 답장이 없어요": what is still open is the paper, the money or our answer, not the driver. "We still have no driver" and "아직 안 와요" stay (PC check, 2026-12-29).
-const STILL_OPEN = rx(
-  "\\b(?:still|now) (?:have|has|got|keep|kept|holding) (?:(?:the|my|our|that|a|all) ){0,2}(?:taxi )?(?:receipts?|bills?)\\b", "\\b(?:still|now) (?:want|need|expect|would like|like) (?:(?:to get|to have|my|our|the|a|full|that) ){0,4}(?:money|refund|taxi fare|receipt)\\b",
-  "\\b(?:am |are |'m |'re |been )?(?:still )?waiting for (?:an?|your|the|my|our|any) (?:\\w+ )?(?:answer|reply|response|refund|money|e-?mail)\\b", "\\bstill (?:no|not (?:got|had|received|heard)|haven't (?:got|had|received|heard)) (?:\\w+ ){0,3}?(?:answer|reply|response|refund|money|back from you)\\b",
-  '영수증(?:은|이|도|을|를)? ?(?:(?:아직|지금|계속)(?:도)? ?)(?:가지고|갖고|보관하고)? ?있', '(?:아직|지금)(?:도|까지)? ?영수증(?:은|이|도|을|를)? ?(?:가지고|갖고|보관하고)? ?있', '(?:아직|지금|여전히)(?:도|까지)? ?(?:답장|답변|답|환불|연락 ?주신 ?게|돈)(?:을|를|이|도|은)? ?(?:못 ?받|안 ?(?:왔|됐|주)|없)',
-  '(?:領収書|レシート)(?:は|も|が|を)?(?:まだ|今も?)(?:あり|ある|持って)', '(?:まだ|今も?)(?:領収書|レシート)(?:は|も|が|を)?(?:あり|ある|持って)', '(?:まだ|今も)(?:返事|返信|回答|返金|お金)(?:が|は|を|も)?(?:な|あ|来|もら|され|受け)',
-  '(?:现在|現在|还|還)(?:想要?|需要|要)?(?:报销|報銷|退款|赔偿|賠償)', '(?:还没|還沒|现在|現在)(?:有)?(?:收到)?(?:回复|回覆|答复|答覆|退款|报销|報銷)',
-);
-const sinceThen = text => plain(text).replace(STILL_OPEN, ' ');
 /** It is over: a day that has passed, and no word of now. "I booked yesterday" says nothing about when the driver was late. */
-export const inThePast = text => { const own = sinceThen(text).replace(BOOKED_THEN, ' '); return LATER.test(own) && !NOW.test(own); };
+export const inThePast = text => { const own = plain(text).replace(BOOKED_THEN, ' '); return LATER.test(own) && !NOW.test(own); };
 const TOOK_TAXI = /\b(?:took|taken|had to (?:take|get)|paid for|got|called)\b.{0,16}\btaxi\b|택시(?:를|로)? ?.{0,8}(?:탔|탄|타고 ?(?:왔|갔|와|가)|불렀|잡았)|タクシー(?:に|で|を).{0,8}(?:乗った|乗りました|行きました|来ました|使い)|(?:打|坐|叫)了.{0,4}(?:车|車|的)/iu;
 export const DRIVER_AWAY = rx(
   "\\b(?:driver|van|car|guide|bus)\\b[^.!?]{0,24}\\b(?:is (?:\\w+ )?late|(?:isn(?:'|’)?t|is not) (?:here|there|coming)|\\d+ (?:min(?:ute)?s?|hours?) late|never (?:came|showed|arrived)|(?:has(?:n(?:'|’)?t)|did(?:n(?:'|’)?t)|has not|did not|didnt|hasnt) (?:\\w+ )?(?:come|came|arrived?|show(?:n|ed)?|turn(?:ed)?)|no[- ]?show|left without)\\b", "\\b(?:driver|he|she)\\b.{0,20}\\b(?:not|isn(?:'|’)?t|doesn(?:'|’)?t|won(?:'|’)?t|never|didn(?:'|’)?t) (?:answer\\w*|reply\\w*|respond\\w*|pick\\w* up)\\b",
@@ -129,7 +120,7 @@ function driverNotHere(text) {
 export const driverOnlyIf = text => { const own = plain(text); return has(DRIVER_AWAY, own) && !driverNotHere(own) && !longWait(own); };
 /** The driver has not come today, whatever else stands beside it (a complaint, a taxi, a refund). took = the guest already sat in a taxi. */
 /** "We took a taxi yesterday because your driver never came": the taxi and the day that has passed stand in one sentence, and no word of now or of waiting anywhere. */
-export const tookTaxiThen = text => { const own = sinceThen(text); return inThePast(own) && !/\b(?:isn't|is not|not) here\b|\b(?:should (?:i|we) wait|waiting)\b|기다릴|기다려야|기다리(?:고 ?있(?!었|다가)|는 ?중이(?!었))|待てば|待つべき|要等吗|继续等/iu.test(own) && sentences(own).some(one => inThePast(one) && TOOK_TAXI.test(one)); };
+export const tookTaxiThen = text => { const own = plain(text); return inThePast(own) && !/\b(?:isn't|is not|not) here\b|\b(?:should (?:i|we) wait|waiting)\b|기다릴|기다려야|기다리(?:고 ?있(?!었|다가)|는 ?중이(?!었))|待てば|待つべき|要等吗|继续等/iu.test(own) && sentences(own).some(one => inThePast(one) && TOOK_TAXI.test(one)); };
 export function driverMissing(text) {
   const own = plain(text);
   return driverNotHere(own) && !inThePast(own) && !driverArrived(own) ? { took: TOOK_TAXI.test(own) } : null;

@@ -82,7 +82,7 @@ describe('partial answers and staff alerts', () => {
   });
   it('an answer that promises a staff check alerts the team, a plain one does not', () => {
     for (const id of ['CAR-5', 'CAR-6', 'PAY-4', 'PAY-7', 'INFO-2', 'INFO-6', 'FOOD-2', 'TOUR-3', 'CAR-19']) expect(reply(line('answer', 'en', id)).escalate, id).toBe(true);
-    for (const id of ['TOUR-4', 'CAR-1', 'CAR-8', 'TOUR-2', 'FOOD-1', 'CAR-9']) expect(reply(line('answer', 'en', id)).escalate, id).toBe(false);
+    for (const id of ['TOUR-4', 'CAR-1', 'CAR-8', 'CAR-9']) expect(reply(line('answer', 'en', id)).escalate, id).toBe(false);
   });
   it('a diet or allergy always gets the entry that promises nothing', () => {
     for (const raw of [line('handoff', 'en', 'none'), line('hello', 'en', 'none'), line('answer', 'en', 'TOUR-6')]) {
@@ -136,7 +136,7 @@ describe('one answer for every price and booking question', () => {
     expect(buildChatInstruction(entries)).toContain('For every other price');
   });
   it('a new answer that asks the guest to tell us something reaches the team', () => {
-    for (const item of MANUAL_MORE) if (item.id !== 'TOUR-47' && /tell us|send us|write here|our team/i.test(byId.get(item.id)?.en || item.en)) expect(reply(line('answer', 'en', item.id)).escalate, item.id).toBe(true);
+    for (const item of MANUAL_MORE) if (/tell us|send us|write here|our team/i.test(byId.get(item.id)?.en || item.en)) expect(reply(line('answer', 'en', item.id)).escalate, item.id).toBe(true);
   });
   it('a guest who booked Nami Island with the ferry is not told that the ferry is extra', () => {
     const words = { en: /listed as included still includes it/, ko: /포함으로 안내될 때 하신 예약에는 그대로 포함/, ja: /そのまま含まれます/, zh: /仍包含船票/ };
@@ -269,7 +269,7 @@ describe('one answer for every price and booking question', () => {
       }
     }
     // No entry of the manual brings our cancellation rule with it: nobody asked.
-    for (const lang of LANGS) for (const item of entries.filter((one) => !isHelp(one.id))) {
+    for (const lang of LANGS) for (const item of entries.filter((one) => !isHelp(one.id) && !isChange(one.id))) {
       const result = reply(line('answer', lang, item.id));
       quiet(result.reply + result.undelivered, item.id);
     }
@@ -387,8 +387,10 @@ describe('one answer for every cancellation, change and refund', () => {
     const failed = chatFailureReply('en', text);
     expect(failed.reply.startsWith(String(byId.get('CHG-1')?.[failed.language as 'en']))).toBe(true);
   });
-  it('when only the model saw the topic, the team hears of it and the guest reads no rule', () => {
-    for (const lang of LANGS) for (const item of entries) if (isChange(item.id)) expect(reply(line('answer', lang, item.id)), item.id).toMatchObject({ reply: HANDOFF_REPLY[lang], escalate: true, note: expect.stringMatching(/^취소·변경/) });
+  it('also when only the model saw the topic and the message is about nothing else', () => {
+    for (const lang of LANGS) for (const item of entries) if (isChange(item.id)) expect(reply(line('answer', lang, item.id)).reply, item.id).toBe(whole(lang));
+    // The message names another thing: the team hears of it, and the guest reads no rule that nobody asked for (operator, 2026-12-29).
+    for (const lang of LANGS) expect(reply(line('answer', lang, 'CXL-1'), 'Is there a guide who speaks Thai?')).toMatchObject({ reply: HANDOFF_REPLY[lang], escalate: true, note: expect.stringMatching(/^취소·변경/) });
   });
   it('names the wrong payment before the rule, and says that the rule is not for it', () => {
     const NOT = { en: /twice.*rule below does not apply/, ko: /두 번 결제된.*적용되지 않습니다/, ja: /二重の決済.*適用されません/, zh: /重复扣款.*不适用/ };

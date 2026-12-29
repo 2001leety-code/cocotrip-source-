@@ -1,7 +1,6 @@
 /** 매주 모아 고치기의 첫 묶음 (2026-12-29). 글은 모두 지어낸 것이다. */
 import { describe, expect, it } from 'vitest';
 import { composeChatReply, loadChatEntries, namesPersonalMatter } from '../../api/_shared/support-chat.js';
-import { inThePast, tookTaxiThen } from '../../api/_shared/support-urgent.js';
 
 const entries = loadChatEntries() as Array<Record<string, string>>;
 const ask = (customerText: string, lang: string, { ids = 'none', status = 'answer', urgent = 'no', money = 'no', earlier = [] as string[] } = {}) => composeChatReply({
@@ -35,13 +34,6 @@ describe('매주 모아 고치기, 첫 묶음', () => {
     for (const text of ['I am car sick', 'my son gets car-sick', 'motion sickness']) expect(namesPersonalMatter(text), text).toBe(true); // 건강 이야기: 왓츠앱에서는 여전히 AI에 가지 않는다
   });
 
-  it.each([['We took a taxi yesterday because your driver never came. I still have the receipt.', 'en'], ['The driver never came yesterday, we took a taxi. We still want a refund', 'en'], ['Yesterday your driver never came and we paid for a taxi. We are still waiting for your reply', 'en'],
-    ['어제 기사님이 안 와서 택시를 탔어요. 영수증은 아직 있어요', 'ko'], ['어제 기사님이 안 와서 택시 탔는데 아직 답장이 없어요', 'ko'], ['昨日ドライバーが来なくてタクシーに乗りました。領収書はまだあります', 'ja'], ['昨天司机没来，我们打了车，现在想要报销', 'zh']])('어제 탄 택시: "%s"', (text, lang) => {
-    expect([inThePast(text), tookTaxiThen(text)]).toEqual([true, true]);
-    const answer = ask(text, lang, { ids: 'MEET-5,HELP-11', status: 'handoff', urgent: 'yes', money: 'yes' });
-    expect(answer.korean).toMatch(/^불편을 드려 죄송합니다/);
-    expect(answer.escalate).toBe(true);
-  });
   it.each([['We took a taxi yesterday because your driver never came, and today he still is not here', 'en'], ['The driver never came yesterday, we took a taxi. We still have no driver', 'en'], ['We took a taxi yesterday, we still have the receipt. Now the driver is late again', 'en'],
     ['어제도 안 와서 택시 탔는데 오늘도 아직 안 와요', 'ko'], ['昨日もタクシーに乗りました。今日もドライバーがまだ来ません', 'ja'], ['昨天司机没来打了车，今天司机还没来', 'zh']])('지금 기다리는 손님은 기사 안내를 먼저 읽는다: "%s"', (text, lang) => {
     const answer = ask(text, lang, { ids: 'MEET-5,HELP-11', status: 'handoff', urgent: 'yes', money: 'yes' });

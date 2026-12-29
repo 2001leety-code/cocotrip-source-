@@ -141,7 +141,6 @@ const asksBack = text => BACK_WORDS.test(text.replace(TAX_REFUND, ' '));
 // miss that half of the message. So the word alone brings the team, whatever the model picked.
 const GAVE_MONEY = /예약금|청구|초과|차액|과금|보증금|계약금|선금|환급|입금|송금|(?:낸|냈|보낸|보냈|지불한|지불했|결제한|결제했|결제된) ?(?:던 ?)?(?:돈|금액|거|것|건|는데|어|습)|내 돈|제 돈|\bovercharg|\bdeposits?\b|\bpaid\b|\b(?:was|were|been|got|already) charged\b|\bcharged (?:me|us|my|twice)\b|\b(?:my|our) money\b|\bmoney (?:i|we)\b|予約金|内金|前金|手付|預り金|入金|振り?込|(?:払|支払)(?:った|いました|い済)|订金|訂金|定金|押金|付的钱|付的錢|付了|付过|付過|已付|已支付|支付了|交的钱|交的錢|交了|我的钱|我的錢|转账|轉賬|轉帳/i;
 // The model says it too (money=, judged apart from its choice of entries, no answer counts as yes), for wordings and languages no list knows.
-const DEPOSIT = /예약금|보증금|계약금|선금|\bdeposits?\b|予約金|内金|前金|手付金?|订金|訂金|定金|押金/gi;
 const namesGivenMoney = (text, choice) => (Boolean(choice) && choice.money !== 'no') || asksBack(text) || TAX_WORDS.test(text) || text.search(TAX_REFUND) !== -1 || GAVE_MONEY.test(text);
 export const WRONG_PAYMENT = {
   ko: '저희 코코트립에 잘못 결제되었거나 두 번 결제된 금액, 결제만 되고 예약이 없는 금액은 담당자가 따로 확인합니다. 아래 취소 규칙은 그런 금액에 적용되지 않습니다.',
@@ -264,7 +263,7 @@ const EMERGENCY_ENTRY = 'INFO-6';
 export const EMERGENCY_BLOCK = helpBlock(EMERGENCY_ENTRY);
 const UNWELL = new RegExp([
   // en
-  '\\binjur|(?<!\\b(?:car|sea|motion|travel|bus|air)[- ]?)\\bsick\\b|\\bill\\b|illness|unwell|\\bswallow|call 119|\\bhurts?\\b(?! to (?:ask|try|check))|\\bpains?\\b|headache|\\bnumb\\b|\\bpainful|\\bbleed|unconscious|\\bfell\\b(?! in love| asleep| behind| on (?:a |the )?(?:mon|tue|wed|thu|fri|sat|sun|holiday))|has fallen|(?:hit|bumped|banged) (?:my|his|her|their|the) (?:head|face|back|knee|arm|leg)|tipped over|knocked (?:over|down|out)|slipped|sprain|twisted (?:my|his|her)',
+  '\\binjur|\\bsick\\b|\\bill\\b|illness|unwell|\\bswallow|call 119|\\bhurts?\\b(?! to (?:ask|try|check))|\\bpains?\\b|headache|\\bnumb\\b|\\bpainful|\\bbleed|unconscious|\\bfell\\b(?! in love| asleep| behind| on (?:a |the )?(?:mon|tue|wed|thu|fri|sat|sun|holiday))|has fallen|(?:hit|bumped|banged) (?:my|his|her|their|the) (?:head|face|back|knee|arm|leg)|tipped over|knocked (?:over|down|out)|slipped|sprain|twisted (?:my|his|her)',
   '(?:broke|broken|cut|burn(?:t|ed)?) (?:(?:my|his|her|their|an?|the) )?(?:arm|leg|foot|hand|wrist|ankle|finger|head|face|nose|rib|knee|back|bone)|got burn|hit by (?:a |an |the |another )?(?:car|bus|van|taxi|bike|scooter|truck)',
   '(?:we|car|van|bus|taxi|driver) (?:has |have |was |just )?crashed|(?:car|van|bus) crash|collision|breath(?:e|ing)?\\b(?!taking)|throat .{0,14}(?:clos|tight)|anaphyla|epi-?pen|allergic (?:reaction|shock)|allergy attack|asthma|swell|swollen|chok(?:ing|ed)|\\bhives\\b|seizure|\\bstroke\\b|heart (?:attack|is racing)|passed out|\\bfaint|collapsed|not responding|wo(?:n[\'’]?t|nt) wake|not waking|dizzy|vomit|throwing up|food poisoning|\\bfever|\\blabou?r\\b|water (?:just )?broke|ambulance|(?:need|find|see) an? (?:doctor|hospital)|to (?:a|the) hospital|there is a fire|kill myself|suicid|following me|robbed|\\bmissing\\b',
   // ko
@@ -287,9 +286,9 @@ const CONSUMED = /\b(?:ate|eaten|eating|drank|drunk|drinking|swallowed|tasted|ha
 // 이 항목은 "담당자가 확인하겠습니다"로 끝난다 → 답은 바로 나가지만 담당자에게도 급한 표시로 간다.
 // The tax answer (INFO-12) too: whether the same message also asks for money back from us cannot be told from words for certain, so the
 // team always sees it.
-const NEEDS_STAFF = new Set([TAX_ENTRY, 'TOUR-3', 'SHOW-5', 'CHAR-9', 'CAR-5', 'CAR-6', 'CAR-19', 'PAY-4', 'PAY-7', 'INFO-2', FOOD_ENTRY,
+const NEEDS_STAFF = new Set([TAX_ENTRY, 'TOUR-2', 'TOUR-3', 'SHOW-5', 'CHAR-9', 'CAR-5', 'CAR-6', 'CAR-19', 'PAY-4', 'PAY-7', 'FOOD-1', 'INFO-2', FOOD_ENTRY,
   'TOUR-21', 'TOUR-24', 'TOUR-36', 'CHAR-10', 'CHAR-11', 'CAR-11', 'MEET-7', 'MEET-5', 'MEET-6', 'CAR-10', 'CAR-12',
-  'TOUR-41', 'TOUR-42', 'TOUR-46', 'TOUR-48', 'TOUR-49', 'CAR-14', 'CHAR-12', 'PLAN-5',
+  'TOUR-41', 'TOUR-42', 'TOUR-46', 'TOUR-47', 'TOUR-48', 'TOUR-49', 'CAR-14', 'CHAR-12', 'PLAN-5',
   'CAR-15', 'CAR-17', 'AIR-12', 'AIR-13', 'TOUR-50', 'INFO-26', 'INFO-28',
   'CHG-4', 'HELP-12', 'TOUR-63', 'INFO-29']);
 
@@ -363,8 +362,10 @@ function answerFrom(parts, language, escalate, note = '', entries = [], gap = fa
  * Someone may be hurt or ill, now or before: signs of it, an accident, or an allergy and food named in the last three messages
  * ("I have a peanut allergy", "I drank peanut milk", "30 minutes ago").
  */
+// "I get car sick easily" is a question about the road. "My son is car sick" and "I feel car sick" stay: somebody is not well now.
+const GETS_CAR_SICK = /\b(?:i|we|he|she|they|who|(?:my|our) \w+) (?:often |easily |usually |sometimes |always )?gets? (?:very |really |easily |badly )?(?:car|sea|motion|travel|bus)[- ]?sick(?: easily| often| sometimes)?\b/giu;
 const maybeUnwell = (value, earlier) => {
-  const text = onlyRealTrouble(String(value || '').slice(0, 4000));
+  const text = onlyRealTrouble(String(value || '').slice(0, 4000)).replace(GETS_CAR_SICK, ' ');
   const recent = [...earlier.slice(-2).map(one => one.slice(0, 4000)), text].join('\n');
   const oneLine = joined(text);
   return UNWELL.test(text) || INCIDENT.test(text) || UNWELL.test(oneLine) || INCIDENT.test(oneLine) || (ALLERGY.test(recent) && CONSUMED.test(recent));
@@ -417,26 +418,26 @@ const NOT_THEIR_FAULT = /weather|\brain|snow|typhoon|storm|flood|\bstrike|\bic[e
 const MONEY_OR_SHOP = /refund|money|\bpa(?:y|id)|charg|\bcards?\b|deposit|twice|double|\btax|\bvat\b|shop|purchase|bought|receipt|환불|돌려|돈|결제|카드|두 ?번|중복|세금|면세|쇼핑|영수증|返金|払|決済|カード|二重|税|買|領収|退|钱|錢|付款|支付|扣|卡|税|稅|买|買|收据|收據/iu;
 
 /** A short message that asks to move the booking to another day, and maybe what that costs. */
-const DATE_MOVE = /\b(?:chang\w*|mov(?:e|ing)|switch\w*|push(?:ed|ing)?|shift\w*)\b[^.!?]{0,40}\b(?:dates?|day|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may \d|june|july|august|september|october|november|december)\b|\breschedul|\bpostpone|\b(?:next (?:day|week|month)|another day|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b[^.!?]{0,12}\binstead\b|\b(?:tour|trip|booking|it) (?:back|forward) (?:by )?(?:a|one|two|\d) (?:day|week)|(?:하루|이틀|사흘|며칠|일주일|[한두] ?주) ?(?:만 ?)?(?:뒤로 ?|앞으로 ?)?(?:미뤄|미루|미룰|당겨|당기|늦[춰추]|옮[겨기길])|(?:다음 ?(?:주|달)|[월화수목금토일]요일)(?:로|으로)[^.!?]{0,8}(?:변경|바꾸|바꿀|바꿔|옮기|옮길|옮겨|미루|미룰)|연기(?:할|하고|해|가 ?되|가능)|(?:날짜|예약일|요일|\d+일|다른 ?날)[^.!?]{0,14}(?:변경|바꾸|바꿀|바꿔|옮기|옮길|미루|미룰)|別の日に(?:でき|し|変)|(?:来週|来月|[月火水木金土日]曜日?)に?[^。！？]{0,6}(?:変更|変え|ずら|延期)|延期|(?:改|换|換)(?:到|成|在)(?:周|週|星期|下|\d+)|(?:日付|日にち|日程|\d+日|別の日)[^。！？]{0,12}(?:変更|変え|ずら)|改期|(?:改|换|換|更改|变更|變更|推迟|推遲)[^。！？]{0,8}(?:日期|日子|一天|\d+[号號日])|日期[^。！？]{0,6}(?:改|换|換|变更|變更)/iu;
+const DATE_MOVE = /\b(?:chang\w*|mov(?:e|ing)|switch\w*|push(?:ed|ing)?|shift\w*)\b[^.!?]{0,40}\b(?:dates?|day|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may \d|june|july|august|september|october|november|december)\b|\breschedul|\bpostpone|\b(?:next (?:day|week|month)|another day|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b[^.!?]{0,12}\binstead\b|\b(?:tour|trip|booking|it) (?:back|forward) (?:by )?(?:a|one|two|\d) (?:day|week)|(?:하루|이틀|사흘|며칠|일주일|[한두] ?주) ?(?:만 ?)?(?:뒤로 ?|앞으로 ?)?(?:미뤄|미루|미룰|당겨|당기|늦[춰추]|옮[겨기길])|(?:다음 ?(?:주|달)|[월화수목금토일]요일)(?:로|으로)[^.!?]{0,8}(?:변경|바꾸|바꿀|바꿔|옮기|옮길|옮겨|미루|미룰)|연기(?:할|하고|해|가 ?되|가능)|(?:날짜|예약일|요일|\d+일|다른 ?날)[^.!?]{0,14}(?:변경|바꾸|바꿀|바꿔|옮기|옮길|미루|미룰)|(?:\b(?:january|february|march|april|may|june|july|august|september|october|november|december)|\d ?일?)[^.!?]{0,14}(?:로|으로) ?(?:옮|바[꾸꿀꿔]|변경|미[루뤄룰])|別の日に(?:でき|し|変)|(?:来週|来月|[月火水木金土日]曜日?)に?[^。！？]{0,6}(?:変更|変え|ずら|延期)|延期|(?:改|换|換)(?:到|成|在)(?:周|週|星期|下|\d+)|(?:日付|日にち|日程|\d+日|別の日)[^。！？]{0,12}(?:変更|変え|ずら)|改期|(?:改|换|換|更改|变更|變更|推迟|推遲)[^。！？]{0,8}(?:日期|日子|一天|\d+[号號日])|日期[^。！？]{0,6}(?:改|换|換|变更|變更)/iu;
 // "Can we change the pickup place on May 5?" and "환전" name a day, and what changes is something else.
 const THE_DATE = /\binstead\b|하루|이틀|사흘|연기|延期|\bdates?\b|\b(?:another|other|different) day\b|resched|postpone|날짜|예약일|다른 ?날|미루|미룰|日付|日にち|日程|別の日|日期|改期|日子|推迟|推遲/iu;
 const OTHER_THING = /\bmoney\b|\bcash\b|currency|\bclothes\b|\bhotel|\bplaces?\b|\bstops?\b|\blocation|\bdriver|\bnames?\b|돈|달러|장소|호텔|이름|인원|옷|기사|場所|ホテル|名前|人数|両替|ドライバー|地点|地點|酒店|名字|人數|司机|司機|钱|錢/iu;
 const DATE_WORDS = { test: text => DATE_MOVE.test(text) && (THE_DATE.test(text) || !OTHER_THING.test(text)) };
 /** What is covered and how much: only then a person looks at the policy. "Is the van insured?" is answered at once (operator, 2026-12-29). */
-const INSURANCE_DETAIL = /how much|\bamounts?\b|\blimits?\b|\bup to\b|coverage|\bcovers?\b|\bcovered\b|what .{0,20}insur|which .{0,20}insur|얼마|금액|한도|범위|어디까지|누구까지|무엇을|뭘 |뭐를|어떤 ?보험|몇 ?(?:원|억|만)|손님(?:도|까지)|승객|いくら|金額|範囲|どこまで|何が|何を|限度|多少|金额|金額|范围|範圍|额度|額度|哪些|乘客/iu;
+const INSURANCE_DETAIL = /how much|\bfully\b|\beveryone\b|\bamounts?\b|\blimits?\b|\bup to\b|coverage|\bcovers?\b|\bcovered\b|what .{0,20}insur|which .{0,20}insur|얼마|금액|한도|범위|전부|모두|어디까지|누구까지|무엇을|뭘 |뭐를|어떤 ?보험|몇 ?(?:원|억|만)|손님(?:도|까지)|승객|いくら|全員|すべて|全部|金額|範囲|どこまで|何が|何を|限度|多少|金额|金額|范围|範圍|额度|額度|哪些|乘客/iu;
 /** The same said twice: an entry that a fuller one beside it already says, unless the message asks for what only it says. */
-const SAID_ALREADY = [['FOOD-1', ['TOUR-2', 'TOUR-62'], /night|charter|concert|나이트|야간|차터|콘서트|ナイト|チャーター|夜游|夜遊|包车|包車/iu],
+const SAID_ALREADY = [['FOOD-1', ['TOUR-2', 'TOUR-62'], /night|charter|concert|dinner|breakfast|저녁|아침|夕食|朝食|晚餐|早餐|나이트|야간|차터|콘서트|ナイト|チャーター|夜游|夜遊|包车|包車/iu],
   ['AIR-14', ['AIR-3'], /\bsims?\b|esim|exchange|\bmoney\b|\batm\b|toilet|restroom|bathroom|유심|이심|환전|화장실|両替|シム|トイレ|换钱|換錢|换汇|电话卡|電話卡|洗手间|洗手間|厕所/iu]];
 /** "What is your refund policy?": the rule is the whole answer. */
 const ASKS_THE_RULE = /polic(?:y|ies)|\brules?\b|\bterms\b|규정|정책|규칙|약관|規定|ポリシー|ルール|政策|规定|规则|規則/iu;
 
 // ── 취소 안내 ── (운영자 2026-12-29 15:59 "취소안내 왜 특별한 경우아닌이상 절대 나오면안돼")
 // Until then every reply that named our team ended with our cancellation rule, so that no wait cost a free cancellation. Now it goes out only to a guest who
-// speaks of cancelling, of a refund or of another day, or who says that they cannot come. The words decide it, not the AI's choice of entries.
-const GIVES_UP = /캔[슬쓸]|켄슬|취쇼|환[뷸블]|\bcanc(?:le|el|al)|\brefundable|\bno[- ]?shows?\b|노 ?쇼|\bmissed (?:the|our|my) (?:tour|pick-?up|trip|booking)\b|\blose (?:my|our|the) (?:money|booking)|\bwrong (?:date|day)\b|\b(?:remove|delete) (?:my|our|the|this) (?:booking|reservation|order)\b|돈[^.!?]{0,6}(?:못|안) ?(?:받|돌)|날짜[^.!?]{0,6}잘못|잘못[^.!?]{0,6}날짜|갈 ?수(?:가)? ?없(?:게|을 ?것|어졌|습니다)|(?:예약|투어)(?:을|를|은|는)? ?(?:물러|물릴|빼 ?주|지워)|予定が入|日(?:にち|付)[^。！？]{0,4}間違|(?:行く|参加する)のをやめ|(?:可以|能|能不能|可不可以|想|要)(?:全额|全額)?退(?!税|稅|房|烧|燒)|退掉|(?:日期|订错|訂錯)[^。！？]{0,4}(?:错|錯|日期)|(?:预订|預訂|订单|訂單)[^。！？]{0,2}不要|\b(?:won'?t|will not|not) (?:be )?(?:coming(?! back)|joining|attending|going (?:on|to do) (?:the|this|our|your))\b|\b(?:decided|want|going) not to (?:go|come|join|do)\b|\b(?:don'?t|do not|didn'?t) (?:want|need) (?:the|this|our|my|a) (?:tour|trip|booking|ride|transfer)\b[^.!?]{0,12}(?:any ?more|now|$)|\b(?:drop|withdraw|void|scrap) (?:my|our|the|this) (?:\w+ )?(?:booking|reservation|tour|trip|order)\b|\bmoney (?:back|returned)\b|\breimburs|\bcall(?:ing)? (?:it |the (?:tour|trip) )?off\b|\bback(?:ing)? out\b|\bno longer (?:want|need|coming|going|able)|\bsomething (?:has |had |just )?c[oa]me up\b|\bplans? (?:\w+ )?changed?\b|\bget (?:back )?the full amount\b|없던 ?(?:걸|일)|(?:예약|투어|여행)(?:을|를)? ?(?:철회|파기|무효|접(?:게|기로|을)|포기|관두|그만두)|(?<![는은] ?)안 ?(?:가고 ?싶|갈게|갈래|갈 ?것)|(?:투어|예약|여행)(?:은|는|을|를)? ?안 ?(?:할래|하기로|할게|하려고)|무를 ?수|무르(?:고|려|면)|전액[^.!?]{0,8}(?:돌려|돌아|환급|반환)|사정이 ?생|(?<!큰 ?)일이 ?생|계획이 ?(?:바뀌|변경)|안 ?(?:가려고|가기로|갈래)|やめたい|やめます|中止したい|(?:予約|ツアー)[^。！？]{0,6}(?:なしに|取りやめ|辞退)|辞退し|見送(?:り|る)|取りやめ|予定が変わ|都合が(?:悪|つか)|不去了|不想(?:去|参加|參加)了?|去不成|不去[^。！？]{0,4}退|不要(?:了|(?:这|這)个?(?:订单|訂單|预订|預訂|行程))|作废|作廢|(?:临时|臨時|突然)有事|计划(?:有变|变了|改变)|計劃(?:有變|變了|改變)/iu;
+// speaks of cancelling, of a refund or of another day, or who says that they cannot come. A wrong choice of the AI alone does not bring it.
+const GIVES_UP = /stornier|erstatt|annul(?:er|ar|ier|a[cz]i)|cancelar|rembours|re[ie]mbols|ยกเลิก|\bhủy\b|\bbatal|отмен|캔[슬쓸]|켄슬|취쇼|환[뷸블]|\bcanc(?:le|el|al)|\brefundable|\bno[- ]?shows?\b|노 ?쇼|\bmissed (?:the|our|my) (?:tour|pick-?up|trip|booking)\b|\blose (?:my|our|the) (?:money|booking)|\bwrong (?:date|day)\b|\b(?:remove|delete) (?:my|our|the|this) (?:booking|reservation|order)\b|돈[^.!?]{0,6}(?:못|안) ?(?:받|돌)|날짜[^.!?]{0,6}잘못|잘못[^.!?]{0,6}날짜|갈 ?수(?:가)? ?없(?:게|을 ?것|어졌|습니다)|(?:예약|투어)(?:을|를|은|는)? ?(?:물러|물릴|빼 ?주|지워)|予定が入|日(?:にち|付)[^。！？]{0,4}間違|(?:行く|参加する)のをやめ|(?:可以|能|能不能|可不可以|想|要)(?:全额|全額)?退(?!税|稅|房|烧|燒)|退掉|(?:日期|订错|訂錯)[^。！？]{0,4}(?:错|錯|日期)|(?:预订|預訂|订单|訂單)[^。！？]{0,2}不要|\b(?:won'?t|will not|not) (?:be )?(?:coming(?! back)|joining|attending|going (?:on|to do) (?:the|this|our|your))\b|\b(?:decided|want|going) not to (?:go|come|join|do)\b|\b(?:don'?t|do not|didn'?t) (?:want|need) (?:the|this|our|my|a) (?:tour|trip|booking|ride|transfer)\b[^.!?]{0,12}(?:any ?more|now|$)|\b(?:drop|withdraw|void|scrap) (?:my|our|the|this) (?:\w+ )?(?:booking|reservation|tour|trip|order)\b|\bmoney (?:back|returned)\b|\breimburs|\bcall(?:ing)? (?:it |the (?:tour|trip) )?off\b|\bback(?:ing)? out\b|\bno longer (?:want|need|coming|going|able)|\bsomething (?:has |had |just )?c[oa]me up\b|\bplans? (?:\w+ )?changed?\b|\bget (?:back )?the full amount\b|없던 ?(?:걸|일)|(?:예약|투어|여행)(?:을|를)? ?(?:철회|파기|무효|접(?:게|기로|을)|포기|관두|그만두)|(?<![는은] ?)안 ?(?:가고 ?싶|갈게|갈래|갈 ?것)|(?:투어|예약|여행)(?:은|는|을|를)? ?안 ?(?:할래|하기로|할게|하려고)|무를 ?수|무르(?:고|려|면)|전액[^.!?]{0,8}(?:돌려|돌아|환급|반환)|사정이 ?생|(?<!큰 ?)일이 ?생|계획이 ?(?:바뀌|변경)|안 ?(?:가려고|가기로|갈래)|やめたい|やめます|中止したい|(?:予約|ツアー)[^。！？]{0,6}(?:なしに|取りやめ|辞退)|辞退し|見送(?:り|る)|取りやめ|予定が変わ|都合が(?:悪|つか)|不去了|不想(?:去|参加|參加)了?|去不成|不去[^。！？]{0,4}退|不要(?:了|(?:这|這)个?(?:订单|訂單|预订|預訂|行程))|作废|作廢|(?:临时|臨時|突然)有事|计划(?:有变|变了|改变)|計劃(?:有變|變了|改變)/iu;
 const CANNOT_COME = new RegExp([
   "\\b(?:i|we|he|she|they|(?:my|our) \\w+) (?:\\w+ )?(?:can(?:not|'?t| not)|could(?: not|n'?t)|won'?t be able to|will not be able to|(?:am|are|is|'m|'re) (?:not able|unable) to|may not|might not)(?: be able to)? (?:come|make it|make (?:the|our|my) (?:tour|trip|booking|pick-?up)|join|attend|travel(?! with\\b)|go)\\b(?! (?:in|into|to|up|inside|through|near|there|far|long)\\b)", "\\b(?:we|i) (?:can(?:not|'?t| not)|won'?t) (?:go|travel) to\\b[^.!?]{0,40}\\b(?:today|tomorrow|any ?more)\\b(?! ?\\?)", "\\b(?:won'?t|will not) (?:come|be coming|make it|be there|attend)\\b", "\\b(?:can ?not|can'?t) (?:come|attend|join)\\b(?! (?:up|in|into|to|near|back|down)\\b)(?![^.!]*\\?)",
-  '참(?:석|가|여) ?(?:하기 ?)?(?:이|가)? ?(?:어려|어렵|힘들|못|불가)|못 ?(?:들어가게|(?:탈|할) ?(?:것|거|듯) ?같|갈 ?(?:것|거|듯)|가게|갑니다|가겠|가요(?! ?[?？])|올 ?(?:것|거|듯)|오게|옵니다|와요(?! ?[?？]))|결항|안 ?뜬대',
+  '참(?:석|가|여) ?(?:하기 ?)?(?:이|가)? ?(?:어려|어렵|힘들|못|불가)|못 ?가(?!는 ?(?:곳|데|코스|장소|이유|지역)|나요|요 ?[?？]|면|야)|못 ?(?:들어가게|(?:탈|할) ?(?:것|거|듯) ?같|갈 ?(?:것|거|듯)|가게|갑니다|가겠|가요(?! ?[?？])|올 ?(?:것|거|듯)|오게|옵니다|와요(?! ?[?？]))|결항|안 ?뜬대',
   '行け(?:なく|そうに(?:あり|な)|ません(?!か)|ない(?!か|の|場所|所|ところ))|参加でき(?:なく|ません(?!か)|ない(?!か|の))|欠航|運休', '(?<!(?:哪些|哪里|哪裡|哪个|什么|哪儿)[^。！？]{0,6})(?:去|来|來|参加|參加)不了(?!的|[吗嗎])|(?:明天|后天|後天|今天|我们|我們|我)[^。！？哪]{0,8}不能(?:参加|參加|去|来|來)(?![^。！？]{0,4}(?:吗|嗎|？|\\?))|不能(?:参加|參加|去|来|來)了|(?:没法|沒法|无法|無法)(?:去|来|來|参加|參加)(?!的)|停飞|停飛',
 ].join('|'), 'iu');
 // "Can I get my bag back?" is about a thing. Whatever else a guest wants back can be the money for a booking.
@@ -444,17 +445,24 @@ const THING_BACK = /\b(?:bags?|luggage|suitcases?|phones?|passports?|wallets?|ca
 // "Can I get the tour fee and the VAT refunded?" asks for ours beside the shop's tax.
 const OUR_PRICE = /투어 ?(?:비|요금|예약|값|가격)|예약|\bbooking|\btour (?:price|fee|refund|payment)|ツアー(?:代|料金)|予約|团费|團費|预订|預訂|预约|預約/iu;
 const CHARGED = /청구|초과|과금|차액|빠져나|출금|charg|\bdebit|請求|引き落|多く払|扣|多付|多收/iu;
-const MONEY_BACK = { test: text => GAVE_MONEY.test(text) || /돈|요금|금액|\bmoney\b|\bfares?\b|\bpa(?:y|id)|お金|代金|料金|钱(?!包)|錢(?!包)|款|车费|車費|费用|費用/iu.test(text) };
-// A wording that no list above knows: the AI hears a cancellation and nothing else, and the guest states something about the tour with a "no" in it. Only then its choice counts.
-const SAYS_NO = /\bnot?\b|n'?t\b|\bnever\b|안 |못 ?|않|없|ません|ない|なく|やめ|不|没|沒/iu;
-const OUR_TOUR = /\b(?:tours?|trip|booking|reservation|transfer|charter)\b|투어|예약|여행|ツアー|予約|旅行|行程|预订|預訂|订单|訂單/iu;
-const A_QUESTION = /[?？]|(?:나요|까요|가요|을까|인지)\s*$|ですか|ますか|[吗嗎呢]|\b(?:why|what|where|when|which|how|who|can (?:i|we|you)|do you|is there|are there)\b|왜|어디|언제|얼마|어떻게/iu;
-/** The guest speaks of cancelling, of money back for a booking, of another day, or cannot come. choice = what the AI read, for a wording or a language that no list here knows. */
+const MONEY_BACK = { test: text => GAVE_MONEY.test(text) || /돈|요금|금액|투어 ?비|비용|\bmoney\b|\bfares?\b|\bpa(?:y|id)|お金|代金|料金|钱(?!包)|錢(?!包)|款|车费|車費|费用|費用/iu.test(text) };
+// Words that can mean "we do not come", "another day" or "give it back". When a message holds one, or the AI heard only a cancellation, the guest reads the rule unless
+// the message is plainly about something else: a guest who wants to cancel and is not told until when loses money, and that is worse than one sentence too many.
+const MAYBE = /\bcan(?:not| not|'?t)\b|\bwo(?:n'?t)\b|\bunable\b|\bnot able\b|\binstead\b|\blater\b|못 ?(?:가|갈|간|갑|오|올|옵|타|탈|해|할|하)|안 ?(?:가|갈|갑|할래|하려|할 ?거)|돌려|옮[겨기길]|바[꾸꿀꿔]|미[루뤄룰]|行け(?:な|ま)|できな|でき(?:ま)?せん|やめ|変更|変え|ずら|不(?:去|来|參加|参加|能去|能来)|去不|来不(?!及)|退|改/iu;
+const ABOUT_ELSE = new RegExp([
+  "\\b(?:rain|weather|snow|lunch|dinner|breakfast|meals?|food|eat|drinks?|menu|deposit|receipts?|invoices?|bags?|luggage|suitcases?|baggage|drivers?|guides?|seats?|insur\\w*|prices?|costs?|how much|tickets?|entrance|fees?|cash|cards?|exchange|currency|sims?|wi-?fi|toilets?|restrooms?|tunnels?|cable car|stairs|elevators?|walk\\w*|wheelchairs?|strollers?|lobby|pick(?:ed)?[- ]?up|meet(?:ing)?|what time|traffic|taxi|charged|thai|language|speaks?|open|closed|find|see|enter|smok\\w*|shop\\w*|photos?|pictures?|airport|incheon|gimpo|accident|(?:car|sea|motion)[- ]?sick\\w*|change money|zipline|routes?|kids?|children)\\b|\\bwhy\\b",
+  '비가|비 ?오|비가 ?와|날씨|눈이|눈 ?때문|점심|저녁|아침|식사|메뉴|먹|음료|예약금|영수증|가방|짐|캐리어|기사|가이드|좌석|보험|얼마|요금|가격|입장|현금|환전|유심|와이파이|화장실|땅굴|케이블카|계단|걷|걸어|휠체어|유모차|로비|픽업|만나|몇 ?시|막혀|택시|결제됐|태국어|언어|열[어려]|닫|찾|보[이여]|쇼핑|사진|우산|공항|사고|멀미|곳|데가|장소|코스|왜 ',
+  '雨|天気|雪|昼食|夕食|朝食|ランチ|食事|メニュー|食べ|予約金|領収書|カバン|荷物|スーツケース|ドライバー|運転手|ガイド|座席|保険|いくら|料金|入場|現金|両替|トイレ|トンネル|階段|歩|車椅子|ロビー|お迎え|集合|何時|渋滞|タクシー|決済|場所|ルート|空港|事故|酔い|なぜ|語を',
+  '下雨|天气|天氣|下雪|午餐|晚餐|早餐|餐|吃|定金|订金|押金|收据|發票|发票|行李|包|司机|司機|导游|導遊|座位|保险|保險|多少钱|多少錢|门票|門票|现金|換錢|换钱|厕所|洗手间|地道|楼梯|走路|轮椅|大堂|接车|接機|接机|见面|几点|堵车|扣了|泰语|购物|机场|機場|事故|晕车|暈車|地方|路线|路線|药|藥|为什么|為什麼',
+].join('|'), 'iu');
+/** The guest speaks of cancelling, of money back for a booking, of another day, or cannot come. choice = what the AI read. */
 export const mayReadCancelRule = (value, choice = null) => {
-  const text = `${value || ''}\n${joined(value)}`;
-  return CANCEL_WORDS.test(text) || REFUND_WORDS.test(text.replace(TAX_REFUND, ' ')) || (REFUND_WORDS.test(text) && OUR_PRICE.test(text)) || DATE_WORDS.test(text) || GIVES_UP.test(text) || CANNOT_COME.test(text) || (asksBack(text) && ((!THING_BACK.test(text) && !TAX_WORDS.test(text)) || MONEY_BACK.test(text)))
-    || Boolean(choice && choice.ids.length && choice.ids.every(id => /^(?:CXL|CHG)-/.test(id)) && SAYS_NO.test(text) && OUR_TOUR.test(text) && !A_QUESTION.test(text))
-    || Boolean(choice && !LANGUAGES.includes(choice.lang) && choice.money !== 'no' && choice.ids.some(id => /^(?:CXL|CHG)-/.test(id)));
+  const own = String(value || '').replace(/[‘’ʼ`´]/g, "'");
+  const text = `${own}\n${joined(own)}`;
+  if (CANCEL_WORDS.test(text) || REFUND_WORDS.test(text.replace(TAX_REFUND, ' ')) || (REFUND_WORDS.test(text) && OUR_PRICE.test(text)) || DATE_WORDS.test(text) || GIVES_UP.test(text) || CANNOT_COME.test(text)
+    || (asksBack(text) && ((!THING_BACK.test(text) && !TAX_WORDS.test(text)) || MONEY_BACK.test(text)))) return true;
+  const heard = Boolean(choice && choice.ids.length && choice.ids.some(id => /^(?:CXL|CHG)-/.test(id)));
+  return !ABOUT_ELSE.test(text) && !TAX_WORDS.test(text) && (MAYBE.test(text) || (heard && choice.ids.every(id => /^(?:CXL|CHG)-/.test(id))));
 };
 const RULE_CLAUSE = { ko: /취소 규칙과 상관없이 /g, en: /, whatever the cancellation rule says/g, ja: /キャンセル規定とは関係なく、/g, zh: /无论取消规则如何，/g };
 const CANCEL_BLOCKS = new Set([OWN_CANCEL, WHILE_WAITING, SHORT_DEADLINE, ASK_BACK, WRONG_PAYMENT, NOT_SHOP_TAX, TAX_OR_BOOKING, CHANGE, WHERE]);
@@ -559,8 +567,7 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
     return answerFrom(left.length ? left : [HANDOFF_REPLY], lang, escalate, note, chosen, gap, asked ? deadline : null, wholeRule);
   };
   const dietary = DIETARY.test(text);
-  // "Can I pay only a deposit first?" has given nobody any money: the AI says so (money=no) and picked the entry about it, and only the word "deposit" is left.
-  const givenMoney = namesGivenMoney(text, choice) && !(brief && choice?.status === 'answer' && choice.money === 'no' && ids.includes('PAY-8') && !namesGivenMoney(text.replace(DEPOSIT, ' '), choice));
+  const givenMoney = namesGivenMoney(text, choice);
   // "We found our son, thank you" while the daughter is still missing: after trouble a thank-you alone does not end it, and our team looks at the chat (PC check, 2026-12-29).
   if (known && choice.status === 'thanks' && !danger && !waiting && said(earlier).some(hadTrouble)) return say([AFTER_TROUBLE], language, true, '급한 일 뒤의 인사', [], false, null);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !back && !tax && !dietary && !givenMoney && !maybeUrgent) return say([choice.status === 'hello' ? HELLO : THANKS], language, false);
@@ -586,7 +593,9 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
 
   // A brief answer to "can I change the date?" is about the date, not about refunds, and "what is your refund policy?" is answered by the rule alone
   // (operator 2026-12-29: no gap, no filler). Any word of money, a shop, a reason or a cancellation keeps the longer reply below. Our team is told in every case.
-  const quiet = !tax && !back && !danger && !here && !maybeUrgent && !dietary && !paidTwice(text) && !CANCEL_WORDS.test(text) && !REFUND_WORDS.test(text);
+  const troubled = said(earlier).some(one => hadTrouble(one) || maybeUnwell(one, []) || mayReadCancelRule(one));
+  // Trouble beside the date is never answered with the date alone.
+  const quiet = !hadTrouble(text) && !tax && !back && !danger && !here && !maybeUrgent && !dietary && !paidTwice(text) && !CANCEL_WORDS.test(text) && !REFUND_WORDS.test(text);
   const plainMoney = !tax && !back && !danger && !here && !maybeUrgent && !GAVE_MONEY.test(text) && !TAX_WORDS.test(text) && !dietary;
   const others = ids.filter(id => !/^(?:CXL|CHG)-/.test(id) && !isHelp(id) && id !== QUOTE_ENTRY && !sellsOnline(byId.get(id))).slice(0, 2);
   const found = () => `취소·변경·환불 문의: ${(ids.length ? ids : ['CHG-1']).join(', ')}`;
@@ -595,7 +604,7 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
     const own = ids.filter(id => id.startsWith('CHG-')).slice(0, 2);
     const all = [...(own.length ? own : ['CHG-1']), ...(known ? others : [])].map(id => byId.get(id)).filter(Boolean);
     // The weather, a strike or a question that the manual did not answer: a person says the rest.
-    return say(own.length && choice?.status === 'answer' && !NOT_THEIR_FAULT.test(text) && !ids.includes(QUOTE_ENTRY) ? all : [...all, CHAT_REST], language, true, found(), known ? ids : [], false, null);
+    return say(own.length && choice?.status === 'answer' && !NOT_THEIR_FAULT.test(text) && !ids.includes(QUOTE_ENTRY) && text.length <= 160 && !troubled ? all : [...all, CHAT_REST], language, true, found(), known ? ids : [], false, null);
   }
   if (brief && changes && known && plainMoney) {
     if (quiet && !NOT_THEIR_FAULT.test(text) && choice.money === 'no' && !ids.some(id => id.startsWith('CXL-'))) {
@@ -662,7 +671,7 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
   // The same under every other hand-over. The sentence begins with "if", so it is also true for a guest who only plans.
   const handOver = blocks.findIndex(block => block === HANDOFF_REPLY || block === CHAT_REST);
   if (!danger && here && handOver !== -1) blocks.splice(handOver + 1, 0, DRIVER_IF_WAITING);
-  const staff = whole || urgent || left || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
+  const staff = whole || asked || (troubled && kept.includes('CAR-9')) || urgent || left || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
   const why = danger ? '아프거나 다쳤을 수 있음' : !choice && !urgent ? 'AI 답 형식이 맞지 않아 넘김' : !known && !urgent ? '매뉴얼에 없는 번호를 골라 넘김' : urgent ? '급한 일일 수 있음' : left ? '급한 일일 수 있음(기사를 기다림)'
     : changes ? '취소·변경·환불 문의' : quote ? '가격·예약 문의' : whole ? '매뉴얼에 답이 없음' : '담당자 확인이 필요한 답';
@@ -677,6 +686,9 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
 const hadTrouble = one => !sureQuestion(one)?.supposed && (surelyUrgent(one) || realTrouble(one) || Boolean(driverMissing(one)) || maybeUnwell(one, []));
 /** Two or more were gone: one who is found is not the end of it. */
 const MORE_THAN_ONE = /\b(?:and|two|both|three|kids|children|sons|daughters|friends|they|them)\b|&|아이들|애들|(?:이랑|하고|[와과랑]) |둘|두 ?(?:명|사람|아이)|세 ?명|たち|二人|2人|三人|と.{1,4}(?:が|と)|[们們]|[两兩二三]个|[两兩]個|[和跟]/iu;
+const EVERYDAY = new Set(['FOOD-1', 'CHG-1', 'PAY-8', 'TOUR-47', 'CAR-14', 'CAR-9', 'AIR-3']);
+/** Asked as one plain question, these say all there is to say: nobody has to look. */
+const ANSWERED_IN_FULL = new Set(['FOOD-1', 'TOUR-47']);
 /**
  * The whole message is one plain question of support-sure.js: its answer, whatever the AI picked. Not while something may still be going on for this guest:
  * after former messages only when the AI said a clear "no" to urgent, so nothing that is still open is covered by it (PC check, 2026-12-29).
@@ -687,13 +699,15 @@ function sureAnswer({ raw, entries = [], customerText, earlier = [], onTheSpot =
   const before = said(earlier);
   if (before.length && parseChatChoice(raw)?.urgent !== 'no') return null;
   if (before.some(one => maybeUnwell(one, []))) return null;
+  // The everyday questions of 2026-12-29 wait behind anything about health in the messages before ("I have a peanut allergy", "I just ate peanuts").
+  if (EVERYDAY.has(sure.pick) && (before.some(one => namesPersonalMatter(one) || hadTrouble(one) || mayReadCancelRule(one)) || maybeUnwell(customerText, before))) return null;
   const trouble = before.filter(hadTrouble);
   if (sure.pick === FOUND_AGAIN ? trouble.length > 1 || trouble.some(one => MORE_THAN_ONE.test(one)) : onTheSpot || trouble.length) return null; // two messages can name two people
   const block = typeof sure.pick === 'string' ? (entries.length ? entries : loadChatEntries()).find(item => item.id === sure.pick) : sure.pick;
   if (!block) return null;
   const heard = parseChatChoice(raw)?.lang;
   const lang = [given, heard].find(one => LANGUAGES.includes(one)) || customerLanguage(String(customerText).slice(0, 4000));
-  const staff = sure.pick === FOUND_AGAIN || NEEDS_STAFF.has(block.id) || block.id.startsWith('CHG-');
+  const staff = sure.pick === FOUND_AGAIN || (NEEDS_STAFF.has(block.id) && !(ANSWERED_IN_FULL.has(block.id))) || block.id.startsWith('CHG-');
   const known = typeof sure.pick === 'string' ? [block.id] : [];
   return { ...answerFrom([block], lang, staff, staff ? `${String(block.id).startsWith('CHG-') ? '취소·변경·환불 문의' : '담당자 확인이 필요한 답'}: ${block.id}` : '', known, false, null), urgent: false };
 }

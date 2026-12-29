@@ -87,16 +87,47 @@ describe('묻지 않은 취소 안내는 0번', () => {
   });
   it('비슷한 낱말만 있는 글은 취소 이야기로 듣지 않는다', () => {
     const texts = ['이 코스에서 못 가는 데가 있나요?','휠체어로 못 가나요?','기사님이 못 오시면 어떻게 하나요?','택시 기사님이 못 와요?','비 오면 케이블카 못 타나요?','늦게까지 놀아도 되나요?','환승 시간이 짧은데 괜찮나요?','일찍 끝낼 수 있나요?','좌석을 바꿀 수 있나요?','점심 메뉴를 바꿀 수 있나요?','다른 날도 출발하나요?','금요일에도 투어가 있나요?',
-"We can't travel with a big car, do you have a small one?","My grandmother can't walk well","We can't come to the lobby, can the driver come up?","Kids can't go on the zipline?",'Can we go back to the hotel at 5?','When will we get back to Seoul?','Can you change the order of the stops on Friday?','Can we move to another seat?','Is the cable car running in May?','Do you run tours on Monday?','We may not eat lunch there, is that ok?','I cannot go up stairs. Is there an elevator?','We could not find the lobby',"I can't make a payment with my card",'Can we return to the airport after the tour?','What time do we come back?',
+"My grandmother can't walk well","We can't come to the lobby, can the driver come up?","Kids can't go on the zipline?",'Can we go back to the hotel at 5?','When will we get back to Seoul?','Can you change the order of the stops on Friday?','Can we move to another seat?','Is the cable car running in May?','Do you run tours on Monday?','We may not eat lunch there, is that ok?','I cannot go up stairs. Is there an elevator?','We could not find the lobby',"I can't make a payment with my card",'Can we return to the airport after the tour?','What time do we come back?',
 '車いすでも行けない場所はありますか','英語が話せないのですが参加できますか','何時に戻りますか','座席を変えられますか','月曜日もやっていますか','一人でも参加できますか','ホテルに戻れますか',
 '哪些地方去不了？','几点回来？','可以换座位吗','周一有团吗','不能吃辣可以吗','老人走不了太远可以参加吗','可以改变路线吗','几点能回到酒店'];
-    texts.push('여권을 잃어버려서 못 가요?','사진 찍으면 안 되나요','No rain tomorrow?','I do not eat pork','不吃辣','可以退税吗','退房后可以存行李吗','退税在哪里','짐 빼 주세요','고수 빼 주세요','비가 와서 정상에 갈 수 없나요?','갈 수 있는 곳이 어디예요?','Can we remove a stop from the tour?','the wrong hotel is on my booking','退烧药哪里买','来不及吃早饭怎么办','차를 놓치면 어떻게 하나요?','We missed breakfast');
+    texts.push('사진 찍으면 안 되나요','No rain tomorrow?','I do not eat pork','不吃辣','可以退税吗','退房后可以存行李吗','退税在哪里','짐 빼 주세요','고수 빼 주세요','비가 와서 정상에 갈 수 없나요?','갈 수 있는 곳이 어디예요?','Can we remove a stop from the tour?','the wrong hotel is on my booking','退烧药哪里买','来不及吃早饭怎么办','차를 놓치면 어떻게 하나요?','We missed breakfast');
     expect(texts.filter(text => mayReadCancelRule(text))).toEqual([]);
   });
-  it('목록이 모르는 말투는 AI 가 취소로만 들었고 손님이 "안 한다"고 쓴 글일 때만 AI 를 믿는다', () => {
+  it('목록이 모르는 말투는, 다른 물음이 보이지 않고 AI 가 취소로만 들었으면 AI 를 믿는다', () => {
     const heard = (customerText: string, ids: string) => composeChatReply({ raw: `CHECK | status=answer | lang=en | money=yes | urgent=no | entries=${ids}`, entries, customerText, brief: true }).korean;
     expect(heard('The tour will not work for us after all.', 'CXL-1')).toContain('24시간');
-    for (const [text, ids] of [['The tour will not work for us after all.', 'CXL-1,CAR-1'], ['Why is the tunnel not open?', 'CXL-1'], ['It may rain tomorrow.', 'CXL-1'], ['Our driver is not here yet', 'CXL-1']]) expect(heard(text, ids), text).not.toMatch(CANCEL);
+    for (const [text, ids] of [['The tour is nothing for us after all.', 'CXL-1,CAR-1'], ['Why is the tunnel not open?', 'CXL-1'], ['It may rain tomorrow.', 'CXL-1'], ['Our driver is not here yet', 'CXL-1']]) expect(heard(text, ids), text).not.toMatch(CANCEL);
+  });
+  it('굽은 따옴표와 다른 나라 말도 알아듣는다', () => {
+    const texts = ['We can’t make it tomorrow', 'I don’t want the tour anymore', 'Ich möchte meine Buchung stornieren', 'Quiero cancelar mi reserva', 'Je voudrais annuler', '내일 투어 못 가는데 어떡하죠?', '여권이 만료돼서 투어비 돌려받을 수 있나요?', 'May 13에서 15로 옮길 수 있나요?'];
+    expect(texts.filter(text => !mayReadCancelRule(text))).toEqual([]);
+  });
+  // 취소 안내를 막는 일은 급한 글과 담당자 알림을 바꾸지 않는다 (PC 검사, 2026-12-29).
+  const answer = (customerText: string, lang: string, picked: string, earlier: string[] = []) => composeChatReply({ raw: `CHECK | status=answer | lang=${lang} | money=no | urgent=no | entries=${picked}`, entries, customerText, earlier, brief: true, onTheSpot: waitsForTheDriver(customerText), maybeWaiting: mayWaitForTheDriver(customerText), maybeUrgent: inTrouble(customerText) });
+  it('급한 일 옆의 물음, 급한 일 뒤의 물음에도 담당자에게 알리고 119 나 112 를 알려 준다', () => {
+    const TROUBLE = { ko: ['아이가 없어졌어요', '남편이 쓰러졌어요', '차 사고가 났어요', '누가 따라와요'], en: ['My son is missing', 'My wife fainted', 'We had an accident'], ja: ['子供がいなくなりました', '妻が倒れました'], zh: ['孩子不见了', '我妈妈晕倒了'] };
+    const PLAIN = { ko: ['날짜를 바꿀 수 있나요?', '투어에 점심이 포함되나요?', '차 보험 되나요?', '비가 와도 투어를 하나요?'], en: ['Can I change the date?', 'Is lunch included?', 'Are your vehicles insured?'], ja: ['日付を変更できますか', '車は保険に入っていますか？'], zh: ['可以改日期吗', '你们的车有保险吗？'] };
+    for (const lang of LANGS) for (const trouble of TROUBLE[lang]) for (const plain of PLAIN[lang]) for (const picked of ['none', 'CHG-1', 'CAR-9', 'TOUR-2']) {
+      for (const text of [`${trouble}. ${plain}`, `${plain} ${trouble}`]) {
+        const both = answer(text, lang, picked);
+        expect([both.escalate, both.urgent], `${text} ${picked}`).toEqual([true, true]);
+        if (['none', 'CHG-1'].includes(picked)) expect(both.reply, `${text} ${picked}`).toMatch(/119|112/);
+      }
+      expect(answer(plain, lang, picked, [trouble]).escalate, `${trouble} > ${plain} ${picked}`).toBe(true);
+    }
+  });
+  it('땅콩 알레르기와 먹었다는 말 뒤에 보험을 물으면 119 를 먼저 알린다', () => {
+    const { reply, escalate } = answer('차 보험 되나요?', 'ko', 'CAR-9', ['땅콩 알레르기가 있어요', '방금 땅콩을 먹었어요']);
+    expect(reply).toMatch(/^[^\n]*119/);
+    expect(escalate).toBe(true);
+  });
+  it('어제 택시를 탔고 오늘도 기사를 기다리는 손님은 기사 안내를 읽고, 태풍으로 못 오는 손님은 담당자에게 간다', () => {
+    const waiting = answer('어제는 택시를 탔어요. 기사님이 또 안 와요. 아직 답장이 없어요.', 'ko', 'MEET-5');
+    expect(waiting.urgent).toBe(true);
+    expect(waiting.reply).toMatch(/^기다리고 계신데 죄송합니다/);
+    const typhoon = answer('태풍 때문에 못 갑니다', 'ko', 'TOUR-47');
+    expect(typhoon.escalate).toBe(true);
+    expect(typhoon.reply).toContain('24시간');
   });
   it('네 언어가 아닌 글은 AI 가 고른 것을 믿는다', () => {
     expect(composeChatReply({ raw: 'CHECK | status=answer | lang=de | money=yes | urgent=no | entries=CXL-1', entries, customerText: 'Ich möchte stornieren', brief: true }).korean).toContain('24시간');

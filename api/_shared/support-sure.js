@@ -75,7 +75,7 @@ const SURE = [
     '(?:can|could|may) (?:i|we) (?:leave|keep) (?:my|our|the) (?:big |large )?(?:luggage|suitcases?|bags?|baggage) in the (?:car|van|vehicle)(?: (?:all day|during the (?:day )?tour|while we (?:look around|visit|tour)))?', '(?:큰 ?)?(?:가방|캐리어|짐)(?:을|를|은)? ?(?:(?:하루 ?종일|투어 ?(?:동안|중에)) ?)?차에 ?(?:(?:하루 ?종일|투어 ?(?:동안|중에)) ?)?(?:둬도|두어도|놔둬도|놓아도|실어 ?둬도) ?(?:되나요|돼요|괜찮나요)',
     '(?:大きな)?(?:スーツケース|荷物)を(?:一日中|ツアー中|観光中)?車に(?:置いておけますか|置いておいてもいいですか|置いたままにできますか)', '(?:大)?(?:行李箱?|箱子)(?:可以|能)(?:一整天|全天)?(?:放在|留在)车(?:上|里)[吗嗎]')],
   ['CAR-9', false, whole(
-    "(?:are|is) (?:your|the) (?:cars?|vans?|vehicles?) (?:fully )?insured", '(?:do|does) (?:you|your (?:cars?|vans?|vehicles?)|the (?:car|van|vehicle)) have (?:car |vehicle )?insurance', 'is there (?:car |vehicle )?insurance(?: (?:on|for) the (?:car|van|vehicle))?',
+    "(?:are|is) (?:your|the) (?:cars?|vans?|vehicles?) insured", '(?:do|does) (?:you|your (?:cars?|vans?|vehicles?)|the (?:car|van|vehicle)) have (?:car |vehicle )?insurance', 'is there (?:car |vehicle )?insurance(?: (?:on|for) the (?:car|van|vehicle))?',
     '(?:자동차|차량|차) ?보험(?:은|이|도|에)? ?(?:되나요|돼요|있나요|들어 ?있나요|가입(?:되어|돼) ?있나요|들었나요|포함(?:인가요|되나요))', '(?:차|차량|자동차)(?:는|가|은)? ?보험(?:이|에)? ?(?:들어 ?있나요|되나요|돼요|있나요|가입(?:되어|돼) ?있나요)',
     '(?:車|車両)は保険に(?:入っていますか|加入していますか)', '(?:你们的?)?(?:车|车辆)(?:有|上了?|买了?)保险[吗嗎]')],
   ['AIR-3', false, whole(
