@@ -99,8 +99,14 @@ describe('묻지 않은 취소 안내는 0번', () => {
     for (const [text, ids] of [['The tour is nothing for us after all.', 'CXL-1,CAR-1'], ['Why is the tunnel not open?', 'CXL-1'], ['It may rain tomorrow.', 'CXL-1'], ['Our driver is not here yet', 'CXL-1']]) expect(heard(text, ids), text).not.toMatch(CANCEL);
   });
   it('굽은 따옴표와 다른 나라 말도 알아듣는다', () => {
-    const texts = ['We can’t make it tomorrow', 'I don’t want the tour anymore', 'Ich möchte meine Buchung stornieren', 'Quiero cancelar mi reserva', 'Je voudrais annuler', '내일 투어 못 가는데 어떡하죠?', '여권이 만료돼서 투어비 돌려받을 수 있나요?', 'May 13에서 15로 옮길 수 있나요?'];
+    const texts = ['We can’t make it tomorrow', 'I don’t want the tour anymore', 'Ich möchte meine Buchung stornieren', 'Quiero cancelar mi reserva', 'Je voudrais annuler', '내일 투어 못 가는데 어떡하죠?', '여권이 만료돼서 투어비 돌려받을 수 있나요?', 'May 13에서 15로 옮길 수 있나요?', '투어비를 쿠폰으로 돌려받을 수 있나요?', '예약 날짜를 내일로 옮겨 주세요.', "We can't travel with you tomorrow.", 'Can we do Friday instead? If not, please call it off.', '明日のツアーに行けないのですが、どうすればいいですか？', '明天不能参加怎么办？'];
     expect(texts.filter(text => !mayReadCancelRule(text))).toEqual([]);
+  });
+  it('픽업 장소와 시각, 좌석, 세금, 배웅, 카드 이야기에는 취소 규칙도 날짜 바꾸는 법도 나가지 않는다', () => {
+    for (const [text, lang] of [['Can we change the pickup location for Friday to our hotel instead?', 'en'], ['可以把上车时间改到10点吗？', 'zh'], ['可以把车换成7座吗？', 'zh'], ['How do I get my tax money back at the airport?', 'en'], ['空港までの見送りはいくらですか？', 'ja'], ['我们不想去购物店，可以换个景点吗？', 'zh'], ['카드 결제를 못 할 것 같아요. 계좌이체 되나요?', 'ko']]) {
+      const { korean } = composeChatReply({ raw: `CHECK | status=handoff | lang=${lang} | money=no | urgent=no | entries=none`, entries, customerText: text, brief: true });
+      expect(korean, text).not.toMatch(/24시간|취소/);
+    }
   });
   // 취소 안내를 막는 일은 급한 글과 담당자 알림을 바꾸지 않는다 (PC 검사, 2026-12-29).
   const answer = (customerText: string, lang: string, picked: string, earlier: string[] = []) => composeChatReply({ raw: `CHECK | status=answer | lang=${lang} | money=no | urgent=no | entries=${picked}`, entries, customerText, earlier, brief: true, onTheSpot: waitsForTheDriver(customerText), maybeWaiting: mayWaitForTheDriver(customerText), maybeUrgent: inTrouble(customerText) });
