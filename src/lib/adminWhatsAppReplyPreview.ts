@@ -19,10 +19,10 @@ function createReplyPreview<C extends "whatsapp" | "line">(channel: C, now: numb
     now - index * 60_000,
   ]));
   const reason = mode === "disabled" ? "REPLY_DISABLED"
-    : mode === "dispatch-off" ? "DISPATCH_DISABLED"
+    : mode === "dispatch-off" ? (channel === "line" ? "SENDER_CONFIGURATION_REQUIRED" : "DISPATCH_DISABLED")
       : mode === "expired" ? (channel === "line" ? "LINE_WINDOW_EXPIRED" : "WHATSAPP_WINDOW_EXPIRED")
         : mode === "stopped" ? (channel === "line" ? "LINE_GUEST_BLOCKED" : "WHATSAPP_CONSENT_REQUIRED") : null;
-  const blocked = Boolean(reason && reason !== "DISPATCH_DISABLED");
+  const blocked = Boolean(reason && mode !== "dispatch-off");
   const hidden = reason === "REPLY_DISABLED" || (blocked && channel === "whatsapp");
   return {
     load: async (messageId) => {

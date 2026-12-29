@@ -50,7 +50,8 @@ beforeEach(() => {
     return { ok: answer.ok !== false, status: answer.ok === false ? 409 : 200, json: async () => answer };
   }));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+// 창을 닫으면 sheetBack 이 0초 뒤에 방문 기록을 맞춘다. 그 일이 화면이 사라진 뒤에 돌지 않게 기다린다.
+afterEach(async () => { cleanup(); await new Promise((done) => setTimeout(done, 0)); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const open = (over: Partial<React.ComponentProps<typeof AlertReplySheet>> = {}) => {
   const onClose = vi.fn();
