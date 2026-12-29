@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readByShape } from '../../api/_shared/mood-schedule-shapes.js';
-import { readScheduleTime, splitTimeRange } from '../../api/_shared/mood-schedule-read.js';
+import { readScheduleTime, splitTimeRange, timeTokens } from '../../api/_shared/mood-schedule-read.js';
+import { cleanPasteNote } from '../../src/lib/moodPasteReview';
 
 const todayIso = '2026-12-30';
 const places = [
@@ -126,6 +127,7 @@ describe('배차 글 전체를 한 번에 읽기', () => {
 [돌아올때]
 📍은행나무 서문`);
     expect(stops[1].placeKey).toBe('shop');
+    expect(stops[1].searchGuessed).toBe(true);
     expect(splitTimeRange(stops[2].timeHint).map(readScheduleTime)).toEqual(['13:40', '14:00']);
     expect(stops[2].lines).toEqual([3, 4]);
     expect(stops[3].action).toBe('dropoff');
@@ -247,6 +249,81 @@ describe('배차 글 전체를 한 번에 읽기', () => {
 });
 
 describe('조금만 달라도 글 전체를 넘긴다', () => {
+  it('전화번호 양쪽의 번지, 편명, 금액과 긴 숫자는 그대로 둔다', () => {
+    const result = read('09:00 보라로 102 01000000000 픽업\nZZ102 01000000000');
+    expect(result).toMatchObject({ ok: true, stops: [{ addressHint: '보라로 102' }], flights: [{ flightNo: 'ZZ102' }] });
+    expect(cleanPasteNote('ZZ102 01000000000 12000원 010000000001')).toBe('ZZ102  12000원 010000000001');
+  });
+  it('종료 괄호는 바로 앞에서 바로 다음 곳으로 가야 한다', () => {
+    const line = '09:00 별빛 픽업\n10:00 하늘샵 도착\n13:00 일정 종료 (하늘샵 → 별빛)';
+    expect(read(line).ok).toBe(false);
+    expect(read(line + '\n>은행나무\n>별빛').ok).toBe(false);
+    expect(read(line.replace('하늘샵 →', '은행나무 →') + '\n>별빛').ok).toBe(false);
+    expect(read(line + '\n>별빛').ok).toBe(true);
+  });
+  it('앞에서 탄 곳이 괄호에 다시 나와도 귀가 정류장을 생략할 수 없다', () => {
+    const trip = '1/8\n09:00 은행나무 픽업\n10:00 하늘샵 도착\n13:00 일정 종료 (하늘샵 → 은행나무)';
+    expect(read(trip).ok).toBe(false);
+    expect(read(trip + '\n>양천구 다온로 30').ok).toBe(false);
+    expect(read(trip + '\n>은행나무').ok).toBe(true);
+  });
+  it('동네가 맞는지 모를 때만 바로 다음에 적힌 주소를 쓴다', () => {
+    const trip = '10:00 하늘샵 도착\n13:00 일정 종료 (하늘샵 → 다온동)';
+    expect(read(trip).ok).toBe(false);
+    expect(read(trip + '\n>은행나무').ok).toBe(false);
+    expect(read(trip + '\n>양천구 다온동 30').ok).toBe(true);
+    for (const address of ['나래동 30', '가온읍 새봄로 30', '누리면 바다로 30', '모래리 30']) {
+      expect(read(trip + '\n>' + address).ok).toBe(false);
+    }
+    const road = trip + '\n>양천구 다온로 30';
+    expect(read(road.replace('다온동', '양천구')).ok).toBe(true);
+    expect(read(road.replace('하늘샵 →', '별빛 →')).ok).toBe(false);
+    expect(read(road.replace('다온동', '김포공항')).ok).toBe(false);
+    expect(read(road.replace('다온동', '새봄공원') + '\n>새봄공원').ok).toBe(false);
+    expect(readByShape(road, { todayIso, places: [...places, { key: 'other', name: '다온동', address: '나래동 30' }] }).ok).toBe(false);
+  });
+  it('공항과 글에 적힌 시설은 바로 다음 곳과 일치해야 한다', () => {
+    const trip = '10:00 하늘샵 도착\n13:00 일정 종료 (하늘샵 → 김포공항)';
+    expect(read(trip + '\n>인천공항\n>김포공항').ok).toBe(false);
+    expect(read(trip + '\n>김포공항').ok).toBe(true);
+    expect(read(trip.replace('김포공항', '새봄공원') + '\n>새봄공원').ok).toBe(true);
+  });
+  it('점 없는 동네는 같은 단위의 주소와 대조하고, 판단할 수 없을 때만 묻는다', () => {
+    const check = (label: string, address: string) => readByShape('09:00 ' + label + ' 픽업', {
+      todayIso, places: [{ ...places[0], address }],
+    });
+    expect(check('하늘샵청담', '서울 강남구 역삼동 8').ok).toBe(false);
+    expect(check('하늘샵청담', '서울 강남구 가온로 8 (역삼동)').ok).toBe(false);
+    expect(check('하늘샵송파구', places[0].address).ok).toBe(false);
+    const proven = check('하늘샵청담', '서울 강남구 청담동 8');
+    expect(proven.ok && !proven.stops[0].searchGuessed).toBe(true);
+    expect(check('하늘샵 성수동점', places[0].address).ok).toBe(false);
+    expect(check('하늘샵청담점', places[0].address).ok).toBe(false);
+  });
+  it('주소에 있는 동네이거나 별명 전체가 맞아야 지점을 고른다', () => {
+    const text = '09:00 구름샵 모래동점 픽업';
+    const shop = { key: 'cloud', name: '구름샵', address: '자갈동 8' };
+    const check = (extra = {}) => readByShape(text, { todayIso, places: [{ ...shop, ...extra }] }).ok;
+    expect(check()).toBe(false);
+    expect(check({ address: '모래동 8' })).toBe(true);
+    expect(check({ aliases: ['구름샵 모래동점'] })).toBe(true);
+  });
+  it('끝 숫자가 시와 분 둘 다 될 수 있으면 분으로 늘리지 않는다', () => {
+    for (const hint of ['9:00~11am', '9:00~01pm', '9:00~12pm']) {
+      expect(timeTokens(hint)).toEqual(['9:00']);
+      expect(read(hint + ' 하늘샵').ok).toBe(false);
+    }
+  });
+  it('단독 종료 뒤에 다음 시각이 이어지면 넘긴다', () => {
+    const trip = '09:00 별빛 픽업\n10:00 하늘샵 도착\n종료';
+    expect(read(trip).ok).toBe(true);
+    expect(read(trip + '\n18:00 은행나무 도착').ok).toBe(false);
+  });
+  it('업무 날짜를 운행일로 잡지 않는다', () => {
+    for (const word of ['신청마감', '회신', '작성', '신청']) {
+      expect(read(word + ' 1월 5일\n09:00 별빛 픽업').ok).toBe(false);
+    }
+  });
   it.each([
     '12:30 새봄백화점 도착 (하나픽업-다솜동 12번지로 출발)',
     '14:00 일정 종료예정 (새봄공원 → 별빛)',

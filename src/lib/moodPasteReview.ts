@@ -5,6 +5,8 @@
  * 돈과 바로 이어진다(시급 × 시간, 날짜, 거리). 그래서 글에 없거나 분명하지 않은 것은 조용히 채우지 않고
  * 확인할 것으로 돌려준다. 실제 청구는 언제나 서버가 다시 셈하고, 서비스는 운영자가 확정한다.
  */
+import { withoutPhones } from '../../api/_shared/mood-schedule-phone.js';
+
 export interface PasteStop {
   label: string;
   people?: string[];
@@ -12,6 +14,7 @@ export interface PasteStop {
   action?: string;
   geocodeOk?: boolean;
   searchGuessed?: boolean;
+  guessedPlaceName?: string;
   matchedFromPlacebook?: boolean;
   vague?: boolean;
   needsWhere?: boolean;
@@ -69,7 +72,7 @@ export function peopleLine(stop: PasteStop): string {
 }
 
 export function cleanPasteNote(text: string): string {
-  return text.replace(/(?:\+82[ .-]?0?|0)(?:1\d|2|[3-6]\d|70)[ .-]?\d{3,4}[ .-]?\d{4}/g, '').slice(0, 500);
+  return withoutPhones(text).slice(0, 500);
 }
 
 /** 원문에 있는데 읽은 결과에 드러나지 않은 말. 서버(mood-schedule-signals.js)가 찾는다. */
@@ -350,6 +353,8 @@ export function reviewPaste(args: {
     const { leave, minutes, end, hours } = args.dropoff;
     const short = hours > durationHours ? ` 약 ${hours}시간이 걸려요. 이용 시간을 봐 주세요.` : '';
     add('time-estimate', `행사 종료 ${leave}, 내려 주는 길 약 ${minutes}분. ${end}쯤 끝나요. 이용 시간은 ${durationHours}시간이에요.${short}`);
+  } else if (hourly && touched.duration && timing.issue === 'end' && timing.spanHours !== null && timing.spanHours > durationHours) {
+    add('time-short', `마지막으로 적힌 시각까지만 해도 ${timing.spanHours}시간이 필요한데 이용 시간은 ${durationHours}시간이에요.`);
   } else if (hourly && !touched.duration) {
     if (timing.issue === 'midnight') add('time-midnight', `자정을 넘기는 일정 같아요. 이용 시간은 지금 ${durationHours}시간이에요.`);
     else if (timing.issue === 'too-long') add('time-long', `글로는 ${timing.spanHours}시간인데 한 예약은 ${durationHours}시간까지예요. 나눠서 예약해 주세요.`);
@@ -363,7 +368,13 @@ export function reviewPaste(args: {
   const vague = stops.filter((s) => s.geocodeOk && s.vague);
   if (vague.length) add('place-vague', `${josa(names(vague), '은', '는')} 넓은 곳이에요. 정확한 주소로 바꿔야 거리 요금이 맞아요.`);
   const searched = stops.filter((s) => s.geocodeOk && s.searchGuessed);
-  if (searched.length) add('place-search', `${josa(names(searched), '은', '는')} 이름으로 찾은 곳이에요. 주소가 맞는지 봐 주세요.`);
+  if (searched.length) {
+    const questions = searched.filter(s => s.guessedPlaceName)
+      .map(s => `‘${s.label}’에 주소록의 ‘${s.guessedPlaceName}’ 주소(${s.address})를 썼어요. 맞나요?`);
+    const others = searched.filter(s => !s.guessedPlaceName);
+    if (others.length) questions.push(`${josa(names(others), '은', '는')} 이름으로 찾은 곳이에요. 주소가 맞는지 봐 주세요.`);
+    add('place-search', questions.join(' '));
+  }
   const strange = stops.filter((s) => s.notInText);
   if (strange.length) add('place-not-in-text', `${josa(names(strange), '은', '는')} 글에 그대로 적힌 말이 아니에요. 맞는지 봐 주세요.`);
   const maybeCancelled = stops.filter((s) => s.cancelWord);

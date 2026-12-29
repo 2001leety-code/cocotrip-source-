@@ -103,12 +103,30 @@ describe('배차 글 읽기 API', () => {
 14:00 일정 종료예정 (새봄공원 → 다온동)
 도착지 : 양천구 다온로 19길 30`);
     expect(body.readBy).toBe('shape');
+    expect(body.memos).toContain('(새봄공원 → 다온동)');
     expect(body.stops[1]).toMatchObject({
       sourceLines: [4, 5, 6, 7], address: '송파구 나래동 49-2', timeHint: '09:30', leaveTime: '14:00', timeUnclear: true,
     });
     expect(h.places).toHaveBeenCalledTimes(1);
     expect(h.key).not.toHaveBeenCalled();
     expect(vi.mocked(console.log).mock.calls).toEqual([[{ readBy: 'shape', why: 'ok' }]]);
+  });
+
+  it('주소록의 도로명만으로 청담을 확인할 수 없으면 원문과 선택한 곳을 함께 보낸다', async () => {
+    const body = await parse(`1월13일_하나커플
+11:30 은행나무 서문
+12:00 하늘샵청담
+1:40pm ~ 2:00 새봄카페
+📍픽업위치주소: 충남 당진시 누리면 바다로366-11
+[돌아올때]
+📍은행나무 서문`);
+    expect(body.readBy).toBe('shape');
+    expect(body.stops[1]).toMatchObject({
+      label: '하늘샵청담', address: places[0].address, guessedPlaceName: '하늘샵',
+      matchedFromPlacebook: true, searchGuessed: true,
+    });
+    expect(body.stops[0].searchGuessed).toBe(false);
+    expect(h.generate).not.toHaveBeenCalled();
   });
 
   it('AI 오류에도 붙여넣은 글과 연락처는 기록하지 않는다', async () => {
@@ -138,7 +156,13 @@ describe('배차 글 읽기 API', () => {
     expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain('010-0000');
   });
 
-  it('장소가 하나뿐이고 시각도 없으면 일정 글인지 묻는다', async () => {
+  it('시각 없이 날짜와 픽업만 있는 한 곳도 AI 결과를 보여 준다', async () => {
+    const rawText = '1/8 하늘샵에서 픽업 부탁드려요';
+    respond([{ rawText, personOrPlace: '하늘샵', dateHint: '1/8', action: 'pickup' }]);
+    expect(await parse(rawText)).toMatchObject({ ok: true, readBy: 'ai', stops: [{ action: 'pickup', timeHint: '' }] });
+  });
+
+  it('장소 이름만 있으면 일정 글인지 묻는다', async () => {
     respond([{ personOrPlace: '하늘샵' }]);
     expect(await parse('하늘샵')).toMatchObject({ ok: false, error: '일정 글이 아닌 것 같아요.' });
   });

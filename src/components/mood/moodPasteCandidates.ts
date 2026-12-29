@@ -7,22 +7,29 @@ const compact = (address: string) => address.replace(/\s/g, '');
 export function pasteCandidates(bookings: MoodBooking[], clientId: string, date: string, addresses: string[], now: number) {
   const places = new Set(addresses.map(compact).filter(Boolean));
   const until = now + 30 * 86400000;
+  function matches(ride: Pick<MoodBooking, 'date' | 'startTime'>, route: string[]) {
+    if (hasMoodBookingStarted(ride.date, ride.startTime, now)) return false;
+    if (ride.date === date) return true;
+    if (Date.parse(`${ride.date}T${ride.startTime}:00+09:00`) > until) return false;
+    // 왕복의 출발지와 도착지는 한 곳으로 센다.
+    return new Set(route.map(compact).filter(address => places.has(address))).size >= 2;
+  }
   return bookings.flatMap((booking) => {
     // mood-data는 회사별로 조회하고 회사 번호는 목록 바깥에만 붙인다.
     if (!clientId || (booking.clientId !== undefined && booking.clientId !== clientId)
-      || booking.status !== 'confirmed' || hasMoodBookingStarted(booking.date, booking.startTime, now)) return [];
+      || booking.status !== 'confirmed') return [];
     const route = booking.breakdown;
     const previous = [route?.origin || '', ...(route?.waypoints || []), route?.destination || ''];
-    if (booking.date !== date) {
-      if (Date.parse(`${booking.date}T${booking.startTime}:00+09:00`) > until) return [];
-      // 왕복의 출발지와 도착지는 한 곳으로 센다.
-      const shared = new Set(previous.map(compact).filter((address) => places.has(address)));
-      if (shared.size < 2) return [];
-    }
     const flow = bookingFlow(booking, { isAdmin: false, canApprove: false }, now);
+    const proposal = flow.hasOpenBookingChange && booking.bookingChangeApproval?.proposedBooking;
+    const proposed = proposal && {
+      date: proposal.date, startTime: proposal.startTime,
+      route: [proposal.origin || '', ...(proposal.waypoints || []), proposal.destination || ''],
+    };
+    if (!matches(booking, previous) && !(proposed && matches(proposed, proposed.route))) return [];
     const locked = flow.hasOpenBookingChange ? 'MOOD 변경 승인을 기다리고 있어요.'
       : flow.hasOpenSettlementProposal ? '정산 확인을 기다리고 있어요.' : '';
-    return [{ booking, previous, locked }];
+    return [{ booking, previous, proposed, locked }];
   });
 }
 

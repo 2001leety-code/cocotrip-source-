@@ -53,8 +53,7 @@ import {
 
 import { findSignals } from './_shared/mood-schedule-signals.js';
 import { readByShape } from './_shared/mood-schedule-shapes.js';
-
-const withoutPhones = (value) => value.replace(/(?:\+82[ .-]?0?|0)(?:1\d|2|[3-6]\d|70)[ .-]?\d{3,4}[ .-]?\d{4}/g, '');
+import { withoutPhones } from './_shared/mood-schedule-phone.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -658,6 +657,7 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
     if (byShape) {
       row.sourceLines = s.lines;
       row.placeKey = s.placeKey;
+      row.searchGuessed = s.searchGuessed;
       row.people = s.people;
       row.timeUnclear = Boolean(s.timeUnclear);
     } else {
@@ -925,9 +925,12 @@ export default async function handler(req, res) {
     const { stops: rawStops, flights: rawFlights } = extracted;
     const truncated = Boolean(extracted.truncated || rawStops.length > MAX_STOPS);
     const { rows, cancelled, leftovers, signals, source, linesOf } = readRawStops(rawStops.slice(0, MAX_STOPS), text, todayKst, rawFlights, shape.ok);
-    if (!rows.length || (!shape.ok && rows.length < 2 && !rows[0].time && !rows[0].leave && !timeTokens(text).length)) {
+    const noSchedule = !shape.ok && rows.length < 2 && !rows.some(r => r.time || r.leave || r.date || r.action !== 'via')
+      && !timeTokens(text).length && !dateMarks(text, todayKst).length
+      && !/픽업|출발|도착|드[랍롭]|샌딩|경유|\b(?:pickup|drop|out)\b/i.test(text);
+    if (!rows.length || noSchedule) {
       res.writeHead(200, JSON_HEADERS);
-      const error = !shape.ok && !timeTokens(text).length ? '일정 글이 아닌 것 같아요.' : '일정에서 장소를 찾지 못했습니다';
+      const error = noSchedule ? '일정 글이 아닌 것 같아요.' : '일정에서 장소를 찾지 못했습니다';
       return res.end(JSON.stringify({ ok: false, error, code: 'NO_STOPS_FOUND' }));
     }
 
@@ -1025,6 +1028,7 @@ export default async function handler(req, res) {
           }
         }
 
+        const guessedPlaceName = row.searchGuessed && direct && !searchGuessed && direct.name;
         return {
           order,
           label,
@@ -1035,7 +1039,8 @@ export default async function handler(req, res) {
           people: row.people || [],
           matchedFromPlacebook,
           geocodeOk,
-          searchGuessed,
+          searchGuessed: searchGuessed || Boolean(guessedPlaceName),
+          ...(guessedPlaceName && { guessedPlaceName }),
           vague,
           needsWhere,
           notInText: row.notInText,

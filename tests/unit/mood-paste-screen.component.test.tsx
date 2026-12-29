@@ -103,7 +103,10 @@ describe('붙여넣은 일정으로 기존 예약 바꾸기', () => {
     expect(changes()).toHaveLength(0);
   });
 
-  it('두 주소가 겹쳐도 둘째 날에는 이 글로 방금 잡은 첫날 예약은 빼고 원래 있던 예약은 묻는다', async () => {
+  it.each([true, false])('다음 날에는 서버가 번호를 준 예약만 제외한다 (번호 있음 %s)', async (hasId) => {
+    if (hasId) bookReply = async () => ({ status: 200, json: async () => ({
+      ok: true, data: { bookingId: existing.id, amountKRW: 360000, balanceKRW: 1 },
+    }) });
     const nextDate = TWO_DAYS.dates[1];
     parsed = {
       ...TWO_DAYS, serviceGuess: 'manager', hasAirport: false,
@@ -120,8 +123,14 @@ describe('붙여넣은 일정으로 기존 예약 바꾸기', () => {
     expect(books()[0].date).toBe(origin.date);
     rerender(view([{ ...existing, startTime: origin.timeHint }]));
     fireEvent.click(button('다음 날짜로: 1월 6일(수)'));
-    expect(screen.queryByRole('button', { name: '이 예약을 바꾸기' })).toBeNull();
-    expect(review()).toBeEnabled();
+    if (hasId) {
+      expect(screen.queryByRole('button', { name: '이 예약을 바꾸기' })).toBeNull();
+      expect(review()).toBeEnabled();
+      rerender(view([existing, second]));
+      expect(screen.getByText(/오후 2:00 ·/)).toBeTruthy();
+    }
+    expect(change()).toBeEnabled();
+    expect(review()).toBeDisabled();
     unmount();
 
     render(view([existing]));
@@ -180,11 +189,12 @@ describe('붙여넣은 일정으로 기존 예약 바꾸기', () => {
     await screen.findByRole('button', { name: '금액 변동 없이 변경 저장' });
     expect(keep.load()?.bookedDays).toEqual([]);
     expect(refresh).not.toHaveBeenCalled();
-    authFetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true }) });
+    authFetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, data: { bookingId: second.id } }) });
     fireEvent.click(button('금액 변동 없이 변경 저장'));
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(changes()[1]).toMatchObject({ action: 'confirm', bookingId: second.id, booking: { date: origin.date, startTime: '09:00' } });
     expect(keep.load()).toMatchObject({ activeDay: TWO_DAYS.dates[1], bookedDays: [origin.date] });
+    expect(keep.load()?.handledIds).toEqual([second.id]);
     expect(authFetchMock.mock.calls.filter(([url]) => url === '/api/mood-parse-schedule')).toHaveLength(1);
     expect(books()).toHaveLength(0);
   });
@@ -210,6 +220,7 @@ describe('붙여넣은 일정으로 기존 예약 바꾸기', () => {
     await screen.findByText(/MOOD 승인 대기 중/);
     expect(changes()[1]).toMatchObject({ action: 'propose', quoteId });
     expect(keep.load()).toMatchObject({ activeDay: TWO_DAYS.dates[1], bookedDates: [], bookedDays: [] });
+    expect(keep.load()?.handledIds).toEqual([]);
     expect(screen.getByRole('button', { name: /01\/05/ })).toHaveTextContent('변경 요청함');
     expect(books()).toHaveLength(0);
   });
@@ -243,6 +254,23 @@ describe('붙여넣은 일정으로 기존 예약 바꾸기', () => {
     expect(changes()).toHaveLength(0);
   });
 
+  it('승인 대기 중인 제안 날짜나 제안 동선이 맞으면 이유를 보이고 잠근다', async () => {
+    const pending = (date: string, end: string) => ({
+      ...existing, date: '2027-01-09', breakdown: {},
+      bookingChangeApproval: { status: 'awaiting_mood', proposedBooking: {
+        date, startTime: '10:00', origin: origin.address, destination: end, waypoints: [],
+      } } as MoodBooking['bookingChangeApproval'],
+    });
+    const { rerender } = render(view([pending(origin.date, '푸른관')]));
+    await paste();
+    expect(change()).toBeDisabled();
+    expect(screen.getByText(/변경 요청 ·/)).toHaveTextContent('푸른관');
+    rerender(view([pending('2027-01-10', via.address)]));
+    expect(change()).toBeDisabled();
+    expect(screen.getByText(/MOOD 변경 승인을/)).toBeTruthy();
+    expect(review()).toBeDisabled();
+  });
+
   it('다른 회사·시작한 예약·취소는 빼고, 변경 승인 대기 중에는 이유를 알리고 잠근다', async () => {
     const pending = { status: 'awaiting_mood' } as MoodBooking['bookingChangeApproval'];
     render(view([
@@ -268,6 +296,24 @@ describe('붙여넣은 일정으로 기존 예약 바꾸기', () => {
     expect(within(screen.getByRole('dialog')).getByText(/기존 예약대로/)).toBeTruthy();
     expect(screen.getByRole('dialog')).toHaveTextContent('2027년 1월 5일');
     expect(books()).toHaveLength(0);
+  });
+
+  it('답이 끊긴 날 따로 한 건 더를 눌러도 같은 번호로 보내고 추가 차감으로 표시하지 않는다', async () => {
+    const { rerender } = render(view([]));
+    await paste();
+    bookReply = async () => { throw new TypeError('offline'); };
+    fireEvent.click(review());
+    fireEvent.click(button('글과 같아요, 예약'));
+    await waitFor(() => expect(asks()).toContain('답을 못 받았어요'));
+    rerender(view([existing]));
+    fireEvent.click(button('모두 확인했어요'));
+    fireEvent.click(separate());
+    expect(screen.getByText(/같은 요청 번호로/)).toBeTruthy();
+    bookReply = async () => ({ status: 200, json: async () => ({ ok: true, data: { bookingId: existing.id } }) });
+    fireEvent.click(review());
+    fireEvent.click(button('글과 같아요, 예약'));
+    await screen.findByText(/추가 예약이나 차감은 없어요/);
+    expect(books()[1].idempotencyKey).toBe(books()[0].idempotencyKey);
   });
 
   it('답을 못 받았으면 현황 확인을 먼저 묻고 나서 후보를 보여 준다', async () => {
@@ -305,6 +351,42 @@ describe('배차 글을 모양으로 읽은 뒤', () => {
     fireEvent.click(screen.getByRole('button', { name: '일정 분석' }));
     await screen.findByRole('button', { name: '일정 분석' });
   };
+
+  it('하늘샵청담에 쓴 주소록 이름과 주소를 확인하기 전에는 예약으로 넘어갈 수 없다', async () => {
+    parsed = { ...trip, stops: [
+      at(1, '은행나무 서문', date, '11:30', { action: 'pickup' }),
+      at(2, '하늘샵청담', date, '12:00', {
+        address: '서울 강남구 가온로78길 14', searchGuessed: true, guessedPlaceName: '하늘샵',
+      }),
+      at(3, '새봄카페', date, '13:40', { leaveTime: '14:00' }),
+      at(4, '은행나무 서문', date, '15:00', { action: 'dropoff' }),
+    ] };
+    show();
+    await paste();
+    expect(asks()).toContain('‘하늘샵청담’에 주소록의 ‘하늘샵’ 주소(서울 강남구 가온로78길 14)를 썼어요. 맞나요?');
+    expect(screen.getByRole('button', { name: '위의 확인할 것부터 봐 주세요' })).toBeDisabled();
+    expect(books()).toHaveLength(0);
+    confirm();
+    expect(screen.getByRole('button', { name: '예약 내용 확인' })).toBeEnabled();
+  });
+
+  it('승객 없는 장소도 주소에 없는 문은 예약 메모에 한 줄로 보낸다', async () => {
+    parsed = { ...trip, stops: [trip.stops[0], { ...trip.stops[1], label: '구름관 서문' }] };
+    show();
+    await paste();
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
+    await waitFor(() => expect(books()[0].note.split('\n')).toContain('구름관 서문'));
+  });
+
+  it('같은 날짜라도 글을 바꾸면 앞서 직접 적은 메모를 지운다', async () => {
+    parsed = { ...trip, stops: trip.stops.slice(0, 2) };
+    show();
+    await paste('구름관 출발');
+    fireEvent.change(note(), { target: { value: '노을관 뒷문' } });
+    await paste('모래관 출발');
+    await waitFor(() => expect(note().value).not.toContain('노을관'));
+  });
 
   it('글에 없는 날짜와 하차를 묻고 새 장소로 이어진다', async () => {
     parsed = { ...trip, dates: [], missing: ['date', 'destination'], stops: [trip.stops[0]] };
@@ -371,6 +453,19 @@ describe('배차 글을 모양으로 읽은 뒤', () => {
     fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(1));
     expect(books()[0].note).toBeUndefined();
+  });
+
+  it('직접 정한 시간보다 늦게 재출발하고 하차 길을 못 재면 다시 묻는다', async () => {
+    parsed = trip;
+    show();
+    await paste();
+    await waitFor(() => expect(asks()).toContain('14:30쯤 끝나요'), { timeout: 3000 });
+    fireEvent.change(screen.getByLabelText('이용 시간'), { target: { value: '5' } });
+    confirm();
+    authFetchMock.mockRejectedValue(new TypeError('offline'));
+    fireEvent.change(screen.getByLabelText('새봄플라자 재출발(픽업) 시각'), { target: { value: '17:00' } });
+    await waitFor(() => expect(asks()).toContain('7시간이 필요한데 이용 시간은 5시간'), { timeout: 3000 });
+    expect(screen.getByRole('button', { name: '위의 확인할 것부터 봐 주세요' })).toBeDisabled();
   });
 
   it('하차 경로 조회 실패 때 전체 경로의 시간은 쓰지 않고 끝 시각을 묻는다', async () => {
