@@ -2,7 +2,7 @@
 /** 새 MOOD 화면에서 폰의 뒤로 단추 (2026-12-29 가상 폰): 연달아 눌러도 한 걸음씩만 돌아간다. */
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authFetchMock = vi.fn();
 vi.mock('@/lib/authFetch', () => ({ authFetch: (...args: unknown[]) => authFetchMock(...args) }));
@@ -50,6 +50,8 @@ beforeEach(() => {
   });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+// 마지막 시험의 창이 닫히며 칸을 치우는 타이머까지 끝낸다. 남으면 시험 화면이 사라진 뒤에 돌아 'window is not defined' 로 전체가 가끔 떨어진다.
+afterAll(() => new Promise((done) => { setTimeout(done, 40); }));
 
 const openTicket = async () => {
   await waitFor(() => expect(document.querySelector('[data-booking="b1"]')).toBeTruthy());
