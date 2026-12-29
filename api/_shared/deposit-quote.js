@@ -112,6 +112,7 @@ export function stepQuote(quote, action, { date, method, nowMs, by, online = fal
     if (quote.status === 'paid' || quote.status === 'done') return { ok: true, patch: null };
     // 손님이 링크로 냈으면(online) 운영자가 '보냈어요'를 아직 안 눌렀어도 받은 것이다.
     // 그만둔 견적에 뒤늦게 들어온 돈은 저절로 되살리지 않고, 운영자가 보고 눌러 되살린다.
+    if (quote.pay && quote.pay.state === 'refunded') return no('REFUNDED', '보증금을 이미 돌려준 견적이에요. 다시 하려면 새 견적을 만들어 주세요.');
     if (!(online ? ['draft', 'sent'] : ['sent', 'canceled']).includes(quote.status)) return later;
     return { ok: true, patch: { status: quote.days.every(isCollected) ? 'done' : 'paid', depositAtMs: nowMs, depositBy: by, ...at } };
   }
@@ -202,12 +203,12 @@ const LETTER = {
     link: '[予約金リンク]',
   },
   zh: {
-    subject: 'CocoTrip 最终价格与定金',
+    subject: 'CocoTrip 最终价格与订金',
     body: (v) => [`${v.name}，您好：`, '感谢您选择CocoTrip。以下是含司机专车的最终价格。',
-      [`总价：${v.total}韩元（含税）`, `现在支付定金：${v.deposit}韩元（US${v.usd}），通过PayPal`, ...v.days.map((d) => `${d.date}：当天支付${d.krw}韩元（刷卡或现金）`)].join('\n'),
+      [`总价：${v.total}韩元（含税）`, `现在支付订金：${v.deposit}韩元（US${v.usd}），通过PayPal`, ...v.days.map((d) => `${d.date}：当天支付${d.krw}韩元（刷卡或现金）`)].join('\n'),
       ...(v.stopWait ? [STOP_WAIT.zh] : []),
-      `收到定金后，您的预订即确认。请通过以下链接支付：\n${v.link}`, '如有疑问，直接回复此消息即可。', 'CocoTrip'],
-    link: '[定金链接]',
+      `收到订金后，您的预订即确认。请通过以下链接支付：\n${v.link}`, '如有疑问，直接回复此消息即可。', 'CocoTrip'],
+    link: '[订金链接]',
   },
   ko: {
     subject: '코코트립 마지막 금액과 보증금',

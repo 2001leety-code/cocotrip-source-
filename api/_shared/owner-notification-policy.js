@@ -65,7 +65,7 @@ const COPY = Object.freeze({
     cancellation: '有预约被取消，请在运营中心查看。', refund: '已受理预约取消及退款，请在运营中心查看。',
     payment_issue: '付款或预约处理出现问题，请在运营中心查看。',
     booking_change: '预约内容已更改，请在运营中心查看。', driver_unassigned: '有预约尚未安排司机，请确认派车。',
-    deposit_paid: '已收到客人的定金，请在运营中心查看。' },
+    deposit_paid: '已收到客人的订金，请在运营中心查看。' },
 });
 const HEX = /^[a-f0-9]{64}$/;
 const value = (input) => typeof input === 'string' ? input.trim() : '';

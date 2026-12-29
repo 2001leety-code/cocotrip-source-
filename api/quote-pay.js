@@ -3,12 +3,13 @@
  *   { payToken, action: 'view' }                → 금액과 날짜
  *   { payToken, action: 'order', agreed: true } → PayPal 주문 번호
  *   { payToken, action: 'capture', orderID }    → 청구
- * payToken 은 주소의 # 뒤에서만 오고 본문으로만 받는다. 답의 state: open · agree · checking · busy · declined · paid · closed.
- * 새로 만드는 것과 청구는 스위치가 켜져 있을 때만. 이미 낸 손님이 보는 것은 꺼도 된다.
+ * payToken 은 주소의 # 뒤에서만 오고 본문으로만 받는다. 답의 state: open · agree · checking · busy · declined · paid · refunded · closed.
+ * 새로 만드는 것과 청구는 두 스위치(견적과 보증금, 링크로 받기)가 모두 켜져 있을 때만. 이미 낸 손님이 보는 것은 꺼도 된다.
  */
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 import { captureError } from './_shared/sentry.js';
+import { DEPOSIT_QUOTE_FLAG } from './_shared/deposit-quote.js';
 import { QUOTE_PAY_FLAG } from './_shared/quote-pay.js';
 import { liveQuotePay } from './_shared/quote-pay-live.js';
 
@@ -20,7 +21,7 @@ const send = (res, status, body) => { res.writeHead(status, HEADERS); return res
 
 async function defaultLoad() {
   const db = initAdminDb('quote-pay');
-  return db ? { pay: liveQuotePay(db), on: () => getFailClosedRuntimeFlag(db, QUOTE_PAY_FLAG) } : null;
+  return db ? { pay: liveQuotePay(db), on: async () => await getFailClosedRuntimeFlag(db, DEPOSIT_QUOTE_FLAG) && getFailClosedRuntimeFlag(db, QUOTE_PAY_FLAG) } : null;
 }
 
 export function createQuotePayHandler({ load = defaultLoad } = {}) {

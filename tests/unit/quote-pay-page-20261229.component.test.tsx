@@ -51,6 +51,14 @@ describe('/quote', () => {
     expect(screen.getByText('Deposit received')).toBeTruthy();
     expect(bodies.map((body) => body.action)).toEqual(['view', 'order', 'capture']);
   });
+  it('돌려준 보증금은 돌려줬다고 하고, 받을 돈과 취소 조건을 말하지 않는다', async () => {
+    serve({ view: { data: { ...QUOTE, state: 'refunded' } } });
+    show();
+    await screen.findByText('Deposit returned');
+    expect(screen.queryByText('₩280,000')).toBeNull();
+    expect(screen.queryByText(/Free cancellation/)).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
   it('청구한 뒤 답이 끊기면 다시 내는 단추를 거두고 확인 중이라고 한다', async () => {
     serve({ view: { data: QUOTE }, order: { data: { state: 'open', orderID: 'O1' } } });
     show();

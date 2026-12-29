@@ -34,6 +34,7 @@
  *   PAYPAL_WEBHOOK_TOLERANCE  — amount 매칭 허용오차 (옵션, default 0.01 = 1%)
  */
 import { liveQuotePay } from './_shared/quote-pay-live.js';
+import { isQuoteId } from './_shared/deposit-quote.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
@@ -232,6 +233,24 @@ function extractAmountUSD(event) {
   const value = parseFloat(amount.value || amount.total || '0');
   const currency = amount.currency_code || amount.currency || 'USD';
   return { value: Number.isFinite(value) ? value : 0, currency };
+}
+
+/** 2026-12-29: 견적 손님의 보증금 링크로 받은 돈을 돌려준 것이면 견적과 그 예약에 적고 답한다(quote-pay.js). 우리 견적의 돈이 아니면 false. */
+async function answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD }) {
+  try {
+    const cents = Math.round(Number(refundedUSD) * 100) || 0;
+    if (!await liveQuotePay(adminDb)?.refunded(captureId, String(event?.resource?.id || eventId), cents)) return false;
+    await logWebhookEventStrict({
+      db: adminDb, environment: verifiedEnvironment, eventId, eventType,
+      status: 'processed', detail: { reason: 'quote_deposit_refunded', captureId, refundedUSD },
+    });
+  } catch (e) {
+    respondRetryable(res, 'quote_refund_not_written', e.message);
+    return true;
+  }
+  res.writeHead(200, JSON_HEADERS);
+  res.end(JSON.stringify({ ok: true, status: 'quote_deposit_refunded' }));
+  return true;
 }
 
 function extractRefundedCaptureId(event) {
@@ -699,10 +718,11 @@ export default async function handler(req, res) {
             res.writeHead(200, JSON_HEADERS);
             return res.end(JSON.stringify({ ok: true, status: 'already_confirmed' }));
           }
-          // 2026-12-29: 견적 손님의 보증금 링크(quote-pay.js). 화면이 답을 못 받았어도 여기서 마저 확인한다. 우리 견적의 주문이 아니면 아래로 간다.
+          // 2026-12-29: 견적 손님의 보증금 링크(quote-pay.js). 화면이 답을 못 받았어도 여기서 마저 확인한다.
+          //   견적의 주문에는 custom_id 에 견적 번호가 있다. 다른 결제는 견적을 읽지 않으므로 여기서 늦어지거나 막히지 않는다.
           let quoteOrder = false;
           try {
-            quoteOrder = Boolean(await liveQuotePay(adminDb)?.settleOrder(paypalOrderId));
+            quoteOrder = isQuoteId(event?.resource?.custom_id) && Boolean(await liveQuotePay(adminDb)?.settleOrder(paypalOrderId));
           } catch (e) {
             return respondRetryable(res, 'quote_deposit_not_settled', e.message);
           }
@@ -972,6 +992,7 @@ export default async function handler(req, res) {
 
       if (!bookingRef) {
         if (priorProcessed) return answerIdempotent();
+        if (await answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD })) return;
         await logWebhookEvent({
           db: adminDb, environment: verifiedEnvironment, eventId, eventType,
           status: 'unmatched',

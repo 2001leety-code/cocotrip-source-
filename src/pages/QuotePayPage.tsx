@@ -19,7 +19,7 @@ import '@/styles/cream-page.css';
 import '@/styles/cream-booking-view.css';
 
 interface GuestQuote {
-  state: 'open' | 'paid' | 'checking' | 'closed'; guestName: string; language: Language; pax: number; stopWait: boolean;
+  state: 'open' | 'paid' | 'checking' | 'refunded' | 'closed'; guestName: string; language: Language; pax: number; stopWait: boolean;
   totalKRW: number; depositKRW: number; depositUSD: string; days: { date: string; balanceKRW: number }[];
 }
 type Phase = 'loading' | 'ready' | 'invalid' | 'closed' | 'error';
@@ -133,7 +133,7 @@ export default function QuotePayPage() {
             <div className="booking-view-top">
               <h1>{phase === 'ready' && quote ? copy.hello(quote.guestName) : copy.title}</h1>
               {phase === 'ready' && quote && state !== 'open' && (
-                <span className="booking-view-state" data-state={state === 'paid' ? 'confirmed' : 'checking'}>{state === 'paid' ? <Check size={16} aria-hidden="true" /> : <Clock3 size={16} aria-hidden="true" />}{state === 'paid' ? copy.paid : copy.checking}</span>
+                <span className="booking-view-state" data-state={state === 'checking' ? 'checking' : 'confirmed'}>{state === 'checking' ? <Clock3 size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}{state === 'paid' ? copy.paid : state === 'refunded' ? copy.refunded : copy.checking}</span>
               )}
             </div>
             {phase === 'loading' && <p className="booking-view-say">{copy.loading}</p>}
@@ -142,15 +142,16 @@ export default function QuotePayPage() {
             {phase === 'ready' && quote && (
               <>
                 {state === 'paid' && <p className="booking-view-say">{copy.paidBody}</p>}
+                {state === 'refunded' && <p className="booking-view-say">{copy.refundedBody}</p>}
                 {state === 'checking' && <p className="booking-view-say">{copy.checkingBody}</p>}
                 {state === 'open' && <p className="quote-pay-now"><span>{copy.deposit}</span><strong>{quote.depositUSD}</strong><small>{won(quote.depositKRW)}</small></p>}
                 <dl className="booking-view-rows quote-pay-rows">
                   {state !== 'open' && <div><dt>{copy.depositWord}</dt><dd>{quote.depositUSD} ({won(quote.depositKRW)})</dd></div>}
-                  {quote.days.map((day) => <div key={day.date}><dt>{dayOf(day.date, shown)}<small>{copy.balance}, {copy.onDay}</small></dt><dd>{won(day.balanceKRW)}</dd></div>)}
-                  <div><dt>{copy.total}<small>{copy.guests(quote.pax)}</small></dt><dd>{won(quote.totalKRW)}</dd></div>
+                  {state !== 'refunded' && quote.days.map((day) => <div key={day.date}><dt>{dayOf(day.date, shown)}<small>{copy.balance}, {copy.onDay}</small></dt><dd>{won(day.balanceKRW)}</dd></div>)}
+                  {state !== 'refunded' && <div><dt>{copy.total}<small>{copy.guests(quote.pax)}</small></dt><dd>{won(quote.totalKRW)}</dd></div>}
                 </dl>
-                {quote.stopWait && <p className="quote-pay-fine">{STOP_WAIT[shown]}</p>}
-                <p className="quote-pay-fine">{copy.cancel}</p>
+                {quote.stopWait && state !== 'refunded' && <p className="quote-pay-fine">{STOP_WAIT[shown]}</p>}
+                {state !== 'refunded' && <p className="quote-pay-fine">{copy.cancel}</p>}
                 {state === 'open' && (
                   <>
                     <label className="quote-pay-agree"><input type="checkbox" checked={agreed} disabled={paypal === 'charging'} onChange={(event) => setAgreed(event.target.checked)} /><span>{copy.agree[0]}<Link to="/terms" target="_blank">{copy.agree[1]}</Link>{copy.agree[2]}</span></label>

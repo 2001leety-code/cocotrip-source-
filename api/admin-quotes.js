@@ -15,7 +15,7 @@ import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
-import { isPaying, newPayKey, QUOTE_PAY_FLAG, quotePayUrl } from './_shared/quote-pay.js';
+import { isPaying, NEEDS_LOOK, newPayKey, QUOTE_PAY_FLAG, quotePayUrl } from './_shared/quote-pay.js';
 import { PAYPAL_MONEY_FLAG } from './_shared/paypal-money.js';
 import { quotePayEnv } from './_shared/quote-pay-live.js';
 import { bookingBalance, DEPOSIT_QUOTES, DEPOSIT_QUOTE_FLAG, isQuoteId, quoteBookingId, quoteBookings, readQuote, stepQuote } from './_shared/deposit-quote.js';
@@ -49,7 +49,8 @@ function shown(id, data, payOn) {
     sentAtMs: sentAtMs || null, depositAtMs: depositAtMs || null, stopWait: data.stopWait === true,
     // 손님이 낼 링크. 스위치가 꺼졌거나 다른 결제 환경에서 만든 견적이면 없다. pay = 손님이 내는 중인지, 확인할 일이 있는지
     payLink: payOn && data.payKey && data.env === payOn ? quotePayUrl(publicSiteOrigin(), id, data.payKey) : null,
-    pay: isPaying(data) ? 'busy' : data.pay && data.pay.state === 'review' ? 'review' : data.pay && data.pay.state === 'captured' ? 'link' : null,
+    pay: isPaying(data) ? 'busy' : data.pay && NEEDS_LOOK.includes(data.pay.state) ? 'review' : data.pay && data.pay.state === 'captured' ? 'link' : data.pay && data.pay.state === 'refunded' ? 'refunded' : null,
+    refundedUsdCents: (data.pay && data.pay.refundedCents) || 0,
     days: days.map(({ date, place, balanceKRW, state, method, atMs }) => ({ date, place, balanceKRW, state, method: method || null, atMs: atMs || null })),
   };
 }
@@ -83,7 +84,7 @@ async function step(db, { action, id, rev, date, method }, by, nowMs, serverTime
     if ((action === 'cancel' || action === 'deposit') && isPaying(quote)) return { status: 409, body: { ok: false, code: 'PAYING', error: '손님이 지금 내는 중이에요. 5분 뒤에 새로 읽어 주세요.' } };
     const after = { ...quote, ...next.patch, rev: quote.rev + 1 };
     if (action === 'deposit') {
-      if (after.pay && after.pay.state === 'review') after.pay = { ...after.pay, state: 'captured' }; // 운영자가 PayPal 을 보고 확인했다
+      if (after.pay && NEEDS_LOOK.includes(after.pay.state)) after.pay = { ...after.pay, state: 'captured' }; // 운영자가 PayPal 을 보고 확인했다
       // 읽기를 먼저 다 하고 쓴다(Firestore 트랜잭션 규칙). 이미 있으면 덮지 않는다: 캘린더에서 고친 것이 사라지지 않게.
       const rows = quoteBookings(id, after).map((row) => ({ ...row, ref: db.collection('bookings').doc(row.id) }));
       const there = [];

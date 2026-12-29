@@ -41,19 +41,22 @@ export const paypalFor = (env) => ({
     const { status, body } = await call(env, `/${encodeURIComponent(orderID)}`);
     return status >= 200 && status < 300 ? body : null;
   },
-  capture: (orderID) => call(env, `/${encodeURIComponent(orderID)}/capture`, { method: 'POST', key: `${orderID}-quote-cap` }),
+  capture: (orderID, tries) => call(env, `/${encodeURIComponent(orderID)}/capture`, { method: 'POST', key: `${orderID}-quote-cap-${tries}` }),
 });
 
 const NEWS = {
   paid: '✓ 견적 보증금이 들어왔어요',
   review: '🔴 견적 보증금을 확인해 주세요. 그만뒀거나 이미 받은 견적에 돈이 들어왔거나, 금액이 다르거나, PayPal 이 여섯 시간 넘게 답하지 않았어요. PayPal 을 열어 봐 주세요',
+  returned: '견적 보증금을 모두 돌려줬어요. 이 견적의 예약과 손님 링크가 닫혔어요',
+  returnedKept: '견적 보증금을 모두 돌려줬어요. 현장에서 받은 돈이 있어서 예약은 그대로 뒀어요',
+  returnedPart: '견적 보증금의 일부를 돌려줬어요',
   refused: '견적 보증금을 PayPal 이 받지 않았어요. 손님이 다시 내야 해요',
 };
 async function tell(kind, quote) {
   const days = quote.days.map((day) => day.date.slice(5).replace('-', '/')).join(', ');
-  const text = `${NEWS[kind]}\n${esc(quote.guestName)} ${quote.pax}명, ${days}\n보증금 ${quote.depositKRW.toLocaleString('ko-KR')}원 (${usdText(quote.depositUsdCents)})\n컨트롤 > 견적과 보증금`;
+  const text = `${NEWS[kind]}\n${esc(quote.guestName)} ${quote.pax}명, ${days}\n보증금 ${quote.depositKRW.toLocaleString('ko-KR')}원 (${usdText(quote.depositUsdCents)})${quote.pay && quote.pay.refundedCents ? `\n돌려준 돈 ${usdText(quote.pay.refundedCents)}` : ''}\n컨트롤 > 견적과 보증금`;
   // 들어온 돈은 컨트롤 앱이 이름과 금액까지 알린다. 앱이 못 알리면 이 글이 텔레그램으로 간다(owner-app-first.js).
-  const options = kind === 'paid' ? { app: startOwnerAlert('deposit_paid', { once: quote.id, ref: quote.id }) } : { ownerAlert: 'payment_issue' };
+  const options = kind === 'paid' ? { app: startOwnerAlert('deposit_paid', { once: quote.id, ref: quote.id }) } : { ownerAlert: kind.startsWith('returned') ? 'refund' : 'payment_issue' };
   await notify(kind === 'paid' ? 'booking' : 'admin', text, options).catch((error) => console.warn('[quote-pay] notify 실패:', error.message));
 }
 

@@ -42,6 +42,7 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
   const money: [string, ReactNode][] = [
     ['전체', won(quote.totalKRW)],
     [quote.depositAtMs ? 'PayPal 보증금, 받음' : 'PayPal 보증금', `${won(quote.depositKRW)} (${usdText(quote.depositUsdCents)})`],
+    ['돌려준 돈', quote.refundedUsdCents ? usdText(quote.refundedUsdCents) : ''],
   ];
 
   if (step.kind === 'deposit') {
@@ -137,12 +138,13 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
         {quote.status === 'paid' && day && <p className="cs-big">{won(day.balanceKRW)}<small>{day.date === today ? '오늘' : dayWord(day.date)} 받을 잔금</small></p>}
         {quote.status === 'done' && <p className="cs-big">{won(quote.depositKRW + collectedKRW(quote))}<small>모두 받은 돈</small></p>}
         {quote.status === 'canceled' && <p className="cs-say">그만둔 견적이에요.</p>}
-        {quote.pay === 'review' && <p role="alert" className="cs-say !text-[#a3271f]">PayPal을 열어 봐 주세요. 이 견적에 확인할 돈이 들어왔어요.</p>}
+        {quote.pay === 'review' && <p role="alert" className="cs-say !text-[#a3271f]">PayPal을 열어 봐 주세요. 이 견적의 보증금을 눈으로 확인해야 해요.</p>}
+        {quote.pay === 'refunded' && <p className="cs-say">보증금을 손님께 모두 돌려줬어요.</p>}
         {quote.pay === 'busy' && <p role="status" className="cs-say">손님이 지금 내는 중이에요. 끝나면 저절로 바뀌어요.</p>}
         <hr />
         <ShortFacts rows={money} />
         <dl className="cs-facts">{quote.days.map((item) => (
-          <div key={item.date}><dt>{dayWord(item.date)} {DAY_WORD[item.state]}{item.method && `, ${item.method === 'card' ? '카드' : '현금'}`}</dt>
+          <div key={item.date}><dt>{dayWord(item.date)} {quote.status === 'canceled' && item.state === 'due' ? '잔금, 안 받아요' : DAY_WORD[item.state]}{item.method && `, ${item.method === 'card' ? '카드' : '현금'}`}</dt>
             <dd>{won(item.balanceKRW)}{(item.state === 'got' || item.state === 'missed') && !stamp && <button type="button" className="ml-2 underline underline-offset-4" onClick={() => go({ kind: 'undo', day: item })}>고치기</button>}</dd></div>
         ))}</dl>
         {stamp && <Stamp text={stamp} tone={stamp === '그만둠' || stamp === '못 받음' || stamp === '되돌림' ? 'back' : 'done'} />}
@@ -168,7 +170,7 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
             </div>
             <div className="flex justify-between"><button type="button" className="cs-link" onClick={() => go({ kind: 'missed', day })}>못 받았어요</button><button type="button" className="cs-link" onClick={onClose}>닫기</button></div>
           </>
-        ) : <><div className="cs-acts">{shut}</div>{quote.status === 'canceled' && <button type="button" className="cs-link" onClick={() => go({ kind: 'deposit' })}>늦게 보증금이 들어왔어요</button>}</>}
+        ) : <><div className="cs-acts">{shut}</div>{quote.status === 'canceled' && quote.pay !== 'refunded' && <button type="button" className="cs-link" onClick={() => go({ kind: 'deposit' })}>늦게 보증금이 들어왔어요</button>}</>}
     </Sheet>
   );
 }
