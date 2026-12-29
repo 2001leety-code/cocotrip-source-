@@ -139,7 +139,7 @@ const moneyIn = texts => texts.some(hasMoney);
 const PRICE_TERMS = /값|운임|포함|별도|추가|별매|\b(?:fares|tickets?|price[ -]?lists?|rate charts?|includ(?:e[ds]?|ing)|inclusion|extras?|additional)\b|切符|有料|込み|別途|追加|加算|价目表|價目表|票|付费|付費|包括|含|额外|額外|另付|另收|附加|加收/iu;
 // 금액 없는 가격·요금표 안내는 사람이 확인할 수 있다. 금액의 출처를 입증하지는 않는다.
 const PRICE_LABEL = /가격|요금|금액|비용|\b(?:prices?|pricing|fees?|costs?|rates?)\b|料金|価格|値段|費用|费用|收费|收費|价格|價格|价钱|價錢/giu;
-const ROUTE = /(?:에서|부터).+까지|까지 ?(?:가|오|이동|모시|갈)|\b(?:from\b.+\bto|to\b.+\bfrom|(?:fare|ride|transfer|trip)s? to)\b|まで|到/iu;
+const ROUTE = /왕복|편도|(?:에서|부터).+까지|까지 ?(?:가|오|이동|모시|갈)|(?:까지|에서)[의는]? ?(?:요금|운임|가격|비용|금액|견적|얼마|요?(?:[?!.]|$))|\b(?:from\b.+\bto|to\b.+\bfrom|(?:fare|ride|transfer|trip)s? to|to the|round[ -]?trips?|one[ -]?way|return fares?)\b|まで|到|往復|片道|往返|单程|單程/iu;
 const OWN_PRICE = /(?:우리|저희|당사) ?(?:비용|금액|요금|가격)|\b(?:our|your) (?:fees?|charges?|costs?|prices?|rates?)\b|(?:当社|弊社|我们|我們|你们|你們)(?:の|的)?(?:料金|価格|价格|費用|费用|收费|收費)/iu;
 // 충전 동사와 케이블 명칭만 제외한다. 같은 문장의 별도 요금 표현은 그대로 검사한다.
 const DEVICE = '(?:(?:cell ?|mobile |smart|i)?phones?|batter(?:y|ies))';
@@ -151,7 +151,8 @@ const DEVICE_CHARGE = new RegExp([
 function priceWord(text) {
   return PRICE.test(text.replace(DEVICE_CHARGE, ' ').replace(/\bt[-‐‑ ]?money\b/giu, ' ').replace(/\bhow much (?=(?:luggage|baggage)\b)/giu, ' '));
 }
-const moneyTopic = texts => moneyIn(texts) || texts.some(priceWord) || found(EXTERNAL_FEE, texts) || found(PRICE_TERMS, texts);
+const EXTRA_COUNT = /(?:가방|짐|수하물|캐리어|인원|사람|승객)[을를]? ?추가(?!금|비|료)|추가 ?(?:가방|짐|수하물|캐리어|인원|사람|승객)|\b(?:extra|additional) (?:bags?|luggage|baggage|suitcases?|people|persons?|passengers?|guests?)\b/giu;
+const moneyTopic = texts => moneyIn(texts) || texts.some(priceWord) || found(EXTERNAL_FEE, texts) || texts.some(text => PRICE_TERMS.test(text.replace(EXTRA_COUNT, ' ')));
 export function unsafePrice(texts) {
   if (found(DRIVER_MONEY, texts) || found(DISCOUNT, texts) || found(OWN_PRICE, texts) || texts.some(unclearMoney)) return true;
   const service = found(OUR_SERVICE, texts) || found(TRANSPORT, texts);

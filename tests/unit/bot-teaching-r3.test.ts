@@ -101,6 +101,35 @@ it('C. 원문에만 남은 값 표현도 확인하고 요금표가 숫자의 출
   }
 });
 
+it.each([
+  ['박물관까지 왕복 요금은 어떻게 되나요?', '박물관 입장권은 포함되나요?', '편도'],
+  ['What is the round trip price?', 'Is museum admission included?', 'One way'],
+  ['博物館の往復料金はいくらですか？', '博物館の入場券は含まれますか？', '片道'],
+  ['博物馆往返费用是多少？', '包括博物馆门票吗？', '单程'],
+])('C. 입장권만 허용하고 이동 요금은 앞뒤 질문까지 확인한다 — %s', (fare, ticket, oneWay) => {
+  expect(notForLearned(ticket)).toBe(false);
+  expect(notForLearned(fare)).toBe(true);
+  expect(notForLearned(ticket, [fare])).toBe(true);
+  expect(notForLearned(ticket, [oneWay])).toBe(true);
+  expect(checkInput([fare, ticket]).blocks).toContainEqual(hasCode('OUR_PRICE'));
+  expect(checkInput([fare + ' ' + ticket]).blocks).toContainEqual(hasCode('OUR_PRICE'));
+});
+
+it.each(['편도 요금은요?', '박물관까지 요금은요?', '공항에서 요금은요?', 'Return fare?', 'Price to the museum?', '單程費用？'])('C. 이동 요금은 거절한다 — %s', text => {
+  expect(notForLearned(text)).toBe(true);
+  expect(checkInput([text, '박물관 입장권은 포함되나요?']).blocks).toContainEqual(hasCode('OUR_PRICE'));
+});
+
+it('C. 목적지와 요금을 나눠 물어도 거절한다', () => {
+  expect(notForLearned('요금은요?', ['박물관까지요?'])).toBe(true);
+});
+
+it.each(['차에 가방을 추가로 실어도 되나요?', 'Can I bring an extra bag?', 'Can I bring an additional person?'])('C. 짐이나 인원 추가만으로 요금을 묻지는 않는다 — %s', text => {
+  expect(notForLearned(text)).toBe(false);
+  expect(checkTaught({ ask: text, answer: yes }).ticks).not.toContainEqual(hasCode('MONEY'));
+  expect(notForLearned('요금은요?', [text])).toBe(true);
+});
+
 it('D. 낯선 말 하나에 네 언어에서 그 말이 나온 문장만 붙인다', () => {
   const answer = { ko: '좋아요. Zorvia Park에서 만나요.', en: 'Yes. Meet at Zorvia Park.', ja: 'はい。Zorvia Parkで会います。', zh: '好的。在Zorvia Park见面。' };
   const { blocks, ticks } = checkTaught({ ask, answer });
