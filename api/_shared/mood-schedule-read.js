@@ -60,8 +60,8 @@ export function isDateInText(dateText, iso, text) {
 }
 
 const DATE_MARK = new RegExp([
-  '(?<full>(?<!\\d)\\d{4}\\s?[-./년]\\s?\\d{1,2}\\s?[-./월]\\s?\\d{1,2}(?!\\d)일?)',
-  '(?<short>(?<![\\d.])2\\d\\.\\s?\\d{1,2}\\.\\s?\\d{1,2}(?![\\d]))',
+  '(?<full>(?<!\\d)\\d{4}\\s?[-./년]\\s?\\d{1,2}\\s?[-./월]\\s?\\d{1,2}(?!\\d)일?\\.?)',
+  '(?<short>(?<![\\d.])2\\d\\.\\s?\\d{1,2}\\.\\s?\\d{1,2}(?![\\d])\\.?)',
   '(?<slash>(?<![\\d/.:])(?<!(?<!/\\s?\\d{1,2})-)\\d{1,2}\\s?/\\s?\\d{1,2}(?![\\d/]))',
   '(?<month>(?<!\\d)\\d{1,2}\\s?월\\s?\\d{1,2}(?!\\d)\\s?일?)',
   '(?<dot>(?<![\\d.-])\\d{1,2}[.-]\\d{1,2}(?![\\d.-]))',
@@ -538,7 +538,8 @@ export function findLeftovers(text, marks, used, { extra = [], coveredDates = []
   const days = new Set(used.map((u) => u.day).filter(Boolean));
   const everything = [...used.flatMap((u) => u.times), ...extra];
   const heads = marks.filter((m) => m.head || days.has(m.iso));
-  const section = (i) => all.slice(heads[i].index, heads[i + 1]?.index);
+  // 날짜로 남긴 네 자리 제목을 이 날의 빠진 시각으로 다시 세지 않는다.
+  const section = (i) => all.slice(heads[i].index + (/^\d{4}$/.test(heads[i].token) ? 4 : 0), heads[i + 1]?.index);
   const dates = [];
   heads.forEach((mark, i) => {
     if (days.has(mark.iso) || dates.some((d) => d.iso === mark.iso)) return;
@@ -547,13 +548,14 @@ export function findLeftovers(text, marks, used, { extra = [], coveredDates = []
     dates.push(mark);
   });
   const lost = dates.slice(0, 5).map((d) => d.token);
-  if (new Set(heads.map((m) => m.iso)).size < 2) return { times: unusedTimes(all, everything, { compact }), dates: lost };
+  const repeated = heads.some((m) => lineDays[m.line]?.length > 1);
+  if (!days.size || (!repeated && new Set(heads.map((m) => m.iso)).size < 2)) return { times: unusedTimes(all, everything, { compact }), dates: lost };
   const times = unusedTimes(all.slice(0, heads[0].index), everything, { compact });
   heads.forEach((mark, i) => {
     if (!days.has(mark.iso)) return;
-    // 반복 일정의 시각을 마지막 날에만 대조하면 그날 빠진 곳을 모든 날에 묻게 된다. 장소 누락은 날마다 따로 본다.
-    const dates = lineDays[mark.line]?.length ? lineDays[mark.line] : [mark.iso];
-    const mine = used.filter((u) => dates.includes(u.day) || !u.day).flatMap((u) => u.times);
+    // 반복 일정은 findSignals에서 날짜별로 빠진 줄을 알린다. 여기 넣으면 모든 날에 뜬다.
+    if (lineDays[mark.line]?.length > 1) return;
+    const mine = used.filter((u) => u.day === mark.iso || !u.day).flatMap((u) => u.times);
     times.push(...unusedTimes(section(i), [...mine, ...extra], { compact }));
   });
   return { times: [...new Set(times)].slice(0, 5), dates: lost };

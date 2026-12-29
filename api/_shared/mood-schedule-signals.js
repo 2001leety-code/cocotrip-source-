@@ -5,7 +5,7 @@
  * 읽은 결과에 드러나지 않으면, 뜻을 짐작하지 않고 그 줄을 그대로 보여 주며 사람에게 묻는다.
  * 여기서는 아무 값도 바꾸지 않는다. 묻기만 한다.
  */
-import { dropOldTimes, minutesOfDay, readScheduleTime, saysCancelled, squash, timeTokens } from './mood-schedule-read.js';
+import { dropOldTimes, minutesOfDay, readScheduleTime, saysCancelled, squash, timeTokens, unusedTimes } from './mood-schedule-read.js';
 
 const MOVE_END = /(?:픽업|드랍|드롭|샌딩|도착|출발|귀가|복귀|퇴근)\s*(?:\([^)]*\))?\s*[.!~]*$/;
 const MOVE = /픽업|드랍|드롭|샌딩|도착|출발|귀가|복귀|퇴근/;
@@ -25,10 +25,10 @@ const cut = (line) => { const s = String(line).replace(/\s+/g, ' ').trim(); retu
 
 /**
  * @param {string} text 원문
- * @param {{rows: Array, cancelled: Array<{piece: string}>, marks: Array, lineDays: string[][], days: number}} read
+ * @param {{rows: Array, cancelled: Array<{piece: string}>, marks: Array, lineDays: string[][], days: number, extra?: string[], compact?: boolean}} read
  * @returns {Array<{kind: string, text: string, day: string|null, hours?: number}>}
  */
-export function findSignals(text, { rows, cancelled, marks, lineDays, days }) {
+export function findSignals(text, { rows, cancelled, marks, lineDays, days, extra = [], compact = false }) {
   const lines = String(text || '').split('\n');
   const out = [];
   const add = (kind, i, extra = {}) => {
@@ -52,23 +52,33 @@ export function findSignals(text, { rows, cancelled, marks, lineDays, days }) {
 
   // 1. 장소를 말하는 줄마다 임자가 있는가. 이틀에 똑같은 줄이 있으면 장소도 둘이어야 한다.
   const free = new Set(rows);
+  const timesByDay = new Map();
+  for (const row of rows) {
+    if (!timesByDay.has(row.writtenDate)) timesByDay.set(row.writtenDate, [...extra]);
+    timesByDay.get(row.writtenDate).push(row.time, row.leave);
+  }
   lines.forEach((line, i) => {
-    if (saysCancelled(line) || FLIGHT.test(line) || cancelled.some((c) => has(i, c.piece))) return;
     const repeated = lineDays[i].length > 1;
+    const dates = repeated ? lineDays[i].filter((day) => timesByDay.has(day)) : [null];
+    // 같은 줄이라도 시각과 장소가 모두 들어갔는지 그날의 동선만 보고 묻는다.
+    if (repeated) {
+      for (const day of dates) {
+        if (unusedTimes(line, timesByDay.get(day), { compact }).length) add('lost-line', i, { day });
+      }
+    }
+    if (saysCancelled(line) || FLIGHT.test(line) || cancelled.some((c) => has(i, c.piece))) return;
     const move = MOVE_END.test(line.trim()) || (MOVE.test(line) && timeTokens(line).length > 0);
     if (!move && !(repeated && (/경유|→|->|=>/.test(line) || timeTokens(line).length) && rows.some((row) => fits(row, i)))) return;
-    const count = Math.max(repeated ? line.split(/→|->|=>/).length : 1, (line.match(new RegExp(MOVE, 'g')) || []).length);
     // "09:00 픽업" 다음 줄에 장소를 적는 사람도 있다.
     const times = timeTokens(line).map((t) => minutesOfDay(readScheduleTime(t)));
     const bare = !squash(timeTokens(line).reduce((rest, t) => rest.replace(t, ' '), line).replace(new RegExp(MOVE, 'g'), ' ')).replace(/[^a-z0-9가-힣]/g, '');
     const owners = [...free].filter((row) => fits(row, i));
-    const dates = repeated ? lineDays[i].filter((day) => rows.some((r) => r.writtenDate === day)) : [null];
-    const expected = Math.max(1, ...dates.map((day) => owners.filter((r) => r.writtenDate === day).length));
+    const expected = repeated ? Math.max(1, ...dates.map((day) => owners.filter((r) => r.writtenDate === day).length)) : 1;
     for (const day of dates) {
       const mine = (row) => !day || row.writtenDate === day;
       const found = owners.filter(mine);
-      found.slice(0, count).forEach((row) => free.delete(row));
-      if (found.length >= Math.min(count, expected)) continue;
+      found.slice(0, expected).forEach((row) => free.delete(row));
+      if (found.length >= expected) continue;
       const beside = bare && rows.some((row) => mine(row) && [i - 1, i + 1].some((k) => k >= 0 && k < lines.length && inLine(row, k)) && (!times.length || times.some((t) => (t - minutesOfDay(readScheduleTime(row.hint))) % 720 === 0)));
       if (!beside) add('lost-line', i, day ? { day } : {});
     }
