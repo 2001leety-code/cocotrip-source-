@@ -609,6 +609,109 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     expect(books()).toHaveLength(0);
   });
 
+  it('거절된 9시간 번호보다 답을 못 받은 8시간 번호가 먼저다', async () => {
+    show();
+    await paste();
+    bookReply = async () => ({ status: 400, json: async () => ({ ok: false, error: 'REJECTED' }) });
+    const rejected = await book(1);
+    await screen.findByRole('button', { name: '예약 내용 확인' });
+    fireEvent.click(screen.getByRole('button', { name: '시간 감소' }));
+    bookReply = async () => { throw new TypeError('Failed to fetch'); };
+    const lost = await book(2);
+    await screen.findByText(/현황에 예약이 있는지/);
+    expect(lost.idempotencyKey).not.toBe(rejected.idempotencyKey);
+    await paste('다른 일정');
+    await screen.findByRole('button', { name: '일정 분석' });
+    await paste();
+    await screen.findByRole('button', { name: '일정 분석' });
+    const retry = await book(3);
+    expect(retry.durationHours).toBe(9);
+    expect(retry.idempotencyKey).toBe(lost.idempotencyKey);
+  });
+
+  it('앞 번호가 이미 쓰였다면 날짜 단추와 다른 날의 확인 창에 예약함이 남는다', async () => {
+    show();
+    await paste();
+    bookReply = async () => { throw new TypeError('Failed to fetch'); };
+    await book(1);
+    await screen.findByText(/현황에 예약이 있는지/);
+    fireEvent.click(screen.getByRole('button', { name: '시간 감소' }));
+    bookReply = async () => ({ status: 409, json: async () => ({ ok: false, error: 'IDEMPOTENCY_CONFLICT' }) });
+    await book(2);
+    await screen.findByText(/이번 것은 예약되지 않았어요/);
+    expect(screen.getByRole('button', { name: /01\/05.*예약함/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /01\/06/ }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    expect(within(screen.getByRole('dialog')).getByText(/1월 5일.*예약함/)).toBeTruthy();
+  });
+
+  it('다른 글에서 앞 번호가 쓰였다고 해도 새 글에는 예약함을 붙이지 않는다', async () => {
+    show();
+    await paste();
+    bookReply = async () => { throw new TypeError('Failed to fetch'); };
+    await book(1);
+    await screen.findByText(/현황에 예약이 있는지/);
+    await paste('같은 날 다른 운행');
+    await screen.findByRole('button', { name: '일정 분석' });
+    fireEvent.click(screen.getByRole('button', { name: '시간 감소' }));
+    bookReply = async () => ({ status: 409, json: async () => ({ ok: false, error: 'IDEMPOTENCY_CONFLICT' }) });
+    await book(2);
+    await screen.findByText(/이번 것은 예약되지 않았어요/);
+    expect(asks()).toContain('이미 예약했어요');
+    expect(screen.queryByRole('button', { name: /예약함/ })).toBeNull();
+  });
+
+  it('다시 분석하는 동안에는 마지막 확인을 열 수 없고 결과가 와도 닫혀 있다', async () => {
+    show();
+    await paste();
+    fireEvent.click(screen.getByRole('button', { name: /01\/06/ }));
+    let finish = () => {};
+    parsed = new Promise((resolve) => { finish = () => resolve(TWO_DAYS); });
+    const analyze = screen.getByRole('button', { name: '일정 분석' });
+    const confirm = screen.getByRole('button', { name: '예약 내용 확인' });
+    fireEvent.click(confirm);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(analyze);
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    finish();
+    await screen.findByRole('button', { name: '일정 분석' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(books()).toHaveLength(0);
+  });
+
+  it('밤 12시를 글에 적힌 날로 고쳐 예약하면 다시 분석한 다음 날은 예약 전이다', async () => {
+    const later = '2027-01-08';
+    parsed = { ...TWO_DAYS, days: [TWO_DAYS.days[0], { key: later, date: later, text: '1/8', unclear: '' }],
+      stops: [at(1, '가', '2027-01-05', '00:00', { nextDay: true }), at(2, '나', '2027-01-05', '03:00', { nextDay: true }),
+        at(3, '다', later, '09:00'), at(4, '라', later, '18:00')] };
+    show();
+    await paste();
+    fireEvent.change(document.querySelector('input[type="date"]')!, { target: { value: '2027-01-05' } });
+    expect((await book(1)).date).toBe('2027-01-05');
+    await screen.findByRole('button', { name: /01\/05.*예약함/ });
+    fireEvent.click(screen.getByRole('button', { name: '일정 분석' }));
+    await screen.findByRole('button', { name: '일정 분석' });
+    expect(asks()).not.toContain('이미 예약했어요');
+    expect(screen.queryByRole('button', { name: /예약함/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /01\/08/ }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    expect(within(screen.getByRole('dialog')).getByText(/1월 6일.*아직 예약 전/)).toBeTruthy();
+  });
+
+  it('매일 일정에서 다른 날에만 들어간 픽업은 확인 중인 날에 예약에 없음으로 보인다', async () => {
+    parsed = { ...TWO_DAYS, source: ['1/5~1/6 매일', '09:00 가 픽업', '10:00 나 픽업', '14:00 다 드랍'],
+      days: TWO_DAYS.days.map((d) => ({ ...d, lines: [0, 1, 2, 3] })),
+      stops: TWO_DAYS.dates.flatMap((d, i) => [at(1 + i * 3, '가', d, '09:00', { sourceLines: [1] }),
+        ...(i ? [at(5, '나', d, '10:00', { sourceLines: [2] })] : []), at(3 + i * 3, '다', d, '14:00', { sourceLines: [3] })]) };
+    show();
+    await paste();
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    const lines = within(screen.getByRole('region', { name: '붙여넣은 글' })).getAllByRole('listitem');
+    expect(lines[2].textContent).toContain('예약에 없음');
+  });
+
   it('시간을 줄여 보낸 답이 끊기고, 다른 글을 예약한 뒤 처음 글을 다시 예약해도 같은 번호로 간다', async () => {
     const ok = bookReply;
     const day = (iso: string) => { parsed = { ...TWO_DAYS, serviceGuess: 'manager', dates: [iso], days: [{ key: iso, date: iso, text: iso, unclear: '' }], stops: TWO_DAYS.stops.slice(0, 3).map((s) => ({ ...s, date: iso, dayKey: iso })) }; };

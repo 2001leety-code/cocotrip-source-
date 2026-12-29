@@ -111,15 +111,15 @@ export function dateMarks(text, todayIso) {
         : kind === 'pair' ? weekday || (!tail.trim() && (() => { const d = readScheduleDate(m[0], todayIso, previous).date; return Boolean(d) && d >= todayIso && d <= addIsoDays(todayIso, 45); })())
           : kind === 'next' ? !timed && (!rest || HEAD_PART.test(rest) || /^(?:일정|스케줄|스케쥴|촬영)/.test(rest))
             : starts && !/^\s*(?:시|명|층|간|차|번)/.test(tail);
-      // 달 없이 "9일 일정"이라고 적은 제목. "2일 일정"(이틀짜리)과 헷갈리므로 앞 날짜 바로 뒤의 날일 때만 본다.
-      const soon = kind === 'day' && clean && previous && /^(?:일정|스케줄|스케쥴|촬영|행사)/.test(rest)
-        && (() => { const d = readScheduleDate(m[0], todayIso, previous).date; return Boolean(d) && d > previous && d <= addIsoDays(previous, parseInt(m[0], 10) > 5 ? 20 : 7); })();
+      // "2일 일정"(이틀짜리)과 헷갈리는 먼 날짜는 후보로만 남겨 그 아래 장소의 날짜와 대조한다.
+      const dayTitle = kind === 'day' && clean && previous && /^(?:일정|스케줄|스케쥴|촬영|행사)/.test(rest);
+      const { date } = readScheduleDate(m[0], todayIso, previous);
+      const soon = dayTitle && date && date > previous && date <= addIsoDays(previous, parseInt(m[0], 10) > 5 ? 20 : 7);
       // "2026년 12월 29일 오후 2:15, 매니저 : …"는 카톡을 복사할 때 붙는 보낸 시각이다.
       const stamp = kind === 'full' && /^\s*(?:오전|오후)\s*\d{1,2}:\d{2}\s*,/.test(tail);
-      const head = clean && (titled || soon) && !stamp;
+      const head = clean && Boolean(titled || soon) && !stamp;
       if (!clean && !sure) continue;
-      if (!head && !sure && kind !== 'pair' && kind !== 'dot') continue;
-      const { date } = readScheduleDate(m[0], todayIso, previous);
+      if (!head && !dayTitle && !sure && kind !== 'pair' && kind !== 'dot') continue;
       if (!date) { clean = false; continue; }
       if (head) previous = date;
       ranged = head && listed;
@@ -137,8 +137,8 @@ export function rangeDates(text, marks) {
   const all = String(text || '');
   return marks.flatMap((mark) => {
     const tail = all.slice(mark.index).replace(mark.token, '').split('\n')[0].replace(HEAD_WEEKDAY, '');
-    const m = tail.match(/^\s*(?:[~∼～–-]|부터)\s*(?:\d{4}\s*[./년-]\s*)?(?:(\d{1,2})\s*[/월.]\s*)?(\d{1,2})(?!\d|\s*(?::|시|명|인|층|호))/);
-    const last = m && readScheduleDate(m[1] ? `${m[1]}/${m[2]}` : `${m[2]}일`, mark.iso, mark.iso).date;
+    const m = tail.match(/^\s*(?:[~∼～–-]|부터)\s*((?:(?:\d{4}\s*[./년-]\s*)?\d{1,2}\s*[/월.-]\s*)?\d{1,2})(?!\d|\s*(?::|시|명|인|층|호))/);
+    const last = m && readScheduleDate(/^\d+$/.test(m[1]) ? `${m[1]}일` : m[1], mark.iso, mark.iso).date;
     const days = last ? (Date.parse(last) - Date.parse(mark.iso)) / 86400000 : 0;
     return days > 0 && days <= 14 ? Array.from({ length: days + 1 }, (_, i) => addIsoDays(mark.iso, i)) : [];
   });
@@ -533,7 +533,7 @@ export function unusedTimes(text, usedTimes, { compact = false } = {}) {
  * @param {Array<{day: string|null, times: string[]}>} used 날마다 쓰인 시각
  * @returns {{times: string[], dates: string[]}} 빠진 시각과, 장소가 하나도 없는 날짜(글에 적힌 그대로)
  */
-export function findLeftovers(text, marks, used, { extra = [], coveredDates = [], compact = false } = {}) {
+export function findLeftovers(text, marks, used, { extra = [], coveredDates = [], compact = false, lineDays = [] } = {}) {
   const all = String(text || '');
   const days = new Set(used.map((u) => u.day).filter(Boolean));
   const everything = [...used.flatMap((u) => u.times), ...extra];
@@ -551,7 +551,9 @@ export function findLeftovers(text, marks, used, { extra = [], coveredDates = []
   const times = unusedTimes(all.slice(0, heads[0].index), everything, { compact });
   heads.forEach((mark, i) => {
     if (!days.has(mark.iso)) return;
-    const mine = used.filter((u) => u.day === mark.iso || !u.day).flatMap((u) => u.times);
+    // 반복 일정의 시각을 마지막 날에만 대조하면 그날 빠진 곳을 모든 날에 묻게 된다. 장소 누락은 날마다 따로 본다.
+    const dates = lineDays[mark.line]?.length ? lineDays[mark.line] : [mark.iso];
+    const mine = used.filter((u) => dates.includes(u.day) || !u.day).flatMap((u) => u.times);
     times.push(...unusedTimes(section(i), [...mine, ...extra], { compact }));
   });
   return { times: [...new Set(times)].slice(0, 5), dates: lost };

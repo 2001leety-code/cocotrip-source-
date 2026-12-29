@@ -817,6 +817,69 @@ describe('MOOD 일정 붙여넣기 — 넷째 검사에서 나온 글', () => {
   }));
   const asksOf = async (body: Parameters<typeof readDay>[0], key: string | null) => (await readDay(body, key)).asks;
 
+  it('픽업 윗줄에 다른 주소가 있으면 장소로 읽은 이름도 그날 주소와 대조한다', async () => {
+    const body = await read(`1/8\n${A}\n09:00 별콩 픽업\n13:00 ${C} 도착\n1/9\n${B}\n09:00 별콩 픽업\n13:00 ${C} 도착`,
+      ['1/8', '1/9'].flatMap((d) => [row('09:00 별콩 픽업', '별콩', A, 'pickup', '09:00', d), row(`13:00 ${C} 도착`, '', C, 'arrive', '13:00', d)]));
+    expect(await asksOf(body, '2027-01-08')).toEqual([]);
+    expect(await asksOf(body, '2027-01-09')).toContain('place-not-in-text');
+    expect(body.stops[2].address).not.toBe(A);
+  });
+
+  it('밤 경유 뒤 아침 도착까지만 잇고 다음 픽업부터 따로 잡는다', async () => {
+    const body = await go(`1/8\n22:00 ${A} 픽업\n23:00 ${C} 경유\n1/9\n06:30 ${B} 도착\n14:00 ${D} 픽업\n18:00 ${A} 드랍`,
+      `22:00|${A}|pickup`, `23:00|${C}|via`, `06:30|${B}|arrive|1/9`, `14:00|${D}|pickup|1/9`, `18:00|${A}|dropoff|1/9`);
+    expect(await readDay(body, '2027-01-08')).toMatchObject({ spots: [1, 3, 4], hours: 9, asks: ['overnight-joined'] });
+    expect(await readDay(body, '2027-01-09')).toMatchObject({ spots: [7, 1], hours: 4, asks: [] });
+  });
+
+  it('3주 뒤 날짜가 뒤 장소에도 있으면 제목 아래 첫 픽업부터 그날이다', async () => {
+    const body = await go(`1/1 일정\n09:00 ${A} 픽업\n12:00 ${B} 드랍\n22일 일정\n14:00 ${C} 픽업\n18:00 ${A} 드랍`,
+      `09:00|${A}|pickup|1/1`, `12:00|${B}|dropoff|1/1`, `14:00|${C}|pickup|`, `18:00|${A}|dropoff|22일`);
+    expect(await readDay(body, '2027-01-01')).toMatchObject({ hours: 3, asks: [] });
+    expect(await readDay(body, '2027-01-22')).toMatchObject({ start: '14:00', hours: 4, asks: [] });
+  });
+
+  it('연도가 있는 기간에도 가운데 날이 빠지면 묻는다', async () => {
+    for (const sep of ['-', '/', '.']) {
+      const date = (d: string) => ['2027', '01', d].join(sep);
+      const body = await read(`${date('03')}~${date('05')} 매일\n09:00 ${A} 픽업\n18:00 ${B} 드랍`,
+        ['03', '05'].flatMap((d) => [row(`09:00 ${A} 픽업`, '', A, 'pickup', '09:00', date(d)), row(`18:00 ${B} 드랍`, '', B, 'dropoff', '18:00', date(d))]));
+      expect(body.leftoverDates).toContain('1/4');
+    }
+  });
+
+  it('매일 같은 동선에서 첫날만 빠진 픽업은 첫날에만 묻는다', async () => {
+    const body = await go(`1/8~1/9 매일\n09:00 ${A} 픽업\n10:00 ${C} 픽업\n14:00 ${B} 드랍`,
+      `09:00|${A}|pickup`, `14:00|${B}|dropoff`, `09:00|${A}|pickup|1/9`, `10:00|${C}|pickup|1/9`, `14:00|${B}|dropoff|1/9`);
+    expect(await asksOf(body, '2027-01-08')).toEqual(['signal-lost-line']);
+    expect(await asksOf(body, '2027-01-09')).toEqual([]);
+    const later = await go(`1/8~1/9 매일\n09:00 ${A} 픽업\n10:00 ${C} 픽업\n14:00 ${B} 드랍`,
+      `09:00|${A}|pickup`, `10:00|${C}|pickup`, `14:00|${B}|dropoff`, `09:00|${A}|pickup|1/9`, `14:00|${B}|dropoff|1/9`);
+    expect(await asksOf(later, '2027-01-08')).toEqual([]);
+    expect(await asksOf(later, '2027-01-09')).toEqual(['signal-lost-line']);
+  });
+
+  it('한 줄에 이틀의 다른 운행을 나란히 쓰면 반복으로 보지 않는다', async () => {
+    const body = await read(`1/8 09:00 ${A} 픽업, 12:00 ${B} 드랍, 1/9 14:00 ${C} 픽업\n18:00 ${D} 드랍`, [
+      row(`09:00 ${A} 픽업`, '', A, 'pickup', '09:00'), row(`12:00 ${B} 드랍`, '', B, 'dropoff', '12:00'),
+      row(`14:00 ${C} 픽업`, '', C, 'pickup', '14:00', '1/9'), row(`18:00 ${D} 드랍`, '', D, 'dropoff', '18:00', '1/9')]);
+    expect(await asksOf(body, '2027-01-08')).toEqual([]);
+    expect(await asksOf(body, '2027-01-09')).toEqual([]);
+  });
+
+  it('AI가 네 자리 시각을 날짜에도 넣어도 날짜를 묻는다', async () => {
+    const body = await read(`0130\n${A} 픽업\n0430\n${B} 드랍`, [row(`${A} 픽업`, '', A, 'pickup', '0130', '0130'), row(`${B} 드랍`, '', B, 'dropoff', '0430', '0130')]);
+    expect(body.days).toEqual([]);
+    expect(await readDay(body, null)).toMatchObject({ start: '01:30', hours: 3, asks: ['date-missing'] });
+  });
+
+  it('들여쓰거나 메일에서 인용한 카톡의 보낸 시각은 운행 시각이 아니다', async () => {
+    const body = await read(`1/8 일정\n  [별콩] [오후 2:15] ${A} 픽업\n> > [별콩] [오후 2:16] ${B} 드랍`,
+      [row(`${A} 픽업`, '', A, 'pickup', '14:15'), row(`${B} 드랍`, '', B, 'dropoff', '14:16')]);
+    expect(body.stops.map((s) => s.timeHint)).toEqual(['', '']);
+    expect(await asksOf(body, null)).toContain('time-start');
+  });
+
   it('둘째 날 09:00 이 첫날 21:00 을 끌어와 밤 9시가 되지 않는다', async () => {
     const body = await read(`1/8\n18:00 ${A} 픽업\n21:00 ${B} 드랍\n1/9\n09:00 ${C} 픽업\n22:00 ${D} 드랍`, [
       row(A, '', A, 'pickup', '18:00'), row(B, '', B, 'dropoff', '21:00'), row(C, '', C, 'pickup', '09:00', '1/9'), row(D, '', D, 'dropoff', '22:00', '1/9')]);

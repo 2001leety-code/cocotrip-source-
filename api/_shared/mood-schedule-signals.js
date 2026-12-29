@@ -5,7 +5,7 @@
  * 읽은 결과에 드러나지 않으면, 뜻을 짐작하지 않고 그 줄을 그대로 보여 주며 사람에게 묻는다.
  * 여기서는 아무 값도 바꾸지 않는다. 묻기만 한다.
  */
-import { dropOldTimes, minutesOfDay, rangeDates, readScheduleTime, saysCancelled, squash, timeTokens } from './mood-schedule-read.js';
+import { dropOldTimes, minutesOfDay, readScheduleTime, saysCancelled, squash, timeTokens } from './mood-schedule-read.js';
 
 const MOVE_END = /(?:픽업|드랍|드롭|샌딩|도착|출발|귀가|복귀|퇴근)\s*(?:\([^)]*\))?\s*[.!~]*$/;
 const MOVE = /픽업|드랍|드롭|샌딩|도착|출발|귀가|복귀|퇴근/;
@@ -25,27 +25,21 @@ const cut = (line) => { const s = String(line).replace(/\s+/g, ' ').trim(); retu
 
 /**
  * @param {string} text 원문
- * @param {{rows: Array, cancelled: Array<{piece: string}>, marks: Array, days: number}} read
+ * @param {{rows: Array, cancelled: Array<{piece: string}>, marks: Array, lineDays: string[][], days: number}} read
  * @returns {Array<{kind: string, text: string, day: string|null, hours?: number}>}
  */
-export function findSignals(text, { rows, cancelled, marks, days }) {
+export function findSignals(text, { rows, cancelled, marks, lineDays, days }) {
   const lines = String(text || '').split('\n');
   const out = [];
   const add = (kind, i, extra = {}) => {
-    const day = marks.filter((mark) => mark.line <= i).pop()?.iso || null;
+    const day = extra.day || marks.filter((mark) => mark.line <= i).pop()?.iso || null;
     if (!out.some((s) => s.kind === kind && s.text === cut(lines[i]) && s.day === day)) out.push({ kind, text: cut(lines[i]), day, ...extra });
   };
   const has = (i, piece) => squash(piece).length > 1 && squash(lines[i]).includes(squash(piece));
-  /** 이 줄이 어느 날 것인가. "1/3~1/5 매일" 아래면 사흘 모두다. */
-  const ranges = marks.map((mark) => ({ line: mark.line, isos: [mark.iso, ...rangeDates(text, [mark])] }));
-  const daysAt = (i) => {
-    const last = Math.max(-1, ...ranges.filter((r) => r.line <= i).map((r) => r.line));
-    return ranges.filter((r) => r.line === last).flatMap((r) => r.isos);
-  };
   /** 이 장소가 이 줄에서 나왔는가. 조각이 통째로 있거나, 장소와 시각이 함께 맞아야 한다. */
   const fits = (row, i) => {
     // 둘째 날의 픽업이 첫날에 빠진 픽업의 임자가 되지 않게 한다.
-    const days = daysAt(i);
+    const days = lineDays[i];
     if (row.writtenDate && days.length && !days.includes(row.writtenDate)) return false;
     if (has(i, row.rawText)) return true;
     const line = squash(lines[i]);
@@ -60,15 +54,24 @@ export function findSignals(text, { rows, cancelled, marks, days }) {
   const free = new Set(rows);
   lines.forEach((line, i) => {
     if (saysCancelled(line) || FLIGHT.test(line) || cancelled.some((c) => has(i, c.piece))) return;
-    if (!MOVE_END.test(line.trim()) && !(MOVE.test(line) && timeTokens(line).length > 0)) return;
-    const owners = [...free].filter((row) => fits(row, i));
-    owners.slice(0, Math.max(1, (line.match(new RegExp(MOVE, 'g')) || []).length)).forEach((row) => free.delete(row));
-    if (owners.length) return;
+    const repeated = lineDays[i].length > 1;
+    const move = MOVE_END.test(line.trim()) || (MOVE.test(line) && timeTokens(line).length > 0);
+    if (!move && !(repeated && (/경유|→|->|=>/.test(line) || timeTokens(line).length) && rows.some((row) => fits(row, i)))) return;
+    const count = Math.max(repeated ? line.split(/→|->|=>/).length : 1, (line.match(new RegExp(MOVE, 'g')) || []).length);
     // "09:00 픽업" 다음 줄에 장소를 적는 사람도 있다.
     const times = timeTokens(line).map((t) => minutesOfDay(readScheduleTime(t)));
     const bare = !squash(timeTokens(line).reduce((rest, t) => rest.replace(t, ' '), line).replace(new RegExp(MOVE, 'g'), ' ')).replace(/[^a-z0-9가-힣]/g, '');
-    const beside = bare && rows.some((row) => [i - 1, i + 1].some((k) => k >= 0 && k < lines.length && inLine(row, k)) && (!times.length || times.some((t) => (t - minutesOfDay(readScheduleTime(row.hint))) % 720 === 0)));
-    if (!beside) add('lost-line', i);
+    const owners = [...free].filter((row) => fits(row, i));
+    const dates = repeated ? lineDays[i].filter((day) => rows.some((r) => r.writtenDate === day)) : [null];
+    const expected = Math.max(1, ...dates.map((day) => owners.filter((r) => r.writtenDate === day).length));
+    for (const day of dates) {
+      const mine = (row) => !day || row.writtenDate === day;
+      const found = owners.filter(mine);
+      found.slice(0, count).forEach((row) => free.delete(row));
+      if (found.length >= Math.min(count, expected)) continue;
+      const beside = bare && rows.some((row) => mine(row) && [i - 1, i + 1].some((k) => k >= 0 && k < lines.length && inLine(row, k)) && (!times.length || times.some((t) => (t - minutesOfDay(readScheduleTime(row.hint))) % 720 === 0)));
+      if (!beside) add('lost-line', i, day ? { day } : {});
+    }
   });
 
   lines.forEach((line, i) => {
