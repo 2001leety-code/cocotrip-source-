@@ -14,7 +14,7 @@ const LANGUAGE = { en: '영어', ja: '일본어', zh: '중국어' };
 const CHECKS = ['날짜와 금액이 맞아요', '차와 기사님을 정했어요', '계약 서류를 봤어요'];
 const DAY_WORD: Record<QuoteDay['state'], string> = { due: '받을 돈', got: '받음', missed: '못 받음', none: '없음' };
 
-type Step = { kind: 'look' } | { kind: 'deposit'; from?: 'link' | 'other' } | { kind: 'cancel' } | { kind: 'collect'; day: QuoteDay; method: 'card' | 'cash' } | { kind: 'missed'; day: QuoteDay } | { kind: 'undo'; day: QuoteDay };
+type Step = { kind: 'look' } | { kind: 'deposit'; from?: 'link' | 'other' } | { kind: 'twice' } | { kind: 'cancel' } | { kind: 'collect'; day: QuoteDay; method: 'card' | 'cash' } | { kind: 'missed'; day: QuoteDay } | { kind: 'undo'; day: QuoteDay };
 
 /** 견적 하나의 창. 지금 할 일 하나만 노랗게 보인다. */
 export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: DepositQuote; today: string; onAct: (body: Record<string, unknown>) => Promise<Did>; onRead: () => Promise<boolean>; onClose: () => void }) {
@@ -49,7 +49,15 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
     return (
       <Sheet title={title} onClose={onClose}>
         <ActStep job={jobOf('deposit')} ask={`보증금 ${won(quote.depositKRW)}, 들어왔나요?`} why={step.from === 'other' ? '다른 길로 받은 돈을 눈으로 보고 눌러 주세요. 링크로도 들어오면 따로 알려 드려요.' : `PayPal에서 ${usdText(quote.depositUsdCents)}를 눈으로 보고 눌러 주세요.`} hold label="꾹 눌러 확인" busyText="적는 중"
-          warns={[...(quote.status === 'canceled' ? ['그만둔 견적을 다시 살려요. 차와 기사님이 되는지 먼저 봐 주세요.'] : []), `예약 캘린더에 ${quote.days.map((item) => dayWord(item.date)).join(', ')} 예약이 들어가요.`]} onBack={back} onCheck={onRead} onDo={act('deposit', '보증금 받음', step.from ? { from: step.from } : {})} />
+          warns={[...(quote.status === 'canceled' ? ['그만둔 견적을 다시 살려요. 취소된 예약도 다시 확정으로 바뀌어요. 차와 기사님이 되는지 먼저 봐 주세요.'] : []), `예약 캘린더에 ${quote.days.map((item) => dayWord(item.date)).join(', ')} 예약이 들어가요.`]} onBack={back} onCheck={onRead} onDo={act('deposit', '보증금 받음', step.from ? { from: step.from } : {})} />
+      </Sheet>
+    );
+  }
+  if (step.kind === 'twice') {
+    return (
+      <Sheet title={title} onClose={onClose}>
+        <ActStep job={jobOf('twice')} ask="보증금을 다른 길로도 받았나요?" why="두 번 받은 것으로 적어요. 링크로 들어온 돈을 PayPal에서 돌려줘도 예약은 그대로예요." hold label="꾹 눌러 확인" busyText="적는 중"
+          warns={[]} onBack={back} onCheck={onRead} onDo={act('deposit', '두 번 받음', { from: 'other' })} />
       </Sheet>
     );
   }
@@ -141,7 +149,7 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
         {quote.pay === 'review' && <p role="alert" className="cs-say !text-[#a3271f]">PayPal을 열어 봐 주세요. 이 견적의 보증금을 눈으로 확인해야 해요.</p>}
         {quote.pay === 'twice' && <p role="alert" className="cs-say !text-[#a3271f]">보증금이 두 번 들어왔어요. 링크로 들어온 돈을 PayPal에서 돌려주세요.</p>}
         {quote.pay === 'refunded' && <p className="cs-say">보증금을 손님께 모두 돌려줬어요.</p>}
-        {quote.pay === 'extra' && <p className="cs-say">두 번 들어온 보증금은 돌려줬어요.</p>}
+        {quote.pay === 'extra' && <p className="cs-say">링크로 들어온 보증금은 돌려줬어요.</p>}
         {quote.refunding && <p role="status" className="cs-say">PayPal이 보증금을 돌려주는 중이에요.</p>}
         {quote.pay === 'busy' && <p role="status" className="cs-say">손님이 지금 내는 중이에요. 끝나면 저절로 바뀌어요.</p>}
         <hr />
@@ -176,9 +184,9 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
               <GoButton onClick={() => go({ kind: 'collect', day, method: 'card' })}>카드로 받음</GoButton>
               <GoButton onClick={() => go({ kind: 'collect', day, method: 'cash' })}>현금으로 받음</GoButton>
             </div>
-            <div className="flex justify-between"><button type="button" className="cs-link" onClick={() => go({ kind: 'missed', day })}>못 받았어요</button><button type="button" className="cs-link" onClick={onClose}>닫기</button></div>
+            <div className="flex justify-between"><button type="button" className="cs-link" onClick={() => go({ kind: 'missed', day })}>못 받았어요</button>{quote.pay === 'link' && <button type="button" className="cs-link" onClick={() => go({ kind: 'twice' })}>보증금을 또 받았어요</button>}<button type="button" className="cs-link" onClick={onClose}>닫기</button></div>
           </>
-        ) : <><div className="cs-acts">{shut}</div>{quote.status === 'canceled' && quote.pay !== 'refunded' && <button type="button" className="cs-link" onClick={() => go({ kind: 'deposit' })}>늦게 보증금이 들어왔어요</button>}</>}
+        ) : <><div className="cs-acts">{shut}</div>{quote.status === 'canceled' && <button type="button" className="cs-link" onClick={() => go({ kind: 'deposit', ...(quote.pay === 'refunded' ? { from: 'other' as const } : {}) })}>{quote.pay === 'refunded' ? '다른 길로 다시 받았어요' : '늦게 보증금이 들어왔어요'}</button>}</>}
     </Sheet>
   );
 }
