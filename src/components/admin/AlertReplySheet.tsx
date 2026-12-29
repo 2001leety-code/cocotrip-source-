@@ -100,7 +100,7 @@ export function AlertReplySheet({ target, typed, draft, token, onClose }: { targ
   const words = korean.trim() !== '' || reply.text !== '';
   const close = () => {
     if (phase === 'sending') return; // 보내는 중에는 닫지 않는다: 결과를 못 보게 된다.
-    if (phase !== 'sent' && phase !== 'unknown' && words && !window.confirm('아직 보내지 않았어요. 이 답을 지우고 닫을까요?')) return;
+    if (phase !== 'sent' && phase !== 'unknown' && !copied && words && !window.confirm(phase === 'stale' || phase === 'blocked' ? '이 답은 나가지 않았어요. 닫으면 지워지니, 쓰시려면 먼저 복사해 주세요. 닫을까요?' : '아직 보내지 않았어요. 이 답을 지우고 닫을까요?')) return;
     if (typed && phase !== 'sent') void dropTyped(token, typed);
     onClose();
   };

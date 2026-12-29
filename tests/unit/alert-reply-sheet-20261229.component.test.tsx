@@ -98,11 +98,22 @@ describe('알림에서 넘어온 답장', () => {
 
   it('이미 보낸 메일이나 보낼 수 없는 메일은 새로 보내지 않는다', async () => {
     saved = { request: { messageId: ID, channel: 'email', expectedSourceAtMs: AT, text: '앞의 답장', key: '11111111-2222-4333-8444-555555555555' }, status: 'provider_accepted' };
-    open();
+    const onClose = open();
     await screen.findByText(ENGLISH);
     fireEvent.click(button('보내기'));
     await screen.findByText(/여기서는 보낼 수 없는 글이에요/);
     expect(of('/api/admin-company-email-reply')).toHaveLength(0);
+    // 못 나간 글은 닫기 전에 복사하라고 말하고, 이미 복사했으면 묻지 않는다.
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: vi.fn(async () => undefined) } }));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(button('자세한 화면으로'));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('먼저 복사해 주세요'));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(button('이 글 복사'));
+    await screen.findByText('복사했어요');
+    await act(async () => { fireEvent.click(button('자세한 화면으로')); });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('손님 말로 못 바꾸면 적은 글이 남아 있고, 다시 누르면 된다', async () => {
