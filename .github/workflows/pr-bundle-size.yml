@@ -2,7 +2,7 @@ name: PR Bundle Size
 
 # Builds the production bundle on every PR and asserts size budgets defined
 # in .size-limit.json. Catches "this PR doubled the main bundle" regressions
-# before merge.
+# before merge. Also checks that Google can index every public page (last steps).
 
 on:
   pull_request:
@@ -34,11 +34,13 @@ jobs:
   bundle-size:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # 합친 커밋과 main 을 견줘 바뀐 파일을 안다
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -54,3 +56,23 @@ jobs:
 
       - name: Check bundle size budgets
         run: npm run check:size
+
+      # 구글 색인 확인 (2026-12-28). 공개 쪽을 운영처럼 굽고, 구글이 보는 대로 열어 본다: 200·글·noindex·대표 주소·
+      # 겹치는 제목·들어오는 링크·코드 파일을 못 받았을 때. 하나라도 걸리면 이 필수 검사가 실패해 합칠 수 없다.
+      # 새 검사 이름을 만들지 않고 여기 둔 까닭: 필수 검사는 이름으로 정해지고, 이 이름은 이미 필수다.
+      - name: Do the public pages change?
+        id: site
+        run: |
+          files=$(git diff --name-only HEAD^1 HEAD)
+          run=true
+          if printf '%s\n' "$files" | bash scripts/vercel-ignore.sh --classify \
+             && ! grep -qE '^scripts/ci/|^\.github/workflows/pr-bundle-size\.yml$' <<<"$files"; then run=false; fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Build the pages the way Google gets them
+        if: steps.site.outputs.run == 'true'
+        run: bash scripts/ci/smoke-site.sh static "$RUNNER_TEMP/static"
+
+      - name: Check every public page for Google
+        if: steps.site.outputs.run == 'true'
+        run: node scripts/ci/seo-check.mjs dist "$RUNNER_TEMP/static"
