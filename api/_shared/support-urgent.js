@@ -37,12 +37,12 @@ const LOST_THING = rx(
   `${THING_CJK}(?:さん)?[がをはも]?(?:まだ|急に|どこにも|なかなか|全然){0,2}(?:${LOST_JA}|見つか)`, `${ITEM_ZH}(?:也|都|突然|刚刚|剛剛|刚才|剛才|好像|还|還){0,2}(?:${GONE_ZH}|找到)`,
   `(?:找不到|丢了|丟了|不见了|不見了)(?:我|我们|我們|他|她|的|${PERSON_ZH}(?=的)){0,3}${THING_CJK}`,
 );
-// "아이 둘이 미아가 됐어요": 미아 names the lost child by itself. 미아동, 미아역, 미아사거리 are places in Seoul, so they are left out here and in IN_TROUBLE.
+// "아이 둘이 미아가 됐어요": 미아 names the lost child by itself. 미아동, 미아역, 미아사거리 are places in Seoul, 에어프레미아 is an airline, so they are left out here and in IN_TROUBLE.
 const GONE = rx(
   `\\b(?:lost|(?:can(?:'?t| ?not)|could ?n[o']?t) (?:find|see)|missing|disappeared|got separated from|separated from|no idea where)\\b[^.!?]{0,24}\\b${PERSON_EN}\\b(?!'s)`,
   `\\bwhere(?:'s| is| are) (?:my|our) (?:\\w+ ){0,2}${PERSON_EN}\\b(?!'s|,? \\w*(?:seat|ticket|menu|meal|bag|price|room))`,
   `\\b${PERSON_EN}\\b[^.!?]{0,40}\\b(?:missing|disappeared|vanished|(?:is|are|got|has|have|gets?) (?:\\w+ )?lost|has lost (?:his|her) way|(?:is|has|are|have|'s) gone(?! (?:through|to|into|back|out|for))|wandered off|ran away|ran off|(?:not|n't) (?:come|came) back)\\b`,
-  `${PERSON_KO}(?:[^.!?]{0,24}?)${GONE_KO}`, `(?:잃어 ?버린|없어진|사라진|실종된) ?${PERSON_KO}`, '미아(?! ?(?:동|역|사거리))',
+  `${PERSON_KO}(?:[^.!?]{0,24}?)${GONE_KO}`, `(?:잃어 ?버린|없어진|사라진|실종된) ?${PERSON_KO}`, '(?<!프레)미아(?! ?(?:동|역|사거리))',
   `はぐれ|迷子|行方不明|${PERSON_JA}[^。.!?]{0,20}?${GONE_JA}`,
   `走散|走丢|走丟|走失|失踪|失蹤|${PERSON_ZH}[^。.!?]{0,14}?${GONE_ZH}|(?:找不到|看不到|不见了|不見了).{0,5}${PERSON_ZH}(?!的)`,
 );
@@ -120,7 +120,7 @@ function driverNotHere(text) {
 export const driverOnlyIf = text => { const own = plain(text); return has(DRIVER_AWAY, own) && !driverNotHere(own) && !longWait(own); };
 /** The driver has not come today, whatever else stands beside it (a complaint, a taxi, a refund). took = the guest already sat in a taxi. */
 /** "We took a taxi yesterday because your driver never came": the taxi and the day that has passed stand in one sentence, and no word of now or of waiting anywhere. */
-export const tookTaxiThen = text => { const own = plain(text); return inThePast(own) && !/\b(?:isn't|is not|not) here\b|\b(?:should (?:i|we) wait|waiting)\b|기다릴|기다려야|기다리고 ?있(?!었)|待てば|待つべき|要等吗|继续等/iu.test(own) && sentences(own).some(one => inThePast(one) && TOOK_TAXI.test(one)); };
+export const tookTaxiThen = text => { const own = plain(text); return inThePast(own) && !/\b(?:isn't|is not|not) here\b|\b(?:should (?:i|we) wait|waiting)\b|기다릴|기다려야|기다리(?:고 ?있(?!었|다가)|는 ?중이(?!었))|待てば|待つべき|要等吗|继续等/iu.test(own) && sentences(own).some(one => inThePast(one) && TOOK_TAXI.test(one)); };
 export function driverMissing(text) {
   const own = plain(text);
   return driverNotHere(own) && !inThePast(own) && !driverArrived(own) ? { took: TOOK_TAXI.test(own) } : null;
@@ -135,7 +135,7 @@ export const waitsLong = text => longWait(plain(text)) && !FLIGHT.test(plain(tex
 // looks at it and to call 119 or 112 first. No answer is taken away, so it may be generous: a lost umbrella rings once too. A plain "can you help me?" does not.
 const IN_TROUBLE = new RegExp([
   "\\b(?:missing|lost|disappeared|vanished|kidnap\\w*|knife|gun|weapon|threat\\w*|attack\\w*|assault\\w*|robbed|robbery|stolen|stole|harass\\w*|stalk\\w*|police|unsafe|in danger|scared|afraid|frightened|terrified|strangers?|evacuat\\w*)\\b|(?<!\\b(?:i|we|you|he|she|they|to|not|no|don't|anyone|people|and|or|husband|wife|father|friends?) )\\bsmoke\\b(?!-| ?free)|\\bsparks?\\b(?=,? (?:and|from|in|under|coming)\\b)|\\bopen (?:my|our) door|(?:^|[.!?,\\n]) ?(?:please )?help(?: me| us)?(?: please)? ?(?:[!.,]|$)|\\bfires?\\b(?! ?(?:works?|place|show|pit))|\\b(?:is|are|keeps?) following (?:us|me)\\b|(?:can ?not|can'?t|could ?n[o']?t) find (?:my|our|him|her|them)\\b",
-  '사라졌|사라지[셨시]|없어졌|없어지[셨시]|실종|미아(?! ?(?:동|역|사거리))|잃어버|안 ?보여|납치|흉기|칼(?!국수|로리|제비|칼)|위협|협박|무서워|무섭|폭행|낯선|때려|때렸|쫓아|따라(?:와|오[고는])|훔쳐|도둑|소매치기|경찰|(?<!문)화재|불이? ?(?:났|나[고서요]|나는 ?(?:중|것)|붙었|붙어)|연기가 ?(?:나|났|자욱|보|들어|가득)|대피|살려',
+  '사라졌|사라지[셨시]|없어졌|없어지[셨시]|실종|(?<!프레)미아(?! ?(?:동|역|사거리))|잃어버|안 ?보여|납치|흉기|칼(?!국수|로리|제비|칼)|위협|협박|무서워|무섭|폭행|낯선|때려|때렸|쫓아|따라(?:와|오[고는])|훔쳐|도둑|소매치기|경찰|(?<!문)화재|불이? ?(?:났|나[고서요]|나는 ?(?:중|것)|붙었|붙어)|연기가 ?(?:나|났|자욱|보|들어|가득)|대피|살려',
   'はぐれ|いなくな|行方不明|迷子|見つから|(?<!(?:料金|価格|値段|サイト|ページ|リンク)[^。\\n]{0,10})見つかりませ|誘拐|ナイフ|刃物|包丁|脅[さしかす迫]|襲われ|殴|盗まれ|スリに|つけられ|ついて(?:くる|きて|きます)|怖[いく]|知らない人|警察|火事|火災|燃えて|煙が|避難|助けて',
   '走散|走丢|走丟|走失|失踪|失蹤|不见了|不見了|找不到|绑架|綁架|(?<!剪)刀|威胁|威脅|抢劫|搶劫|被抢|被搶|被偷|小偷|扒手|跟踪|跟蹤|跟着我们|跟著我們|打人|疏散|害怕|陌生|警察|报警|報警|着火|起火(?!锅|鍋)|失火|火灾|火災|冒烟|冒煙|救命',
 ].join('|'), 'iu');
