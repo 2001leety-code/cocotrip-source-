@@ -13,7 +13,7 @@
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { composeChatReply, loadChatEntries } from './support-chat.js';
 import { finishedModelText } from './support-manual-draft.js';
-import { notForLearned } from './teach-checks.js';
+import { checkTaught, inputBlocks, notForLearned, unsafePrice } from './teach-checks.js';
 import { withoutContacts } from './whatsapp-message-korean.js';
 
 export const LEARNED_ANSWERS = 'learned_answers';
@@ -32,11 +32,15 @@ Rules:
 
 const filled = value => typeof value === 'string' && value.trim() !== '';
 /** 저장된 줄이 손님께 나가도 되는 온전한 모양인가. 한 언어라도 비었으면 쓰지 않는다. */
-export const usable = data => Boolean(data) && data.on === true && data.kind === 'answer' && filled(data.ask) && LANGUAGES.every(lang => filled(data.answer?.[lang]));
+export const usable = (data, names = []) => Boolean(data) && data.on === true && data.kind === 'answer' && filled(data.ask) && LANGUAGES.every(lang => filled(data.answer?.[lang]))
+  && (!data.askEn || typeof data.askEn === 'string') && !checkTaught(data, { names }).blocks.length;
 
-export async function loadLearned(db) {
+export async function loadLearned(db, names = []) {
   const snapshot = await db.collection(LEARNED_ANSWERS).where('on', '==', true).limit(LEARNED_LIMIT).get();
-  return snapshot.docs.filter(doc => LEARNED_ID.test(doc.id) && usable(doc.data())).map(doc => ({ id: doc.id, ...doc.data() }));
+  return snapshot.docs.filter(doc => LEARNED_ID.test(doc.id) && usable(doc.data(), names)).map(doc => {
+    const { revision, ask, askEn, answer, meaning } = doc.data();
+    return { id: doc.id, revision, ask, askEn, answer, meaning };
+  });
 }
 
 const inside = value => String(value || '').replace(/<\/?(?:question|before|answered)\b[^>]*>/gi, ' ');
@@ -49,47 +53,62 @@ export function parseLearnedChoice(raw, items) {
   return found && items.some(item => item.id === found[1]) ? found[1] : null;
 }
 
-/** 보내기 직전: 아직 켜져 있고 고를 때 본 글 그대로일 때만 쓰고, 몇 번 답했는지 센다. */
-const takeOne = (db, picked, nowMs) => db.runTransaction(async tx => {
-  const ref = db.collection(LEARNED_ANSWERS).doc(picked.id);
-  const snapshot = await tx.get(ref);
-  const data = snapshot.exists ? snapshot.data() : null;
-  if (!usable(data) || LANGUAGES.some(lang => data.answer[lang] !== picked.answer[lang])) return null;
-  tx.update(ref, { used: (Number(data.used) || 0) + 1, lastUsedAtMs: nowMs });
-  return data;
-});
+/** 선택은 발송이 아니다. 두 스위치와 문구를 실제 발송을 결정하는 트랜잭션에서 함께 읽는다. */
+export async function stillLearned(db, tx, picked, sentAtMs = 0) {
+  const flag = await tx.get(db.collection('admin_config').doc('runtime_flags'));
+  if (!flag.exists || flag.data()?.[LEARNED_FLAG] !== true) return false;
+  const row = await tx.get(db.collection(LEARNED_ANSWERS).doc(picked.id));
+  const data = row.data();
+  if (!usable(data) || !sameRevision(data, picked)) return false;
+  if (sentAtMs) markUsed(tx, row, sentAtMs);
+  return true;
+}
+function sameRevision(data, picked) {
+  return data.revision === picked.revision && data.ask === picked.ask && data.askEn === picked.askEn
+    && LANGUAGES.every(lang => data.answer[lang] === picked.answer[lang] && data.meaning?.[lang] === picked.meaning?.[lang]);
+}
+function markUsed(tx, row, nowMs) {
+  tx.update(row.ref, { used: (Number(row.data().used) || 0) + 1, lastUsedAtMs: nowMs });
+}
+
+// 왓츠앱은 발송을 접수한 뒤에만 센다.
+export async function countLearned(db, tx, picked, nowMs) {
+  const row = await tx.get(db.collection(LEARNED_ANSWERS).doc(picked.id));
+  if (row.exists && sameRevision(row.data(), picked)) markUsed(tx, row, nowMs);
+}
 
 /**
  * 매뉴얼이 답하지 못한 답(answer.gap)을 배운 답으로 채운다. 채우지 못하면 받은 답을 그대로 돌려준다. 던지지 않는다.
  * @param {object} answer composeChatReply 나 decideAnswer 의 답
- * @param {{ db: object, question: string, earlier?: string[], createModel: (config: object, context: object) => Promise<object>, recordUsage?: Function, now?: () => number }} input
+ * @param {{ db: object, question: string, earlier?: string[], createModel: (config: object, context: object) => Promise<object>, recordUsage?: Function, names?: string[], trying?: boolean, earlierForAi?: string[] }} input
  *   earlier = 손님이 앞에 쓴 글(급한 일이 있었는지 낱말로만 본다), earlierForAi = 그 가운데 AI 가 읽어도 되는 것
  *   trying = 관리 화면의 "물어보기": 스위치가 꺼져 있어도 찾아보고, 쓴 것으로 세지 않는다. 손님께는 아무것도 가지 않는다
  */
-export async function withLearned(answer, { db, question, earlier = [], earlierForAi = earlier, createModel, recordUsage = () => undefined, now = Date.now, trying = false }) {
+export async function withLearned(answer, { db, question, earlier = [], earlierForAi = earlier, createModel, recordUsage = () => undefined, names = [], trying = false }) {
   if (!answer || answer.gap !== true || answer.urgent || answer.personal || answer.help || answer.onTheDay || answer.saysAi || answer.pause) return answer;
   try {
     const before = earlier.filter(filled);
-    if (!db || !filled(question) || notForLearned(question, before)) return answer;
+    const context = [...new Set([...before, ...earlierForAi.filter(filled)])];
+    if (!db || !filled(question) || notForLearned(question, context, names)) return answer;
     if (!trying && !await getFailClosedRuntimeFlag(db, LEARNED_FLAG)) return answer;
-    const items = await loadLearned(db);
+    const items = (await loadLearned(db, names)).filter(item =>
+      !unsafePrice([question, ...before, item.ask, item.askEn || '', ...LANGUAGES.map(lang => item.answer[lang])]));
     if (!items.length) return answer;
     const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
     // 매뉴얼이 일부는 답했으면 그 문장도 함께 나간다. 그 문장이 담당자를 불러야 하는 것이면 배운 답을 붙이지 않는다.
     const known = answer.entries.length ? composeChatReply({ raw: `CHECK | status=answer | lang=${language} | money=no | urgent=no | entries=${answer.entries.join(',')}`,
       entries: loadChatEntries(), customerText: question, earlier: before, brief: true }) : null;
-    if (known && (known.escalate || !known.reply)) return answer;
+    if (known && (known.escalate || !known.reply || inputBlocks([known.reply], names).length)) return answer;
     const model = await createModel({ model: 'gemini-2.5-flash', systemInstruction: buildLearnedInstruction(items),
       generationConfig: { temperature: 0, maxOutputTokens: 60, thinkingConfig: { thinkingBudget: 0 } } }, { role: 'chat', stage: 'learned', timeoutMs: AI_TIMEOUT_MS, noThinking: true });
     const result = await model.generateContent(buildLearnedInput({ question, earlier: earlierForAi.filter(filled), answered: known ? known.reply : '' }));
     recordUsage(model, result);
     const id = parseLearnedChoice(finishedModelText(result), items);
     const picked = id && items.find(item => item.id === id);
-    const data = picked && (trying ? picked : await takeOne(db, picked, now()));
-    if (!data) return answer;
+    if (!picked) return answer;
     const both = (first, second) => [...(first ? [first] : []), second].join('\n\n');
-    return { ...answer, reply: both(known?.reply, data.answer[language]), korean: both(known?.korean, data.answer.ko), language, undelivered: '', undeliveredKorean: '',
-      escalate: false, urgent: false, gap: false, note: '', reason: '', everyTime: false, entries: [...answer.entries, id], learned: id };
+    return { ...answer, reply: both(known?.reply, picked.answer[language]), korean: both(known?.korean, picked.answer.ko), language, undelivered: '', undeliveredKorean: '',
+      escalate: false, urgent: false, gap: false, note: '', reason: '', everyTime: false, entries: [...answer.entries, id], learned: id, picked, fallback: answer };
   } catch (error) {
     // 번호만: SDK 오류에는 손님 글이 들어 있을 수 있다.
     console.warn(`[LEARNED] skipped code=${/^[A-Z_]{1,40}$/.test(error?.code || '') ? error.code : 'unknown'}`);

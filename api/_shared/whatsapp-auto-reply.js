@@ -23,7 +23,7 @@ import {
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
-import { withLearned } from './learned-answers.js';
+import { withLearned, stillLearned, countLearned } from './learned-answers.js';
 import { soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
@@ -241,45 +241,57 @@ async function answerTurn(turn, input) {
   // 매뉴얼에 답이 없을 때만 배운 답을 찾는다(learned-answers.js). 사진이나 음성이 함께 온 글, 오늘 일, 정해진 일에는 찾지 않는다.
   const decided = await decideAnswer(turn, { ...input, short: true });
   const past = turn.earlierForAi.filter(text => !keepFromAi(text));
-  const answer = turn.nonText || turn.today ? decided : await withLearned(decided, { db, question: turn.question, earlier: turn.earlier, now,
+  const answer = turn.nonText || turn.today ? decided : await withLearned(decided, { db, question: turn.question, earlier: turn.earlier,
     earlierForAi: keepFromAi([...past, turn.question].join('\n')) ? [] : past, createModel: input.createModel, recordUsage: input.recordUsage });
-  const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
-  // The promise "our team will answer" goes out only after the team has really been told.
-  // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called. So does anything about today or about where the driver is.
-  const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.everyTime) };
-  const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
-  const alone = answer.escalate && !told && Boolean(answer.undelivered);
-  // Whoever asked and has read "you are chatting with an AI" needs it no second time. What is stored is another matter: that line always goes out.
-  const intro = { ...turn, first: turn.first && (turn.plain || !answer.saysAi) };
-  const text = withIntro(alone ? answer.undelivered : answer.reply, language, intro);
-  // The same manual sentences in Korean, for the admin screen: not a machine translation.
-  const textKo = withIntro(alone ? answer.undeliveredKorean : answer.korean, 'ko', intro);
+  return deliver(answer);
 
-  const open = await isOpen();
-  const envelope = await db.runTransaction(async tx => {
-    const latest = await readTurn(tx, input);
-    const allowed = open && latest.envelope && latest.own?.data.status === 'answering' && latest.own.data.answeredBy === messageId
-      && !latest.staffActive && !latest.paused;
-    tx.set(db.collection(AUTO_REPLIES).doc(messageId), allowed
-      ? { status: 'sending', text, textKo, language, entries: answer.entries, reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, gap: answer.gap === true, unsentUntilMs: now() + UNSENT_TEXT_MS, updatedAtMs: now() }
-      : { status: 'handed', reason: 'CHANGED', needsStaff: true, updatedAtMs: now() }, { merge: true });
-    return allowed ? latest.envelope : null;
-  });
-  const others = turn.ids.filter(id => id !== messageId);
-  if (!envelope) {
-    await update({ status: 'handed', needsStaff: true }, others);
-    if (!told) await tell('handed');
-    return { code: 'CHANGED' };
+  async function deliver(answer) {
+    const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
+    // The promise "our team will answer" goes out only after the team has really been told.
+    // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called. So does anything about today or about where the driver is.
+    const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.everyTime) };
+    const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
+    const alone = answer.escalate && !told && Boolean(answer.undelivered);
+    // Whoever asked and has read "you are chatting with an AI" needs it no second time. What is stored is another matter: that line always goes out.
+    const intro = { ...turn, first: turn.first && (turn.plain || !answer.saysAi) };
+    const text = withIntro(alone ? answer.undelivered : answer.reply, language, intro);
+    // The same manual sentences in Korean, for the admin screen: not a machine translation.
+    const textKo = withIntro(alone ? answer.undeliveredKorean : answer.korean, 'ko', intro);
+
+    const open = await isOpen();
+    const envelope = await db.runTransaction(async tx => {
+      const latest = await readTurn(tx, input);
+      const allowed = open && latest.envelope && latest.own?.data.status === 'answering' && latest.own.data.answeredBy === messageId
+        && !latest.staffActive && !latest.paused;
+      if (allowed && answer.picked && !await stillLearned(db, tx, answer.picked)) return false;
+      tx.set(db.collection(AUTO_REPLIES).doc(messageId), allowed
+        ? { status: 'sending', text, textKo, language, entries: answer.entries, reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, gap: answer.gap === true, unsentUntilMs: now() + UNSENT_TEXT_MS, updatedAtMs: now() }
+        : { status: 'handed', reason: 'CHANGED', needsStaff: true, updatedAtMs: now() }, { merge: true });
+      return allowed ? latest.envelope : null;
+    }).catch(error => {
+      if (answer.picked) return false;
+      throw error;
+    });
+    if (envelope === false) return deliver(decided);
+    const others = turn.ids.filter(id => id !== messageId);
+    if (!envelope) {
+      await update({ status: 'handed', needsStaff: true }, others);
+      if (!told) await tell('handed');
+      return { code: 'CHANGED' };
+    }
+    const receipt = await sendOnce(send, envelope, text, now);
+    const status = receiptStatus(receipt);
+    if (status === 'sent' && answer.picked) {
+      await db.runTransaction(tx => countLearned(db, tx, answer.picked, now())).catch(() => {});
+    }
+    const needsStaff = answer.escalate || status !== 'sent';
+    // A reply that did not go out is not kept.
+    // alertOwed: answered, but the team was not told that the rest is theirs. It is asked once more now, and then every 5 minutes.
+    const owed = status === 'sent' && answer.escalate && !told;
+    await update({ status, needsStaff, alertOwed: owed, ...(owed ? { reason: answer.reason } : {}), ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
+    if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
+    else if (owed && await alert(answer.reason, ring) === true) await update({ alertOwed: false });
+    return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
   }
-  const receipt = await sendOnce(send, envelope, text, now);
-  const status = receiptStatus(receipt);
-  const needsStaff = answer.escalate || status !== 'sent';
-  // A reply that did not go out is not kept.
-  // alertOwed: answered, but the team was not told that the rest is theirs. It is asked once more now, and then every 5 minutes.
-  const owed = status === 'sent' && answer.escalate && !told;
-  await update({ status, needsStaff, alertOwed: owed, ...(owed ? { reason: answer.reason } : {}), ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
-  if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
-  else if (owed && await alert(answer.reason, ring) === true) await update({ alertOwed: false });
-  return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
 }
 

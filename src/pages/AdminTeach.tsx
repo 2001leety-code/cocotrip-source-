@@ -60,7 +60,7 @@ function TaughtSheet({ item, token, stamp, onChanged, onFix, onClose, onCheck }:
     return (
       <>
         <h2 className="cg-sheet-title">가르친 기록</h2>
-        <ul className="ct-log mt-3">{[...item.log].reverse().map((line, i) => <li key={i}><b>{when(line.atMs)}</b> {line.what}{line.was && <small>그전 답: {line.was}</small>}</li>)}</ul>
+        <ul className="ct-log mt-3">{[...item.log].reverse().map((line, i) => <li key={i}><b>{when(line.atMs)}</b> {line.what}</li>)}</ul>
         <button type="button" className="cg-button mt-3 w-full" onClick={() => setStep('read')}>뒤로</button>
       </>
     );

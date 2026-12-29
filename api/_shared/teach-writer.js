@@ -66,6 +66,6 @@ export async function compareWithAll({ ask: question, answer, others, createMode
   const found = /^COMPARE \| against=([A-Z0-9, -]+|none) \| same=([A-Z0-9, -]+|none)$/i.exec(raw);
   if (!found) return null;
   const against = ids(found[1], known);
-  const show = id => ({ id, ask: known.get(id).ask || '', ko: known.get(id).ko });
+  const show = id => ({ id, ...(known.get(id).revision !== undefined ? { revision: known.get(id).revision } : {}), ask: known.get(id).ask || '', ko: known.get(id).ko });
   return { against: against.slice(0, 3).map(show), same: ids(found[2], known).filter(id => !against.includes(id)).slice(0, 2).map(show) };
 }

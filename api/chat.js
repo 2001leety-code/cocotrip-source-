@@ -21,7 +21,7 @@ import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatRepl
 import { aiRestsInSiteChat, isBookingChat } from './_shared/guest-messenger.js';
 import { withMessengerHours } from './_shared/messenger-hours.js';
 import { faqAnswer } from './_shared/support-faq.js';
-import { withLearned } from './_shared/learned-answers.js';
+import { withLearned, stillLearned } from './_shared/learned-answers.js';
 
 // ── Firebase Admin (카운터 전용, 공유 헬퍼 사용) ──────────────────────
 const counterDb = initAdminDb('chat');
@@ -180,7 +180,7 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
     import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
     answer = composeChatReply({ raw: finishedModelText(result), entries, customerText: message, earlier, ...signs, brief: true });
     // 매뉴얼에 답이 없을 때만, 태윤 님이 가르친 답 가운데 맞는 것이 있는지 본다(learned-answers.js). 스위치가 꺼져 있으면 그대로다.
-    if (answer.gap) answer = await withLearned(answer, { db: counterDb, question: message, earlier, createModel: (config, context) => createLlmModel(config, { ...context, apiKey }),
+    if (answer.gap) answer = await withLearned(answer, { db: counterDb, question: message, earlier, names: [chatSession.ownerFields?.trip?.name], createModel: (config, context) => createLlmModel(config, { ...context, apiKey }),
       recordUsage: (used, reply) => { import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', used.modelId, reply.response)).catch(() => {}); } });
   } catch (err) {
     console.error('[chat] AI error:', err.message);
@@ -190,16 +190,19 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
   if (isBookingChat(sessionId)) {
     // 메신저는 답하는 시간이 다르다. 전달하지 못했을 때의 글과 담당자가 보는 한국어도 손님이 본 글과 같게 한다.
     const manual = loadChatEntries();
-    for (const key of ['reply', 'korean', 'undelivered', 'undeliveredKorean']) if (answer[key]) answer[key] = withMessengerHours(answer[key], manual);
+    for (const key of ['reply', 'korean', 'undelivered', 'undeliveredKorean']) {
+      if (answer[key]) answer[key] = withMessengerHours(answer[key], manual);
+      if (answer.fallback?.[key]) answer.fallback[key] = withMessengerHours(answer.fallback[key], manual);
+    }
   }
-  const { escalate } = answer;
+  let { escalate } = answer;
   let customerReply = answer.reply;
   let delivered = false; // 담당자가 받았고, 담당자의 답장이 이 손님에게 돌아올 길도 저장됐는가
 
   // 1. Firestore에 고객 메시지 저장 (양방향 채팅 이력). AI 메시지는 전달 결과를 안 뒤 아래 3에서 저장한다.
   let messageId = '';
   try {
-    messageId = await saveChatMessage({ sessionId, from: 'customer', text: message, ownerFields: chatSession.ownerFields,
+    messageId = await saveChatMessage({ sessionId, from: 'customer', text: message, ownerFields: chatSession.ownerFields, returnId: Boolean(answer.picked),
       // AI 가 쉬는 동안의 글은 그 글 자체가 담당자를 기다린다(답 늦음 알림이 이 표시를 본다).
       ...(silent && !thanksOnly ? { staffNeeded: true } : {}),
       ...(answer.gap ? { gap: { entries: answer.entries } } : {}) });
@@ -214,50 +217,70 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
   //    AI답변도 한국어가 아니면 운영자 가독성 위해 한글로 함께 표시.
   //    inquiry_messages 매핑에 detected language 저장 → 운영자 reply 시 그 언어로 자동 번역.
   let customerKo = null;
-  try {
-    const kst = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-    // 고객 메시지 번역 (Korean target).
-    let detectedLang = answer.language || language;
-    let customerTranslationFailed = false;
-    // 정해 둔 답이고 담당자가 볼 일이 없으면 번역도 부르지 않는다: 알림에는 번역 대신 "문의 종류"를 적는다.
-    // 담당자가 볼 문의(단체 견적, 음식, 환불, 픽업 장소, 보험)는 인원 같은 말이 빠지지 않게 손님 글을 그대로 번역한다.
-    if (!isFixed || (escalate && detectedLang !== 'ko')) try {
-      const det = await detectAndTranslate(message, 'ko');
-      if (!isFixed) detectedLang = det.sourceLang || detectedLang;
-      if (!det.isOriginal) {
-        customerKo = det.translation;
-        if (customerKo === null) customerTranslationFailed = true;
+  let detectedLang = answer.language || language;
+  let customerTranslationFailed = false;
+  const notifyAnswer = async () => {
+    try {
+      const kst = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+      // 고객 메시지 번역 (Korean target).
+      // 정해 둔 답이고 담당자가 볼 일이 없으면 번역도 부르지 않는다: 알림에는 번역 대신 "문의 종류"를 적는다.
+      // 담당자가 볼 문의(단체 견적, 음식, 환불, 픽업 장소, 보험)는 인원 같은 말이 빠지지 않게 손님 글을 그대로 번역한다.
+      if (!customerKo && !customerTranslationFailed && (!isFixed || (escalate && detectedLang !== 'ko'))) try {
+        const det = await detectAndTranslate(message, 'ko');
+        if (!isFixed) detectedLang = det.sourceLang || detectedLang;
+        if (!det.isOriginal) {
+          customerKo = det.translation;
+          if (customerKo === null) customerTranslationFailed = true;
+        }
+      } catch (e) {
+        console.warn('[chat] customer translate failed:', e.message);
+        customerTranslationFailed = true;
       }
-    } catch (e) {
-      console.warn('[chat] customer translate failed:', e.message);
-      customerTranslationFailed = true;
-    }
 
-    // AI 답변(고객 노출용)도 한글이 아니면 운영자용 한글 추가 — 같은 매뉴얼 항목의 한국어 문장이라 번역을 부르지 않는다.
-    const aiKo = answer.language === 'ko' ? null : answer.korean;
+      // AI 답변(고객 노출용)도 한글이 아니면 운영자용 한글 추가 — 같은 매뉴얼 항목의 한국어 문장이라 번역을 부르지 않는다.
+      const aiKo = answer.language === 'ko' ? null : answer.korean;
 
-    const telegramMsg = buildChatTelegramMessage({
-      escalate: escalate && !silent,
-      staffAnswering: silent,
-      fixed: isFixed,
-      kind: isFixed && answer.language !== 'ko' ? answer.asks : '',
-      sessionId,
-      detectedLang,
-      customerMessage: message,
-      customerTranslation: customerKo,
-      customerTranslationFailed,
-      customerReply,
-      internalReply: [answer.note, aiKo].filter(Boolean).join('\n'),
-      aiTranslation: aiKo,
-      kst,
-    });
-    const result = await notify('inquiry', telegramMsg);
-    if (result.ok && result.messageId) {
-      // 운영자 reply 시 detectedLang으로 번역 → 정확한 언어 매핑이 중요.
-      delivered = await recordInquiryMessage({ telegramMessageId: result.messageId, sessionId, language: detectedLang });
+      const telegramMsg = buildChatTelegramMessage({
+        escalate: escalate && !silent,
+        staffAnswering: silent,
+        fixed: isFixed,
+        kind: isFixed && answer.language !== 'ko' ? answer.asks : '',
+        sessionId,
+        detectedLang,
+        customerMessage: message,
+        customerTranslation: customerKo,
+        customerTranslationFailed,
+        customerReply: answer.picked ? '[전송 전 확인 중] ' + customerReply : customerReply,
+        internalReply: [answer.note, aiKo].filter(Boolean).join('\n'),
+        aiTranslation: aiKo,
+        kst,
+      });
+      const result = await notify('inquiry', telegramMsg);
+      if (result.ok && result.messageId) {
+        // 운영자 reply 시 detectedLang으로 번역 → 정확한 언어 매핑이 중요.
+        delivered = await recordInquiryMessage({ telegramMessageId: result.messageId, sessionId, language: detectedLang });
+      }
+    } catch (err) {
+      console.warn('[chat] Telegram failed (continuing):', err.message);
     }
-  } catch (err) {
-    console.warn('[chat] Telegram failed (continuing):', err.message);
+  };
+  await notifyAnswer();
+
+  if (answer.picked) {
+    const { picked, fallback } = answer;
+    try {
+      const sent = messageId && await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields,
+        acceptLearned: (db, tx) => stillLearned(db, tx, picked, Date.now()) });
+      if (sent) return { reply: customerReply, escalated: false, saved: true, staffAnswering };
+    } catch { /* 확인할 수 없으면 원래 담당자 안내를 쓴다. */ }
+    answer = fallback;
+    escalate = answer.escalate;
+    customerReply = answer.reply;
+    delivered = false;
+    if (messageId) try {
+      await counterDb.collection('manual_gaps').doc(messageId).set({ schemaVersion: 1, sessionId, entries: answer.entries, createdAtMs: Date.now() });
+    } catch { /* 목록을 쓰지 못해도 담당자에게 알린다. */ }
+    await notifyAnswer();
   }
 
   // 못 답한 질문 목록은 한국어를 먼저 보인다(운영자 2026-12-25). 위에서 한 번역을 그 글 옆에 둔다.

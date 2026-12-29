@@ -10,7 +10,7 @@ void React;
 const answer = { ko: '네, 차에 우산이 2개 있어요.', en: 'Yes, there are 2 umbrellas in the car.', ja: 'はい、車内に傘が2本あります。', zh: '有的，车上有2把雨伞。' };
 const item = { ask: '차에 우산이 있나요?', askEn: '', answer, meaning: { en: '영어 뜻이에요', ja: '일본어 뜻이에요', zh: '중국어 뜻이에요' } };
 const question = { key: 'chat:m1', source: 'chat' as const, createdAtMs: 1, question: '차에 우산이 있나요?', original: 'Umbrella?', partly: false, reply: '네, 우산 두 개 있어요.', closed: '' };
-const taught = { id: 'LEARN-AAAA1111', ...item, on: true, kind: 'answer', mine: true, taughtAtMs: 1, updatedAtMs: 1, used: 0, lastUsedAtMs: null, log: [] };
+const taught = { revision: 4, id: 'LEARN-AAAA1111', ...item, on: true, kind: 'answer', mine: true, taughtAtMs: 1, updatedAtMs: 1, used: 0, lastUsedAtMs: null, log: [] };
 const account = { getIdToken: async () => 'token' };
 let sent: Record<string, unknown>[] = [];
 let made: Record<string, unknown> = {};
@@ -32,6 +32,35 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const flow = (props = {}) => render(<TeachFlow token={account.getIdToken} question={question} enabled onDone={() => undefined} onClose={() => undefined} {...props} />);
 const make = async () => { fireEvent.click(screen.getByRole('button', { name: '네 언어로 만들기' })); await screen.findByText('봇의 답'); };
 
+it('입력과 초안은 따로 확인하고 원문을 바꾸면 이전 확인을 지운다', async () => {
+  const ticks = ['Olivia', 'Zorvia'].map(word => ({ code: 'NAME_CHECK', key: 'NAME_CHECK:' + word, say: `'${word}'는 사람 이름이 아니에요` }));
+  const preview = { ...made, ticks, against: [{ id: 'CAR-8', ko: '매뉴얼 답' }] };
+  made = { blocks: [], ticks, item: null };
+  flow();
+  const button = () => screen.getByRole('button', { name: '네 언어로 만들기' });
+  fireEvent.click(button());
+  fireEvent.click(await screen.findByRole('checkbox', { name: ticks[0].say }));
+  expect(button()).toBeDisabled();
+  fireEvent.change(screen.getAllByRole('textbox')[1], { target: { value: 'Olivia 또는 Zorvia' } });
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  fireEvent.click(button());
+  fireEvent.click(await screen.findByRole('checkbox', { name: ticks[1].say }));
+  expect(button()).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox', { name: ticks[0].say }));
+  made = preview;
+  await make();
+  expect(sent[1].inputTicks).toEqual([]);
+  expect(sent[2].inputTicks).toEqual([ticks[1].key, ticks[0].key]);
+  const manual = screen.getByRole('button', { name: '매뉴얼을 이 답으로 고쳐 달라고 남기기' });
+  expect(manual).toBeDisabled();
+  for (const checkbox of screen.getAllByRole('checkbox')) {
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+  }
+  fireEvent.click(manual);
+  await waitFor(() => expect(sent[3]).toMatchObject({ use: 'manual', ticks: ticks.map(tick => tick.key) }));
+});
+
 describe('가르치는 두 걸음', () => {
   it('세 언어의 한글 뜻을 모두 보여 주고, 확인을 눌러야 저장한다', async () => {
     flow(); await make();
@@ -40,6 +69,29 @@ describe('가르치는 두 걸음', () => {
     fireEvent.click(screen.getByRole('button', { name: '네, 이렇게 답해요' }));
     await screen.findByText('배웠어요');
     expect(sent[1]).toMatchObject({ action: 'save', key: 'chat:m1', use: 'answer', item, ticks: [] });
+  });
+  it('입력에서 막힌 이유와 두 입력란을 그대로 보여 준다', async () => {
+    made = { blocks: [{ code: 'NAME', say: '이름을 빼 주세요.' }], ticks: [], item: null };
+    flow();
+    fireEvent.click(screen.getByRole('button', { name: '네 언어로 만들기' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('이름을 빼 주세요.');
+    expect(screen.getByDisplayValue(question.original)).toBeTruthy();
+    expect(screen.getByDisplayValue(question.reply)).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue(question.original), { target: { value: '우산?' } });
+    fireEvent.click(screen.getByRole('button', { name: '네 언어로 만들기' }));
+    await waitFor(() => expect(sent[1]).toMatchObject({ key: question.key, question: '우산?' }));
+  });
+  it('편집하면서 교체하면 각각의 버전을 보내고 충돌 시 적던 글을 남긴다', async () => {
+    made = { ...made, against: [{ id: 'LEARN-BBBB2222', revision: 7, ask: '우산?', ko: '없어요' }] };
+    saved = { status: 409, body: { ok: false, code: 'CHANGED' } };
+    flow({ question: undefined, taught });
+    fireEvent.change(screen.getByLabelText('봇이 할 답'), { target: { value: '차에 우산 두 개 있어요.' } });
+    await make();
+    fireEvent.click(screen.getByRole('button', { name: '전에 배운 답을 이 답으로 바꾸기' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('다른 창');
+    expect(sent[1]).toMatchObject({ action: 'edit', id: taught.id, revision: 4, replace: 'LEARN-BBBB2222', replaceRevision: 7 });
+    fireEvent.click(screen.getByRole('button', { name: '고쳐 쓰기' }));
+    expect(screen.getByDisplayValue('차에 우산 두 개 있어요.')).toBeTruthy();
   });
   it('막힌 글에는 저장 단추가 없고, 고쳐 쓰면 적던 글이 그대로 있다', async () => {
     made = { ...made, blocks: [{ code: 'DATE', say: '날짜가 들어 있어요' }] };
@@ -78,6 +130,16 @@ describe('가르치는 두 걸음', () => {
 });
 
 describe('답장 바로 아래의 물음', () => {
+  it('매뉴얼 변경 요청 뒤에는 배웠다고 하지 않는다', async () => {
+    made = { ...made, against: [{ id: 'CAR-8', ko: '없어요' }] };
+    saved.body = { ok: true, data: { taught: { ...taught, kind: 'manual' } } };
+    render(<TeachPrompt account={account} chat="sess_x" />);
+    fireEvent.click(await screen.findByRole('button', { name: '가르치기' }));
+    await make();
+    fireEvent.click(screen.getByRole('button', { name: '매뉴얼을 이 답으로 고쳐 달라고 남기기' }));
+    expect(await screen.findByText(/요청을 남겼어요/, {}, { timeout: 3500 })).toBeTruthy();
+    expect(screen.queryByText(/배웠어요/)).toBeNull();
+  });
   it('가르칠 질문이 있을 때만 뜨고, 창에서 바로 가르친다', async () => {
     render(<TeachPrompt account={account} chat="sess_x" />);
     fireEvent.click(await screen.findByRole('button', { name: '가르치기' }));

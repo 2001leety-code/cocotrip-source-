@@ -3,9 +3,9 @@
  *
  *   GET                         → { enabled, more, questions, taught }
  *   GET ?chat=세션 | ?inbox=문서 → { enabled, question }     방금 답한 글에 가르칠 질문이 있으면 그 하나, 없으면 null
- *   POST { action: 'make', key?, question?, said }           → 네 언어 글과 한글 뜻, 막힌 까닭, 눌러야 할 확인, 어긋나는 답. 저장하지 않는다
- *   POST { action: 'save', draftId, key?, item, ticks, use, replace? } → 태윤 님이 확인한 글을 저장한다. 검사를 처음부터 다시 한다
- *   POST { action: 'switch', id, on } · { action: 'edit', id, item, ticks } · { action: 'delete', id } · { action: 'skip', key } · { action: 'try', question }
+ *   POST { action: 'make', key?, question?, said, inputTicks? } → 낯선 단어는 먼저 확인한다. 네 언어 글과 한글 뜻, 검사 결과를 돌려준다. 저장하지 않는다
+ *   POST { action: 'save', draftId, key?, item, ticks, use, replace?, replaceRevision? } → 태윤 님이 확인한 글을 저장한다. 검사를 처음부터 다시 한다
+ *   POST { action: 'switch', id, on } · { action: 'edit', id, revision, item, ticks, replace?, replaceRevision? } · { action: 'delete', id } · { action: 'skip', key } · { action: 'try', question }
  *
  * 손님께 아무것도 보내지 않는다. 봇이 쓰는지는 스위치 learned_answers_enabled 가 정하고, 꺼져 있어도 미리 가르쳐 둘 수 있다.
  */
@@ -13,10 +13,10 @@ import { createHash } from 'node:crypto';
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { decideAnswer } from './_shared/auto-reply-center.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
-import { LEARNED_ANSWERS, LEARNED_FLAG, LEARNED_ID, LEARNED_LIMIT, withLearned } from './_shared/learned-answers.js';
+import { LEARNED_ANSWERS, LEARNED_FLAG, LEARNED_ID, LEARNED_LIMIT, loadLearned, withLearned } from './_shared/learned-answers.js';
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 import { loadChatEntries } from './_shared/support-chat.js';
-import { TEACH_LANGUAGES, checkTaught, protectedTopic } from './_shared/teach-checks.js';
+import { TEACH_LANGUAGES, checkInput, checkTaught, inputBlocks } from './_shared/teach-checks.js';
 import { hasOpenGap, listTeachQuestions, publicQuestion, teachRef, teachSource } from './_shared/teach-questions.js';
 import { compareWithAll, koreanMeaning, writeForEveryone } from './_shared/teach-writer.js';
 
@@ -41,12 +41,12 @@ function readBody(body) {
 }
 /** 같은 확인을 두 번 눌러도 답은 하나다: 번호를 그 확인에서 만든다. */
 const idOf = draftId => `LEARN-${createHash('sha256').update(draftId.toLowerCase()).digest('hex').slice(0, 8).toUpperCase()}`;
-const publicTaught = (id, data, uid) => ({ id, ask: data.ask, askEn: data.askEn || '', answer: data.answer, meaning: data.meaning, on: data.on === true, kind: data.kind, mine: data.taughtBy?.uid === uid,
+const publicTaught = (id, data, uid) => ({ id, revision: data.revision || 0, ask: data.ask, askEn: data.askEn || '', answer: data.answer, meaning: data.meaning, on: data.on === true, kind: data.kind, mine: data.taughtBy?.uid === uid,
   taughtAtMs: data.taughtAtMs, updatedAtMs: data.updatedAtMs, used: Number(data.used) || 0, lastUsedAtMs: data.lastUsedAtMs || null,
-  log: (Array.isArray(data.log) ? data.log : []).map(({ atMs, what, was }) => ({ atMs, what, was: was || '' })) });
+  log: (Array.isArray(data.log) ? data.log : []).map(({ atMs, what }) => ({ atMs, what })) });
 
 async function readTaught(db) {
-  const snapshot = await db.collection(LEARNED_ANSWERS).limit(LEARNED_LIMIT * 2).get();
+  const snapshot = await db.collection(LEARNED_ANSWERS).get();
   return snapshot.docs.filter(doc => LEARNED_ID.test(doc.id) && doc.data().ask && doc.data().answer);
 }
 
@@ -60,7 +60,7 @@ async function defaultCreateModel(modelConfig, context = {}) {
 }
 
 /** 가르친 뒤의 검사 결과에서, 눌러야 하는데 누르지 않은 것 */
-const unticked = (checks, ticks) => checks.ticks.filter(tick => !Array.isArray(ticks) || !ticks.includes(tick.code));
+const unticked = (checks, ticks) => checks.ticks.filter(tick => !Array.isArray(ticks) || !ticks.includes(tick.key || tick.code));
 
 export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadDb = defaultLoadDb, createModel = defaultCreateModel, now = Date.now, list = listTeachQuestions } = {}) {
   const actions = {
@@ -71,8 +71,11 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
       const source = key ? (await list(db)).items.find(item => item.key === key) : null;
       if (key && !source) return [404, { code: 'QUESTION_GONE' }];
       const question = typed || source.original || source.question;
-      const topic = protectedTopic(question);
-      if (topic || source?.closed) return [200, { data: { blocks: [{ code: 'TOPIC', say: topic ? topic.say : source.closed }], ticks: [], item: null } }];
+      const checks = checkInput([question, said], source?.names || []);
+      const { blocks } = checks;
+      if (source?.closed) blocks.push({ code: 'TOPIC', say: source.closed });
+      if (blocks.length) return [200, { data: { blocks, ticks: [], item: null } }];
+      if (unticked(checks, body.inputTicks).length) return [200, { data: { ...checks, item: null } }];
       const made = await writeForEveryone({ question, said, createModel });
       if (!made) return [503, { code: 'MAKE_FAILED' }];
       if (made.empty) return [200, { data: { blocks: [{ code: 'NO_ANSWER', say: '이 글에는 다른 손님께도 드릴 답이 없어요. 답을 직접 적어 주세요' }], ticks: [], item: null } }];
@@ -81,7 +84,8 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
       const draft = { ask: made.ask, askEn: made.askEn, answer: made.answer, meaning: null };
       // 이미 막힌 글은 뜻을 되짚지 않는다: 고쳐서 다시 만들 글이다.
       if (first.blocks.length) return [200, { data: { ...first, item: draft, against: [], same: [] } }];
-      const taught = (await readTaught(db)).filter(doc => doc.id !== id && doc.data().kind === 'answer').map(doc => ({ id: doc.id, ask: doc.data().ask, ko: doc.data().answer.ko }));
+      const taught = (await loadLearned(db, source?.names)).filter(other => other.id !== id)
+        .map(other => ({ id: other.id, revision: other.revision || 0, ask: other.ask, ko: other.answer.ko }));
       const [meaning, compared] = await Promise.all([koreanMeaning(made.answer, createModel),
         compareWithAll({ ask: made.ask, answer: made.answer.ko, others: [...loadChatEntries().map(entry => ({ id: entry.id, ko: entry.ko })), ...taught], createModel }).catch(() => null)]);
       if (!meaning) return [503, { code: 'MAKE_FAILED' }];
@@ -89,43 +93,27 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
       return [200, { data: { ...checkTaught(item, context), item, compared: compared !== null, against: compared ? compared.against : [], same: compared ? compared.same : [] } }];
     },
 
-    async save({ db, body, auth }) {
-      const item = readItem(body.item);
-      const source = body.key ? teachSource(body.key) : null;
-      if (!item || !UUID.test(String(body.draftId || '')) || !['answer', 'manual'].includes(body.use) || (body.key && !source) || (body.replace && !LEARNED_ID.test(body.replace))) return [400, { code: 'INVALID_REQUEST' }];
-      const row = source ? (await list(db)).items.find(one => one.key === body.key) : null;
-      const checks = checkTaught(item, { names: row ? row.names : [] });
-      if (checks.blocks.length) return [422, { code: 'BLOCKED', data: checks }];
-      if (unticked(checks, body.ticks).length) return [422, { code: 'NOT_CONFIRMED', data: checks }];
-      const nowMs = now();
-      const id = idOf(body.draftId);
-      const refs = db.collection(LEARNED_ANSWERS);
-      const full = (await readTaught(db)).length >= LEARNED_LIMIT;
-      return db.runTransaction(async tx => {
-        const [mine, old, asked] = await Promise.all([tx.get(refs.doc(id)), body.replace ? tx.get(refs.doc(body.replace)) : null, source ? tx.get(teachRef(db, source)) : null]);
-        if (mine.exists) return [200, { data: { taught: publicTaught(id, mine.data(), auth.uid) } }];
-        if (full && !old?.exists) return [409, { code: 'TOO_MANY' }];
-        const data = { schemaVersion: 1, kind: body.use, on: body.use === 'answer', ...item, taughtBy: { uid: auth.uid }, taughtAtMs: nowMs, updatedAtMs: nowMs, used: 0, lastUsedAtMs: null,
-          log: [{ atMs: nowMs, by: auth.uid, what: body.use === 'answer' ? '가르침' : '매뉴얼을 고쳐 달라고 남김' }] };
-        tx.set(refs.doc(id), data);
-        if (old?.exists) tx.update(refs.doc(body.replace), { on: false, updatedAtMs: nowMs, log: [...(old.data().log || []), { atMs: nowMs, by: auth.uid, what: '새 답으로 바꿔서 끔' }].slice(-LOG_LIMIT) });
-        if (asked?.exists) tx.update(teachRef(db, source), { teach: { state: 'taught', atMs: nowMs } });
-        return [200, { data: { taught: publicTaught(id, data, auth.uid) } }];
-      });
-    },
+    async save(input) { return saveAnswer(input, false, now(), list); },
+    async edit(input) { return saveAnswer(input, true, now(), list); },
 
     async switch({ db, body, auth }) {
-      if (typeof body.on !== 'boolean') return [400, { code: 'INVALID_REQUEST' }];
-      return changeOne(db, body.id, auth, data => (data.kind !== 'answer' ? null : data.on === body.on ? {} : { on: body.on, what: body.on ? '켬' : '끔' }), now());
-    },
-
-    async edit({ db, body, auth }) {
-      const item = readItem(body.item);
-      if (!item) return [400, { code: 'INVALID_REQUEST' }];
-      const checks = checkTaught(item);
-      if (checks.blocks.length) return [422, { code: 'BLOCKED', data: checks }];
-      if (unticked(checks, body.ticks).length) return [422, { code: 'NOT_CONFIRMED', data: checks }];
-      return changeOne(db, body.id, auth, data => ({ ...item, what: '고침', was: data.answer.ko }), now());
+      if (typeof body.on !== 'boolean' || !LEARNED_ID.test(body.id)) return invalid;
+      const ref = db.collection(LEARNED_ANSWERS).doc(body.id);
+      return db.runTransaction(async tx => {
+        const row = await tx.get(ref);
+        if (!row.exists) return [404, { code: 'ANSWER_GONE' }];
+        const data = row.data();
+        if (data.kind !== 'answer') return invalid;
+        if (body.on === data.on) return success(body.id, data, auth);
+        if (body.on) {
+          const item = readItem(data);
+          if (!item || checkTaught(item).blocks.length) return [422, { code: 'BLOCKED' }];
+          if (await full(tx, db)) return tooMany;
+        }
+        const patch = changed(data, auth, now(), body.on ? '켬' : '끔', { on: body.on });
+        tx.update(ref, patch);
+        return success(body.id, { ...data, ...patch }, auth);
+      });
     },
 
     /** 컨트롤의 "꾹 눌러 지우기"가 부른다. 되돌릴 수 없다. */
@@ -140,7 +128,7 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
       if (!source) return [400, { code: 'INVALID_REQUEST' }];
       return db.runTransaction(async tx => {
         const row = await tx.get(teachRef(db, source));
-        if (!row.exists) return [404, { code: 'QUESTION_GONE' }];
+        if (!row.exists || row.data().teach) return conflict;
         tx.update(teachRef(db, source), { teach: { state: 'skipped', atMs: now() } });
         return [200, { data: { skipped: true } }];
       });
@@ -149,6 +137,8 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
     /** 지어낸 질문에 봇이 무엇이라 답할지. 스위치가 꺼져 있어도 켜 둔 배운 답까지 넣어 본다. 저장도 발송도 없다. */
     async try({ db, body }) {
       if (!filled(body.question, 1000)) return [400, { code: 'INVALID_REQUEST' }];
+      const blocks = inputBlocks([body.question]);
+      if (blocks.length) return [422, { code: 'BLOCKED', data: { blocks } }];
       const turn = { question: body.question.trim(), personal: false, earlier: [], earlierForAi: [] };
       const manual = await decideAnswer(turn, { createModel, recordUsage: () => undefined, short: true });
       if (/AI 오류로 답하지 못함/.test(manual.note)) return [503, { code: 'AI_FAILED' }];
@@ -195,21 +185,62 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
   };
 }
 
-/** 배운 답 하나를 고친다. change 가 null 이면 할 수 없는 일, 빈 것이면 이미 그대로다. */
-function changeOne(db, id, auth, change, nowMs) {
-  if (!LEARNED_ID.test(String(id || ''))) return [400, { code: 'INVALID_REQUEST' }];
-  const ref = db.collection(LEARNED_ANSWERS).doc(id);
+const invalid = [400, { code: 'INVALID_REQUEST' }];
+const conflict = [409, { code: 'CHANGED' }];
+const tooMany = [409, { code: 'TOO_MANY' }];
+const success = (id, data, auth) => [200, { data: { taught: publicTaught(id, data, auth.uid) } }];
+
+function changed(data, auth, atMs, what, patch) {
+  // 예전 기록에 원문이 남아 있어도 다음 변경 때 함께 걷어 낸다.
+  const history = (data.log || []).map(({ atMs, by, what }) => ({ atMs, by: by || '', what }));
+  return { ...patch, revision: (data.revision || 0) + 1, updatedAtMs: atMs,
+    log: [...history, { atMs, by: auth.uid, what }].slice(-LOG_LIMIT) };
+}
+
+// 서로 다른 새 문서를 동시에 켜는 경우도 같은 문서를 읽고 써서 한도 검사부터 다시 하게 한다.
+async function full(tx, db) {
+  const ref = db.collection('admin_config').doc('learned_answer_capacity');
+  const lock = await tx.get(ref);
+  const active = await tx.get(db.collection(LEARNED_ANSWERS).where('on', '==', true).limit(LEARNED_LIMIT));
+  if (active.docs.length >= LEARNED_LIMIT) return true;
+  tx.set(ref, { revision: (lock.data()?.revision || 0) + 1 });
+  return false;
+}
+
+async function saveAnswer({ db, body, auth }, editing, nowMs, list) {
+  const item = readItem(body.item);
+  const source = body.key ? teachSource(body.key) : null;
+  if (!item || (body.key && !source) || (body.replace && !LEARNED_ID.test(body.replace))) return invalid;
+  if (editing ? (!LEARNED_ID.test(body.id) || source) : (!UUID.test(String(body.draftId || '')) || !['answer', 'manual'].includes(body.use))) return invalid;
+  const id = editing ? body.id : idOf(body.draftId);
+  if (body.replace && (body.replace === id || body.use === 'manual')) return invalid;
+  const row = source ? (await list(db)).items.find(one => one.key === body.key) : null;
+  const checks = checkTaught(item, { names: row?.names || [] });
+  if (checks.blocks.length || row?.closed) return [422, { code: 'BLOCKED', data: checks }];
+  if (unticked(checks, body.ticks).length) return [422, { code: 'NOT_CONFIRMED', data: checks }];
+  const refs = db.collection(LEARNED_ANSWERS);
   return db.runTransaction(async tx => {
-    const row = await tx.get(ref);
-    if (!row.exists) return [404, { code: 'ANSWER_GONE' }];
-    const next = change(row.data());
-    if (!next) return [400, { code: 'INVALID_REQUEST' }];
-    const { what, was, ...patch } = next;
-    if (!what) return [200, { data: { taught: publicTaught(id, row.data(), auth.uid) } }];
-    const log = [...(row.data().log || []), { atMs: nowMs, by: auth.uid, what, ...(was ? { was } : {}) }].slice(-LOG_LIMIT);
-    const data = { ...patch, updatedAtMs: nowMs, log };
-    tx.update(ref, data);
-    return [200, { data: { taught: publicTaught(id, { ...row.data(), ...data }, auth.uid) } }];
+    const mine = await tx.get(refs.doc(id));
+    if (!editing && mine.exists) return success(id, mine.data(), auth);
+    if (editing && (!mine.exists || body.revision !== (mine.data().revision || 0))) return conflict;
+    if (source) {
+      const asked = await tx.get(teachRef(db, source));
+      if (!row || !asked.exists || asked.data().teach) return conflict;
+    }
+    const old = body.replace ? await tx.get(refs.doc(body.replace)) : null;
+    if (old && (!old.exists || !old.data().on || old.data().kind !== 'answer' || (old.data().revision || 0) !== body.replaceRevision)) return conflict;
+    const before = mine.data();
+    const kind = editing ? before.kind : body.use;
+    if (old && kind !== 'answer') return invalid;
+    const on = kind === 'answer' && (!editing || before.on || Boolean(old));
+    if (on && !before?.on && !old && await full(tx, db)) return tooMany;
+    const what = editing ? '고침' : on ? '가르침' : '매뉴얼을 고쳐 달라고 남김';
+    const patch = changed(before || {}, auth, nowMs, what, { ...item, on });
+    const data = editing ? { ...before, ...patch } : { schemaVersion: 1, kind, ...patch, taughtBy: { uid: auth.uid }, taughtAtMs: nowMs, used: 0, lastUsedAtMs: null };
+    tx.set(refs.doc(id), data);
+    if (old) tx.update(refs.doc(body.replace), changed(old.data(), auth, nowMs, '새 답으로 바꿔서 끔', { on: false }));
+    if (source) tx.update(teachRef(db, source), { teach: { state: 'taught', atMs: nowMs } });
+    return success(id, data, auth);
   });
 }
 

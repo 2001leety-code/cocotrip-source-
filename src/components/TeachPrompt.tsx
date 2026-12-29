@@ -23,7 +23,7 @@ export function TeachPrompt({ account, chat, inbox, turn = 0 }: { account: { get
   const query = chat ? `?chat=${encodeURIComponent(chat)}` : `?inbox=${encodeURIComponent(inbox || '')}`;
   const [found, setFound] = useState<{ query: string; question: TeachQuestion | null } | null>(null);
   const [open, setOpen] = useState(false);
-  const [taught, setTaught] = useState('');
+  const [taught, setTaught] = useState<{ turn: string; manual: boolean } | null>(null);
   const token = useCallback(async () => (account ? account.getIdToken() : ''), [account]);
   useEffect(() => {
     if (!account) return;
@@ -32,7 +32,7 @@ export function TeachPrompt({ account, chat, inbox, turn = 0 }: { account: { get
     return () => controller.abort();
   }, [account, query, token, turn]);
   const question = found && found.query === query ? found.question : null;
-  if (taught && taught === `${query}#${turn}`) return <p role="status" className="mt-3 text-sm font-semibold text-emerald-200">봇이 배웠어요. 다음부터 이렇게 답해요.</p>;
+  if (taught?.turn === `${query}#${turn}`) return <p role="status" className="mt-3 text-sm font-semibold text-emerald-200">{taught.manual ? '매뉴얼을 고쳐 달라는 요청을 남겼어요.' : '봇이 배웠어요. 다음부터 이렇게 답해요.'}</p>;
   if (!question) return null;
   return (
     <>
@@ -42,7 +42,7 @@ export function TeachPrompt({ account, chat, inbox, turn = 0 }: { account: { get
       </div>
       {open && (
         <Sheet title="봇에게 가르치기" onClose={close}>
-          <TeachFlow token={token} question={question} enabled onClose={close} onDone={() => { close(); setTaught(`${query}#${turn}`); }}
+          <TeachFlow token={token} question={question} enabled onClose={close} onDone={(saved) => { close(); setTaught({ turn: `${query}#${turn}`, manual: saved.kind === 'manual' }); }}
             onSkip={async () => { const did = await teach(token, { action: 'skip', key: question.key }); if (did.ok) { close(); setFound({ query, question: null }); } return did.ok; }} />
         </Sheet>
       )}

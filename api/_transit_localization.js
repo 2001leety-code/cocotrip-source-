@@ -153,7 +153,7 @@ export function localizeLineName(rawName, lang = 'ko') {
  * Source: Seoul Metro official English station names.
  * https://www.seoulmetro.co.kr (subway station list, public data)
  */
-const STATION_OVERRIDES = {
+export const STATION_OVERRIDES = {
   // Line 1
   '서울역': 'Seoul Station', '서울': 'Seoul Station', '시청': 'City Hall',
   '종각': 'Jonggak', '종로3가': 'Jongno 3(sam)-ga', '종로5가': 'Jongno 5(o)-ga',

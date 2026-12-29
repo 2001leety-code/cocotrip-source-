@@ -20,6 +20,10 @@ const said = (text: string) => ({ response: { text: () => text, candidates: [{ f
 const think = (system: string) => said(/You match one guest question/.test(system) ? `LEARN | fits=yes | id=${ID}` : 'CHECK | status=handoff | lang=en | money=no | urgent=no | entries=none');
 const Q = 'Is there an umbrella in the car?';
 
+// 학습을 넣기 전 같은 입력에 대한 각 채널의 전체 답문.
+const web = 'Our team will check this and get back to you. They reply on weekdays, 10:00 to 18:00 Korea time. In an emergency, please call 119 or 112 first.\n\nIf you have a tour or vehicle booking with us, you can cancel it for a full refund until 24 hours before the start (Korea time).';
+const messenger = web.replace('on weekdays, 10:00 to 18:00', 'every day, 9:00 to 21:00');
+const whatsapp = web + "\n\nThis is CocoTrip's AI chat. To talk to a person, send HUMAN. To end the chat, send STOP.";
 beforeEach(() => {
   s.generate.mockReset().mockImplementation(async (system: string) => think(system)); s.notify.mockReset().mockResolvedValue({ ok: true, messageId: 9 });
   for (const name of ['warn', 'error', 'log', 'info'] as const) vi.spyOn(console, name).mockImplementation(() => undefined);
@@ -40,12 +44,30 @@ describe('채팅과 예약 손님 메신저', () => {
     expect(s.db.__dump()[`learned_answers/${ID}`].used).toBe(1);
     expect(s.generate).toHaveBeenCalledTimes(2);
   });
-  it('메신저에서도 같다', async () => { expect((await ask(true, `sess_booking-${'a'.repeat(32)}`)).reply).toBe(answer.en); });
+  it('메신저에서도 같다', async () => { expect((await ask(true, 'sess_b' + 'a'.repeat(43))).reply).toBe(answer.en); });
   it('꺼져 있으면 AI를 한 번만 부르고 전과 똑같이 넘기며, 가르칠 질문으로 남는다', async () => {
     const off = await ask(false);
-    expect(off.reply).toContain('Our team will check this');
+    expect(off.reply).toBe(web);
     expect(s.generate).toHaveBeenCalledTimes(1);
     expect(gaps()).toHaveLength(1);
+  });
+  it('꺼진 예약 메신저도 안내 시간까지 전과 같다', async () => {
+    expect((await ask(false, 'sess_b' + 'a'.repeat(43))).reply).toBe(messenger);
+  });
+  it.each([false, true])('알리는 사이에 꺼지거나 고친 답은 저장하지 않고 담당자에게 넘긴다 (메신저 %s)', async booking => {
+    for (const patch of [null, { on: false }, { ask: '가방이 있나요?' }, { revision: 1 }, { answer: { ...answer, en: 'No.' } }]) {
+      s.notify.mockImplementationOnce(async () => {
+        if (patch) s.db.__patch('learned_answers/' + ID, patch);
+        else s.db.__patch('admin_config/runtime_flags', { learned_answers_enabled: false });
+        return { ok: true, messageId: 9 };
+      });
+      const response = await ask(true, booking ? 'sess_b' + 'a'.repeat(43) : undefined);
+      expect(response).toMatchObject({ reply: booking ? messenger : web, escalated: true });
+      expect(gaps()).toHaveLength(1);
+      expect(s.db.__get('learned_answers/' + ID).used).toBe(0);
+      const replies = Object.values(s.db.__dump()).filter((row: any) => row.from === 'ai');
+      expect(replies).toEqual([expect.objectContaining({ text: response.reply })]);
+    }
   });
   it('사람이 답하는 중이거나 사람을 불렀으면 배운 답도 끼어들지 않는다', async () => {
     expect((await ask(true, undefined, { staffAnswering: true })).reply).toBe('');
@@ -56,7 +78,7 @@ describe('채팅과 예약 손님 메신저', () => {
 
 describe('왓츠앱', () => {
   const SECRET = 'synthetic-app-secret-only'; let from = 821012349000;
-  async function guest(on: boolean, texts: string[]) {
+  async function guest(on: boolean, texts: string[], change?: (db: ReturnType<typeof createFakeFirestore>) => void, fail = false) {
     const { createWhatsAppInboxHandler } = await import('../../api/whatsapp-inbox-webhook.js');
     const { AUTO_REPLY_OPEN_MS } = await import('../../api/_shared/whatsapp-auto-reply.js');
     const { sessionDocId, SESSION_DURATION_MS } = await import('../../api/_shared/whatsapp-support-sessions.js');
@@ -67,8 +89,8 @@ describe('왓츠앱', () => {
     vi.stubGlobal('fetch', vi.fn(() => { throw new Error('NETWORK_FORBIDDEN'); }));
     (globalThis as any)[Symbol.for('@vercel/request-context')] = { get: () => ({ waitUntil: (work: Promise<unknown>) => { works.push(work); } }) };
     const handler = createWhatsAppInboxHandler({ getEnv: () => env, now: () => clock, loadDb: async () => db, notify: async (text: string) => { alerts.push(text); return { ok: true }; }, autoReplyDeps: {
-      wait: () => new Promise<void>((resolve) => { waits.push(resolve); }), send: async ({ text }: { text: string }) => { sent.push(text); return { status: 'provider_accepted', providerMessageId: 'out' }; }, recordUsage: () => undefined,
-      createModel: async (config: { systemInstruction: string }) => ({ modelId: 'f', generateContent: async (input: string) => { prompts.push(config.systemInstruction.slice(0, 40), input); return think(config.systemInstruction); } }),
+      wait: () => new Promise<void>((resolve) => { waits.push(resolve); }), send: async ({ text }: { text: string }) => { sent.push(text); if (fail) return { status: 'failed_pre_send' }; return { status: 'provider_accepted', providerMessageId: 'out' }; }, recordUsage: () => undefined,
+      createModel: async (config: { systemInstruction: string }) => ({ modelId: 'f', generateContent: async (input: string) => { prompts.push(config.systemInstruction.slice(0, 40), input); if (config.systemInstruction.includes('You match one guest')) change?.(db); return think(config.systemInstruction); } }),
       createTranslator: async () => ({ modelId: 'f', generateContent: async () => said('번역') }) } } as any);
     for (const [i, body] of texts.entries()) {
       clock += 2000;
@@ -90,10 +112,26 @@ describe('왓츠앱', () => {
   });
   it('꺼져 있으면 전과 똑같다: 태윤 님을 부르고 못 답한 질문으로 남는다', async () => {
     const { sent, alerts, rows, prompts } = await guest(false, [Q]);
-    expect(sent[0]).not.toContain('umbrellas');
+    expect(sent[0]).toBe(whatsapp);
     expect(alerts).toHaveLength(1);
     expect(rows[0]).toMatchObject({ gap: true, needsStaff: true });
     expect(prompts).toHaveLength(2);
+  });
+  it('선택 후 스위치나 질문이 바뀌면 기존 글을 보내고 세지 않는다', async () => {
+    for (const patch of [null, { on: false }, { askEn: 'Other question?' }, { revision: 2 }]) {
+      const { sent, db, alerts } = await guest(true, [Q], store => {
+        if (patch) store.__patch('learned_answers/' + ID, patch);
+        else store.__patch('admin_config/runtime_flags', { learned_answers_enabled: false });
+      });
+      expect(sent).toEqual([whatsapp]);
+      expect(alerts).toHaveLength(1);
+      expect(db.__get('learned_answers/' + ID).used).toBe(0);
+    }
+  });
+  it('발송하지 못한 답은 세지 않는다', async () => {
+    const { db, sent } = await guest(true, [Q], undefined, true);
+    expect(sent[0]).toContain(answer.en);
+    expect(db.__get('learned_answers/' + ID).used).toBe(0);
   });
   it('AI가 읽으면 안 되는 앞 글은 배운 답을 고르는 AI에게도 가지 않는다', async () => {
     const { prompts } = await guest(true, ['My wife is diabetic', Q]);

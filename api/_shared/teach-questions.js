@@ -6,6 +6,7 @@
  */
 import { AUTO_REPLIES } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS, externalInboxReplyDocId } from './external-inbox-reply-workflow.js';
+import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { MANUAL_GAPS, listManualGaps } from './manual-gaps.js';
 import { protectedTopic } from './teach-checks.js';
 
@@ -28,16 +29,28 @@ async function chatReply(db, sessionId, questionId) {
   const messages = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })).sort((a, b) => timeMs(a.ts) - timeMs(b.ts));
   const at = messages.findIndex(message => message.id === questionId);
   const after = at === -1 ? [] : messages.slice(at + 1);
-  const first = after.findIndex(message => message.from === 'admin');
+  const first = after.findIndex(message => message.from !== 'ai');
+  const next = after[first];
+  const certain = next?.from === 'admin' && timeMs(messages[at].ts) > 0 && timeMs(next.ts) > timeMs(messages[at].ts)
+    && !messages.some(message => message.from === 'customer' && message.id !== questionId
+      && timeMs(message.ts) >= timeMs(messages[at].ts) && timeMs(message.ts) <= timeMs(next.ts));
   const mine = [];
-  for (const message of first === -1 ? [] : after.slice(first)) { if (message.from !== 'admin') break; mine.push(message); }
+  for (const message of !certain ? [] : after.slice(first)) { if (message.from !== 'admin') break; mine.push(message); }
   const name = talk.exists ? text(talk.data().trip?.name, 80) : '';
   return { reply: mine.map(message => text(message.originalText || message.textKo || message.text)).filter(Boolean).join('\n'), sessionId, names: name ? [name] : [] };
 }
 /** 손님께 나간 답장만. 초안이나 결과를 모르는 답은 답으로 치지 않는다. */
-async function inboxReply(db, channel, ids) {
-  const rows = await Promise.all(ids.map(id => db.collection(EXTERNAL_INBOX_REPLY_WORKFLOWS).doc(externalInboxReplyDocId({ channel, messageId: id })).get()));
-  return { reply: rows.filter(row => row.exists && row.data().status === 'provider_accepted').map(row => text(row.data().request?.text)).filter(Boolean).join('\n'), names: [] };
+async function inboxReply(db, channel, ids, gap) {
+  // 수신함에는 프로필 이름이 없다. 보낸 이 번호를 이름으로 쓰지 않는다.
+  const empty = { reply: '', names: [] };
+  if (!gap.caseId || !gap.sourceAtMs || ids.length !== 1) return empty;
+  const row = await db.collection(EXTERNAL_INBOX_REPLY_WORKFLOWS).doc(externalInboxReplyDocId({ channel, messageId: ids[0] })).get();
+  if (!row.exists || row.data().status !== 'provider_accepted' || !(row.data().updatedAtMs > gap.sourceAtMs)) return empty;
+  const messages = await db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).where('caseId', '==', gap.caseId).limit(100).get();
+  if (messages.docs.length >= 100 || !messages.docs.some(doc => doc.id === ids[0])) return empty;
+  const intervened = messages.docs.some(doc => doc.id !== ids[0] && (!doc.data().sourceAtMs
+    || (doc.data().sourceAtMs >= gap.sourceAtMs && doc.data().sourceAtMs <= row.data().updatedAtMs)));
+  return intervened ? empty : { ...empty, reply: text(row.data().request?.text) };
 }
 
 /**
@@ -51,7 +64,7 @@ export async function listTeachQuestions(db, { list = listManualGaps } = {}) {
     const row = await teachRef(db, item).get();
     if (!row.exists || row.data().teach) return null;
     const inboxIds = item.source === 'chat' ? [] : [item.id, ...answered.docs.filter(doc => doc.data().answeredBy === item.id && doc.id !== item.id).map(doc => doc.id)];
-    const mine = item.source === 'chat' ? await chatReply(db, row.data().sessionId, item.id) : { ...await inboxReply(db, item.source, inboxIds), inboxIds };
+    const mine = item.source === 'chat' ? await chatReply(db, row.data().sessionId, item.id) : { ...await inboxReply(db, item.source, inboxIds, row.data()), inboxIds };
     const question = item.textKo || item.text;
     const topic = protectedTopic(item.text) || protectedTopic(question);
     return { key: `${item.source}:${item.id}`, source: item.source, createdAtMs: item.createdAtMs, question, original: item.textKo ? item.text : '', partly: item.entries.length > 0,
