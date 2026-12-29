@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { holdBack } from '@/lib/sheetBack';
 import {
   closestCenter,
   DndContext,
@@ -75,8 +76,8 @@ interface MoodRouteStop extends MoodRouteScheduleStop {
   moodPercentage: number;
 }
 
-interface MoodSchedulePreview {
-  source: 'text' | 'ai';
+export interface MoodSchedulePreview {
+  source: 'text' | 'ai' | 'paste';
   date: string | null;
   startTime: string | null;
   addresses: string[];
@@ -433,12 +434,13 @@ export interface ChangeableMoodBooking {
 
 interface Props {
   booking: ChangeableMoodBooking;
+  initialPreview?: MoodSchedulePreview;
   balanceKRW: number;
   isAdmin?: boolean;
   canApprove?: boolean;
   bookingAvailability?: MoodBookingAvailability | null;
   onClose: () => void;
-  onChanged: () => Promise<void> | void;
+  onChanged: (saved?: { date: string; awaitingApproval: boolean }) => Promise<void> | void;
 }
 
 function makeRequestKey() {
@@ -797,7 +799,7 @@ export function MoodBookingChangeModal(props: Props) {
   return <MoodBookingChangeEditor {...props} />;
 }
 
-function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, bookingAvailability, onClose, onChanged }: Props) {
+function MoodBookingChangeEditor({ booking, initialPreview, balanceKRW, isAdmin = false, bookingAvailability, onClose, onChanged }: Props) {
   const bookingNoticeRules = getMoodBookingNoticeRules(moodKstDateISO(), bookingAvailability);
   const initialWaypoints = Array.isArray(booking.breakdown?.waypoints) ? booking.breakdown.waypoints.slice(0, 5) : [];
   const initialPayerCount = initialWaypoints.length + 2;
@@ -841,9 +843,9 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
   const [removedRouteStop, setRemovedRouteStop] = useState<RemovedMoodRouteStop | null>(null);
   const [expandedStopId, setExpandedStopId] = useState<string | null>(null);
   const [routeAnnouncement, setRouteAnnouncement] = useState('');
-  const [showSchedulePaste, setShowSchedulePaste] = useState(false);
+  const [showSchedulePaste, setShowSchedulePaste] = useState(Boolean(initialPreview));
   const [schedulePasteText, setSchedulePasteText] = useState('');
-  const [schedulePreview, setSchedulePreview] = useState<MoodSchedulePreview | null>(null);
+  const [schedulePreview, setSchedulePreview] = useState<MoodSchedulePreview | null>(initialPreview || null);
   const [scheduleParsing, setScheduleParsing] = useState(false);
   const [scheduleTransferMessage, setScheduleTransferMessage] = useState('');
   const [influencerName, setInfluencerName] = useState(booking.influencerName || '');
@@ -984,7 +986,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
   const route = activeQuote?.routeSnapshot || (!routeIdentityChanged ? storedRoute : null);
   const routeBlocked = routeStarted && !routeComplete;
   const hasInvalidatedQuote = !!quote && !activeQuote;
-  const hasUnappliedScheduleDraft = schedulePasteText.trim().length > 0 || schedulePreview !== null;
+  const hasUnappliedScheduleDraft = schedulePasteText.trim().length > 0 || (schedulePreview !== null && schedulePreview !== initialPreview);
   const hasUnsavedChanges = hasChanges || hasUnappliedScheduleDraft;
   const dirtyRef = useRef(hasUnsavedChanges);
   const closeHandlerRef = useRef(onClose);
@@ -1002,6 +1004,13 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
     if (dirtyRef.current && !window.confirm('저장하지 않은 변경 내용이 있습니다. 닫을까요?')) return;
     closeHandlerRef.current();
   };
+
+  // 현황에서 연 창은 포털이 뒤로 가기를 맡는다.
+  const fromPaste = Boolean(initialPreview);
+  const needsApplication = fromPaste && schedulePreview !== null;
+  useEffect(() => {
+    if (fromPaste) return holdBack(() => closeButtonRef.current?.click());
+  }, [fromPaste]);
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -1371,7 +1380,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
   };
 
   const submit = async () => {
-    if (submitInFlightRef.current) return;
+    if (submitInFlightRef.current || needsApplication) return;
     setMessage('');
     if (!date || !startTime) return setMessage('날짜와 시작 시각을 확인해 주세요.');
     if (serviceType !== 'airport' && !durationHoursInput.trim()) return setMessage('이용 시간을 입력해 주세요.');
@@ -1480,7 +1489,8 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
         return;
       }
       confirmRequestRef.current = { signature: requestSignature, key: requestRef.current.key };
-      await onChanged();
+      if (initialPreview) await onChanged({ date, awaitingApproval: submitAction === 'propose' });
+      else await onChanged();
       onClose();
     } catch (error) {
       setMessage(moodFaultText(error, '예약을 변경하지 못했습니다.'));
@@ -1515,7 +1525,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
           <button ref={closeButtonRef} type="button" onClick={attemptClose} className="mood-icon-button min-h-11 shrink-0 whitespace-nowrap rounded-full bg-white/10 px-4 text-sm outline-none hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-amber-300">닫기</button>
         </div>
 
-        <details open className="group rounded-2xl border border-white/10 bg-white/[0.035]">
+        <details open={!initialPreview || !schedulePreview} className="group rounded-2xl border border-white/10 bg-white/[0.035]">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-3 text-sm font-black outline-none focus-visible:ring-2 focus-visible:ring-amber-300 sm:px-4">
             <span>1. 기본 정보</span>
             <ChevronDown className="h-4 w-4 text-amber-200 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
@@ -1593,7 +1603,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
             <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs font-black text-slate-300">{routeStops.length}/7</span>
           </div>
 
-          <div className="mb-3 grid grid-cols-2 gap-2">
+          {!needsApplication && <div className="mb-3 grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => {
@@ -1615,10 +1625,11 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
             >
               <Clipboard className="h-4 w-4" aria-hidden="true" /> 전체 일정 복사
             </button>
-          </div>
+          </div>}
 
           {showSchedulePaste && (
             <div id="mood-schedule-paste-panel" className="mb-3 rounded-2xl border border-white/20 bg-black/20 p-3">
+              {!needsApplication && <>
               <label htmlFor="mood-schedule-paste-text" className="text-xs font-black text-white">
                 카카오톡 전체 일정
               </label>
@@ -1658,12 +1669,13 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
                 </button>
               </div>
 
+              </>}
               {schedulePreview && (
                 <div className="mt-3 rounded-xl border border-emerald-300/20 bg-emerald-400/[0.07] p-3">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-black text-emerald-100">적용 전 미리보기</p>
                     <span className="rounded-full bg-white/10 px-2 py-1 text-xs font-bold text-slate-200">
-                      {schedulePreview.source === 'text' ? '복사 형식' : '자유문장 분석'}
+                      {schedulePreview.source === 'paste' ? '붙여넣은 일정' : schedulePreview.source === 'text' ? '복사 형식' : '자유문장 분석'}
                     </span>
                   </div>
                   <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/25 p-3 font-sans text-xs leading-6 text-slate-100">
@@ -1675,7 +1687,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
                     })}
                   </pre>
                   {schedulePreview.warnings.map((warning) => (
-                    <p key={warning} className="mt-2 text-xs font-bold leading-relaxed text-amber-200">{warning}</p>
+                    <p key={warning} className="mt-2 whitespace-pre-line break-words text-xs font-bold leading-relaxed text-amber-200">{warning}</p>
                   ))}
                   <button
                     type="button"
@@ -1844,10 +1856,10 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
           <button
             type="button"
             onClick={submit}
-            disabled={!!submittingAction || routeBlocked || bookingChangeBlocked || !hasChanges || !reason.trim() || (quoteRequired && !isAdmin)}
+            disabled={needsApplication || !!submittingAction || routeBlocked || bookingChangeBlocked || !hasChanges || !reason.trim() || (quoteRequired && !isAdmin)}
             className="mood-primary-action min-h-14 w-full rounded-2xl bg-[#0B5D3B] px-4 text-base font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {submittingAction === 'preview'
+            {needsApplication ? '미리본 일정을 먼저 적용해 주세요' : submittingAction === 'preview'
               ? '서버 금액 확인 중…'
               : submittingAction === 'confirm'
                 ? '변경 확정 중…'
