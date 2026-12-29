@@ -14,19 +14,19 @@ import {
 describe('PlanDetail charter inquiry server quote SSOT', () => {
   it.each([
     ['seoul-city', 350000, 8],
-    ['seoul-suburb', 343200, 8],
-    ['dmz', 343200, 9],
-    ['danyang-day', 480000, 11],
+    ['seoul-suburb', 403000, 8],
+    ['dmz', 403000, 9],
+    ['danyang-day', 484000, 11],
     ['chuncheon-day', 436800, 10],
     ['sokcho-day', 560000, 10],
     ['gangneung-day', 630000, 10],
     ['yongpyong-day', 520000, 10],
     ['high1-day', 610000, 10],
     ['vivaldi-day', 416000, 10],
-    ['gyeongju-day', 630000, 10],
+    ['gyeongju-day', 633000, 10],
     ['jeonju-day', 600000, 10],
     ['gyeongju-jeonju', 600000, 10],
-    ['busan-day', 450000, 10],
+    ['busan-day', 457000, 10],
   ])('%s is recalculated from the server pricing spec', (tourKey, amountKRW, hours) => {
     expect(resolveInquiryQuoteByTourKey(tourKey)).toMatchObject({
       ok: true,

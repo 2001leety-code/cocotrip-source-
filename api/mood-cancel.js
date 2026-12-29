@@ -3,6 +3,8 @@
  *
  * 정책 (운영자 확정):
  *   - confirmed(운행 전) 만 취소 가능 — 위약금 없이 전액 환원.
+ *   - 시작 시각(KST)이 지난 예약은 운영자만 취소한다. 공항은 정산 단계가 없어 confirmed 로 남으므로
+ *     이 검사가 없으면 끝난 운행도 직원이 전액 돌려받을 수 있었다(2026-12-29).
  *   - completed(정산 끝) / cancelled(이미 취소) 는 409 — 중복 환불 원천 차단(멱등).
  *   - 예약 변경·정산 금액 제안이 MOOD 확인 대기 또는 수정 요청 중이면 먼저 철회·해결해야 취소 가능.
  *
@@ -19,6 +21,7 @@ import { captureError } from './_shared/sentry.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
 import { getMoodAllowlist, isAllowedEmail, isAdminEmail } from './_shared/mood-allowlist.js';
 import { notify } from './_shared/notify.js';
+import { hasMoodBookingStarted } from './_shared/mood-booking-dates.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -96,6 +99,10 @@ export default async function handler(req, res) {
             : b.status === 'completed' ? '정산이 끝난 예약은 취소할 수 없습니다 — 운영자에게 문의하세요'
             : `취소 불가 상태(${b.status})`,
         };
+      }
+
+      if (!isAdmin && hasMoodBookingStarted(b.date, b.startTime)) {
+        return { ok: false, status: 409, error: 'BOOKING_ALREADY_STARTED' };
       }
 
       const cRef = db.collection('mood_clients').doc(b.clientId);

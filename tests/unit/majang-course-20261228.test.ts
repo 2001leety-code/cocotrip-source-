@@ -1,5 +1,5 @@
 /**
- * 마장호수 8시간 코스 (운영자 2026-12-28, 343,200원).
+ * 마장호수 8시간 코스 (운영자 2026-12-28, 값은 2026-12-29 부터 403,000원).
  * 잠그는 것: 값은 가격표 한 칸, 시각이 앞뒤가 맞음, 쉬는 날, 사진, 이름이 메일·기사 안내와 같음.
  */
 import { createHash } from 'node:crypto';
@@ -37,12 +37,12 @@ describe('화면과 값', () => {
   it('값은 가격표 한 칸에서 나온다', async () => {
     const { TOURS, getTourPriceKRW, getTourProductType } = await load('');
     const tour = TOURS.find((t) => t.id === ID)!;
-    expect(price).toMatchObject({ product_type: SKU, tour_id: ID, priceKRW: 343200, priceUSD: 254, hours: 8 });
+    expect(price).toMatchObject({ product_type: SKU, tour_id: ID, priceKRW: 403000, priceUSD: 299, hours: 8 });
     expect(Math.round(price.priceKRW / 1350)).toBe(price.priceUSD);
     expect(getTourProductType(ID)).toBe(SKU);
-    expect(getTourPriceKRW(ID, tour.priceFrom, tour.priceUnit)).toBe(343200);
-    expect(resolveKrwAmount(spec, SKU, 7, 1, undefined)).toBe(343200);
-    expect(tour.priceFrom).toBe(254);
+    expect(getTourPriceKRW(ID, tour.priceFrom, tour.priceUnit)).toBe(403000);
+    expect(resolveKrwAmount(spec, SKU, 7, 1, undefined)).toBe(403000);
+    expect(tour.priceFrom).toBe(299);
     expect(tour.durationHours).toBe(price.hours);
   });
   it('대표 사진은 한국관광공사 1유형 마장호수 사진 한 장이다(운영자가 고름)', async () => {
