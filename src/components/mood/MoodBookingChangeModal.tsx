@@ -30,6 +30,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { moodFaultText } from '@/components/mood/moodFault';
 import { useTapRest } from '@/components/mood/moodCalm';
 import { authFetch } from '@/lib/authFetch';
 import { openDaumPostcode } from '@/lib/daumPostcode';
@@ -650,7 +651,7 @@ function BookingChangeApprovalModal({
       await onChanged();
       onClose();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '변경 확인을 처리하지 못했습니다.');
+      setMessage(moodFaultText(error, '변경 확인을 처리하지 못했습니다.'));
     } finally {
       inFlightRef.current = false;
       setSubmitting(null);
@@ -1212,7 +1213,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
       setSchedulePreview(preview);
       setScheduleTransferMessage('자유문장을 분석했습니다. 아래 미리보기를 확인한 뒤 적용해 주세요.');
     } catch (error) {
-      setScheduleTransferMessage(error instanceof Error ? error.message : '일정을 분석하지 못했습니다.');
+      setScheduleTransferMessage(moodFaultText(error, '일정을 분석하지 못했습니다.'));
     } finally {
       setScheduleParsing(false);
     }
@@ -1482,7 +1483,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
       await onChanged();
       onClose();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '예약을 변경하지 못했습니다.');
+      setMessage(moodFaultText(error, '예약을 변경하지 못했습니다.'));
     } finally {
       submitInFlightRef.current = false;
       setSubmittingAction(null);

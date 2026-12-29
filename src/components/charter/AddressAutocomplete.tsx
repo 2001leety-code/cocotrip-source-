@@ -179,6 +179,8 @@ export interface AddressAutocompleteProps {
   id?: string;
   /** 비활성 모드 (ex. 출발지 미확정 시 도착지 비활성) */
   disabled?: boolean;
+  /** 결과를 누르면 '맞음'을 묻지 않고 바로 정한다. 고른 주소와 길을 화면에 곧장 보여 주는 곳(무드)에서만 쓴다. */
+  pickAtOnce?: boolean;
 }
 
 interface ApiItem extends PlaceSearchItem {
@@ -204,6 +206,7 @@ export function AddressAutocomplete({
   language,
   id,
   disabled = false,
+  pickAtOnce = false,
 }: AddressAutocompleteProps) {
   const lang = asLang(language);
   const t = I18N[lang];
@@ -366,27 +369,31 @@ export function AddressAutocomplete({
   }, [selected, mapEl]);
 
   // ── 핸들러 ──────────────────────────────────────────────────────────────
+  const commit = useCallback((item: ApiItem) => {
+    onChange({
+      name: item.name,
+      address: item.roadAddress || item.address,
+      lat: item.lat,
+      lng: item.lng,
+      category: item.category || undefined,
+      // PR-S: 한글 원문 보존 (백엔드 라우트 / 네이버맵 검색용). 한국어 사용자 (lang='ko')
+      // 의 경우 originalName 미존재 — 그 때는 name 자체가 이미 한글.
+      originalName: item.originalName || item.name,
+      originalAddress: koreanAddress(item),
+    });
+  }, [onChange]);
+
   const handleSelect = useCallback((item: ApiItem) => {
+    if (pickAtOnce) { setShowDropdown(false); commit(item); return; }
     // 인증 거절을 이미 받았으면 처음부터 실패 — 지도 칸·로딩이 한 번 스치지 않는다.
     setMapStatus({ selection: item, ready: false, failed: naverAuthFailed() });
     setSelected(item);
     setShowDropdown(false);
-  }, []);
+  }, [pickAtOnce, commit]);
 
   const handleConfirm = useCallback(() => {
-    if (!selected) return;
-    onChange({
-      name: selected.name,
-      address: selected.roadAddress || selected.address,
-      lat: selected.lat,
-      lng: selected.lng,
-      category: selected.category || undefined,
-      // PR-S: 한글 원문 보존 (백엔드 라우트 / 네이버맵 검색용). 한국어 사용자 (lang='ko')
-      // 의 경우 originalName 미존재 — 그 때는 name 자체가 이미 한글.
-      originalName: selected.originalName || selected.name,
-      originalAddress: koreanAddress(selected),
-    });
-  }, [selected, onChange]);
+    if (selected) commit(selected);
+  }, [selected, commit]);
 
   const handleReject = useCallback(() => {
     setSelected(null);

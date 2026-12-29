@@ -175,9 +175,10 @@ export function MoodSheet({ label, onClose, locked = false, children }: { label:
   const latest = useRef({ onClose, locked });
   useEffect(() => { latest.current = { onClose, locked }; });
   const close = useRef(() => {
-    if (latest.current.locked) return;
+    if (latest.current.locked) return false;
     setLeaving(true);
     void motionWait(220).then(() => latest.current.onClose());
+    return true;
   });
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;

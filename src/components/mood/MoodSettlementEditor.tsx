@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 
+import { moodFaultText } from '@/components/mood/moodFault';
 import { useTapRest } from '@/components/mood/moodCalm';
 import { authFetch } from '@/lib/authFetch';
 import { openDaumPostcode } from '@/lib/daumPostcode';
@@ -422,7 +423,7 @@ export function MoodSettlementEditor({ booking, mode, onClose, onCompleted }: Pr
       setPreview({ signature: draftSignature, data: json.data as PreviewData });
       setMessage({ kind: 'ok', text: '서버 계산이 끝났습니다. 아래 금액을 확인해 주세요.' });
     } catch (error) {
-      setMessage({ kind: 'err', text: error instanceof Error ? error.message : '미리보기를 불러오지 못했습니다.' });
+      setMessage({ kind: 'err', text: moodFaultText(error, '미리보기를 불러오지 못했습니다.') });
     } finally {
       setPreviewing(false);
     }
@@ -462,7 +463,7 @@ export function MoodSettlementEditor({ booking, mode, onClose, onCompleted }: Pr
       const changeText = delta > 0 ? `추가 ${formatKRW(delta)}` : delta < 0 ? `환원 ${formatKRW(-delta)}` : '차액 없음';
       await onCompleted(`확인 요청 전송 · 최종 ${formatKRW(json.data.finalAmountKRW)} · ${changeText} · 잔액 변경 없음`);
     } catch (error) {
-      setMessage({ kind: 'err', text: error instanceof Error ? error.message : '확정하지 못했습니다.' });
+      setMessage({ kind: 'err', text: moodFaultText(error, '확정하지 못했습니다.') });
     } finally {
       setSubmitting(false);
     }
@@ -741,7 +742,7 @@ export function MoodSettlementApprovalPanel({
       await onResponded(successText);
       if (editAfterWithdraw && onEdit) onEdit(activeApproval.mode);
     } catch (error) {
-      setMessage({ kind: 'err', text: error instanceof Error ? error.message : '정산 요청을 처리하지 못했습니다.' });
+      setMessage({ kind: 'err', text: moodFaultText(error, '정산 요청을 처리하지 못했습니다.') });
     } finally {
       setSubmitting(false);
     }

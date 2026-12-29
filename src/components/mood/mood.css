@@ -8,6 +8,11 @@
 .mp :where(button,input,textarea,a,summary,[tabindex]):focus-visible{outline:3px solid var(--navy);outline-offset:2px}
 .mp-dim{color:var(--dim)}
 
+/* 사이트 공통 스크롤 막대(보라)가 종이색 화면 오른쪽에 줄처럼 남지 않게, 무드 화면에서만 옅은 색으로 바꾼다. */
+html:has(.mp)::-webkit-scrollbar-track,html:has(.mp) ::-webkit-scrollbar-track{background:transparent}
+html:has(.mp)::-webkit-scrollbar,html:has(.mp) ::-webkit-scrollbar{width:4px;background:#F4EFE7}
+html:has(.mp)::-webkit-scrollbar-thumb,html:has(.mp) ::-webkit-scrollbar-thumb{background:#cbbfae}
+
 /* 바탕 */
 .mp-page{min-height:100vh;min-height:100dvh;background:var(--paper);overflow-x:clip}
 .mp-col{position:relative;width:100%;max-width:448px;margin:0 auto;padding:max(8px,env(safe-area-inset-top)) 18px 178px}
@@ -245,6 +250,9 @@ button.mp-plaque{min-height:40px!important;top:128px;text-decoration:underline;t
 .mp-mile span{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .mp-mile.is-done span{background:var(--green);box-shadow:inset 0 0 0 1.5px #fff;border-radius:4px;padding:2px 8px;font-size:13px;color:#fff;font-weight:800;animation:mp-sign-pop .38s var(--pop) both}
 .mp-step{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:14px 18px 20px}
+/* 주소를 찾는 동안 아래를 비워 두어, 적는 칸이 맨 위까지 올라갈 수 있게 한다. */
+.mp-step.is-finding{padding-bottom:62vh}
+.mp-step.is-finding .mp-ac .max-h-72{max-height:min(18rem,34vh)}
 .mp-step-in{animation:mp-from-right .38s var(--mv) both}
 .mp-step-in.is-back{animation-name:mp-from-left}
 .mp-step h3.mp-q{font-size:28px;letter-spacing:-.035em;margin-bottom:12px}
@@ -255,7 +263,8 @@ button.mp-plaque{min-height:40px!important;top:128px;text-decoration:underline;t
 .mp-opt .mp-tick{position:absolute;right:11px;top:11px;width:34px;height:34px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;animation:mp-tick .38s var(--pop) both;z-index:2}
 .mp-opt.is-car{height:clamp(178px,31vh,258px);background:var(--gold);padding:15px 17px;transition:height .3s var(--in)}
 .mp-opt.is-car h4{font-size:29px;position:relative;z-index:1}.mp-opt.is-car p{position:relative;z-index:1}
-.mp-opt.is-car img{position:absolute;width:min(70%,272px);right:-8px;bottom:6px}
+/* 낮은 폰에서 칸이 줄면 차도 같이 줄어, 위의 요금 글을 가리지 않는다. */
+.mp-opt.is-car img{position:absolute;width:min(70%,272px);height:calc(100% - 84px);max-height:150px;object-fit:contain;object-position:100% 100%;right:-8px;bottom:6px}
 .mp-opt.is-car[aria-pressed=true] img{animation:mp-nudge .56s ease-out}
 .mp-opt.is-air{background:#1b1d20;color:var(--yel);padding:14px 15px 62px}.mp-opt.is-air p{color:#fff}
 .mp-opt.is-air[aria-pressed=true]{box-shadow:inset 0 0 0 4px var(--yel)}.mp-opt.is-air .mp-tick{background:var(--yel);color:var(--ink)}
@@ -292,6 +301,7 @@ button.mp-plaque{min-height:40px!important;top:128px;text-decoration:underline;t
 .mp-board-row>button:first-child{flex:1;min-width:0;min-height:54px;text-align:left;padding:4px 6px}
 .mp-board-row small{display:block;font-size:12px;font-weight:700}
 .mp-board-row .mp-sign-font{display:block;font-size:22px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-board-row em{display:block;font-style:normal;font-size:12px;font-weight:600;line-height:1.35;color:#dff1e7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mp-board-row .is-empty{font-size:17px;font-weight:700;color:#dff1e7}
 .mp-board-row [aria-current=true]{background:#ffffff26}
 .mp-board-row .mp-x{flex:none;width:44px;height:44px;display:grid;place-items:center;color:#fff}

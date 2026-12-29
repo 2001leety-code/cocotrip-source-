@@ -17,6 +17,7 @@
  *    Directions 로 km/톨비 계산 → computeMoodTotalKRW 로 예상 금액 분해 표시
  *    (시급×시간 + 거리추가(50km↑) + 톨비). 🔴 실제 청구는 백엔드 재계산(P311).
  */
+import { moodFaultText } from '@/components/mood/moodFault';
 import { GuardIfOwner } from '@/components/OwnerGuard';
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { useAuth } from '@/hooks/useAuth';
@@ -30,7 +31,6 @@ import { MoodHome } from '@/components/mood/MoodHome';
 import { MoodVan } from '@/components/mood/moodMotion';
 import { calmMotion, motionWait } from '@/components/mood/moodCalm';
 import {
-  QUOTE_TAB_LABEL,
   addMonths,
   formatBalance,
   makeMoodRequestKey,
@@ -69,7 +69,6 @@ import {
 import type { AddressResult } from '@/components/charter/AddressAutocomplete';
 import { PwaInstallButton } from '@/components/PwaInstallButton';
 import { getLocaleSync } from '@/i18n';
-import { useLanguage } from '@/hooks/useLanguage';
 import {
   MOOD_MIN_DURATION_HOURS,
   MOOD_DEFAULT_AIRPORT_CODE,
@@ -108,7 +107,6 @@ const EXTERNAL_AVAILABILITY_REFRESH_DEBOUNCE_MS = 800;
 
 function Portal() {
   const { user, loading } = useAuth();
-  const { language } = useLanguage();
   const accountIdentity = user?.uid || user?.email || '';
 
   // 계정 전환 직후에는 이전 사용자의 응답을 절대 재사용하지 않는다. 같은 계정의
@@ -304,7 +302,7 @@ function Portal() {
       });
     } catch (e) {
       if (requestSeq !== dataRequestSeq.current) return;
-      setDataError(e instanceof Error ? e.message : '조회 실패');
+      setDataError(moodFaultText(e, '조회 실패'));
     } finally {
       if (requestSeq === dataRequestSeq.current) setDataLoading(false);
     }
@@ -524,7 +522,7 @@ function Portal() {
         setShareRoute(json.data as MoodRouteSnapshot);
       })
       .catch((error) => {
-        if (alive) setShareRouteError(error instanceof Error ? error.message : '동선 지도 조회 실패');
+        if (alive) setShareRouteError(moodFaultText(error, '동선 지도 조회 실패'));
       })
       .finally(() => {
         if (alive) setShareRouteLoading(false);
@@ -582,7 +580,7 @@ function Portal() {
       });
       setNoteMsg({ kind: 'ok', text: text ? '저장했습니다.' : '메모를 지웠습니다.' });
     } catch (e) {
-      setNoteMsg({ kind: 'err', text: e instanceof Error ? e.message : '저장 실패' });
+      setNoteMsg({ kind: 'err', text: moodFaultText(e, '저장 실패') });
     } finally {
       setNoteSaving(false);
     }
@@ -660,7 +658,7 @@ function Portal() {
         if (seq !== routeSeq.current) return;
         setRoute(null);
         setAirportDetourKm(0);
-        setRouteError(e instanceof Error ? e.message : '경로 조회 실패');
+        setRouteError(moodFaultText(e, '경로 조회 실패'));
       } finally {
         if (seq === routeSeq.current) setRouteLoading(false);
       }
@@ -809,7 +807,7 @@ function Portal() {
     } catch (e) {
       if (!stillMine()) return;
       setPortalTab('manual');
-      setFormMsg({ kind: 'err', text: e instanceof Error ? e.message : '예약 실패' });
+      setFormMsg({ kind: 'err', text: moodFaultText(e, '예약 실패') });
     } finally {
       bookingInFlightRef.current = false;
       setSubmitting(false);
@@ -883,7 +881,7 @@ function Portal() {
       await loadData(data?.clientId);
       setTornId(null);
     } catch (e) {
-      if (stillMine()) setCancelMsg(e instanceof Error ? e.message : '취소 실패');
+      if (stillMine()) setCancelMsg(moodFaultText(e, '취소 실패'));
     } finally {
       setCancelling(false);
     }
@@ -1144,7 +1142,7 @@ function Portal() {
   ) : null;
 
   const dock = (data?.isAdmin
-    ? [['status', '현황'], ['manual', '예약하기'], ['ai', '일정 붙여넣기'], ['quote', QUOTE_TAB_LABEL[language]]] as const
+    ? [['status', '현황'], ['manual', '예약하기'], ['ai', '일정 붙여넣기'], ['quote', '견적']] as const
     : [['status', '현황'], ['manual', '예약하기'], ['ai', '일정 붙여넣기']] as const);
   const dockAt = Math.max(0, dock.findIndex(([tab]) => tab === portalTab));
   const paneWait = <p className="mp-blank" role="status">불러오는 중…</p>;

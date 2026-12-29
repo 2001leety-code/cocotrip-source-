@@ -14,6 +14,7 @@
  * 남색 판에 노란 단추(MOOD 화면 색). 운영자 전용이라 한국어 단일.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { moodFaultText } from '@/components/mood/moodFault';
 import { useTapRest } from '@/components/mood/moodCalm';
 import { moodBookingErrorMessage, moodPriceChangeMessage, readMoodPriceChange } from '@/lib/moodBookingErrors';
 import { authFetch } from '@/lib/authFetch';
@@ -526,7 +527,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
       setStops([]);
       setRoute(null);
       setActiveDate(null);
-      setParseErr(e instanceof Error ? e.message : '일정 분석 실패');
+      setParseErr(moodFaultText(e, '일정 분석 실패'));
     } finally {
       setParsing(false);
     }
@@ -566,7 +567,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
           setBookMsg({ kind: 'err', text: '주소를 찾지 못했습니다 — 도로명주소로 다시 입력해 주세요.' });
         }
       } catch (e) {
-        setBookMsg({ kind: 'err', text: e instanceof Error ? e.message : '주소 확인 실패' });
+        setBookMsg({ kind: 'err', text: moodFaultText(e, '주소 확인 실패') });
       } finally {
         setFixingOrder(null);
       }
@@ -667,7 +668,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
         }
       }
     } catch (e) {
-      setBookMsg({ kind: 'err', text: e instanceof Error ? e.message : '예약 실패' });
+      setBookMsg({ kind: 'err', text: moodFaultText(e, '예약 실패') });
     } finally {
       bookingInFlightRef.current = false;
       setBooking(false);

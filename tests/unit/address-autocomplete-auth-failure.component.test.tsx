@@ -104,3 +104,24 @@ describe('address mini map — SDK auth failure', () => {
     sheet.remove();
   });
 });
+
+describe('결과를 누르면 바로 정하는 주소 칸 (무드)', () => {
+  it('"맞음"을 따로 누르지 않아도 고른 주소가 정해진다', async () => {
+    const onChange = vi.fn();
+    render(<AddressAutocomplete {...props} onChange={onChange} pickAtOnce />);
+    await search('Seoul');
+    fireEvent.click(screen.getByRole('button', { name: /Seoul Station/ }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0]).toMatchObject({ name: 'Seoul Station', originalAddress: '서울특별시 용산구 한강대로 405', lat: 37.55, lng: 126.97 });
+    expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+  });
+  it('다른 화면에서는 지금처럼 확인을 묻는다', async () => {
+    const onChange = vi.fn();
+    render(<AddressAutocomplete {...props} onChange={onChange} />);
+    await search('Seoul');
+    fireEvent.click(screen.getByRole('button', { name: /Seoul Station/ }));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});

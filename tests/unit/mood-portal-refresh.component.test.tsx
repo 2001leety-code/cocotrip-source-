@@ -168,13 +168,14 @@ describe('네 걸음 예약', () => {
   });
 });
 
-it('읽지 못하면 다시 읽기 단추와 서버가 준 말을 함께 보인다', async () => {
+it('인터넷이 끊기면 영어 대신 쉬운 안내와 다시 읽기 단추를 보인다', async () => {
   let down = true;
   const real = authFetchMock.getMockImplementation() as (u: string, i?: RequestInit) => Promise<unknown>;
   authFetchMock.mockImplementation(async (url: string, init?: RequestInit) => { if (down && String(url).includes('/api/mood-data')) throw new TypeError('Failed to fetch'); return real(url, init); });
   render(<MoodPortal />);
   expect(await screen.findByText('인터넷을 확인해 주세요')).toBeInTheDocument();
-  expect(screen.getByText('Failed to fetch')).toBeInTheDocument();
+  expect(screen.getByText('인터넷이 끊겼어요. 연결된 뒤 다시 눌러 주세요.')).toBeInTheDocument();
+  expect(document.body.textContent).not.toContain('Failed to fetch');
   down = false;
   fireEvent.click(button('다시 읽기'));
   expect(await screen.findByText('1,000,000원', { selector: '.sr-only' })).toBeInTheDocument();

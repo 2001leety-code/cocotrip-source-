@@ -1,4 +1,5 @@
 /** 무드 현황: 남은 돈, 다음 운행 표지판, 한 주 달력, 예약 표. 돈이나 예약을 바꾸는 일은 여기서 하지 않는다. */
+import { MOOD_CUT_TEXT } from '@/components/mood/moodFault';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MoodDigits, MoodPull, MoodVan } from '@/components/mood/moodMotion';
 import { MoodMonth, type MoodDayMark } from '@/components/mood/MoodMonth';
@@ -68,7 +69,7 @@ export function MoodSkeleton({ top }: { top: ReactNode }) {
 
 /** 읽지 못했을 때의 노란 표지판. 서버가 준 말은 작게 그대로 둔다. */
 function ErrorScene({ text, hasData, busy, onRetry }: { text: string; hasData: boolean; busy: boolean; onRetry: () => void }) {
-  const offline = /failed to fetch|networkerror|load failed|network request/i.test(text) || (typeof navigator !== 'undefined' && navigator.onLine === false);
+  const offline = text === MOOD_CUT_TEXT || (typeof navigator !== 'undefined' && navigator.onLine === false);
   return (
     <div className="mp-scene" role="alert">
       <div className="mp-post" style={{ left: 92 }} /><div className="mp-post" style={{ right: 92 }} />

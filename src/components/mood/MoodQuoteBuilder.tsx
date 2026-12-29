@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { moodFaultText } from '@/components/mood/moodFault';
 import { authFetch } from '@/lib/authFetch';
 import { naverMapSearchUrl } from '@/lib/naverMap';
 import {
@@ -244,7 +245,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
       const selected = nextProfiles.find((profile) => profile.id === defaultId) || nextProfiles[0];
       if (selected) setProfileForm(profileToForm(selected));
     } catch (error) {
-      setNotice({ kind: 'error', text: error instanceof Error ? error.message : t.requestFailed });
+      setNotice({ kind: 'error', text: moodFaultText(error, t.requestFailed) });
     } finally {
       setProfilesLoading(false);
     }
@@ -332,7 +333,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
       setProfileEditorOpen(false);
       setNotice({ kind: 'ok', text: t.profileSaved });
     } catch (error) {
-      setNotice({ kind: 'error', text: error instanceof Error ? error.message : t.saveFailed });
+      setNotice({ kind: 'error', text: moodFaultText(error, t.saveFailed) });
     } finally {
       setProfileSaving(false);
     }
@@ -412,7 +413,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
       invalidatePreview();
     } catch (error) {
       if (abortController.signal.aborted || requestGeneration !== parseRequestGenerationRef.current) return;
-      setNotice({ kind: 'error', text: error instanceof Error ? error.message : t.requestFailed });
+      setNotice({ kind: 'error', text: moodFaultText(error, t.requestFailed) });
     } finally {
       if (requestGeneration === parseRequestGenerationRef.current) {
         if (parseAbortControllerRef.current === abortController) {
@@ -614,7 +615,7 @@ export function MoodQuoteBuilder({ className = '', language = 'ko' }: MoodQuoteB
       setCopyState('idle');
     } catch (error) {
       if (abortController.signal.aborted || requestGeneration !== previewRequestGenerationRef.current) return;
-      setNotice({ kind: 'error', text: error instanceof Error ? error.message : t.previewFailed });
+      setNotice({ kind: 'error', text: moodFaultText(error, t.previewFailed) });
     } finally {
       if (requestGeneration === previewRequestGenerationRef.current) {
         if (previewAbortControllerRef.current === abortController) {

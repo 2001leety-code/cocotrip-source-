@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { moodFaultText } from '@/components/mood/moodFault';
 import { authFetch } from '@/lib/authFetch';
 import {
   formatMoodBookingRuleSummary,
@@ -209,7 +210,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
       setMessage({ kind: 'ok', text: '캘린더 반영 완료' });
       return true;
     } catch (error) {
-      setMessage({ kind: 'err', text: error instanceof Error ? error.message : '차단 설정 저장에 실패했습니다.' });
+      setMessage({ kind: 'err', text: moodFaultText(error, '차단 설정 저장에 실패했습니다.') });
       return false;
     } finally {
       setSavingKey('');
@@ -252,7 +253,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
       await onReload();
       setMessage({ kind: 'ok', text: '빈 예약 차단 설정을 만들고 캘린더에 반영했습니다.' });
     } catch (error) {
-      setMessage({ kind: 'err', text: error instanceof Error ? error.message : '예약 차단 설정 초기화에 실패했습니다.' });
+      setMessage({ kind: 'err', text: moodFaultText(error, '예약 차단 설정 초기화에 실패했습니다.') });
     } finally {
       setSavingKey('');
     }

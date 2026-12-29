@@ -18,7 +18,7 @@ import {
   MOOD_AIRPORT_CODES, MOOD_AIRPORT_LABEL, MOOD_AIRPORT_PRICE_KRW, MOOD_MAX_DURATION_HOURS, MOOD_MIN_DURATION_HOURS, MOOD_RATES, MOOD_SURCHARGE_PER_KM,
   formatKRW, type MoodAirportCode, type MoodServiceType, type MoodTotalBreakdown,
 } from '@/lib/moodPricing';
-import { holdBack } from '@/lib/sheetBack';
+import { holdBackSteps } from '@/lib/sheetBack';
 
 const MoodRouteMap = lazy(() => import('@/components/MoodRouteMap').then((m) => ({ default: m.MoodRouteMap })));
 const MoodCourseShareEditor = lazy(() => import('@/components/mood/MoodCourseShareEditor').then((m) => ({ default: m.MoodCourseShareEditor })));
@@ -97,12 +97,13 @@ function Letters({ text }: { text: string }) {
   return <span key={text} className="mp-letters"><span className="sr-only">{text}</span><span aria-hidden="true">{[...text].map((c, i) => <span key={i} style={{ animationDelay: `${Math.min(i, 12) * 45}ms` }}>{c === ' ' ? '\u00a0' : c}</span>)}</span></span>;
 }
 
-function BoardRow({ role, text, active, onEdit, onRemove }: { role: string; text: string; active: boolean; onEdit: () => void; onRemove?: () => void }) {
+function BoardRow({ role, text, address, active, onEdit, onRemove }: { role: string; text: string; address?: string; active: boolean; onEdit: () => void; onRemove?: () => void }) {
   return (
     <div className="mp-board-row">
       <button type="button" className="mp-b" aria-current={active} onClick={onEdit}>
         <small>{role}</small>
         {text ? <span className="mp-sign-font"><Letters text={text} /></span> : <span className="mp-sign-font is-empty">눌러서 찾기</span>}
+        {text && address && address !== text && <em>{address}</em>}
       </button>
       {onRemove && <button type="button" className="mp-x mp-b" aria-label={`${role} 삭제`} onClick={onRemove}><svg width="15" height="15" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 2l14 14M16 2L2 16" stroke="currentColor" strokeWidth="2.8" /></svg></button>}
     </div>
@@ -135,24 +136,37 @@ export function MoodBookingFlow({
   const [mapOpen, setMapOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [back, setBack] = useState(false);
+  const [finding, setFinding] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const wantFocus = useRef(false);
 
-  const go = (to: number) => { if (submitting || done) return; setBack(to < step); setStep(to); };
-  const backOne = useRef(() => {});
-  useEffect(() => { backOne.current = () => { if (submitting || done) return; if (step > 0) go(step - 1); else onClose(); }; });
+  const held = useRef<ReturnType<typeof holdBackSteps> | null>(null);
+  const go = (to: number) => { if (submitting || done) return; setBack(to < step); setStep(to); held.current?.steps(to + 1); };
+  const backOne = useRef((): boolean => false);
+  // 첫 걸음에서 뒤로는 내려가며 닫힌다(true). 보내는 중에는 아무 일도 하지 않는다.
+  useEffect(() => { backOne.current = () => { if (submitting || done) return false; if (step > 0) { go(step - 1); return false; } onClose(); return true; }; });
   useEffect(() => {
-    const release = holdBack(() => backOne.current());
+    held.current = holdBackSteps(() => backOne.current());
+    const { release } = held.current;
     const overflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
     return () => { release(); document.body.style.overflow = overflow; };
   }, []);
-  useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [step]);
+  useEffect(() => { held.current?.steps(step + 1); if (body.current) body.current.scrollTop = 0; }, [step]);
+  // 한 곳을 고르면 다시 맨 위로 가서, 고른 곳이 표지판에 적힌 것을 보여 준다.
+  const picked = () => { setFinding(false); body.current?.scrollTo?.({ top: 0 }); };
   useEffect(() => {
     if (!wantFocus.current || spot === null) return;
     wantFocus.current = false;
     document.getElementById(spot === 'origin' ? 'mood-origin' : spot === 'destination' ? 'mood-destination' : `mood-wp-${spot}`)?.focus();
   }, [spot]);
   const edit = (to: Spot) => { wantFocus.current = true; setSpot(to); };
+  // 글자판이 화면 아래 절반을 덮는다. 적는 칸을 맨 위로 올려 검색 결과가 글자판 위에 보이게 한다.
+  const lift = () => {
+    setFinding(true);
+    const up = () => { const el = body.current; const box = el?.querySelector<HTMLElement>('.mp-ac'); if (el && box) el.scrollTop += box.getBoundingClientRect().top - el.getBoundingClientRect().top - 6; };
+    requestAnimationFrame(up);
+    window.setTimeout(up, 350);
+  };
 
   const { month: m, day, weekday } = moodDateParts(form.date);
   const what = airport ? `${MOOD_AIRPORT_LABEL[form.airportCode]} ${form.airportDirection === 'pickup' ? '픽업' : '샌딩'}` : `${SERVICE_LABEL[form.serviceType]} ${form.durationHours}시간`;
@@ -177,8 +191,8 @@ export function MoodBookingFlow({
   // '다음'과 '예약하기'는 같은 자리다. 걸음이나 금액이 막 바뀌었으면 연달아 누른 것으로 보고 받지 않는다.
   const restKey = step === 3 ? `3|${submitLabel}|${message?.text || ''}|${submitting}` : String(step);
   const rested = useTapRest(restKey, step === 3 ? 'money' : 'step');
-  const pickOrigin = (place: AddressResult | null) => { form.setOriginPlace(place); if (place) setSpot(form.destination.trim() ? null : 'destination'); };
-  const pickDestination = (place: AddressResult | null) => { form.setDestinationPlace(place); if (place) setSpot(form.origin.trim() ? null : 'origin'); };
+  const pickOrigin = (place: AddressResult | null) => { form.setOriginPlace(place); if (place) { picked(); setSpot(form.destination.trim() ? null : 'destination'); } };
+  const pickDestination = (place: AddressResult | null) => { form.setDestinationPlace(place); if (place) { picked(); setSpot(form.origin.trim() ? null : 'origin'); } };
 
   return (
     <div className={`mp mood-surface mp-flow ${leaving ? 'is-leaving' : ''}`} role="dialog" aria-modal="true" aria-label="차 부르기">
@@ -195,7 +209,7 @@ export function MoodBookingFlow({
         </div>
       </div>
 
-      <div className="mp-step" ref={body}>
+      <div className={`mp-step ${finding && step === 2 && spot !== null ? 'is-finding' : ''}`} ref={body}>
         <div key={step} className={`mp-step-in ${back ? 'is-back' : ''}`}>
           {step === 0 && (
             <>
@@ -267,15 +281,15 @@ export function MoodBookingFlow({
               <h3 className="mp-q">어디로 갈까요?</h3>
               <div className="mp-board">
                 <svg viewBox="0 0 26 104" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="M13 104L0 83H9.5V24H16.5V83H26Z" fill="#fff" /><circle cx="13" cy="13" r="9" fill="none" stroke="#fff" strokeWidth="5" /></svg>
-                <BoardRow role="타는 곳" text={names[0]} active={spot === 'origin'} onEdit={() => edit('origin')} />
-                {form.waypoints.map((_, i) => <BoardRow key={i} role={`경유지 ${i + 1}`} text={names[i + 1]} active={spot === i} onEdit={() => edit(i)} onRemove={() => { form.removeWaypoint(i); setSpot((s) => (typeof s === 'number' ? null : s)); }} />)}
-                <BoardRow role="내리는 곳" text={names[names.length - 1]} active={spot === 'destination'} onEdit={() => edit('destination')} />
+                <BoardRow role="타는 곳" text={names[0]} address={addresses[0]} active={spot === 'origin'} onEdit={() => edit('origin')} />
+                {form.waypoints.map((_, i) => <BoardRow key={i} role={`경유지 ${i + 1}`} text={names[i + 1]} address={addresses[i + 1]} active={spot === i} onEdit={() => edit(i)} onRemove={() => { form.removeWaypoint(i); setSpot((s) => (typeof s === 'number' ? null : s)); }} />)}
+                <BoardRow role="내리는 곳" text={names[names.length - 1]} address={addresses[addresses.length - 1]} active={spot === 'destination'} onEdit={() => edit('destination')} />
               </div>
               {spot !== null && (
-                <div className="mp-ac" key={String(spot)}>
-                  {spot === 'origin' && <AddressAutocomplete id="mood-origin" label="출발지" language="ko" placeholder="강남역, 롯데호텔처럼 적어 주세요" value={undefined} onChange={pickOrigin} />}
-                  {typeof spot === 'number' && <AddressAutocomplete id={`mood-wp-${spot}`} label={`경유지 ${spot + 1}`} language="ko" placeholder="들를 곳을 적어 주세요" value={undefined} onChange={(place) => { form.setWaypointPlace(spot, place); if (place) setSpot(null); }} />}
-                  {spot === 'destination' && <AddressAutocomplete id="mood-destination" label="도착지" language="ko" placeholder="인천공항, 명동처럼 적어 주세요" value={undefined} onChange={pickDestination} />}
+                <div className="mp-ac" key={String(spot)} onFocus={(event) => { if (event.target instanceof HTMLInputElement) lift(); }}>
+                  {spot === 'origin' && <AddressAutocomplete pickAtOnce id="mood-origin" label="출발지" language="ko" placeholder="강남역, 롯데호텔처럼 적어 주세요" value={undefined} onChange={pickOrigin} />}
+                  {typeof spot === 'number' && <AddressAutocomplete pickAtOnce id={`mood-wp-${spot}`} label={`경유지 ${spot + 1}`} language="ko" placeholder="들를 곳을 적어 주세요" value={undefined} onChange={(place) => { form.setWaypointPlace(spot, place); if (place) { picked(); setSpot(null); } }} />}
+                  {spot === 'destination' && <AddressAutocomplete pickAtOnce id="mood-destination" label="도착지" language="ko" placeholder="인천공항, 명동처럼 적어 주세요" value={undefined} onChange={pickDestination} />}
                 </div>
               )}
               {routeLoading && <div className="mp-map mp-map-wait mp-go"><span>길을 재는 중…</span><MoodVan dark style={{ width: 74, left: 0, bottom: 26, animation: 'mp-across 1.15s linear infinite' }} /></div>}

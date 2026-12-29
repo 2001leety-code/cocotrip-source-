@@ -5,7 +5,6 @@ import { normalizeMoodCoursePercentages, type MoodBookingShareData } from '@/lib
 import { normalizeMoodRouteSchedule, type MoodRouteScheduleStop } from '@/lib/moodRouteSchedule';
 import type { MoodBookingAvailability, MoodBookingDateRestriction } from '@/lib/moodBookingAvailability';
 import { NAVER_DIRECTIONS_MAX_STOPS, naverMapDirectionsUrl } from '@/lib/naverMap';
-import type { Language } from '@/i18n';
 import { hasMoodBookingEnded, hasMoodBookingStarted } from '@/lib/moodBookingDates';
 import { MOOD_AIRPORT_LABEL, normalizeAirportCode, type MoodAirportCode, type MoodServiceType } from '@/lib/moodPricing';
 
@@ -101,13 +100,6 @@ export type LedgerTab = 'today' | 'upcoming' | 'settle' | 'calendar' | 'all';
 
 /** 상단 탭 — 일반 MOOD 직원은 3개, 관리자만 업체 견적 탭까지 4개. */
 export type PortalTab = 'status' | 'manual' | 'ai' | 'quote';
-
-export const QUOTE_TAB_LABEL: Record<Language, string> = {
-  ko: '견적',
-  en: 'Quote',
-  ja: '見積',
-  zh: '报价',
-};
 
 /** 경로 마커 좌표 (출발/경유/도착) — 지도 핀용. */
 export interface MoodRoutePoint {
