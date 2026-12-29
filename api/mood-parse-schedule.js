@@ -48,6 +48,7 @@ import { naverCoordToWgs84, resolveCredentialCandidates } from './place-search.j
 import {
   addIsoDays, expandPlaceShorthand, isAirportText, isExactAddress, isInText, joinSamePlace, lacksWhere,
   minutesOfDay, readScheduleDate, readScheduleTime, settleDayTimes, unusedTimes,
+  isDateInText, isTimeInText, sourceLineOf, saysCancelled,
 } from './_shared/mood-schedule-read.js';
 
 export const maxDuration = 15;
@@ -514,6 +515,7 @@ export function readRawStops(rawStops, text, todayIso) {
   const cancelled = [];
   const rows = [];
   let lastIso = null;
+  const lineOf = (s) => sourceLineOf(str(s?.rawText), text);
   for (const s of list) {
     const written = str(s?.personOrPlace);
     let addressHint = str(s?.addressHint);
@@ -524,24 +526,36 @@ export function readRawStops(rawStops, text, todayIso) {
     const dateText = str(s?.dateHint);
     const { date, unclear } = readScheduleDate(dateText, todayIso, lastIso);
     if (date) lastIso = date;
+    const line = lineOf(s);
+    const aloneInLine = Boolean(line) && list.filter((other) => lineOf(other) === line).length === 1;
+    // AI 가 준 시각이 원문 어디에도 없으면 지어낸 것이다. 비워 두면 화면이 묻는다.
+    const hint = str(s?.timeHint);
     const row = {
       personOrPlace: expandPlaceShorthand(written),
       addressHint,
       rawText,
       kind: s?.kind === 'person' ? 'person' : 'place',
       action: normAction(s?.action),
-      hint: str(s?.timeHint),
+      hint: isTimeInText(readScheduleTime(hint), text) ? hint : '',
       dateText,
       date,
-      dateUnclear: unclear,
+      dateUnclear: unclear || (dateText && !isDateInText(dateText, date, text) ? 'not-in-text' : ''),
       dayKey: date || (dateText ? `?${dateText}` : null),
       ownLine: Boolean(rawText) && list.filter((other) => str(other?.rawText) === rawText).length === 1 && !/→|->|=>/.test(rawText),
       notInText: Boolean(written) && !isInText(written, text),
-      cancelWord: /취소|캔슬|cancel/i.test(rawText),
+      // AI 는 취소라는데 글에서 그 말을 못 찾으면 빼지 않고 묻는다.
+      cancelWord: s?.cancelled === true || saysCancelled(rawText) || (aloneInLine && saysCancelled(line)),
     };
-    if (s?.cancelled === true && row.cancelWord) cancelled.push({ label: row.personOrPlace || addressHint || rawText, time: readScheduleTime(row.hint) });
+    if (s?.cancelled === true && (saysCancelled(rawText) || saysCancelled(line))) cancelled.push({ label: row.personOrPlace || addressHint || rawText, time: readScheduleTime(row.hint) });
     else rows.push(row);
   }
+
+  // 날짜가 없는 줄은 바로 앞 줄의 날이다. 비워 두면 여러 날 일정에서 모든 날에 들어간다.
+  rows.forEach((row, i) => {
+    const prev = rows[i - 1];
+    if (row.dayKey || !prev?.dayKey) return;
+    Object.assign(row, { date: prev.date, dayKey: prev.dayKey, dateText: prev.dateText, dateUnclear: prev.dateUnclear });
+  });
 
   // 시각은 하루치씩 앞뒤를 맞춰 읽는다. 날짜가 없는 줄은 바로 앞 줄의 날로 본다.
   let from = 0;
@@ -554,12 +568,16 @@ export function readRawStops(rawStops, text, todayIso) {
   }
 
   // "1/9 밤 10시 픽업, 1/10 새벽 1시 드랍"은 이틀이 아니라 자정을 넘긴 한 번의 운행이다.
+  // 앞날 운행이 아직 안 끝났고 뒤가 내려 주는 곳일 때만 잇는다. 그 밖에는 나눠 두고 사람에게 묻는다.
   for (let i = 1; i < rows.length; i++) {
     const [prev, row] = [rows[i - 1], rows[i]];
     if (!prev.date || !row.date || row.action === 'pickup' || row.date !== addIsoDays(prev.date, 1)) continue;
     const [before, after] = [minutesOfDay(prev.time), minutesOfDay(row.time)];
     if (after === null || after >= 360 || before === null || (before < 1080 && !prev.nextDay)) continue;
-    Object.assign(row, { date: prev.date, dayKey: prev.dayKey, dateText: prev.dateText, dateUnclear: prev.dateUnclear, nextDay: true });
+    const ended = prev.action === 'dropoff' || /종료|퇴근|귀가|드랍|드롭|끝/.test(prev.rawText);
+    if (ended || /별도|따로|대기/.test(row.rawText)) continue;
+    if (row.action !== 'dropoff') { row.overnight = 'maybe'; continue; }
+    Object.assign(row, { date: prev.date, dayKey: prev.dayKey, dateText: prev.dateText, dateUnclear: prev.dateUnclear, nextDay: true, overnight: 'joined' });
   }
 
   rows.forEach((row, idx) => { row.order = idx + 1; });
@@ -792,6 +810,7 @@ export default async function handler(req, res) {
           needsWhere,
           notInText: row.notInText,
           cancelWord: row.cancelWord,
+          overnight: row.overnight || '', // 'joined' 앞날 밤 운행에 이었다 | 'maybe' 이어진 것 같지만 나눠 두었다
           date: row.date, // YYYY-MM-DD | null — 프론트 날짜별 예약 분리용
           dayKey: row.dayKey, // 날짜를 못 읽어도("1일차") 서로 다른 날이 한 예약으로 뭉치지 않게 하는 열쇠
           // 시각(2026-07-27) — 프론트가 시작 시각·이용 시간 자동 채움에 사용.

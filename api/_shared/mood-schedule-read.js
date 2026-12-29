@@ -43,6 +43,14 @@ function dayOnly(day, baseIso) {
   return mo === 12 ? buildIso(y + 1, 1, day) : buildIso(y, mo + 1, day);
 }
 
+/** 이 날짜가 원문에 적혀 있는가. AI 가 없는 날짜를 만들어 넣으면 그대로 예약되므로 본다. */
+export function isDateInText(dateText, iso, text) {
+  if (isInText(dateText, text)) return true;
+  if (!iso) return false;
+  const [mo, day] = [Number(iso.slice(5, 7)), Number(iso.slice(8, 10))];
+  return new RegExp(`(?:^|\\D)(?:0?${mo}\\s*(?:[/.-]|월)\\s*0?${day}|${pad(mo)}${pad(day)})(?!\\d)|(?:^|\\D)0?${day}\\s*일`).test(String(text || ''));
+}
+
 /**
  * 날짜 글자 → { date, unclear }.
  * unclear: '' | 'relative'(내일) | 'weekday'(적힌 요일과 다름) | 'day-only'(달이 없음) | 'unreadable'(글은 있는데 못 읽음)
@@ -79,7 +87,11 @@ const AM_WORD = /오전|아침|(?:^|[^a-z])am|\d\s*am|a\.m/i;
 const NIGHT_WORD = /밤|야간/;
 const DAWN_WORD = /새벽/;
 const NOON_WORD = /낮|점심/;
-const NEXT_DAY_WORD = /새벽|자정|익일|다음\s*날|담날|(?:밤|저녁)\s*12\s*시|24\s*(?:시|:)/;
+// 적힌 날의 다음 날 0시 뒤라고 분명히 말하는 것. "새벽"은 아니다: "1/8 새벽 5시 픽업"은 1/8 이다.
+const NEXT_DAY_WORD = /자정|익일|다음\s*날|담날|(?:밤|저녁)\s*12\s*시|24\s*(?:시(?!\s*간)|:)/;
+const HOUR_WORDS = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 열한: 11, 열두: 12 };
+/** "두시 반", "열한 시" → "2시 반", "11시". */
+const digitHours = (text) => String(text || '').replace(/(열한|열두|다섯|여섯|일곱|여덟|아홉|열|한|두|세|네)\s*시(?!\s*간|적|절)/g, (_, w) => `${HOUR_WORDS[w]}시`);
 
 /** 오전, 저녁, 새벽처럼 하루 중 언제인지 알려 주는 말이 있는가. */
 export function hasDayPart(text) {
@@ -94,7 +106,7 @@ export function saysNextDay(text) {
 
 /** 시각 글자 하나 → "HH:mm". 못 읽으면 ''. 지어내지 않는다. */
 export function readScheduleTime(hint) {
-  const s = String(hint || '').trim();
+  const s = digitHours(hint).trim();
   if (!s) return '';
   if (/정오/.test(s)) return '12:00';
   if (/자정/.test(s)) return '00:00';
@@ -120,7 +132,7 @@ const TIME_TOKEN = /(?:(?:오전|오후|아침|새벽|낮|점심|저녁|밤|정�
 
 /** 글에 적힌 시각 표현을 나온 순서대로 뽑는다. "3시간"은 시각이 아니다. */
 export function timeTokens(text) {
-  return (String(text || '').match(TIME_TOKEN) || []).map((t) => t.trim());
+  return (digitHours(text).match(TIME_TOKEN) || []).map((t) => t.trim());
 }
 
 export const minutesOfDay = (hhmm) => {
@@ -128,31 +140,50 @@ export const minutesOfDay = (hhmm) => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
 
+/** "오전 9시에서 오후 9시로 변경", "(8시에서 변경)" — 바뀌기 전 시각을 지운다. */
+const OLD_TIME = /(?:(?:오전|오후|아침|새벽|낮|점심|저녁|밤)\s*)?\d{1,2}\s*(?::\s*\d{2}|시(?:\s*\d{1,2}\s*분|\s*반)?)\s*(?:에서|→|->|=>)\s*(?=[^\n]*(?:변경|바뀌|바꿔|바꿨|수정|조정|미뤄|당겨))/g;
+export const dropOldTimes = (text) => digitHours(text).replace(OLD_TIME, ' ');
+
+/** 이 시각이 원문에 적혀 있는가. */
+export function isTimeInText(time, text) {
+  const at = minutesOfDay(time);
+  if (at === null) return false;
+  const s = digitHours(text);
+  if (timeTokens(s).some((t) => minutesOfDay(readScheduleTime(t)) % 720 === at % 720)) return true;
+  const [h, min] = [Math.floor(at / 60), pad(at % 60)];
+  // "0900", "9~18시", "10 am" 처럼 떨어져 적힌 숫자.
+  return [h, h % 12 || 12, h + 24].some((n) => new RegExp(`(?:^|\\D)0?${n}${at % 60 ? `\\D{0,3}${min === '30' ? '(?:30|반)' : min}` : '(?:00)?'}(?!\\d)`).test(s));
+}
+
 /** 원문에서 이 시각을 가리키는 표현을 찾아, 될 수 있는 시각(분)들을 준다. 때가 적혀 있으면 하나뿐이다. */
 function timeChoices(hint, rawText) {
   const time = readScheduleTime(hint);
   if (!time) return null;
   const at = minutesOfDay(time);
-  const token = timeTokens(rawText).find((t) => {
-    const v = minutesOfDay(readScheduleTime(t));
-    return v !== null && v % 720 === at % 720;
-  }) || '';
+  const exactly = (t) => minutesOfDay(readScheduleTime(t));
+  const tokens = timeTokens(dropOldTimes(rawText)).filter((t) => exactly(t) % 720 === at % 720);
+  // 같은 9시라도 AI 가 고른 쪽(오전, 오후)과 똑같은 표현이 있으면 그것을 믿는다.
+  const token = tokens.find((t) => hasDayPart(t) && exactly(t) === at) || tokens.find((t) => hasDayPart(t)) || tokens[0] || '';
   const source = hasDayPart(token) ? token : String(hint);
+  const next = saysNextDay(source) || /익일|다음\s*날|담날/.test(String(rawText || ''));
   if (hasDayPart(source)) {
-    const exact = minutesOfDay(readScheduleTime(source));
-    return { literal: exact, choices: [exact], nextDay: saysNextDay(source) };
+    const exact = exactly(source);
+    // AI 는 오전, 글은 오후라고 하면 글을 따르되 사람에게 묻는다.
+    return { literal: exact, choices: [exact], next, dawn: DAWN_WORD.test(source), conflict: hasDayPart(hint) && exact !== at };
   }
-  const literal = token ? minutesOfDay(readScheduleTime(token)) : at;
-  // 13시 이후나 "09:00"처럼 앞에 0 을 붙인 시각은 24시간으로 적은 것이다.
-  const fixed = literal >= 720 || /^0\d/.test(token || String(hint));
-  return { literal, choices: fixed ? [literal] : [literal, literal + 720], nextDay: literal < 360 && /익일|다음\s*날|담날/.test(String(rawText || '')) };
+  const literal = token ? exactly(token) : at;
+  // 13시 이후나 "09:00"처럼 앞에 0 을 붙인 시각, 24시는 24시간으로 적은 것이다.
+  const fixed = next || literal >= 720 || /^0\d/.test(token || String(hint));
+  return { literal, choices: fixed ? [literal] : [literal, literal + 720], next: next && literal < 720, dawn: false, conflict: false };
 }
 
 const clock = (min) => `${pad(Math.floor(min / 60) % 24)}:${pad(min % 60)}`;
+const EVENING = 1080;
 
 /**
  * 하루치 장소들의 시각을 한꺼번에 정한다. "9시, 1시, 5시"처럼 때가 없으면 앞에서 뒤로 이어지는 쪽(09, 13, 17시)을
  * 고르고 unclear 로 표시한다. 어떻게 읽어도 이어지지 않으면(순서가 뒤섞인 글) 적힌 그대로 둔다.
+ * 새벽은 저녁 뒤에 이어질 때만 다음 날이다. 첫 줄의 "새벽 5시"는 그날 새벽이다.
  * @param {Array<{hint: string, rawText: string}>} items
  * @returns {Array<{time: string, unclear: boolean, nextDay: boolean}>}
  */
@@ -161,8 +192,10 @@ export function settleDayTimes(items) {
   let previous = -1;
   let runs = true;
   const picked = read.map((r) => {
-    if (!r) return null;
-    const pick = r.nextDay ? r.literal + 1440 : r.choices.find((c) => c >= previous);
+    if (!r || !runs) return null;
+    let pick = r.next ? r.literal + 1440 : r.choices.find((c) => c >= previous);
+    // 이미 자정을 넘겼거나, 저녁 뒤에 새벽이라고 적혀 있으면 다음 날로 이어 읽는다.
+    if (pick === undefined && (previous >= 1440 || (r.dawn && previous >= EVENING))) pick = r.choices.map((c) => c + 1440).find((c) => c >= previous);
     if (pick === undefined || pick < previous) { runs = false; return null; }
     previous = pick;
     return pick;
@@ -172,8 +205,8 @@ export function settleDayTimes(items) {
     const min = runs ? picked[i] : r.literal;
     return {
       time: clock(min),
-      unclear: r.choices.length > 1 && (min % 1440 !== r.literal || r.literal < 360),
-      nextDay: r.nextDay,
+      unclear: r.conflict || (r.choices.length > 1 && (min % 1440 !== r.literal || r.literal < 360)),
+      nextDay: runs ? min >= 1440 : r.next,
     };
   });
 }
@@ -220,15 +253,25 @@ export function isInText(words, text) {
 
 /** 원문에 적힌 시각 가운데 어느 장소에도 들어가지 않은 것. AI 가 줄을 빠뜨렸는지 보는 데 쓴다. */
 export function unusedTimes(text, usedTimes) {
-  const used = new Set(usedTimes.map(minutesOfDay).filter((n) => n !== null).map((n) => n % 720));
-  const cleaned = String(text || '').replace(/\d{1,2}\s*(?::\s*\d{2}|시(?:\s*\d{1,2}\s*분|\s*반)?)\s*(?:에서|→|->)\s*(?=[^\n]*변경)/g, ' ');
+  const used = usedTimes.map(minutesOfDay).filter((n) => n !== null);
   const left = [];
-  for (const token of timeTokens(cleaned)) {
+  for (const token of timeTokens(dropOldTimes(text))) {
     const at = minutesOfDay(readScheduleTime(token));
-    if (at !== null && !used.has(at % 720) && !left.includes(token)) left.push(token);
+    // 오전, 오후가 적힌 시각은 그대로 견준다. "오전 9시"와 21:00 은 다른 시각이다.
+    const seen = hasDayPart(token) ? used.includes(at) : used.some((n) => n % 720 === at % 720);
+    if (at !== null && !seen && !left.includes(token)) left.push(token);
   }
   return left.slice(0, 5);
 }
+
+const CANCEL_WORD = /취소|캔슬|cancel/i;
+/** 이 조각이 들어 있는 원문 줄. AI 는 "→ 취소됐어요"를 빼고 조각을 주기도 한다. */
+export function sourceLineOf(rawText, text) {
+  const piece = squash(rawText);
+  if (!piece) return '';
+  return String(text || '').split(/\n/).find((line) => squash(line).includes(piece)) || '';
+}
+export const saysCancelled = (text) => CANCEL_WORD.test(String(text || ''));
 
 /**
  * 같은 곳에 도착했다가 다시 떠나는 두 줄을 한 장소로 묶는다 (도착 11:00, 재출발 16:00).
@@ -236,9 +279,15 @@ export function unusedTimes(text, usedTimes) {
  */
 export function joinSamePlace(stops) {
   const out = [];
+  const bare = (label) => squash(label).replace(/(?:픽업|드랍|드롭|도착|출발|재출발)$/, '');
   for (const stop of stops) {
     const last = out[out.length - 1];
-    const same = last && last.dayKey === stop.dayKey && last.geocodeOk && stop.geocodeOk
+    // 두 번 다 태우는 곳이면 사람이 둘이다(동문 9시, 서문 9시 반). 이름이 다르거나 첫 장소인 때도 나눠 둔다:
+    // 첫 장소는 출발 시각 하나만 남아 뒤 시각이 사라진다.
+    const first = last && out.filter((s) => s.dayKey === stop.dayKey).length === 1;
+    const twoPickups = last && last.action === 'pickup' && stop.action === 'pickup';
+    const same = last && !first && !twoPickups && bare(last.label) === bare(stop.label)
+      && last.dayKey === stop.dayKey && last.geocodeOk && stop.geocodeOk
       && last.lat === stop.lat && last.lng === stop.lng && squash(last.address) === squash(stop.address);
     const leave = stop.leaveTime || stop.timeHint;
     // 뒤 시각이 앞 시각보다 이르면 기다린 것이 아니라 순서가 뒤섞인 글이다. 묶지 않는다.
