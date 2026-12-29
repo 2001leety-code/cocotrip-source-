@@ -49,4 +49,10 @@ describe('컨트롤의 색', () => {
     expect(rule("' text-violet-'")).toContain('color: #f4efe7');
     expect(rule("' bg-[#7C5CFC]/'")).toContain('background-color: #3a3733');
   });
+
+  it('신고된 글 창의 종이는 어두운 바탕으로 덮지 않는다(글자가 짙은 색이라 안 읽힌다)', () => {
+    const dark = skin.split('\n').filter((line) => /community-mod-card/.test(line) && /#2b2926/.test(line));
+    expect(dark).toHaveLength(1);
+    expect(dark[0]).toContain('.community-mod-card:not(.cg-sheet *)');
+  });
 });

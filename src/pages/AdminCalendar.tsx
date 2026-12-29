@@ -1161,7 +1161,7 @@ export default function AdminCalendar() {
 
                   <button type="submit" disabled={submitting} className={`w-full py-3 rounded-lg font-bold mt-2 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 min-h-[44px] ${
                     modalMode === 'block'
-                      ? 'bg-red-500 hover:bg-red-600 text-white'
+                      ? 'bg-[#b3261e] hover:bg-[#c5352c] text-white'
                       : 'bg-violet-500 hover:bg-violet-400 text-white'
                   }`}>
                     {submitting && <Loader2 className="w-4 h-4 animate-spin" />}

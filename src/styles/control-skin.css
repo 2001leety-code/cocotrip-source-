@@ -34,10 +34,11 @@ html[data-warm] :is([class*='ring-violet-'], [class*='ring-purple-'], [class*='r
 /* 초록 채움: 하나뿐인 할 일은 노랑, 곁에 있는 것은 어두운 단추 */
 :where(html[data-warm]) button:is(.bg-emerald-600, .bg-emerald-500) { background-color: #ffc917; box-shadow: 0 4px 0 #b58a00; color: #23211f; }
 :where(html[data-warm]) button.bg-emerald-600\/90 { background-color: #3a3733; color: #f4efe7; }
+html[data-warm] button.bg-emerald-600\/90:hover { background-color: #4a4641; }
 html[data-warm] button[style*='linear-gradient(135deg, rgb(234, 83, 126)'] { background: #ffc917 !important; box-shadow: 0 4px 0 #b58a00; color: #23211f; }
 html[data-warm] *:focus-visible { outline-color: #ffc917; }
 html[data-warm] .community-moderation-app { background: #1c1b19; }
-html[data-warm] .community-moderation-app :is(.community-mod-card, .community-moderation-stats article) { background: #2b2926; }
+:where(html[data-warm]) .community-moderation-app :is(.community-moderation-stats article, .community-mod-card:not(.cg-sheet *)) { background: #2b2926; }
 /* 신고된 글은 종이 한 장으로 */
 html[data-warm] .cg-sheet .community-mod-card { border: 0; background: #f4efe7; color: #23211f; }
 html[data-warm] .cg-sheet .community-mod-card > header strong { font-size: 16px; color: #23211f; }
