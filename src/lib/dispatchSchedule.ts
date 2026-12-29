@@ -18,6 +18,7 @@ const USUAL: [string, number, number][] = [
   ['kpop', 18, 4], ['ai_planner', 9, 12], ['charter_ski', 7, 12], ['charter_yongpyong', 7, 12], ['charter_high1', 7, 12], ['charter_vivaldi', 7, 12],
   // 정해진 코스 — 출발 시각과 길이는 src/data/tours.ts startTime·durationHours 와 같다.
   ['charter_seoraksan', 7.5, 11.5], ['charter_gyeongju_busan', 9, 10], ['charter_winter_snow', 10, 10],
+  ['charter_seoul_city', 9, 10.5], ['charter_danyang', 7, 12.5], ['charter_nami_chuncheon', 8, 12], ['charter_gyeongju_seoul', 6, 16], ['charter_busan', 9, 10],
   ['charter', 9, 9], ['combo', 8, 10],
 ];
 
