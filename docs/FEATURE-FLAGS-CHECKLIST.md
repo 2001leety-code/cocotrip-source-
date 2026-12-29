@@ -22,6 +22,7 @@
 | 키 | 종류 | 기본값(미설정) | 뜻 |
 |---|---|---|---|
 | `guest_messenger_enabled` | 런타임 플래그(어드민 조종석, 🌐Firestore `admin_config/runtime_flags`) | false | 켜면 예약한 손님의 예약 화면에 "메시지" 단추가 생기고 여행이 끝나고 7일까지 우리와 이야기한다. 담당자가 답하면 알림과 메일이 간다. 꺼져 있거나 못 읽으면 단추도 길도 없다 |
+| `learned_answers_enabled` | 런타임 플래그(어드민 조종석, 🌐Firestore `admin_config/runtime_flags`) | false | 켜면 매뉴얼에 답이 없는 질문에, 관리 › 봇 가르치기에서 확인하고 저장한 답(`learned_answers`)이 그대로 나간다(채팅, 예약 손님 메신저, WhatsApp). 취소·사고·보험·건강·가격에는 쓰지 않는다. 끄거나 못 읽으면 바로 전처럼 담당자에게 넘어간다. 꺼져 있어도 미리 가르칠 수 있다 |
 | `chat_ai_rest_enabled` | 런타임 플래그(어드민 조종석, 🌐Firestore `admin_config/runtime_flags`) | false | 켜면 홈 화면 채팅도 담당자가 답한 뒤 24시간 동안 AI 가 쉰다. 예약 손님 대화는 이 값과 상관없이 늘 그렇다 |
 
 - 🔴 운영에서는 `guest_messenger_enabled` 를 켜도 `api/_shared/guest-messenger.js` 의 `MESSENGER_OPEN_DATE` 가 비어 있으면 열리지 않는다. 처리방침에 이 메신저가 적히고 그 시행일이 정해지면 그 날짜를 넣는다.

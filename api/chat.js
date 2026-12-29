@@ -21,6 +21,7 @@ import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatRepl
 import { aiRestsInSiteChat, isBookingChat } from './_shared/guest-messenger.js';
 import { withMessengerHours } from './_shared/messenger-hours.js';
 import { faqAnswer } from './_shared/support-faq.js';
+import { withLearned } from './_shared/learned-answers.js';
 
 // ── Firebase Admin (카운터 전용, 공유 헬퍼 사용) ──────────────────────
 const counterDb = initAdminDb('chat');
@@ -178,6 +179,9 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
     // 사용량 실측 기록(비용 가시화 2026-07-09) — fire-and-forget, 실패해도 채팅 흐름 영향 0.
     import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
     answer = composeChatReply({ raw: finishedModelText(result), entries, customerText: message, earlier, ...signs, brief: true });
+    // 매뉴얼에 답이 없을 때만, 태윤 님이 가르친 답 가운데 맞는 것이 있는지 본다(learned-answers.js). 스위치가 꺼져 있으면 그대로다.
+    if (answer.gap) answer = await withLearned(answer, { db: counterDb, question: message, earlier, createModel: (config, context) => createLlmModel(config, { ...context, apiKey }),
+      recordUsage: (used, reply) => { import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', used.modelId, reply.response)).catch(() => {}); } });
   } catch (err) {
     console.error('[chat] AI error:', err.message);
     await captureError(err, { route: '/api/chat', userId: uid, language });

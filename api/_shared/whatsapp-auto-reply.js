@@ -23,6 +23,7 @@ import {
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
+import { withLearned } from './learned-answers.js';
 import { soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
@@ -237,7 +238,11 @@ async function answerTurn(turn, input) {
     await tell(soundsHurt(turn.question) ? 'danger' : turn.today ? 'now' : 'handed', !turn.full && (['PERSON_ASKED', 'STAFF_ACTIVE'].includes(turn.stop) || namesDriverOrPlace(turn.question)));
     return { code: turn.stop };
   }
-  const answer = await decideAnswer(turn, { ...input, short: true });
+  // 매뉴얼에 답이 없을 때만 배운 답을 찾는다(learned-answers.js). 사진이나 음성이 함께 온 글, 오늘 일, 정해진 일에는 찾지 않는다.
+  const decided = await decideAnswer(turn, { ...input, short: true });
+  const past = turn.earlierForAi.filter(text => !keepFromAi(text));
+  const answer = turn.nonText || turn.today ? decided : await withLearned(decided, { db, question: turn.question, earlier: turn.earlier, now,
+    earlierForAi: keepFromAi([...past, turn.question].join('\n')) ? [] : past, createModel: input.createModel, recordUsage: input.recordUsage });
   const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
   // The promise "our team will answer" goes out only after the team has really been told.
   // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called. So does anything about today or about where the driver is.

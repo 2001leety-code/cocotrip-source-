@@ -1,0 +1,29 @@
+/* 봇 가르치기: 종이 한 장에 질문과 답, 그 아래 세 언어의 한글 뜻. 색은 control-glance.css 의 것만 쓴다. */
+.ct-ask { margin-top: 2px; font-size: 16px; font-weight: 750; line-height: 1.5; overflow-wrap: anywhere; color: var(--cg-ink); }
+.cs-paper .ct-meanings { margin-top: 8px; }
+.ct-meanings details { border-top: 1px solid rgb(110 94 74 / 0.24); }
+.ct-meanings summary { display: flex; min-height: 44px; align-items: baseline; gap: 10px; padding: 9px 0; list-style: none; cursor: pointer; font-size: 14px; line-height: 1.5; color: var(--cg-ink); }
+.ct-meanings summary::-webkit-details-marker { display: none; }
+.ct-meanings b { width: 42px; flex: none; font-size: 13px; font-weight: 750; color: var(--cg-brown); }
+.ct-meanings span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.ct-meanings summary::after { content: '원문'; flex: none; font-size: 13px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; color: var(--cg-brown); }
+.ct-meanings [open] summary::after { content: '접기'; }
+.ct-meanings details > p { padding: 0 0 10px 52px; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; color: var(--cg-brown); }
+.ct-original summary { display: inline-flex; min-height: 44px; align-items: center; cursor: pointer; list-style: none; font-size: 13px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; color: var(--cg-brown); }
+.ct-original summary::-webkit-details-marker { display: none; }
+.ct-original p { font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; color: var(--cg-brown); }
+.ct-blocks { margin-top: 10px; padding: 10px 14px; border-radius: 10px; background: var(--cg-red); font-size: 15px; font-weight: 700; line-height: 1.5; color: #fff; }
+.ct-blocks li + li { margin-top: 4px; }
+.ct-other { margin-top: 10px; padding: 10px 14px; border: 1.5px solid var(--cg-line); border-radius: 10px; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; color: var(--cg-paper); }
+.ct-other b { display: block; font-size: 13px; color: var(--cg-yellow); }
+.ct-tick { display: flex; min-height: 48px; align-items: center; gap: 12px; margin-top: 8px; padding: 6px 12px; border-radius: 10px; background: #3a3733; font-size: 15px; font-weight: 650; line-height: 1.4; color: var(--cg-paper); cursor: pointer; }
+.ct-tick input { width: 24px; height: 24px; flex: none; accent-color: var(--cg-yellow); }
+.ct-log { font-size: 14px; line-height: 1.55; color: var(--cg-soft); }
+.ct-log li { padding: 6px 0; border-top: 1px solid var(--cg-line); overflow-wrap: anywhere; }
+.ct-log small { display: block; font-size: 13px; color: var(--cg-dim); }
+.ct-foot { display: flex; flex: none; gap: 10px; padding: 8px 0 6px; }
+/* 답장을 보낸 바로 아래의 한 줄 */
+.ct-prompt { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: #f4efe7; color: #23211f; }
+.ct-prompt p { min-width: 0; flex: 1; font-size: 15px; font-weight: 750; line-height: 1.4; }
+.ct-prompt small { display: block; font-size: 13px; font-weight: 500; color: #6e5e4a; }
+.ct-prompt button { min-height: 44px; flex: none; padding: 0 16px; border-radius: 10px; background: #ffc917; font-size: 15px; font-weight: 800; color: #23211f; }
