@@ -6,6 +6,8 @@ const MESSAGES: Record<string, string> = {
   BOOKING_DATE_PAST: '지난 날짜에는 예약할 수 없어요. 날짜를 확인해 주세요.',
   BOOKING_DATE_TOO_FAR: '날짜가 너무 멀어요. 연도를 확인해 주세요.',
   INVALID_DATE: '없는 날짜예요. 날짜를 확인해 주세요.',
+  INVALID_ROUTE_SCHEDULE: '장소마다 적힌 시각의 순서가 맞지 않아요. 순서나 시각을 고쳐 주세요. 금액은 빠지지 않았어요.',
+  INVALID_ROUTE_SCHEDULE_SPAN: '첫 출발부터 마지막까지 15시간이 넘어요. 나눠서 예약해 주세요. 금액은 빠지지 않았어요.',
   CREDIT_LIMIT_EXCEEDED: '예약하면 잔액이 허용된 외상 한도를 넘어요. 운영자에게 알려 주세요.',
   BOOKING_ALREADY_STARTED: '이미 시작한 예약은 여기서 취소할 수 없어요. 운영자에게 알려 주세요.',
   SETTLEMENT_APPROVAL_PENDING: '정산 금액을 확인하는 중이라 지금은 취소할 수 없어요.',

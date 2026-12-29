@@ -72,6 +72,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** 날짜나 시각이 글에 없으면 '모두 확인했어요'를 눌러야 예약 단추가 열린다 (2026-12-29). */
+function confirmChecks() {
+  expect(screen.queryByRole('button', { name: /이대로 예약/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '모두 확인했어요' }));
+}
+
 async function renderAndParse() {
   render(<MoodAiBooking clientId="mood" bookingAvailability={OPEN_BOOKING_AVAILABILITY} onBooked={() => {}} />);
   fireEvent.change(screen.getByPlaceholderText(/MOOD 일정/), {
@@ -191,6 +197,7 @@ describe('MoodAiBooking 날짜별 예약 분리 (PR3 실렌더 잠금)', () => {
     await renderAndParse();
 
     fireEvent.click(screen.getByRole('button', { name: /공동 탑승/ }));
+    confirmChecks();
     fireEvent.click(screen.getByRole('button', { name: /이대로 예약/ }));
     await waitFor(() => {
       const bookCall = authFetchMock.mock.calls.find((c) => String(c[0]).includes('mood-book'));
@@ -245,6 +252,7 @@ describe('MoodAiBooking 공항 정액 분리 (김포 80,000 / 인천 110,000)', 
     mockParse('GMP');
     await renderAndParse();
 
+    confirmChecks();
     fireEvent.click(screen.getByRole('button', { name: /이대로 예약/ }));
     await waitFor(() => {
       const bookCall = authFetchMock.mock.calls.find((c) => String(c[0]).includes('mood-book'));
@@ -264,6 +272,7 @@ describe('MoodAiBooking 공항 정액 분리 (김포 80,000 / 인천 110,000)', 
     fireEvent.click(screen.getByRole('button', { name: /인천공항/ }));
     await waitFor(() => expect(screen.getByText(/인천공항 \(정액\)/)).toBeTruthy());
 
+    confirmChecks();
     fireEvent.click(screen.getByRole('button', { name: /이대로 예약/ }));
     await waitFor(() => {
       const bookCall = authFetchMock.mock.calls.find((c) => String(c[0]).includes('mood-book'));
@@ -324,6 +333,7 @@ describe('MoodAiBooking 자동 채움 · 동선 편집', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '2시간 대기' }));
     await waitFor(() => expect(screen.getByText(/대기 2시간/)).toBeTruthy());
+    confirmChecks();
     fireEvent.click(screen.getByRole('button', { name: /이대로 예약/ }));
 
     await waitFor(() => {
@@ -369,6 +379,7 @@ describe('MoodAiBooking 자동 채움 · 동선 편집', () => {
     fireEvent.click(screen.getByRole('button', { name: /강남 코엑스 빼기/ }));
     await waitFor(() => expect(screen.getByText(/동선 2개/)).toBeTruthy());
 
+    confirmChecks();
     fireEvent.click(screen.getByRole('button', { name: /이대로 예약/ }));
     await waitFor(() => {
       const bookCall = authFetchMock.mock.calls.find((c) => String(c[0]).includes('mood-book'));
@@ -384,6 +395,7 @@ describe('MoodAiBooking 자동 채움 · 동선 편집', () => {
 
     // 1번(이사님)을 아래로 → 코엑스가 출발지가 됨
     fireEvent.click(screen.getByRole('button', { name: /이사님 아래로/ }));
+    confirmChecks();
     fireEvent.click(screen.getByRole('button', { name: /이대로 예약/ }));
     await waitFor(() => {
       const bookCall = authFetchMock.mock.calls.find((c) => String(c[0]).includes('mood-book'));
@@ -421,6 +433,7 @@ describe('MoodAiBooking 공항 방향(픽업/샌딩)', () => {
 
     expect(screen.getByText(/AI 추정: 샌딩/)).toBeTruthy();
 
+    confirmChecks();
     fireEvent.click(screen.getByRole('button', { name: /이대로 예약/ }));
     await waitFor(() => {
       const bookCall = authFetchMock.mock.calls.find((c) => String(c[0]).includes('mood-book'));
@@ -433,6 +446,7 @@ describe('MoodAiBooking 공항 방향(픽업/샌딩)', () => {
     await renderAndParse();
 
     fireEvent.click(screen.getByRole('button', { name: /픽업 \(공항 → 목적지\)/ }));
+    confirmChecks();
     fireEvent.click(screen.getByRole('button', { name: /이대로 예약/ }));
     await waitFor(() => {
       const bookCall = authFetchMock.mock.calls.find((c) => String(c[0]).includes('mood-book'));
@@ -498,6 +512,7 @@ describe('MoodAiBooking 예약 중복 방지와 최소 동선', () => {
     fireEvent.click(screen.getByRole('button', { name: /일정 분석/ }));
     await waitFor(() => expect(screen.getByText(/동선 2개/)).toBeTruthy());
 
+    confirmChecks();
     const bookButton = screen.getByRole('button', { name: '이대로 예약' });
     fireEvent.click(bookButton);
     fireEvent.click(bookButton);

@@ -1,0 +1,1631 @@
+{
+ "note": "지어낸 일정 글 18개와, 진짜 Gemini 대신 다른 AI 가 흉내 낸 답 두 벌(replyA = 고친 안내문, replyB = 옛 안내문). 진짜 고객 글, 이름, 진짜 Gemini 답이 아니다.",
+ "cases": {
+  "c01": {
+   "text": "1/5(화) 촬영 일정\n9:00 신라호텔(동호로 249) 픽업\n10:00 청담 샵(서울 강남구 압구정로 420) 들렀다가\n11:30 성수 스튜디오(서울 성동구 연무장길 40) 도착\n18시 신라호텔(동호로 249) 드랍",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "9:00 신라호텔(동호로 249) 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "동호로 249",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "9:00",
+      "dateHint": "1/5(화)",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "10:00 청담 샵(서울 강남구 압구정로 420) 들렀다가",
+      "personOrPlace": "청담 샵",
+      "addressHint": "서울 강남구 압구정로 420",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "10:00",
+      "dateHint": "1/5(화)",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "11:30 성수 스튜디오(서울 성동구 연무장길 40) 도착",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "서울 성동구 연무장길 40",
+      "kind": "place",
+      "action": "arrive",
+      "timeHint": "11:30",
+      "dateHint": "1/5(화)",
+      "cancelled": false
+     },
+     {
+      "order": 4,
+      "rawText": "18시 신라호텔(동호로 249) 드랍",
+      "personOrPlace": "신라호텔",
+      "addressHint": "동호로 249",
+      "kind": "place",
+      "action": "dropoff",
+      "timeHint": "18시",
+      "dateHint": "1/5(화)",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "9:00 신라호텔(동호로 249) 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "동호로 249",
+      "action": "pickup",
+      "timeHint": "09:00",
+      "dateHint": "1/5(화)"
+     },
+     {
+      "order": 2,
+      "rawText": "10:00 청담 샵(서울 강남구 압구정로 420) 들렀다가",
+      "personOrPlace": "청담 샵",
+      "addressHint": "서울 강남구 압구정로 420",
+      "action": "via",
+      "timeHint": "10:00",
+      "dateHint": "1/5(화)"
+     },
+     {
+      "order": 3,
+      "rawText": "11:30 성수 스튜디오(서울 성동구 연무장길 40) 도착",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "서울 성동구 연무장길 40",
+      "action": "arrive",
+      "timeHint": "11:30",
+      "dateHint": "1/5(화)"
+     },
+     {
+      "order": 4,
+      "rawText": "18시 신라호텔(동호로 249) 드랍",
+      "personOrPlace": "신라호텔",
+      "addressHint": "동호로 249",
+      "action": "dropoff",
+      "timeHint": "18:00",
+      "dateHint": "1/5(화)"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c02": {
+   "text": "내일이요\n오전 8시반 이태원로 222 픽업\n낮 12시 코엑스\n저녁 7시 상암 MBC\n밤 11시 이태원로 222 귀가",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "오전 8시반 이태원로 222 픽업",
+      "personOrPlace": "이태원로 222",
+      "addressHint": "이태원로 222",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "오전 8시반",
+      "dateHint": "내일",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "낮 12시 코엑스",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "낮 12시",
+      "dateHint": "내일",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "저녁 7시 상암 MBC",
+      "personOrPlace": "상암 MBC",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "저녁 7시",
+      "dateHint": "내일",
+      "cancelled": false
+     },
+     {
+      "order": 4,
+      "rawText": "밤 11시 이태원로 222 귀가",
+      "personOrPlace": "이태원로 222",
+      "addressHint": "이태원로 222",
+      "kind": "place",
+      "action": "dropoff",
+      "timeHint": "밤 11시",
+      "dateHint": "내일",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "오전 8시반 이태원로 222 픽업",
+      "personOrPlace": "이태원로 222",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "08:30",
+      "dateHint": "내일"
+     },
+     {
+      "order": 2,
+      "rawText": "낮 12시 코엑스",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "12:00",
+      "dateHint": "내일"
+     },
+     {
+      "order": 3,
+      "rawText": "저녁 7시 상암 MBC",
+      "personOrPlace": "상암 MBC",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "19:00",
+      "dateHint": "내일"
+     },
+     {
+      "order": 4,
+      "rawText": "밤 11시 이태원로 222 귀가",
+      "personOrPlace": "이태원로 222",
+      "addressHint": "",
+      "action": "dropoff",
+      "timeHint": "23:00",
+      "dateHint": "내일"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c03": {
+   "text": "1월 6일 10시 신라호텔→코엑스→파주 스튜디오(경기 파주시 회동길 145)→신라호텔 저녁 8시 종료",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10시 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "10시",
+      "dateHint": "1월 6일",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "코엑스",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "",
+      "dateHint": "1월 6일",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "파주 스튜디오(경기 파주시 회동길 145)",
+      "personOrPlace": "파주 스튜디오",
+      "addressHint": "경기 파주시 회동길 145",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "",
+      "dateHint": "1월 6일",
+      "cancelled": false
+     },
+     {
+      "order": 4,
+      "rawText": "신라호텔 저녁 8시 종료",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "dropoff",
+      "timeHint": "저녁 8시",
+      "dateHint": "1월 6일",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "1월 6일 10시 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "10:00",
+      "dateHint": "1월 6일"
+     },
+     {
+      "order": 2,
+      "rawText": "코엑스",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "",
+      "dateHint": "1월 6일"
+     },
+     {
+      "order": 3,
+      "rawText": "파주 스튜디오(경기 파주시 회동길 145)",
+      "personOrPlace": "파주 스튜디오",
+      "addressHint": "경기 파주시 회동길 145",
+      "action": "via",
+      "timeHint": "",
+      "dateHint": "1월 6일"
+     },
+     {
+      "order": 4,
+      "rawText": "신라호텔 저녁 8시 종료",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "dropoff",
+      "timeHint": "20:00",
+      "dateHint": "1월 6일"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c04": {
+   "text": "[1/5(화)]\nKE765 15:10 도착\n15:40 인천공항 T2 픽업 → 신라호텔\n[1/6(수)]\n9시 신라호텔 픽업\n14시 남이섬\n20시 신라호텔\n[1/7(목)]\n08:00 신라호텔 픽업\n09:30 김포공항 드랍",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "15:40 인천공항 T2 픽업",
+      "personOrPlace": "인천공항 T2",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "15:40",
+      "dateHint": "1/5(화)",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "→ 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "dropoff",
+      "timeHint": "",
+      "dateHint": "1/5(화)",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "9시 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "9시",
+      "dateHint": "1/6(수)",
+      "cancelled": false
+     },
+     {
+      "order": 4,
+      "rawText": "14시 남이섬",
+      "personOrPlace": "남이섬",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "14시",
+      "dateHint": "1/6(수)",
+      "cancelled": false
+     },
+     {
+      "order": 5,
+      "rawText": "20시 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "20시",
+      "dateHint": "1/6(수)",
+      "cancelled": false
+     },
+     {
+      "order": 6,
+      "rawText": "08:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "08:00",
+      "dateHint": "1/7(목)",
+      "cancelled": false
+     },
+     {
+      "order": 7,
+      "rawText": "09:30 김포공항 드랍",
+      "personOrPlace": "김포공항",
+      "addressHint": "",
+      "kind": "place",
+      "action": "dropoff",
+      "timeHint": "09:30",
+      "dateHint": "1/7(목)",
+      "cancelled": false
+     }
+    ],
+    "flights": [
+     {
+      "flightNo": "KE765",
+      "timeHint": "15:10",
+      "dateHint": "1/5(화)"
+     }
+    ]
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "15:40 인천공항 T2 픽업",
+      "personOrPlace": "인천공항 T2",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "15:40",
+      "dateHint": "1/5(화)"
+     },
+     {
+      "order": 2,
+      "rawText": "신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "arrive",
+      "timeHint": "",
+      "dateHint": "1/5(화)"
+     },
+     {
+      "order": 3,
+      "rawText": "9시 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "09:00",
+      "dateHint": "1/6(수)"
+     },
+     {
+      "order": 4,
+      "rawText": "14시 남이섬",
+      "personOrPlace": "남이섬",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "14:00",
+      "dateHint": "1/6(수)"
+     },
+     {
+      "order": 5,
+      "rawText": "20시 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "20:00",
+      "dateHint": "1/6(수)"
+     },
+     {
+      "order": 6,
+      "rawText": "08:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "08:00",
+      "dateHint": "1/7(목)"
+     },
+     {
+      "order": 7,
+      "rawText": "09:30 김포공항 드랍",
+      "personOrPlace": "김포공항",
+      "addressHint": "",
+      "action": "dropoff",
+      "timeHint": "09:30",
+      "dateHint": "1/7(목)"
+     }
+    ],
+    "flights": [
+     {
+      "flightNo": "KE765",
+      "timeHint": "15:10",
+      "dateHint": "1/5(화)"
+     }
+    ]
+   }
+  },
+  "c05": {
+   "text": "1월 5일 화요일\n10:00 신라호텔 픽업 / 11:00 코엑스 / 15:00 신라호텔\n6일(수)\n13:00 신라호텔 픽업 / 14:00 성수 스튜디오 / 19:00 신라호텔",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "10:00",
+      "dateHint": "1월 5일 화요일",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "11:00 코엑스",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "11:00",
+      "dateHint": "1월 5일 화요일",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "15:00 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "15:00",
+      "dateHint": "1월 5일 화요일",
+      "cancelled": false
+     },
+     {
+      "order": 4,
+      "rawText": "13:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "13:00",
+      "dateHint": "6일(수)",
+      "cancelled": false
+     },
+     {
+      "order": 5,
+      "rawText": "14:00 성수 스튜디오",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "14:00",
+      "dateHint": "6일(수)",
+      "cancelled": false
+     },
+     {
+      "order": 6,
+      "rawText": "19:00 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "19:00",
+      "dateHint": "6일(수)",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "10:00",
+      "dateHint": "1월 5일"
+     },
+     {
+      "order": 2,
+      "rawText": "11:00 코엑스",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "11:00",
+      "dateHint": "1월 5일"
+     },
+     {
+      "order": 3,
+      "rawText": "15:00 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "15:00",
+      "dateHint": "1월 5일"
+     },
+     {
+      "order": 4,
+      "rawText": "13:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "13:00",
+      "dateHint": "6일(수)"
+     },
+     {
+      "order": 5,
+      "rawText": "14:00 성수 스튜디오",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "14:00",
+      "dateHint": "6일(수)"
+     },
+     {
+      "order": 6,
+      "rawText": "19:00 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "19:00",
+      "dateHint": "6일(수)"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c06": {
+   "text": "1/8 일정 정리\n18:00 신라호텔 드랍\n9:00 신라호텔 픽업\n13:00 코엑스 점심\n10:30 청담 샵(압구정로 420)",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "18:00 신라호텔 드랍",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "dropoff",
+      "timeHint": "18:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "9:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "9:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "13:00 코엑스 점심",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "13:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 4,
+      "rawText": "10:30 청담 샵(압구정로 420)",
+      "personOrPlace": "청담 샵",
+      "addressHint": "압구정로 420",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "10:30",
+      "dateHint": "1/8",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "18:00 신라호텔 드랍",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "dropoff",
+      "timeHint": "18:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 2,
+      "rawText": "9:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "09:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 3,
+      "rawText": "13:00 코엑스 점심",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "13:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 4,
+      "rawText": "10:30 청담 샵(압구정로 420)",
+      "personOrPlace": "청담 샵",
+      "addressHint": "압구정로 420",
+      "action": "via",
+      "timeHint": "10:30",
+      "dateHint": "1/8"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c07": {
+   "text": "1/8\n9시 신라호텔 픽업\n1시 코엑스 점심\n5시 신라호텔",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "9시 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "9시",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "1시 코엑스 점심",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "1시",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "5시 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "5시",
+      "dateHint": "1/8",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "9시 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "09:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 2,
+      "rawText": "1시 코엑스 점심",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "13:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 3,
+      "rawText": "5시 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "17:00",
+      "dateHint": "1/8"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c08": {
+   "text": "지수님 픽업해서 샵 갔다가 스튜디오 가주세요",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "지수님 픽업해서",
+      "personOrPlace": "지수님",
+      "addressHint": "",
+      "kind": "person",
+      "action": "pickup",
+      "timeHint": "",
+      "dateHint": "",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "샵 갔다가",
+      "personOrPlace": "샵",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "",
+      "dateHint": "",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "스튜디오 가주세요",
+      "personOrPlace": "스튜디오",
+      "addressHint": "",
+      "kind": "place",
+      "action": "arrive",
+      "timeHint": "",
+      "dateHint": "",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "지수님 픽업해서",
+      "personOrPlace": "지수님",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "",
+      "dateHint": ""
+     },
+     {
+      "order": 2,
+      "rawText": "샵 갔다가",
+      "personOrPlace": "샵",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "",
+      "dateHint": ""
+     },
+     {
+      "order": 3,
+      "rawText": "스튜디오 가주세요",
+      "personOrPlace": "스튜디오",
+      "addressHint": "",
+      "action": "arrive",
+      "timeHint": "",
+      "dateHint": ""
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c09": {
+   "text": "1/9 밤 10시 상암 MBC 픽업\n새벽 1시 반 신라호텔 드랍",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "밤 10시 상암 MBC 픽업",
+      "personOrPlace": "상암 MBC",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "밤 10시",
+      "dateHint": "1/9",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "새벽 1시 반 신라호텔 드랍",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "dropoff",
+      "timeHint": "새벽 1시 반",
+      "dateHint": "1/9",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "밤 10시 상암 MBC 픽업",
+      "personOrPlace": "상암 MBC",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "22:00",
+      "dateHint": "1/9"
+     },
+     {
+      "order": 2,
+      "rawText": "새벽 1시 반 신라호텔 드랍",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "dropoff",
+      "timeHint": "01:30",
+      "dateHint": "1/9"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c10": {
+   "text": "1/8\n10:00 신라호텔 출발\n11:00 성수 스튜디오 도착\n16:00 성수 스튜디오 출발\n17:00 신라호텔 도착",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10:00 신라호텔 출발",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "10:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "11:00 성수 스튜디오 도착",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "",
+      "kind": "place",
+      "action": "arrive",
+      "timeHint": "11:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "16:00 성수 스튜디오 출발",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "16:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 4,
+      "rawText": "17:00 신라호텔 도착",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "arrive",
+      "timeHint": "17:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10:00 신라호텔 출발",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "10:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 2,
+      "rawText": "11:00 성수 스튜디오 도착",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "",
+      "action": "arrive",
+      "timeHint": "11:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 3,
+      "rawText": "16:00 성수 스튜디오 출발",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "16:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 4,
+      "rawText": "17:00 신라호텔 도착",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "arrive",
+      "timeHint": "17:00",
+      "dateHint": "1/8"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c11": {
+   "text": "0108\n0900 신라 P/U\n1100 코엑스\n1500 인공 T2 D/O",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "0900 신라 P/U",
+      "personOrPlace": "신라",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "0900",
+      "dateHint": "0108",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "1100 코엑스",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "1100",
+      "dateHint": "0108",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "1500 인공 T2 D/O",
+      "personOrPlace": "인공 T2",
+      "addressHint": "",
+      "kind": "place",
+      "action": "dropoff",
+      "timeHint": "1500",
+      "dateHint": "0108",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "0900 신라 P/U",
+      "personOrPlace": "신라",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "09:00",
+      "dateHint": "0108"
+     },
+     {
+      "order": 2,
+      "rawText": "1100 코엑스",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "11:00",
+      "dateHint": "0108"
+     },
+     {
+      "order": 3,
+      "rawText": "1500 인공 T2 D/O",
+      "personOrPlace": "인공 T2",
+      "addressHint": "",
+      "action": "dropoff",
+      "timeHint": "15:00",
+      "dateHint": "0108"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c12": {
+   "text": "1/8 스탭 픽업\n7:30 민재 픽업 (이태원로 222)\n8:00 소라 픽업 (압구정로 420)\n9:30 파주 스튜디오(회동길 145)\n끝나고 역순으로 귀가, 19시쯤 끝나요",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "7:30 민재 픽업 (이태원로 222)",
+      "personOrPlace": "민재",
+      "addressHint": "이태원로 222",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "7:30",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "8:00 소라 픽업 (압구정로 420)",
+      "personOrPlace": "소라",
+      "addressHint": "압구정로 420",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "8:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "9:30 파주 스튜디오(회동길 145)",
+      "personOrPlace": "파주 스튜디오",
+      "addressHint": "회동길 145",
+      "kind": "place",
+      "action": "arrive",
+      "timeHint": "9:30",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 4,
+      "rawText": "끝나고 역순으로 귀가, 19시쯤 끝나요",
+      "personOrPlace": "귀가",
+      "addressHint": "",
+      "kind": "place",
+      "action": "dropoff",
+      "timeHint": "19시쯤",
+      "dateHint": "1/8",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "7:30 민재 픽업 (이태원로 222)",
+      "personOrPlace": "민재",
+      "addressHint": "이태원로 222",
+      "action": "pickup",
+      "timeHint": "07:30",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 2,
+      "rawText": "8:00 소라 픽업 (압구정로 420)",
+      "personOrPlace": "소라",
+      "addressHint": "압구정로 420",
+      "action": "pickup",
+      "timeHint": "08:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 3,
+      "rawText": "9:30 파주 스튜디오(회동길 145)",
+      "personOrPlace": "파주 스튜디오",
+      "addressHint": "회동길 145",
+      "action": "arrive",
+      "timeHint": "09:30",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 4,
+      "rawText": "끝나고 역순으로 귀가, 19시쯤 끝나요",
+      "personOrPlace": "귀가",
+      "addressHint": "",
+      "action": "dropoff",
+      "timeHint": "19:00",
+      "dateHint": "1/8"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c13": {
+   "text": "1/8 수정본입니다\n9시 신라호텔 픽업 (8시에서 변경)\n11시 코엑스 미팅 → 취소됐어요\n12시 성수 스튜디오\n17시 신라호텔",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "9시 신라호텔 픽업 (8시에서 변경)",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "9시",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "11시 코엑스 미팅 → 취소됐어요",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "11시",
+      "dateHint": "1/8",
+      "cancelled": true
+     },
+     {
+      "order": 3,
+      "rawText": "12시 성수 스튜디오",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "12시",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 4,
+      "rawText": "17시 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "17시",
+      "dateHint": "1/8",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "9시 신라호텔 픽업 (8시에서 변경)",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "09:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 2,
+      "rawText": "11시 코엑스 미팅 → 취소됐어요",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "11:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 3,
+      "rawText": "12시 성수 스튜디오",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "12:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 4,
+      "rawText": "17시 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "17:00",
+      "dateHint": "1/8"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c14": {
+   "text": "1/8\n10시 신라호텔 픽업\n11시 PICNIC(서울 중구 퇴계로6가길 30)\n2시 신라호텔",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10시 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "10시",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "11시 PICNIC(서울 중구 퇴계로6가길 30)",
+      "personOrPlace": "PICNIC",
+      "addressHint": "서울 중구 퇴계로6가길 30",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "11시",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "2시 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "2시",
+      "dateHint": "1/8",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10시 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "10:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 2,
+      "rawText": "11시 PICNIC(서울 중구 퇴계로6가길 30)",
+      "personOrPlace": "PICNIC",
+      "addressHint": "서울 중구 퇴계로6가길 30",
+      "action": "via",
+      "timeHint": "11:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 3,
+      "rawText": "2시 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "14:00",
+      "dateHint": "1/8"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c15": {
+   "text": "1/8 10시 강남 픽업, 12시 홍대, 오후 3시 강화도",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10시 강남 픽업",
+      "personOrPlace": "강남",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "10시",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "12시 홍대",
+      "personOrPlace": "홍대",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "12시",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "오후 3시 강화도",
+      "personOrPlace": "강화도",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "오후 3시",
+      "dateHint": "1/8",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10시 강남 픽업",
+      "personOrPlace": "강남",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "10:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 2,
+      "rawText": "12시 홍대",
+      "personOrPlace": "홍대",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "12:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 3,
+      "rawText": "오후 3시 강화도",
+      "personOrPlace": "강화도",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "15:00",
+      "dateHint": "1/8"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c16": {
+   "text": "안녕하세요 실장님~ 오늘 추우니 조심하세요\n1/8 일정 공유드려요! 문의는 010-0000-0000\n10:00 신라호텔 픽업\n12:00 코엑스 (주차 B2, 3번 게이트)\n16:00 신라호텔\n비용은 지난번이랑 같게 부탁드립니다",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "10:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "12:00 코엑스 (주차 B2, 3번 게이트)",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "12:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "16:00 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "16:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "10:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 2,
+      "rawText": "12:00 코엑스 (주차 B2, 3번 게이트)",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "12:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 3,
+      "rawText": "16:00 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "16:00",
+      "dateHint": "1/8"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c17": {
+   "text": "1/8 10:00~18:00 신라호텔 → 코엑스 → 신라호텔",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10:00~18:00 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "10:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "코엑스",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "dropoff",
+      "timeHint": "18:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "10:00~18:00 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "10:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 2,
+      "rawText": "코엑스",
+      "personOrPlace": "코엑스",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 3,
+      "rawText": "신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "dropoff",
+      "timeHint": "18:00",
+      "dateHint": "1/8"
+     }
+    ],
+    "flights": []
+   }
+  },
+  "c18": {
+   "text": "1/8 8:00 신라호텔 픽업, 9시 청담 샵(압구정로 420), 11시 성수 스튜디오, 점심은 근처에서, 3시 상암 MBC 녹화, 끝나면 신라호텔",
+   "replyA": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "8:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "pickup",
+      "timeHint": "8:00",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 2,
+      "rawText": "9시 청담 샵(압구정로 420)",
+      "personOrPlace": "청담 샵",
+      "addressHint": "압구정로 420",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "9시",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 3,
+      "rawText": "11시 성수 스튜디오",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "11시",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 4,
+      "rawText": "3시 상암 MBC 녹화",
+      "personOrPlace": "상암 MBC",
+      "addressHint": "",
+      "kind": "place",
+      "action": "via",
+      "timeHint": "3시",
+      "dateHint": "1/8",
+      "cancelled": false
+     },
+     {
+      "order": 5,
+      "rawText": "끝나면 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "kind": "place",
+      "action": "dropoff",
+      "timeHint": "",
+      "dateHint": "1/8",
+      "cancelled": false
+     }
+    ],
+    "flights": []
+   },
+   "replyB": {
+    "stops": [
+     {
+      "order": 1,
+      "rawText": "8:00 신라호텔 픽업",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "pickup",
+      "timeHint": "08:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 2,
+      "rawText": "9시 청담 샵(압구정로 420)",
+      "personOrPlace": "청담 샵",
+      "addressHint": "압구정로 420",
+      "action": "via",
+      "timeHint": "09:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 3,
+      "rawText": "11시 성수 스튜디오",
+      "personOrPlace": "성수 스튜디오",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "11:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 4,
+      "rawText": "3시 상암 MBC 녹화",
+      "personOrPlace": "상암 MBC",
+      "addressHint": "",
+      "action": "via",
+      "timeHint": "15:00",
+      "dateHint": "1/8"
+     },
+     {
+      "order": 5,
+      "rawText": "끝나면 신라호텔",
+      "personOrPlace": "신라호텔",
+      "addressHint": "",
+      "action": "dropoff",
+      "timeHint": "",
+      "dateHint": "1/8"
+     }
+    ],
+    "flights": []
+   }
+  }
+ }
+}

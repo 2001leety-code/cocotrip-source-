@@ -35,7 +35,11 @@ import {
   type MoodServiceType,
   type MoodAirportCode,
 } from '@/lib/moodPricing';
-import { exceedsWaypointCap, shouldSendRoute, deriveScheduleTiming } from './moodBookingLogic';
+import { exceedsWaypointCap, shouldSendRoute } from './moodBookingLogic';
+import {
+  guessDayService, readPasteTiming, reviewPaste, sayDate, sayTime, sortStopsByTime, stopsOfDay,
+  type PasteDay, type PasteServiceGuess,
+} from '@/lib/moodPasteReview';
 import {
   MOOD_BOOKING_AVAILABILITY_UNAVAILABLE_MESSAGE,
   getMoodBookingBlockStatus,
@@ -85,6 +89,21 @@ interface ParsedStop {
   schedulePickupTime?: string | null;
   /** 공항 지점 여부 — 픽업/샌딩 방향 판정용 (2026-07-27). */
   isAirport?: boolean;
+  airportCode?: MoodAirportCode | null;
+  isDirector?: boolean;
+  /** 같은 곳에서 기다렸다가 다시 떠나는 시각. */
+  leaveTime?: string;
+  leaveNextDay?: boolean;
+  /** 글에 새벽, 다음 날이라고 적힌 시각. */
+  nextDay?: boolean;
+  /** 날짜 묶음의 열쇠. 날짜를 못 읽은 "1일차"도 다른 날과 섞이지 않게 한다. */
+  dayKey?: string | null;
+  /** 아래 다섯은 사람이 봐야 할 표시 (moodPasteReview 가 읽는다). */
+  timeUnclear?: boolean;
+  vague?: boolean;
+  needsWhere?: boolean;
+  notInText?: boolean;
+  cancelWord?: boolean;
 }
 
 /** 일정에서 추출된 항공편 (예약 메모 자동 첨부용). */
@@ -108,9 +127,36 @@ interface ParseResult {
   truncated?: boolean;
   /** 추출된 항공편 (없으면 []). */
   flights?: ParsedFlight[];
-  /** 서로 다른 stop 날짜 (ISO 정렬) — 2개 이상이면 날짜별 예약 분리 UI. */
-  dates?: string[];
+  /** 날짜 묶음 — 2개 이상이면 날짜별 예약 분리 UI. */
+  days: PasteDay[];
+  leftoverTimes: string[];
+  cancelled: string[];
 }
+
+/** 붙여넣은 일정의 지금 모습. 현황에 다녀와도 남도록 포털이 들고 있는다(기기에는 저장하지 않는다). */
+export interface MoodPasteDraft {
+  clientId: string;
+  text: string;
+  result: ParseResult | null;
+  stops: ParsedStop[];
+  activeDay: string | null;
+  bookedDays: string[];
+  serviceType: MoodServiceType;
+  airportCode: MoodAirportCode;
+  airportDirection: 'pickup' | 'sending';
+  autoFilled: { startTime: boolean; duration: boolean };
+  touched: Touched;
+  date: string;
+  startTime: string;
+  durationHours: number;
+  courseMoodPercentages: number[];
+  /** 끊겼다가 돌아와 같은 내용으로 다시 누르면 서버가 같은 예약으로 알아본다. */
+  request: { signature: string; key: string };
+}
+
+export interface MoodPasteKeeper { load: () => MoodPasteDraft | null; save: (draft: MoodPasteDraft | null) => void }
+
+interface Touched { date?: boolean; startTime?: boolean; duration?: boolean }
 
 /** MoodRouteMap 에 넘기는 경로 데이터 (지도 경로 선용). */
 interface RouteData {
@@ -135,8 +181,8 @@ function initializeParsedStopSchedule(stop: ParsedStop): ParsedStop {
   const time = normalizeMoodRouteTime(stop.timeHint);
   return {
     ...stop,
-    scheduleArrivalTime: stop.action === 'pickup' ? null : time,
-    schedulePickupTime: stop.action === 'pickup' ? time : null,
+    scheduleArrivalTime: stop.action === 'pickup' && !stop.leaveTime ? null : time,
+    schedulePickupTime: normalizeMoodRouteTime(stop.leaveTime) || (stop.action === 'pickup' ? time : null),
   };
 }
 
@@ -169,15 +215,26 @@ interface MoodAiBookingProps {
   bookingAvailability?: MoodBookingAvailability | null;
   onBooked: () => void;
   onViewStatus?: () => void;
+  /** 적던 일정을 맡아 두는 곳. 화면이 닫혔다가 다시 열려도 이어진다. */
+  keeper?: MoodPasteKeeper;
 }
 
-export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewStatus }: MoodAiBookingProps) {
-  const [text, setText] = useState('');
+const DEFAULT_START = '10:00';
+
+export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewStatus, keeper }: MoodAiBookingProps) {
+  // 현황에 다녀오면 이 화면은 새로 그려진다. 적던 것이 남아 있으면 거기서 이어 간다. 다른 회사의 것은 쓰지 않는다.
+  const [kept] = useState<MoodPasteDraft | null>(() => {
+    const draft = keeper?.load() || null;
+    return draft && draft.clientId === clientId ? draft : null;
+  });
+  const [text, setText] = useState(kept?.text || '');
   const [parsing, setParsing] = useState(false);
   const [parseErr, setParseErr] = useState<string | null>(null);
-  const [result, setResult] = useState<ParseResult | null>(null);
+  const [result, setResult] = useState<ParseResult | null>(kept?.result || null);
   // 파싱된 stops 를 로컬 편집 가능하게 복사 (geocode 실패 주소 직접입력용).
-  const [stops, setStops] = useState<ParsedStop[]>([]);
+  const [stops, setStops] = useState<ParsedStop[]>(kept?.stops || []);
+  // 이미 확인된 장소를 다른 지점으로 바꾸려고 적는 검색어. 고르기 전에는 장소의 주소를 건드리지 않는다.
+  const [queries, setQueries] = useState<Record<number, string>>({});
   // 운영자가 직접입력한 주소로 재지오코딩 로딩 상태 (order → boolean).
   const [fixingOrder, setFixingOrder] = useState<number | null>(null);
   // 실패 stop 장소검색(2026-07-04 A-2) — order별 후보 목록
@@ -188,25 +245,30 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
   const [routeToll, setRouteToll] = useState(0);
   // 공항 경유 우회거리(km) — 경유포함 − 직행 (2026-07-05). 공항 예상 금액 detour 요금.
   const [airportDetourKm, setAirportDetourKm] = useState(0);
-  // 날짜별 예약 분리(2026-07-05 PR3) — 일정에 날짜가 2개 이상이면 activeDate 로 그룹 선택,
+  // 날짜별 예약 분리(2026-07-05 PR3) — 일정에 날짜가 2개 이상이면 activeDay 로 그룹 선택,
   // 선택 그룹의 stops 만 경로/예약에 사용. null = 전체(단일 날짜 or 날짜 없음).
-  const [activeDate, setActiveDate] = useState<string | null>(null);
+  const [activeDay, setActiveDay] = useState<string | null>(kept?.activeDay || null);
+  const [bookedDays, setBookedDays] = useState<string[]>(kept?.bookedDays || []);
 
   // 서비스 확정 (AI 추천을 기본값으로).
-  const [serviceType, setServiceType] = useState<MoodServiceType>('manager');
+  const [serviceType, setServiceType] = useState<MoodServiceType>(kept?.serviceType || 'manager');
   // 어느 공항인지 — 정액이 다름(인천 110,000 / 김포 80,000). AI 가 김포를 감지하면 기본 선택,
   // 운영자가 최종 확정. 실제 청구는 서버가 이 코드로 재계산.
-  const [airportCode, setAirportCode] = useState<MoodAirportCode>(MOOD_DEFAULT_AIRPORT_CODE);
+  const [airportCode, setAirportCode] = useState<MoodAirportCode>(kept?.airportCode || MOOD_DEFAULT_AIRPORT_CODE);
   // 공항 픽업/샌딩 — 이전엔 AI 예약이 이 값을 아예 안 보내서 서버가 전부 'pickup' 으로
   // 저장했다(출국 건이 픽업으로 기록되던 실버그). AI 추정을 기본값으로, 운영자가 확정.
-  const [airportDirection, setAirportDirection] = useState<'pickup' | 'sending'>('pickup');
+  const [airportDirection, setAirportDirection] = useState<'pickup' | 'sending'>(kept?.airportDirection || 'pickup');
   // AI 가 시각을 읽어 시작시각·이용시간을 자동으로 채웠는지 — 💰 확인 배지 노출용.
-  const [autoFilled, setAutoFilled] = useState<{ startTime: boolean; duration: boolean }>({ startTime: false, duration: false });
+  const [autoFilled, setAutoFilled] = useState<{ startTime: boolean; duration: boolean }>(kept?.autoFilled || { startTime: false, duration: false });
+  // 사람이 직접 고친 칸 — 그 칸은 다시 묻지 않는다.
+  const [touched, setTouched] = useState<Touched>(kept?.touched || {});
+  // '확인했어요'를 누른 때의 확인할 것들. 내용이 달라지면 다시 받는다.
+  const [checkedKey, setCheckedKey] = useState('');
 
   // 날짜/시각/시간
-  const [date, setDate] = useState(todayISO());
-  const [startTime, setStartTime] = useState('10:00');
-  const [durationHours, setDurationHours] = useState(MOOD_MIN_DURATION_HOURS);
+  const [date, setDate] = useState(kept?.date || todayISO());
+  const [startTime, setStartTime] = useState(kept?.startTime || DEFAULT_START);
+  const [durationHours, setDurationHours] = useState(kept?.durationHours || MOOD_MIN_DURATION_HOURS);
 
   // 예약 상태
   const [route, setRoute] = useState<RouteData | null>(null);
@@ -215,7 +277,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
   const [bookMsg, setBookMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   // '한 건 더'나 금액이 바뀌었다는 답 바로 뒤에, 같은 자리의 '이대로 예약'까지 연달아 눌리지 않게 한다.
   const rested = useTapRest(`${bookingComplete}|${bookMsg?.text || ''}`, 'money');
-  const [courseMoodPercentages, setCourseMoodPercentages] = useState<number[]>([]);
+  const [courseMoodPercentages, setCourseMoodPercentages] = useState<number[]>(kept?.courseMoodPercentages || []);
   const bookingBlockStatus = getMoodBookingBlockStatus(date, startTime, bookingAvailability);
   const bookingBlocked = bookingBlockStatus.blocked;
   const dateRestriction = getMoodBookingDateRestriction(date, bookingAvailability);
@@ -237,8 +299,8 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
 
   // 활성 날짜 그룹의 stops — 날짜 미상(date 없음) stop 은 어느 그룹에나 포함(안전측: 누락 방지).
   const visibleStops = useMemo(
-    () => (activeDate ? stops.filter((s) => s.date === activeDate || !s.date) : stops),
-    [stops, activeDate],
+    () => stopsOfDay(stops, activeDay),
+    [stops, activeDay],
   );
   const visibleRouteSchedule = useMemo(
     () => routeScheduleFromParsedStops(visibleStops, startTime),
@@ -248,10 +310,24 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
   // 이 예약(활성 그룹)에 첨부할 항공편 메모 — "✈️ KE765 15:10". 날짜 있는 항공편은 그룹 일치만.
   const flightNote = useMemo(() => {
     const flights = result?.flights || [];
-    const relevant = activeDate ? flights.filter((f) => !f.date || f.date === activeDate) : flights;
+    const relevant = activeDay ? flights.filter((f) => !f.date || f.date === activeDay) : flights;
     if (!relevant.length) return '';
     return relevant.map((f) => `✈️ ${f.flightNo}${f.timeHint ? ` ${f.timeHint}` : ''}`).join(' · ');
-  }, [result, activeDate]);
+  }, [result, activeDay]);
+
+  // 글에서 못 읽었거나 미루어 읽은 것 — 예약 전에 사람이 한 번 확인한다.
+  const timing = useMemo(
+    () => readPasteTiming(visibleStops, { minHours: MOOD_MIN_DURATION_HOURS, maxHours: MOOD_MAX_DURATION_HOURS }),
+    [visibleStops],
+  );
+  const day = result ? result.days.find((d) => d.key === activeDay) || (result.days.length === 1 ? result.days[0] : null) : null;
+  const checks = result ? reviewPaste({
+    stops: visibleStops, day, date, startTime, durationHours, timing, service: serviceType, touched,
+    leftoverTimes: result.leftoverTimes, cancelled: result.cancelled,
+    alreadyBooked: activeDay !== null && bookedDays.includes(activeDay),
+  }) : [];
+  const checksKey = checks.map((c) => c.text).join('\n');
+  const needsCheck = checks.length > 0 && checkedKey !== checksKey;
 
   // geocode 실패로 예약 차단해야 하는 stop 이 남아 있는지 (활성 그룹만 — 다른 날짜 실패가 이 예약을 막지 않게).
   const hasBlockingStop = useMemo(() => visibleStops.some((s) => !s.geocodeOk), [visibleStops]);
@@ -290,12 +366,13 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
   // ── 실도로 경로(A-3, 2026-07-04) — 좌표 전부 확보되면 네이버 길찾기(자동차)로
   //    실제 도로 경로선+km·톨 조회. 직선(핀 연결)은 로딩/실패 폴백으로만.
   const routeSeq = useRef(0);
-  const bookingRequestRef = useRef({ signature: '', key: '' });
+  const bookingRequestRef = useRef(kept?.request || { signature: '', key: '' });
   const bookingInFlightRef = useRef(false);
   /* eslint-disable react-hooks/set-state-in-effect -- route state follows whether the parsed stop list is usable */
   useEffect(() => {
     const usable = visibleStops.filter((st) => st.geocodeOk && st.lat != null && st.lng != null);
     if (usable.length < 2 || visibleStops.some((st) => !st.geocodeOk)) {
+      routeSeq.current += 1; // 앞 동선의 늦은 답이 이 금액에 얹히지 않게
       setRouteKm(0); setRouteToll(0); setAirportDetourKm(0);
       return;
     }
@@ -378,9 +455,10 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
     setStops((prev) => prev.map((st) => (st.order === order
       // 라벨도 고른 장소 이름으로 갱신 — 성공 stop 을 다른 지점으로 바꿀 때 옛 이름이 남으면
       // 화면엔 '신라호텔'인데 좌표는 다른 곳인 상태가 되어 운영자가 오인한다.
-      ? { ...st, label: hit.name || st.label, address: hit.address || hit.name, lat: hit.lat, lng: hit.lng, geocodeOk: true, searchGuessed: false }
+      ? { ...st, label: hit.name || st.label, address: hit.address || hit.name, lat: hit.lat, lng: hit.lng, geocodeOk: true, searchGuessed: false, vague: false, needsWhere: false, notInText: false }
       : st)));
     setSearchHits(null);
+    setQueries({});
   }, []);
 
   // ── 동선 직접 편집 (2026-07-27) ────────────────────────────────
@@ -396,19 +474,29 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
     setSearchHits(null);
   }, [buildMapRoute]);
 
-  /** delta=-1 위로 / +1 아래로. 화면에 보이는 순서(배열 순서)를 바꾸고 order 를 다시 매긴다. */
+  /** 화면에 보이는 장소들의 순서를 바꾼다. 다른 날짜의 장소는 제자리에 둔다. */
+  const reorderVisible = useCallback((arrange: (list: ParsedStop[]) => ParsedStop[]) => {
+    const next = arrange(visibleStops);
+    const shown = new Set(visibleStops);
+    let at = 0;
+    const renumbered = stops.map((s) => (shown.has(s) ? next[at++] : s)).map((s, idx) => ({ ...s, order: idx + 1 }));
+    setStops(renumbered);
+    setSearchHits(null);
+    setQueries({});
+    return renumbered;
+  }, [stops, visibleStops]);
+
+  /** delta=-1 위로 / +1 아래로. */
   const moveStop = useCallback((order: number, delta: number) => {
-    setStops((prev) => {
-      const i = prev.findIndex((s) => s.order === order);
-      const j = i + delta;
-      if (i < 0 || j < 0 || j >= prev.length) return prev;
-      const next = prev.slice();
+    const i = visibleStops.findIndex((s) => s.order === order);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= visibleStops.length) return;
+    reorderVisible((list) => {
+      const next = list.slice();
       [next[i], next[j]] = [next[j], next[i]];
-      const renumbered = next.map((s, idx) => ({ ...s, order: idx + 1 }));
-      setRoute(buildMapRoute(renumbered));
-      return renumbered;
+      return next;
     });
-  }, [buildMapRoute]);
+  }, [visibleStops, reorderVisible]);
 
   /** 빈 장소 추가 — 좌표 없음(geocodeOk=false)이라 검색으로 채우기 전엔 예약이 차단된다. */
   const addStop = useCallback(() => {
@@ -427,10 +515,10 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
         scheduleArrivalTime: null,
         schedulePickupTime: null,
         // 활성 날짜 그룹에 속하도록 — 날짜 분리 UI 에서 새 장소가 사라지지 않게.
-        date: activeDate,
+        dayKey: activeDay,
       },
     ]);
-  }, [activeDate]);
+  }, [activeDay]);
 
   const updateStopScheduleTime = useCallback((
     order: number,
@@ -453,17 +541,34 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
     }));
   }, []);
 
-  // 동선의 시각들 → 시작 시각·이용 시간 폼 자동 채움 (2026-07-27).
-  // 시각이 없거나 해석 불가면 해당 칸은 손대지 않는다(기존 기본값 유지 = 억지 추측 금지).
-  const applyTiming = useCallback((list: ParsedStop[]) => {
-    const { startTime: st, durationHours: dh } = deriveScheduleTiming(
-      list.map((s) => s.timeHint || ''),
-      { minHours: MOOD_MIN_DURATION_HOURS, maxHours: MOOD_MAX_DURATION_HOURS },
-    );
-    if (st) setStartTime(st);
-    if (dh !== null) setDurationHours(dh);
-    setAutoFilled({ startTime: !!st, duration: dh !== null });
+  // 하루치 동선 → 시작 시각, 이용 시간, 서비스 추천. 날짜를 바꾸거나 새로 분석할 때마다 그날 것으로 다시 채운다.
+  // 못 읽은 칸은 앞 일정이나 앞 날짜의 값을 남기지 않고 기본값으로 돌린다 — 남기면 어제의 8시간이 오늘 요금이 된다.
+  const applyTiming = useCallback((list: ParsedStop[], keep: Touched = {}) => {
+    const read = readPasteTiming(list, { minHours: MOOD_MIN_DURATION_HOURS, maxHours: MOOD_MAX_DURATION_HOURS });
+    if (!keep.startTime) setStartTime(read.startTime || DEFAULT_START);
+    if (!keep.duration) setDurationHours(read.durationHours || MOOD_MIN_DURATION_HOURS);
+    setAutoFilled({
+      startTime: !keep.startTime && read.startTime !== null,
+      duration: !keep.duration && read.durationHours !== null,
+    });
   }, []);
+
+  const openDay = useCallback((next: PasteDay | null, key: string | null, all: ParsedStop[], fallback?: PasteServiceGuess) => {
+    const list = stopsOfDay(all, key);
+    setActiveDay(key);
+    setDate(next?.date || todayISO());
+    setTouched({});
+    setCheckedKey('');
+    setSearchHits(null);
+    setQueries({});
+    setCourseMoodPercentages([]);
+    applyTiming(list);
+    const guess = fallback || guessDayService(list);
+    setServiceType(guess.service);
+    setAirportCode(normalizeAirportCode(guess.airportCode));
+    setAirportDirection(guess.airportDirection || 'pickup');
+    setRoute(buildMapRoute(list));
+  }, [applyTiming, buildMapRoute]);
 
   // ── ① 일정 분석 ──────────────────────────────────────────
   const handleParse = useCallback(async () => {
@@ -486,7 +591,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
         setResult(null);
         setStops([]);
         setRoute(null);
-        setActiveDate(null);
+        setActiveDay(null);
         setParseErr(json?.error || `일정 분석 실패 (${res.status})`);
         return;
       }
@@ -495,8 +600,11 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
         : [];
       const guess: MoodServiceType =
         json.serviceGuess === 'vehicle' || json.serviceGuess === 'airport' ? json.serviceGuess : 'manager';
-      const parsedDates: string[] = Array.isArray(json.dates) ? json.dates : [];
       const parsedFlights: ParsedFlight[] = Array.isArray(json.flights) ? json.flights : [];
+      const days: PasteDay[] = Array.isArray(json.days)
+        ? json.days
+        : (Array.isArray(json.dates) ? json.dates : []).map((d: string) => ({ key: d, date: d, text: d, unclear: '' as const }));
+      const texts = (list: unknown) => (Array.isArray(list) ? list.map(String) : []);
       // 공항 신호가 없으면 null → 기본 인천. 있으면 서버 판정(김포/인천)을 기본 선택으로.
       const airportGuess: MoodAirportCode | null = json.airportCodeGuess === 'GMP' || json.airportCodeGuess === 'ICN'
         ? json.airportCodeGuess
@@ -508,31 +616,26 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
       setResult({
         stops: parsedStops, serviceGuess: guess, hasDirector: !!json.hasDirector,
         hasAirport: !!json.hasAirport, airportCodeGuess: airportGuess, airportDirectionGuess: dirGuess,
-        truncated: !!json.truncated, flights: parsedFlights, dates: parsedDates,
+        truncated: !!json.truncated, flights: parsedFlights, days,
+        leftoverTimes: texts(json.leftoverTimes), cancelled: texts(json.cancelled),
       });
       setStops(parsedStops);
-      setServiceType(guess); // AI 추천을 기본 선택으로 (운영자가 확정).
-      setAirportCode(normalizeAirportCode(airportGuess)); // 김포 감지 시 8만원으로 자동 전환
-      setAirportDirection(dirGuess || 'pickup'); // 공항 방향 추정 (없으면 기존 기본값)
-      // 날짜별 예약 분리(PR3): 날짜 2개 이상 → 첫 날짜 그룹 활성 + 날짜 입력 prefill.
-      const firstGroup = parsedDates.length >= 2 ? parsedDates[0] : null;
-      setActiveDate(firstGroup);
-      if (parsedDates.length >= 1) setDate(parsedDates[0]);
-      const initialVisible = firstGroup ? parsedStops.filter((s) => s.date === firstGroup || !s.date) : parsedStops;
-      setRoute(buildMapRoute(initialVisible));
-      // 시작 시각·이용 시간 자동 채움 (2026-07-27) — AI 가 읽은 시각을 그대로 폼에 반영.
-      // 💰 이용 시간은 돈에 직결이라 화면에 "AI가 채움 — 확인" 배지를 함께 띄운다.
-      applyTiming(initialVisible);
+      setBookedDays([]);
+      setBookingComplete(false);
+      // 날짜가 2개 이상이면 첫 날짜 묶음부터. 하루뿐이면 서버 추천을 그대로 쓴다(운영자가 확정).
+      const split = days.length >= 2;
+      openDay(days[0] || null, split ? days[0].key : null, parsedStops,
+        split ? undefined : { service: guess, airportCode: airportGuess, airportDirection: dirGuess });
     } catch (e) {
       setResult(null);
       setStops([]);
       setRoute(null);
-      setActiveDate(null);
+      setActiveDay(null);
       setParseErr(moodFaultText(e, '일정 분석 실패'));
     } finally {
       setParsing(false);
     }
-  }, [text, buildMapRoute, applyTiming]);
+  }, [text, openDay]);
 
   // ── ② geocode 실패 stop 주소 직접입력 반영 ──────────────
   const setStopAddress = useCallback((order: number, address: string) => {
@@ -559,7 +662,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
         if (pt && Number.isFinite(Number(pt.lat)) && Number.isFinite(Number(pt.lng))) {
           setStops((prev) => {
             const next = prev.map((s) =>
-              s.order === order ? { ...s, lat: Number(pt.lat), lng: Number(pt.lng), geocodeOk: true } : s,
+              s.order === order ? { ...s, lat: Number(pt.lat), lng: Number(pt.lng), geocodeOk: true, needsWhere: false } : s,
             );
             setRoute(buildMapRoute(next));
             return next;
@@ -582,7 +685,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
       onViewStatus?.();
       return;
     }
-    if (!canBook) return;
+    if (!canBook || needsCheck) return;
     if (bookingInFlightRef.current) return;
     if (bookingBlocked) {
       setBookMsg({
@@ -653,6 +756,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
       const json = await res.json().catch(() => ({}));
       if (json?.ok) {
         setBookingComplete(true);
+        if (activeDay) setBookedDays((prev) => (prev.includes(activeDay) ? prev : [...prev, activeDay]));
         setBookMsg({
           kind: 'ok',
           text: `예약 완료. ${formatKRW(json.data.amountKRW)} 차감, 잔액 ${formatKRW(json.data.balanceKRW)}`,
@@ -674,7 +778,23 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
       bookingInFlightRef.current = false;
       setBooking(false);
     }
-  }, [bookingComplete, onViewStatus, canBook, bookingBlocked, bookingBlockStatus, visibleStops, flightNote, clientId, serviceType, airportCode, airportDirection, date, startTime, durationHours, isFixedPrice, courseMoodPercentages, estimate, onBooked]);
+  }, [bookingComplete, onViewStatus, canBook, needsCheck, activeDay, bookingBlocked, bookingBlockStatus, visibleStops, flightNote, clientId, serviceType, airportCode, airportDirection, date, startTime, durationHours, isFixedPrice, courseMoodPercentages, estimate, onBooked]);
+
+  const goToDay = (d: PasteDay) => {
+    if (d.key === activeDay) return;
+    setBookingComplete(false);
+    setBookMsg(null);
+    openDay(d, d.key, stops);
+  };
+  const nextDay = result?.days.find((d) => d.key !== activeDay && !bookedDays.includes(d.key)) || null;
+  const moreDays = (result?.days.length || 0) >= 2 && nextDay !== null;
+  // 예약이 끝나고 남은 날도 없으면 지운다. 다시 들어왔을 때 같은 예약을 또 누르지 않게.
+  useEffect(() => {
+    keeper?.save(!text.trim() || (bookingComplete && !moreDays) ? null : {
+      clientId, text, result, stops, activeDay, bookedDays, serviceType, airportCode, airportDirection,
+      autoFilled, touched, date, startTime, durationHours, courseMoodPercentages, request: bookingRequestRef.current,
+    });
+  });
 
   return (
     <div className="mood-surface rounded-2xl p-5 flex flex-col gap-4" style={{ background: C.card, border: C.cardBorder }}>
@@ -714,31 +834,28 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
       {result && (
         <div className="flex flex-col gap-4">
           {/* 날짜별 예약 분리 (PR3) — 날짜 2개 이상이면 그룹 선택 칩 */}
-          {(result.dates?.length || 0) >= 2 && (
+          {result.days.length >= 2 && (
             <div className="flex flex-col gap-1.5">
               <p className="text-[11px] rounded-lg px-3 py-2" style={{ color: '#fcd34d', background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.30)' }}>
-                날짜가 {result.dates!.length}개인 일정입니다 — 날짜를 골라 <b>각각 따로</b> 예약하세요. (한 예약으로 뭉치면 요금·동선이 틀어집니다)
+                날짜가 {result.days.length}개인 일정입니다. 날짜를 골라 <b>각각 따로</b> 예약하세요. (한 예약으로 뭉치면 요금·동선이 틀어집니다)
               </p>
               <div className="flex gap-1.5 flex-wrap">
-                {result.dates!.map((d) => {
-                  const cnt = stops.filter((s) => s.date === d).length;
-                  const active = activeDate === d;
+                {result.days.map((d) => {
+                  const cnt = stops.filter((s) => (s.dayKey || s.date) === d.key).length;
+                  const active = activeDay === d.key;
                   return (
                     <button
-                      key={d}
+                      key={d.key}
                       type="button"
-                      onClick={() => {
-                        setActiveDate(d);
-                        setDate(d);
-                        // 날짜 그룹마다 시각이 다르므로 시작시각·이용시간도 그 그룹 기준으로 다시 채움.
-                        applyTiming(stops.filter((s) => s.date === d || !s.date));
-                      }}
-                      className="rounded-full px-3 py-1.5 text-[11px] font-bold transition-all"
+                      aria-pressed={active}
+                      disabled={booking}
+                      onClick={() => goToDay(d)}
+                      className="min-h-11 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all"
                       style={active
                         ? { background: C.accent, color: '#17191d', border: '1px solid transparent' }
                         : { background: C.inputBg, border: C.inputBorder, color: C.textDim }}
                     >
-                      {d.slice(5).replace('-', '/')} ({cnt}곳)
+                      {d.date ? d.date.slice(5).replace('-', '/') : d.text} ({cnt}곳){bookedDays.includes(d.key) ? ' 예약함 ✓' : ''}
                     </button>
                   );
                 })}
@@ -756,7 +873,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
           {/* stops 리스트 (활성 날짜 그룹만) */}
           <div className="flex flex-col gap-2">
             <p className="text-xs font-semibold" style={{ color: C.textDim }}>
-              동선 {visibleStops.length}개{activeDate ? ` (${activeDate.slice(5).replace('-', '/')})` : ''} <span className="font-normal opacity-80">— 틀린 곳은 🔍로 바꾸거나 ✕로 빼세요</span>
+              동선 {visibleStops.length}개{activeDay ? ` (${day?.date ? day.date.slice(5).replace('-', '/') : day?.text || ''})` : ''} <span className="font-normal opacity-80">— 틀린 곳은 🔍로 바꾸거나 ✕로 빼세요</span>
               {hasBlockingStop && <span style={{ color: C.danger }}> · 주소 확인 필요</span>}
               {tooManyWaypoints && <span style={{ color: C.danger }}> · 지점이 너무 많습니다(경유지 5개 한도) — 안 가는 곳을 ✕로 빼거나 일정을 나눠 예약하세요</span>}
             </p>
@@ -874,16 +991,16 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                     <div className="flex flex-col gap-1.5 pl-7">
                       <div className="flex gap-1.5">
                         <input
-                          value={s.address}
-                          onChange={(e) => setStopAddress(s.order, e.target.value)}
-                          onKeyDown={(e) => { if (e.key === 'Enter') void handlePlaceSearch(s.order, s.address || s.label); }}
+                          value={queries[s.order] === undefined ? s.address : queries[s.order]}
+                          onChange={(e) => setQueries((prev) => ({ ...prev, [s.order]: e.target.value }))}
+                          onKeyDown={(e) => { if (e.key === 'Enter') void handlePlaceSearch(s.order, queries[s.order] || s.address || s.label); }}
                           placeholder="다른 지점으로 바꾸려면 이름/주소 입력 후 검색"
                           className="flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-xs"
                           style={inputStyle}
                         />
                         <button
                           type="button"
-                          onClick={() => { void handlePlaceSearch(s.order, s.address || s.label); }}
+                          onClick={() => { void handlePlaceSearch(s.order, queries[s.order] || s.address || s.label); }}
                           disabled={searchBusy === s.order}
                           className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold shrink-0 disabled:opacity-50"
                           style={{ background: C.inputBg, border: C.inputBorder, color: C.accentSolid }}
@@ -913,7 +1030,9 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                   {!s.geocodeOk && (
                     <div className="flex flex-col gap-1.5 pl-7">
                       <p className="text-[11px]" style={{ color: C.danger }}>
-                        주소를 찾지 못했습니다 — 검색으로 장소를 찾아 선택하세요 (미확인 시 예약 불가).
+                        {s.needsWhere
+                          ? '글에 어디인지 안 적혀 있어요. 검색으로 장소를 찾아 선택하세요 (미확인 시 예약 불가).'
+                          : '주소를 찾지 못했습니다 — 검색으로 장소를 찾아 선택하세요 (미확인 시 예약 불가).'}
                       </p>
                       <div className="flex gap-1.5">
                         <input
@@ -1153,7 +1272,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
               <input
                 type="date"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => { setDate(e.target.value); setTouched((p) => ({ ...p, date: true })); }}
                 className="rounded-xl px-3 py-2.5 text-sm"
                 style={{ ...inputStyle, colorScheme: 'dark' }}
               />
@@ -1165,7 +1284,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
               <input
                 type="time"
                 value={startTime}
-                onChange={(e) => { setStartTime(e.target.value); setAutoFilled((p) => ({ ...p, startTime: false })); }}
+                onChange={(e) => { setStartTime(e.target.value); setAutoFilled((p) => ({ ...p, startTime: false })); setTouched((p) => ({ ...p, startTime: true })); }}
                 className="rounded-xl px-3 py-2.5 text-sm"
                 style={{ ...inputStyle, colorScheme: 'dark' }}
               />
@@ -1205,7 +1324,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => { setDurationHours((h) => Math.max(MOOD_MIN_DURATION_HOURS, h - 1)); setAutoFilled((p) => ({ ...p, duration: false })); }}
+                  onClick={() => { setDurationHours((h) => Math.max(MOOD_MIN_DURATION_HOURS, h - 1)); setAutoFilled((p) => ({ ...p, duration: false })); setTouched((p) => ({ ...p, duration: true })); }}
                   className="w-10 h-10 rounded-xl text-lg font-bold shrink-0"
                   style={inputStyle}
                   aria-label="시간 감소"
@@ -1214,6 +1333,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                 </button>
                 <input
                   type="number"
+                  aria-label="이용 시간"
                   min={MOOD_MIN_DURATION_HOURS}
                   max={MOOD_MAX_DURATION_HOURS}
                   value={durationHours}
@@ -1222,6 +1342,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                     if (Number.isFinite(v)) {
                       setDurationHours(Math.min(MOOD_MAX_DURATION_HOURS, Math.max(MOOD_MIN_DURATION_HOURS, v)));
                       setAutoFilled((p) => ({ ...p, duration: false }));
+                      setTouched((p) => ({ ...p, duration: true }));
                     }
                   }}
                   className="flex-1 text-center rounded-xl px-3 py-2.5 text-sm"
@@ -1230,7 +1351,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                 <span className="text-sm shrink-0" style={{ color: C.textDim }}>시간</span>
                 <button
                   type="button"
-                  onClick={() => { setDurationHours((h) => Math.min(MOOD_MAX_DURATION_HOURS, h + 1)); setAutoFilled((p) => ({ ...p, duration: false })); }}
+                  onClick={() => { setDurationHours((h) => Math.min(MOOD_MAX_DURATION_HOURS, h + 1)); setAutoFilled((p) => ({ ...p, duration: false })); setTouched((p) => ({ ...p, duration: true })); }}
                   className="w-10 h-10 rounded-xl text-lg font-bold shrink-0"
                   style={inputStyle}
                   aria-label="시간 증가"
@@ -1290,9 +1411,59 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
             )}
           </div>
 
+          {/* 확인할 것 — 글에 없거나 미루어 읽은 것. 눌러서 확인해야 예약 단추가 열린다. */}
+          {!bookingComplete && checks.length > 0 && (
+            <div className="flex flex-col gap-2 rounded-xl px-3 py-3" role="group" aria-label="예약 전에 확인할 것" style={{ background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.40)' }}>
+              <p className="text-sm font-bold" style={{ color: '#fcd34d' }}>확인할 것 {checks.length}가지</p>
+              <ul className="flex flex-col gap-1.5">
+                {checks.map((c) => (
+                  <li key={c.code} className="text-xs leading-relaxed" style={{ color: C.text }}>
+                    {c.text}
+                    {c.code === 'time-order' && (
+                      <button
+                        type="button"
+                        onClick={() => { applyTiming(stopsOfDay(reorderVisible(sortStopsByTime), activeDay), touched); }}
+                        className="mt-1.5 block min-h-11 rounded-lg px-3 text-xs font-bold"
+                        style={{ background: C.inputBg, border: C.inputBorder, color: C.accentSolid }}
+                      >
+                        시각 순서로 바꾸기
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                aria-pressed={!needsCheck}
+                onClick={() => setCheckedKey(needsCheck ? checksKey : '')}
+                className="min-h-11 rounded-xl px-3 text-sm font-bold"
+                style={needsCheck
+                  ? { background: C.inputBg, border: '1px solid rgba(255,201,21,0.55)', color: C.accentSolid }
+                  : { background: 'rgba(110,231,183,0.14)', border: '1px solid rgba(110,231,183,0.45)', color: C.ok }}
+              >
+                {needsCheck ? '모두 확인했어요' : '✓ 확인함'}
+              </button>
+            </div>
+          )}
+          {!bookingComplete && canBook && (
+            <p className="text-center text-xs" style={{ color: C.textDim }}>
+              {sayDate(date)} {sayTime(startTime)} 출발{isFixedPrice ? '' : `, ${durationHours}시간`}, 장소 {visibleStops.length}곳
+            </p>
+          )}
+
           {/* 예약 버튼 */}
           {bookingComplete ? (
             <div className="grid gap-2 sm:grid-cols-2" role="status" aria-live="polite">
+              {moreDays && nextDay && (
+                <button
+                  type="button"
+                  onClick={() => { if (rested()) goToDay(nextDay); }}
+                  className="min-h-12 rounded-xl px-4 font-bold outline-none focus-visible:ring-2 focus-visible:ring-amber-300 sm:col-span-2"
+                  style={{ background: C.inputBg, border: '1px solid rgba(255,201,21,0.55)', color: C.accentSolid }}
+                >
+                  다음 날짜로: {nextDay.date ? sayDate(nextDay.date) : nextDay.text}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onViewStatus?.()}
@@ -1318,7 +1489,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
             <button
               type="button"
               onClick={() => { if (rested()) void handleBook(); }}
-              disabled={booking || !canBook || bookingBlocked}
+              disabled={booking || !canBook || bookingBlocked || needsCheck}
               className="mood-primary-action min-h-12 w-full rounded-xl px-4 font-bold disabled:opacity-50"
               style={{ background: C.accent, color: '#17191d' }}
             >
@@ -1336,7 +1507,9 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
                       ? '출발지·도착지 2곳 필요'
                       : tooManyWaypoints
                         ? '경유지 5개 이하로 줄여 주세요'
-                        : '이대로 예약'}
+                        : needsCheck
+                          ? '위의 확인할 것부터 봐 주세요'
+                          : '이대로 예약'}
             </button>
           )}
           {bookMsg && (
