@@ -133,14 +133,14 @@ describe('booking-processor wiring (source)', () => {
 describe('vercel.json', () => {
   const vercel = JSON.parse(readFileSync(resolve(process.cwd(), 'vercel.json'), 'utf8'));
 
-  it('/booking/manage gets no-store + no-referrer', () => {
-    const rule = vercel.headers.find((h: any) => h.source === '/booking/manage');
+  it('/booking/manage and /booking/view get no-store + no-referrer', () => {
+    const rule = vercel.headers.find((h: any) => h.source === '/booking/(manage|view)');
     const map = Object.fromEntries(rule.headers.map((h: any) => [h.key, h.value]));
     expect(map).toEqual({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
   });
 
-  it('/booking/manage → /index.html, before the 404 fallback', () => {
-    const idx = vercel.rewrites.findIndex((r: any) => r.source === '/booking/manage' && r.destination === '/index.html');
+  it.each(['/booking/manage', '/booking/view'])('%s → /index.html, before the 404 fallback', (path) => {
+    const idx = vercel.rewrites.findIndex((r: any) => r.source === path && r.destination === '/index.html');
     const fallback = vercel.rewrites.findIndex((r: any) => r.source === '/((?!api/).*)');
     expect(idx).toBeGreaterThan(-1);
     expect(idx).toBeLessThan(fallback);

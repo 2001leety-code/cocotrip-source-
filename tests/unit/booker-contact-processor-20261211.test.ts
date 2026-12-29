@@ -193,6 +193,17 @@ describe('booking-processor — 픽업 칸 링크·길이 막기 (운영자 결�
   });
 });
 
+// 2026-12-29: 보기 전용 링크 스위치. 켜짐 = PDF 를 만들지 않고 템플릿에 주소, 꺼짐 = 전과 같음.
+it.each([[true, 0], [false, 1]])('booking_link_enabled %s → PDF %i개', async (on, pdfs) => {
+  seed({ paypalEnvironment: 'live', status: 'CONFIRMED' });
+  db.__set('admin_config/runtime_flags', { booking_link_enabled: on });
+  const r = await run();
+  expect(r.statusCode).toBe(200);
+  expect(seen.pdf).toHaveLength(pdfs);
+  expect(seen.confirm).toHaveLength(1);
+  expect(seen.templateArgs[0][4]).toEqual(on ? expect.stringMatching(/^https:\/\/cocotripkr\.com\/booking\/view#t=/) : null);
+});
+
 describe('booking-processor — PDF 가 없으면 템플릿이 "첨부" 말을 빼게 (Fable 다시 보기 D)', () => {
   it('PDF 만들기 실패(null) → 템플릿에 hasPdf=false, PDF 가 있으면 true', async () => {
     seed();

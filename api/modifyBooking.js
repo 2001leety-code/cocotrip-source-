@@ -38,6 +38,7 @@ import {
   currentDeployment, retireGuestLinks,
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
+import { bookingViewUrl } from './_shared/booking-view-link.js';
 import { agreedSwap, courseSwap, isClosedDay } from './_shared/closed-days.js';
 import { addDays, hasBlockedDay, listBlockedDays, tripExtraDays } from './_shared/day-blocks.js';
 import { isCalendarDate, kstDatePlusDays, shiftedTourEnd } from './_shared/calendar-date.js';
@@ -578,6 +579,8 @@ export default async function handler(req, res) {
     const mailLanguage = typeof body.language === 'string' && MAIL_LANGS.includes(body.language)
       ? body.language
       : (booking.language || 'en');
+    // 스위치가 켜졌으면 새 바우처 대신 보기 전용 링크(전에 보낸 링크도 새 날짜를 보여 준다). null = 전과 같이 PDF.
+    const viewUrl = await bookingViewUrl(db, { ...booking, tourDate: newDate, ...(booking.tourEndDate ? { tourEndDate: shiftedTourEnd(booking, newDate) } : {}) }, bookingID);
     const mail = await sendBookingChangeEmail({
       // 새 바우처도 이 값으로 그린다 → 길 동의도 옮긴 날짜의 것으로 바꿔 넘긴다(옛 동의는 안 남긴다).
       // 회원 예약인데 계정 메일이 비어 있으면(전화 가입) 결제자(남의 PayPal 일 수 있다)가 아니라 이 계정의 메일로 보낸다.
@@ -588,6 +591,7 @@ export default async function handler(req, res) {
       newDate,
       manageUrl,
       myPageUrl: isGuest ? null : `${publicSiteOrigin()}/mypage`,
+      viewUrl,
       language: mailLanguage,
     });
     if (isGuest) {

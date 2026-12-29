@@ -217,6 +217,14 @@ export const MEETING_POINT_NOTES = {
 export const MEETING_POINT_VOUCHER_READY = 'Please arrive at the meeting point 10 minutes early';
 export const MEETING_POINT_VOUCHER_DRIVER = "Your assigned driver's details will be sent to you before the tour via KakaoTalk/WhatsApp/LINE.";
 
+// 호텔 픽업 예약의 글 — 확인 메일(4개 언어)과 "내 예약 보기" 화면(api/booking-view.js)이 같이 읽는다(두 곳이 다른 말을 하지 않게).
+export const PICKUP_NOTES = {
+  en: { hotelLobby: 'Hotel Lobby', ready: 'Please be ready 10 minutes before pickup time.', sign: 'Your driver will hold a name sign at the hotel lobby.' },
+  ko: { hotelLobby: '호텔 로비', ready: '픽업 시간 10분 전까지 준비해 주세요.', sign: '기사가 호텔 로비에서 이름 피켓을 들고 대기합니다.' },
+  ja: { hotelLobby: 'ホテルロビー', ready: 'ピックアップ時間の10分前までにご準備ください。', sign: 'ドライバーがホテルロビーでネームボードを持ってお待ちします。' },
+  zh: { hotelLobby: '酒店大堂', ready: '请在接送时间前10分钟做好准备。', sign: '司机将在酒店大堂举名牌等候。' },
+};
+
 // 처리기(booking-processor.js airportMemoLine)가 memo 앞에 붙이는 공항 안내 줄을 같은 식으로 다시 만들어 떼어 낸다
 // (메일이 읽는 쪽만, 2026-12-13 Astra 2). 뗀 뒤에는 'Tour:' 가 다시 첫 조각이고, 손님이 공항 칸에 ' | Tour: …' 를
 // 적어도 그 글은 떼어 낸 안내 줄 안에 있어 투어 조각으로 읽히지 않는다. 안 맞으면 memo 그대로(투어 이름 등이 빠질 뿐).

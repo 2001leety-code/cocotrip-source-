@@ -48,6 +48,8 @@ interface Booking {
   /** PayPal 이 아직 처리 중 — "환불됨"으로 보이지 않는다. 옛 응답엔 없음. */
   refundPending?: boolean;
   seatPending?: boolean;
+  /** 보기 전용 화면(/booking/view)의 토큰. 있으면 PDF 받기 대신 그 화면을 연다(서버 스위치 booking_link_enabled). */
+  viewToken?: string;
   /** 일부만 돌려드린 예약. 옛 응답엔 없음. */
   refundPartial?: boolean;
   /** 취소·전액 환불됐거나 환불을 확인하는 중 — 바우처 단추와 진행 단계를 보이지 않는다. */
@@ -72,6 +74,9 @@ interface Booking {
     luggage?: { small?: number; medium?: number; large?: number };
   };
 }
+
+/** 보기 전용 화면을 여는 단추 — 메일의 버튼과 같은 이름(api/_send-email.js viewCta). en.json 은 첫 화면이 받는 파일이라 여기 둔다. */
+const VIEW_BUTTON: Record<Language, string> = { en: 'View my booking', ko: '내 예약 보기', ja: '予約を見る', zh: '查看我的预订' };
 
 /** 예약 이름 + 동의한 다른 길. */
 const bookingName = (b: Pick<Booking, 'productType' | 'routeLabels'>, language: Language) =>
@@ -835,7 +840,18 @@ function BookingDetailModal({
 
           {/* Voucher PDF 다운로드 — PR #418 (W-C2): Authorization Bearer + fetch+blob.
               api/voucher.js 가 verified auth.email 로 booking ownership 검증. */}
-          {showVoucherBtn && (
+          {showVoucherBtn && booking.viewToken && (
+            <a
+              href={`/booking/view#t=${encodeURIComponent(booking.viewToken)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 flex w-full items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-[#C4956A]/40 text-[#C4956A] text-xs font-semibold hover:bg-[#C4956A]/10 transition-colors"
+            >
+              <ExternalLink size={13} />
+              {VIEW_BUTTON[language]}
+            </a>
+          )}
+          {showVoucherBtn && !booking.viewToken && (
             <button
               type="button"
               onClick={handleVoucherDownload}

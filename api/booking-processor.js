@@ -53,6 +53,7 @@ import {
 import { internalMoneyApiBase, vercelBypassHeaders, publicSiteOrigin } from './_shared/internal-base-url.js';
 import { isGuestManagedBooking } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
+import { bookingViewUrl } from './_shared/booking-view-link.js';
 import {
   STEP, overallOutcome, stepFromClaimReason, stepFromFinalize,
   stepFromLedgerReason, stepFromLoyaltyHttp, isAmbiguousSendError,
@@ -726,9 +727,13 @@ const originalHandler = async (event) => {
   }
   // @@STEP35_DISPATCH_END
 
-  // ── Step 4: PDF 바우처 생성 ─────────────────────────────────────────
+  // ── Step 4: 보기 전용 예약 링크, 없으면 PDF 바우처 ─────────────────────
+  // 2026-12-29 (운영자): 스위치 booking_link_enabled 가 켜져 있고 예약 문서로 링크를 만들 수 있으면 PDF 를 만들지 않는다.
+  //   꺼짐·못 읽음·문서 없음·날짜 모름 = 전과 같이 PDF.
+  const viewUrl = await bookingViewUrl(stepDb(), storedBooking, orderID);
   let pdfBuffer = null;
-  try {
+  if (viewUrl) results.steps.pdf = 'skip: booking link';
+  else try {
     pdfBuffer = await generateVoucherPDF({ ...booking, language }); // 메일과 같은 언어
     results.steps.pdf = 'ok';
     console.log('[booking-processor] PDF 바우처 생성 완료, 크기:', pdfBuffer.length, 'bytes');
@@ -787,7 +792,7 @@ const originalHandler = async (event) => {
     try {
       // 2026-12-13 (운영자: 안 C v2 "그대로 코드에 넣기"): 확인 메일은 모든 예약이 정해진 틀 하나(AI 가 쓴 메일·바우처 글 없음).
       //   받는 곳이 PayPal 주소든 폼 이메일이든 같은 메일. PDF 가 없으면 .txt 바우처도 없다(본문에 사실이 다 있음).
-      const emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language, !!pdfBuffer);
+      const emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language, !!pdfBuffer, viewUrl);
       const voucherText = '';
 
       // 게스트 예약 관리(취소) 링크 (2026-10-23, ②a) — Firestore 원본(storedBooking)으로만 판정·발급.
