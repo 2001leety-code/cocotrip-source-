@@ -55,4 +55,10 @@ describe('컨트롤의 색', () => {
     expect(dark).toHaveLength(1);
     expect(dark[0]).toContain('.community-mod-card:not(.cg-sheet *)');
   });
+
+  it('밀기 막대와 끌어 고른 자리도 보라가 아니다(사이트 전체의 기본은 보라다)', () => {
+    for (const part of ['::-webkit-scrollbar-track', '::-webkit-scrollbar-thumb', '::-webkit-scrollbar-thumb:hover', '::selection']) {
+      expect(skin).toContain(`html[data-warm]${part}, html[data-warm] ${part} {`);
+    }
+  });
 });

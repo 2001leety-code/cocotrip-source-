@@ -27,6 +27,11 @@ html[data-warm] :is([class*='ring-violet-'], [class*='ring-purple-'], [class*='r
 :where(html[data-warm]) :is(input, select, textarea):not([class*='bg-'], :is(.cs, .cg, .cg-sheet) *) { background-color: #1c1b19; }
 :where(html[data-warm]) :is(input, select, textarea):focus { border-color: #ffc917; }
 :where(html[data-warm]) :is(input[type='checkbox'], input[type='radio']) { accent-color: #ffc917; }
+/* 밀기 막대와 글자를 끌어 고른 자리: 사이트 전체의 기본(index.css)이 보라라 관리 화면에서 바꾼다 */
+html[data-warm]::-webkit-scrollbar-track, html[data-warm] ::-webkit-scrollbar-track { background: transparent; }
+html[data-warm]::-webkit-scrollbar-thumb, html[data-warm] ::-webkit-scrollbar-thumb { background: rgb(244 239 231 / 0.32); }
+html[data-warm]::-webkit-scrollbar-thumb:hover, html[data-warm] ::-webkit-scrollbar-thumb:hover { background: rgb(244 239 231 / 0.5); }
+html[data-warm]::selection, html[data-warm] ::selection { background: rgb(255 201 23 / 0.4); }
 /* 채운 단추는 두께가 있고, 어느 단추든 누르면 들어간다 */
 :where(html[data-warm]) button:is(.bg-violet-300, .bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-\[\#7C5CFC\], .bg-\[\#B668FC\], .bg-\[\#ffc917\]) { box-shadow: 0 4px 0 #b58a00; font-weight: 800; }
 :where(html[data-warm]) :is(button, a):not(.cs *, .cg *, .cg-sheet *):active { transform: translateY(2px); }
