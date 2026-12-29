@@ -4,7 +4,9 @@
 //
 // Order that never breaks sign-in: 1) release the pass-through with USE_OWN_HOST = false, 2) add
 // https://cocotripkr.com/__/auth/handler to the Google OAuth client (keep the old one), 3) open that handler on the live
-// site and see Google accept it, 4) release USE_OWN_HOST = true. To go back, set it to false; keep the pass-through.
+// site and see Google accept it, and sign in to the end in the installed apps on a test phone with the new address,
+// 4) release USE_OWN_HOST = true. To go back, set it to false; keep the pass-through.
+// 2026-12-29: step 2 is done (the old address is still there too).
 // Apple and LINE are not offered on the site today. Before showing either, add the same handler address there too.
 export const HELPER_HOST = 'planning-with-ai-a0801.firebaseapp.com';
 export const OWN_HOST = 'cocotripkr.com';
