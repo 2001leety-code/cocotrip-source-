@@ -654,7 +654,7 @@ async function handleDriverAdd(botToken, p) {
   if (existing.exists) {
     await sendBotMessage(botToken, p.chatId,
       `이미 등록된 기사입니다: <code>${chatId}</code>\n` +
-      `정보 수정은 <code>기사삭제</code> 후 다시 등록 또는 Firestore Console에서 직접.`);
+      `전화번호는 <code>기사연락처 ${chatId} &lt;전화&gt;</code>로 고칩니다. 이름과 차종은 <code>기사삭제</code> 후 다시 등록하고, 전화번호도 다시 넣으세요.`);
     return;
   }
 
