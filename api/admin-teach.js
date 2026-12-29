@@ -4,8 +4,8 @@
  *   GET                         → { enabled, more, questions, taught }
  *   GET ?chat=세션 | ?inbox=문서 → { enabled, question }     방금 답한 글에 가르칠 질문이 있으면 그 하나, 없으면 null
  *   POST { action: 'make', key?, question?, said, inputTicks? } → 낯선 단어는 먼저 확인한다. 네 언어 글과 한글 뜻, 검사 결과를 돌려준다. 저장하지 않는다
- *   POST { action: 'save', draftId, key?, item, ticks, use, replace?, replaceRevision? } → 태윤 님이 확인한 글을 저장한다. 검사를 처음부터 다시 한다
- *   POST { action: 'switch', id, on } · { action: 'edit', id, revision, item, ticks, replace?, replaceRevision? } · { action: 'delete', id } · { action: 'skip', key } · { action: 'try', question }
+ *   POST { action: 'save', draftId, key?, item, ticks, use, replacements?: [{id, revision}] } → 태윤 님이 확인한 글을 저장한다. 검사를 처음부터 다시 한다
+ *   POST { action: 'switch', id, on } · { action: 'edit', id, revision, item, ticks, replacements?: [{id, revision}] } · { action: 'delete', id, revision } · { action: 'skip', key } · { action: 'try', question }
  *
  * 손님께 아무것도 보내지 않는다. 봇이 쓰는지는 스위치 learned_answers_enabled 가 정하고, 꺼져 있어도 미리 가르쳐 둘 수 있다.
  */
@@ -84,6 +84,12 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
       const draft = { ask: made.ask, askEn: made.askEn, answer: made.answer, meaning: null };
       // 이미 막힌 글은 뜻을 되짚지 않는다: 고쳐서 다시 만들 글이다.
       if (first.blocks.length) return [200, { data: { ...first, item: draft, against: [], same: [] } }];
+      // 초안에 처음 생긴 표현도 뜻과 비교를 맡기기 전에 확인한다.
+      const nameTicks = first.ticks.filter(tick => tick.code === 'NAME_CHECK');
+      if (unticked({ ticks: nameTicks }, body.inputTicks).length) {
+        const ticks = [...new Map([...checks.ticks, ...nameTicks].map(tick => [tick.key, tick])).values()];
+        return [200, { data: { blocks: [], ticks, item: null } }];
+      }
       const taught = (await loadLearned(db, source?.names)).filter(other => other.id !== id)
         .map(other => ({ id: other.id, revision: other.revision || 0, ask: other.ask, ko: other.answer.ko }));
       const [meaning, compared] = await Promise.all([koreanMeaning(made.answer, createModel),
@@ -119,8 +125,13 @@ export function createAdminTeachHandler({ authenticate = verifyAdminToken, loadD
     /** 컨트롤의 "꾹 눌러 지우기"가 부른다. 되돌릴 수 없다. */
     async delete({ db, body }) {
       if (!LEARNED_ID.test(String(body.id || ''))) return [400, { code: 'INVALID_REQUEST' }];
-      await db.collection(LEARNED_ANSWERS).doc(body.id).delete();
-      return [200, { data: { deleted: true } }];
+      const ref = db.collection(LEARNED_ANSWERS).doc(body.id);
+      return db.runTransaction(async tx => {
+        const row = await tx.get(ref);
+        if (!row.exists || body.revision !== (row.data().revision || 0)) return conflict;
+        tx.delete(ref);
+        return [200, { data: { deleted: true } }];
+      });
     },
 
     async skip({ db, body }) {
@@ -210,10 +221,17 @@ async function full(tx, db) {
 async function saveAnswer({ db, body, auth }, editing, nowMs, list) {
   const item = readItem(body.item);
   const source = body.key ? teachSource(body.key) : null;
-  if (!item || (body.key && !source) || (body.replace && !LEARNED_ID.test(body.replace))) return invalid;
+  if (!item || (body.key && !source)) return invalid;
   if (editing ? (!LEARNED_ID.test(body.id) || source) : (!UUID.test(String(body.draftId || '')) || !['answer', 'manual'].includes(body.use))) return invalid;
   const id = editing ? body.id : idOf(body.draftId);
-  if (body.replace && (body.replace === id || body.use === 'manual')) return invalid;
+  // 예전 화면은 한 건만 보낸다. 두 형식을 섞거나 같은 문서를 두 번 지정할 수 없다.
+  if (body.replace && body.replacements !== undefined) return invalid;
+  const replacements = body.replace ? [{ id: body.replace, revision: body.replaceRevision }]
+    : body.replacements === undefined ? [] : body.replacements;
+  if (!Array.isArray(replacements) || replacements.length > LEARNED_LIMIT
+    || replacements.some(other => typeof other?.id !== 'string' || !LEARNED_ID.test(other.id) || other.id === id)
+    || new Set(replacements.map(other => other.id)).size !== replacements.length
+    || (replacements.length && body.use === 'manual')) return invalid;
   const row = source ? (await list(db)).items.find(one => one.key === body.key) : null;
   const checks = checkTaught(item, { names: row?.names || [] });
   if (checks.blocks.length || row?.closed) return [422, { code: 'BLOCKED', data: checks }];
@@ -227,18 +245,19 @@ async function saveAnswer({ db, body, auth }, editing, nowMs, list) {
       const asked = await tx.get(teachRef(db, source));
       if (!row || !asked.exists || asked.data().teach) return conflict;
     }
-    const old = body.replace ? await tx.get(refs.doc(body.replace)) : null;
-    if (old && (!old.exists || !old.data().on || old.data().kind !== 'answer' || (old.data().revision || 0) !== body.replaceRevision)) return conflict;
+    const old = await Promise.all(replacements.map(other => tx.get(refs.doc(other.id))));
+    if (old.some((doc, index) => !doc.exists || !doc.data().on || doc.data().kind !== 'answer'
+      || (doc.data().revision || 0) !== replacements[index].revision)) return conflict;
     const before = mine.data();
     const kind = editing ? before.kind : body.use;
-    if (old && kind !== 'answer') return invalid;
-    const on = kind === 'answer' && (!editing || before.on || Boolean(old));
-    if (on && !before?.on && !old && await full(tx, db)) return tooMany;
+    if (old.length && kind !== 'answer') return invalid;
+    const on = kind === 'answer' && (!editing || before.on || old.length > 0);
+    if (on && !before?.on && !old.length && await full(tx, db)) return tooMany;
     const what = editing ? '고침' : on ? '가르침' : '매뉴얼을 고쳐 달라고 남김';
     const patch = changed(before || {}, auth, nowMs, what, { ...item, on });
     const data = editing ? { ...before, ...patch } : { schemaVersion: 1, kind, ...patch, taughtBy: { uid: auth.uid }, taughtAtMs: nowMs, used: 0, lastUsedAtMs: null };
     tx.set(refs.doc(id), data);
-    if (old) tx.update(refs.doc(body.replace), changed(old.data(), auth, nowMs, '새 답으로 바꿔서 끔', { on: false }));
+    for (const doc of old) tx.update(doc.ref, changed(doc.data(), auth, nowMs, '새 답으로 바꿔서 끔', { on: false }));
     if (source) tx.update(teachRef(db, source), { teach: { state: 'taught', atMs: nowMs } });
     return success(id, data, auth);
   });

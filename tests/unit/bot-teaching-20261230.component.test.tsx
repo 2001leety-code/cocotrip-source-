@@ -82,14 +82,14 @@ describe('가르치는 두 걸음', () => {
     await waitFor(() => expect(sent[1]).toMatchObject({ key: question.key, question: '우산?' }));
   });
   it('편집하면서 교체하면 각각의 버전을 보내고 충돌 시 적던 글을 남긴다', async () => {
-    made = { ...made, against: [{ id: 'LEARN-BBBB2222', revision: 7, ask: '우산?', ko: '없어요' }] };
+    made = { ...made, against: [{ id: 'LEARN-BBBB2222', revision: 7, ask: '우산?', ko: '없어요' }, { id: 'LEARN-CCCC3333', revision: 2, ask: '우산?', ko: '하나예요' }] };
     saved = { status: 409, body: { ok: false, code: 'CHANGED' } };
     flow({ question: undefined, taught });
     fireEvent.change(screen.getByLabelText('봇이 할 답'), { target: { value: '차에 우산 두 개 있어요.' } });
     await make();
-    fireEvent.click(screen.getByRole('button', { name: '전에 배운 답을 이 답으로 바꾸기' }));
+    fireEvent.click(screen.getByRole('button', { name: '전에 배운 답 2개를 모두 이 답으로 바꾸기' }));
     expect((await screen.findByRole('alert')).textContent).toContain('다른 창');
-    expect(sent[1]).toMatchObject({ action: 'edit', id: taught.id, revision: 4, replace: 'LEARN-BBBB2222', replaceRevision: 7 });
+    expect(sent[1]).toMatchObject({ action: 'edit', id: taught.id, revision: 4, replacements: [{ id: 'LEARN-BBBB2222', revision: 7 }, { id: 'LEARN-CCCC3333', revision: 2 }] });
     fireEvent.click(screen.getByRole('button', { name: '고쳐 쓰기' }));
     expect(screen.getByDisplayValue('차에 우산 두 개 있어요.')).toBeTruthy();
   });

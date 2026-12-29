@@ -1,7 +1,5 @@
 // 시간을 하루 안의 분으로, 돈을 통화와 금액으로, 나머지는 그대로 비교한다.
 // 번역에 들어간 숫자를 하나씩 소비한다. 같은 수를 두 번 쓴 경우도 놓치지 않는다.
-const PERIOD = '오전|오후|午前|午後|上午|下午|早上|晚上|中午|凌晨|a\\.?m\\.?|p\\.?m\\.?';
-const TIME = new RegExp('(?:(' + PERIOD + ')\\s*)?(\\d{1,2})(?:\\s*:\\s*(\\d{2})|\\s*(?:시(?!간)|時(?!間)|点|點|时)(?:\\s*(\\d{1,2})\\s*[분分]|\\s*(半|반))?)\\s*(' + PERIOD + ')?|(' + PERIOD + ')\\s*(\\d{1,2})|(\\d{1,2})\\s*(' + PERIOD + ')', 'giu');
 const currencies = {
   KRW: '₩|krw|won\\b|원|ウォン|韩元|韓元|韩币|韓幣',
   USD: 'us\\$|\\$|usd|미?달러|dollars?\\b|ドル|美元|美金',
@@ -28,53 +26,152 @@ export const withoutMoney = value => normalize(value).replace(MONEY, ' ');
 export const unclearMoney = text => /(?:\d{1,3},\d{3}|\d{4,}|\d\s*(?:만|천|萬|万|千|k\b))|\b(?:won|dollars?|usd|krw|jpy|cny|yen|euros?|rmb|eur|gbp)\b|달러|ウォン|韩元|韓元|美元|人民币|人民幣|ユーロ|[数几幾]万|(?:[十百千萬万]|[만천])\s*원|[¥₹₱฿₫₽]|\p{Sc}\s*\d|\d\s*\p{Sc}|[일이삼사오육칠팔구십백천만]+\s*원|[一二三四五六七八九十百千万萬兩两]+\s*(?:円|元|ウォン)|\d[\d,.]*\s*(?:만원|천원|불|bucks?|위안|위엔|块钱)|\b(?:hundred|thousand|million|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:won|dollars?|yen|euros?)\b/iu.test(withoutMoney(text));
 export const hasMoney = text => withoutMoney(text) !== normalize(text) || unclearMoney(text);
 
-function timeOf(before, hour, minute, after) {
+// 기간과 시각은 별개의 단위다. 오전·오후가 없는 1~12시는 두 시각이 모두 가능하다.
+const AM = String.raw`오전|아침|새벽|午前|朝|上午|早上|早晨|凌晨|a\.?m\b\.?|morning\b`;
+const PM = String.raw`오후|저녁|밤|午後|夕方|夜|下午|晚上|中午|p\.?m\b\.?|afternoon\b|evening\b|night\b`;
+const PERIOD = '(?:' + AM + '|' + PM + ')';
+const AFTER = '(?:(?:in the |at )?' + PERIOD + ')';
+const TIME = new RegExp([
+  '(?<![a-z0-9])(?:(' + PERIOD + ')\\s*(?:at )?)?(\\d{1,2})(?:\\s*:\\s*(\\d{2})|\\s*(?:시(?!간)|時(?!間)|点|點|时)(?:\\s*(\\d{1,2})\\s*[분分]|\\s*(半|반))?)(?:\\s*(' + AFTER + '))?',
+  '(?<![a-z])(' + PERIOD + ')\\s*(?:at )?(\\d{1,2})(?!\\d)',
+  '(?<![a-z0-9])(\\d{1,2})\\s*(' + AFTER + ')',
+].join('|'), 'giu');
+const afternoon = new RegExp('(?:' + PM + ')$', 'iu');
+
+function timeOf(before, hour, minute, after, digital) {
   let h = Number(hour);
   const m = Number(minute || 0);
   const period = before || after;
   if (h > 23 || m > 59 || (before && after) || (period && (h < 1 || h > 12))) return 'invalid';
-  if (period) h = h % 12 + (/오후|午後|下午|晚上|中午|^p/i.test(period) ? 12 : 0);
-  return 'time:' + (60 * h + m);
+  if (period) h = h % 12 + (afternoon.test(period) ? 12 : 0);
+  else if (!digital && h >= 1 && h <= 12) return 'clock?:' + (60 * (h % 12) + m);
+  return 'clock:' + (60 * h + m);
+}
+
+const units = {
+  hour: /^(?:시간|時間|小[时時]|(?:hours?|hrs?|h)\b)/iu,
+  minute: /^(?:분|分|(?:minutes?|mins?)\b)/iu,
+  second: /^(?:초|秒|(?:seconds?|secs?)\b)/iu,
+  day: /^(?:일|日|天|days?\b)/iu,
+  night: /^(?:박|泊|晚|nights?\b)/iu,
+  week: /^(?:주|週|周|星期|weeks?\b)/iu,
+  month: /^(?:개월|달|か月|ヶ月|个月|個月|months?\b)/iu,
+  year: /^(?:년|年|years?\b)/iu,
+  person: /^(?:명|사람|인(?!치)|人|名|位|(?:people|persons?|passengers?|guests?|adults?|children|child|babies|baby|pax)\b)/iu,
+  piece: /^(?:개(?!월)|장|대|건|本|把|[個个](?!半?小[时時])|件|枚|张|張|台|(?:umbrellas?|(?:large )?(?:bags?|suitcases?)|pieces?|items?|boxes|box|bottles?|seats?|cars?|vans?|buses|bus|vehicles?|dogs?|tickets?|cards?)\b)/iu,
+  floor: /^(?:층|階|楼|樓|层|層|(?:floors?|levels?)\b)/iu,
+  km: /^(?:킬로미터|키로미터|キロメートル|公里|千米|(?:km|kilomet(?:er|re)s?)\b)/iu,
+  m: /^(?:미터|メートル|米|(?:m|met(?:er|re)s?)\b)/iu,
+  cm: /^(?:센티미터|センチメートル|厘米|公分|cm\b)/iu,
+  kg: /^(?:킬로그램|キログラム|公斤|千克|(?:kg|kilograms?)\b)/iu,
+  count: /^(?:번|회|回|次|times?\b)/iu,
+};
+const unitEntries = Object.entries(units);
+function quantity(number, after) {
+  const suffix = after.replace(/^(?:(?:st|nd|rd|th)\b|[-‐‑](?=[a-z]))/i, '').trimStart();
+  const unit = unitEntries.find(([, pattern]) => pattern.test(suffix));
+  return unit ? unit[0] + ':' + number : number;
+}
+// 날짜를 찾을 때만 명확한 수량 범위와 소수를 가린다. 연월일 및 일자 표시는 가리지 않는다.
+export function withoutMeasurements(text) {
+  return text.replace(/(?<![\d./-])(\d{1,3})\s*[-.]\s*(\d+)(?!\d)/gu, (match, start, end, index) => {
+    const after = text.slice(index + match.length);
+    if (/^\s*(?:일(?!\s*(?:간|동안|투어))|日(?!間)|号|號|월|月|년|年)/u.test(after)) return match;
+    return quantity(end, after) === end ? match : ' ';
+  });
 }
 
 const counts = ['한|하나', '두|둘', '세|셋', '네|넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열', '열한', '열두'];
 const english = 'one two three four five six seven eight nine ten eleven twelve'.split(' ');
-// "prepare one"은 앞 물건을 가리킨다. 수량이나 시간 단위가 뒤따를 때만 1로 센다.
-const ONE_UNIT = '(?=\\s+(?:umbrella|bag|suitcase|piece|item|box|bottle|seat|car|van|bus|vehicle|person|passenger|guest|adult|child|baby|dog|ticket|card|stop|trip|time|minute|min|hour|hr|day|night|week|month|year|km|kg)\\b)';
 const han = '一二三四五六七八九十';
+const identifier = /\b[a-zA-Z0-9]+\b/g;
+function isIdentifier(word) {
+  if (/^[A-Z]{3,}$/.test(word)) return !/^(?:KRW|USD|JPY|CNY|RMB|EUR|GBP|WON|YEN)$/.test(word);
+  if (!/[a-z]/i.test(word) || !/\d/.test(word)) return false;
+  return !/^\d+(?:st|nd|rd|th|kg|km|m|cm|h|mins?|hrs?|hours?|days?|minutes?|seconds?)$/i.test(word);
+}
+
 export function numbersIn(value) {
   const tokens = [];
   const text = normalize(value);
-  // 단위가 달라지는 축약이나 숫자로 읽을 수 없는 시각은 추측하지 않는다.
   if (/(?:오전|오후|午前|午後|上午|下午)\s*[가-힣一二三四五六七八九十]+[시時点點时]|(?:[一二三四五六七八九十]+[時点點时]|noon|midnight)/iu.test(text)) tokens.push('invalid');
   const left = text.replace(MONEY, (_, prefix, a, scaleA, b, scaleB, suffix) => {
     const code = Object.keys(currencies).find(key => new RegExp('^(?:' + currencies[key] + ')$', 'iu').test(prefix || suffix));
     tokens.push(code + ':' + amountOf(a || b, scaleA || scaleB || ''));
     return ' ';
   }).replace(TIME, (_, before, hour, minutes, mins, half, after, p, h, h2, p2) => {
-    tokens.push(timeOf(before || p, hour || h || h2, minutes || mins || (half && 30), after || p2));
+    tokens.push(timeOf(before || p, hour || h || h2, minutes || mins || (half && 30), after || p2, Boolean(minutes)));
+    return ' ';
+  }).replace(identifier, word => {
+    if (!isIdentifier(word)) return word;
+    tokens.push('id:' + word);
     return ' ';
   });
-  if (/\d\s*(?:천|만|千|万|萬|k\b)/iu.test(left)) tokens.push('invalid');
-  // GS25 같은 상표는 제외하되 1st floor와 2kg 같은 표기는 비교한다.
-  const quantities = left.replace(/\b(?=[a-z\d]*[a-z])(?=[a-z\d]*\d)(?!\d+(?:st|nd|rd|th|kg|km|cm|mins?|hrs?|hours?)\b)[a-z\d]+\b/gi, ' ');
-  for (const n of quantities.match(/[+-]?\d+(?:,\d{3})*(?:\.\d+)?/g) || []) tokens.push(n.replaceAll(',', ''));
-  for (const [i, word] of counts.entries()) {
-    const pattern = new RegExp('(?<![가-힣])(?:' + word + ')(?=\\s*(?:개|명|분|대|시|번|장|곳|살|잔|병|권|가지|사람|자리|달|주))|\\b' + english[i] + '\\b' + (i === 0 ? ONE_UNIT : ''), 'giu');
-    tokens.push(...(left.match(pattern) || []).map(() => String(i + 1)));
+  if (/\d\s*(?:천|만|千(?!米|克)|万|萬|k\b)/iu.test(left)) tokens.push('invalid');
+  for (const match of left.matchAll(/(?:(?<!\d)[+-])?\d+(?:,\d{3})*(?:\.\d+)?/g)) {
+    tokens.push(quantity(match[0].replaceAll(',', ''), left.slice(match.index + match[0].length)));
   }
-  for (const [word] of left.matchAll(/[一二三四五六七八九十百千万萬兩两]+(?=[个個人名本把台件枚张張位席])/gu)) {
-    tokens.push(word === '两' || word === '兩' ? '2' : han.includes(word) && word.length === 1 ? String(han.indexOf(word) + 1) : word);
+  for (const [i, word] of counts.entries()) {
+    const pattern = new RegExp('(?<![가-힣])(?:' + word + ')(?=\\s*(?:개|명|분|대|시|번|장|곳|살|잔|병|권|가지|사람|자리|달|주))|\\b' + english[i] + '\\b', 'giu');
+    for (const match of left.matchAll(pattern)) {
+      const token = quantity(String(i + 1), left.slice(match.index + match[0].length));
+      if (token !== '1' || match[0].toLowerCase() !== 'one') tokens.push(token);
+    }
+  }
+  for (const match of left.matchAll(/[一二三四五六七八九十百千万萬兩两]+(?=[个個人名本把台件枚张張位席分天])/gu)) {
+    const word = match[0];
+    const number = /^(两|兩)$/.test(word) ? '2' : han.includes(word) && word.length === 1 ? String(han.indexOf(word) + 1) : '';
+    tokens.push(number ? quantity(number, left.slice(match.index + word.length)) : 'invalid');
   }
   return tokens;
 }
 
-export function newNumbers(from, to) {
-  const have = numbersIn(from);
-  return numbersIn(to).filter(token => {
+// 같은 단위·같은 수를 하나씩 소진한다. 읽지 못한 표기는 항상 확인 대상으로 남긴다.
+function unmatched(from, to) {
+  const have = [...from];
+  const missing = to.filter(token => {
     const index = have.indexOf(token);
     if (index < 0 || token === 'invalid') return true;
     have.splice(index, 1);
     return false;
   });
+  return { have, missing };
+}
+
+const isClock = token => /^clock[?]?:/.test(token);
+function mustMatch(token) {
+  const kind = token.split(':')[0];
+  return kind === 'id' || Object.hasOwn(currencies, kind);
+}
+
+export function compareNumbers(from, to) {
+  const { have, missing } = unmatched(from, to);
+  if (!have.length && !missing.length) return 'same';
+  if (have.some(mustMatch) || missing.some(mustMatch)) return 'different';
+
+  // 오전·오후만 생략한 시각은 짝을 지어 확인한다. 양쪽에 다른 시각이 남으면 모순이다.
+  const clocks = have.filter(isClock);
+  let unmatchedClock = false;
+  for (const token of missing.filter(isClock)) {
+    const [kind, time] = token.split(':');
+    const index = clocks.findIndex(other => {
+      const [otherKind, otherTime] = other.split(':');
+      return kind !== otherKind && Number(time) % 720 === Number(otherTime) % 720;
+    });
+    if (index < 0) unmatchedClock = true;
+    else clocks.splice(index, 1);
+  }
+  if (clocks.length && unmatchedClock) return 'different';
+
+  // 같은 단위의 값이 바뀌거나 같은 수의 단위가 바뀐 경우(2시간 → 2분)만 확정한다.
+  const quantities = tokens => tokens.map(token => token.split(':')).filter(([unit]) => Object.hasOwn(units, unit));
+  const left = quantities(have);
+  for (const [unit, value] of quantities(missing)) {
+    if (left.some(([otherUnit, otherValue]) => unit === otherUnit || value === otherValue)) return 'different';
+  }
+  return 'unclear';
+}
+
+export function newNumbers(from, to) {
+  return unmatched(numbersIn(from), numbersIn(to)).missing;
 }

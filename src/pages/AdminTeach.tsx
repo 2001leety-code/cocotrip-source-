@@ -54,7 +54,7 @@ function TaughtSheet({ item, token, stamp, onChanged, onFix, onClose, onCheck }:
   };
   if (step === 'delete' && !stamp) {
     return <ActStep job={`teach:${item.id}`} onCheck={onCheck} hold ask="이 답을 지울까요?" why={item.ask} warns={['지우면 되돌릴 수 없어요. 잠시 안 쓰시려면 끄기만 하셔도 돼요.']} label="꾹 눌러 지우기" busyText="지우는 중" onBack={() => setStep('read')}
-      onDo={async () => { const did = await teach(token, { action: 'delete', id: item.id }); if (did.ok) onChanged(null, '지웠어요'); return did; }} />;
+      onDo={async () => { const did = await teach(token, { action: 'delete', id: item.id, revision: item.revision }); if (did.ok) onChanged(null, '지웠어요'); return did; }} />;
   }
   if (step === 'log') {
     return (

@@ -51,10 +51,10 @@ export function TeachFlow({ token, question, taught, enabled, onDone, onSkip, on
     if (!did.json.data.item) { setTrouble(did.json.data.blocks.map(block => block.say).join(' ')); return; }
     setDraftId(crypto.randomUUID());
   };
-  const save = async (use: 'answer' | 'manual', replace?: TeachOther) => {
+  const save = async (use: 'answer' | 'manual', replace?: TeachOther[]) => {
     if (!draft?.item || left || draft.blocks.length) return;
     setBusy('save'); setTrouble('');
-    const other = replace ? { replace: replace.id, replaceRevision: replace.revision } : {};
+    const other = replace ? { replacements: replace.map(({ id, revision }) => ({ id, revision })) } : {};
     const did = await teach(token, taught && use === 'answer'
       ? { action: 'edit', id: taught.id, revision: taught.revision, item: draft.item, ticks, ...other }
       : { action: 'save', draftId, item: draft.item, ticks, use, ...(question ? { key: question.key } : {}), ...other });
@@ -78,7 +78,7 @@ export function TeachFlow({ token, question, taught, enabled, onDone, onSkip, on
     const { item, blocks } = draft;
     const against = draft.against || [];
     const manual = against.filter((other) => !isLearned(other.id));
-    const old = against.find((other) => isLearned(other.id));
+    const old = against.filter((other) => isLearned(other.id));
     return (
       <>
         <h2 className="cs-ask">{blocks.length ? '이대로는 가르칠 수 없어요' : against.length ? '다른 답이 이미 있어요' : '다음부터 이렇게 답할까요?'}</h2>
@@ -102,7 +102,7 @@ export function TeachFlow({ token, question, taught, enabled, onDone, onSkip, on
         {!stamp && (
           <>
             {manual.length > 0 && <button type="button" className="cg-button mt-3 w-full" disabled={Boolean(busy) || left > 0} onClick={() => { void save('manual'); }}>매뉴얼을 이 답으로 고쳐 달라고 남기기</button>}
-            {old && <button type="button" className="cg-button mt-3 w-full" disabled={Boolean(busy) || left > 0} onClick={() => { void save('answer', old); }}>전에 배운 답을 이 답으로 바꾸기</button>}
+            {old.length > 0 && <button type="button" className="cg-button mt-3 w-full" disabled={Boolean(busy) || left > 0} onClick={() => { void save('answer', old); }}>{old.length > 1 ? `전에 배운 답 ${old.length}개를 모두 이 답으로 바꾸기` : '전에 배운 답을 이 답으로 바꾸기'}</button>}
             <div className="cs-acts">
               <button type="button" className={`cg-button ${blocks.length ? 'is-filled' : ''}`} disabled={Boolean(busy)} onClick={resetChecks}>고쳐 쓰기</button>
               {!blocks.length && item && (against.length

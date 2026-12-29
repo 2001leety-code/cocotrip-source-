@@ -22,20 +22,40 @@ export const teachRef = (db, { source, id }) => db.collection(TEACH_SOURCES[sour
 const text = (value, max = 4000) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const timeMs = value => (Number.isFinite(value) ? value : typeof value?.toMillis === 'function' ? value.toMillis() : value instanceof Date ? value.getTime() : 0);
 
+const replyStart = (data, sent) => data.replyStartedAtMs == null ? sent : timeMs(data.replyStartedAtMs);
+
 /** 그 질문 뒤에 담당자가 처음 이어서 쓴 글들. 채팅은 번역돼 나갔을 수 있어 처음 쓴 한국어(originalText)를 먼저 본다. */
 async function chatReply(db, sessionId, questionId) {
   const session = db.collection('chat_sessions').doc(sessionId);
   const [snapshot, talk] = await Promise.all([session.collection('messages').orderBy('ts', 'desc').limit(80).get(), session.get()]);
-  const messages = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })).sort((a, b) => timeMs(a.ts) - timeMs(b.ts));
-  const at = messages.findIndex(message => message.id === questionId);
-  const after = at === -1 ? [] : messages.slice(at + 1);
-  const first = after.findIndex(message => message.from !== 'ai');
-  const next = after[first];
-  const certain = next?.from === 'admin' && timeMs(messages[at].ts) > 0 && timeMs(next.ts) > timeMs(messages[at].ts)
-    && !messages.some(message => message.from === 'customer' && message.id !== questionId
-      && timeMs(message.ts) >= timeMs(messages[at].ts) && timeMs(message.ts) <= timeMs(next.ts));
+  // 저장 순서가 아닌 답장 시작 순서로 대화를 복원한다. 같은 시각의 손님 글은 다음 질문이다.
+  const messages = snapshot.docs.map(doc => {
+    const data = doc.data();
+    const sent = timeMs(data.ts);
+    const at = data.from === 'admin' ? replyStart(data, sent) : sent;
+    return { ...data, id: doc.id, at, sent };
+  }).filter(message => message.from !== 'ai')
+    .sort((a, b) => a.at - b.at || Number(a.from === 'customer') - Number(b.from === 'customer'));
   const mine = [];
-  for (const message of !certain ? [] : after.slice(first)) { if (message.from !== 'admin') break; mine.push(message); }
+  let open = [];
+  let owner = '';
+  // 읽은 범위보다 앞에 질문이 더 있을 수 있으면 첫 답장까지는 추천하지 않는다.
+  let complete = snapshot.docs.length < 80;
+  for (const message of messages) {
+    if (!message.at || message.at > message.sent) { mine.length = 0; break; }
+    if (message.from === 'customer') {
+      open.push(message.id);
+      owner = '';
+    } else if (message.from === 'admin') {
+      if (open.length) owner = complete && open.length === 1 ? open[0] : '';
+      if (owner === questionId) mine.push(message);
+      open = [];
+      complete = true;
+    } else {
+      owner = '';
+      complete = false;
+    }
+  }
   const name = talk.exists ? text(talk.data().trip?.name, 80) : '';
   return { reply: mine.map(message => text(message.originalText || message.textKo || message.text)).filter(Boolean).join('\n'), sessionId, names: name ? [name] : [] };
 }
@@ -44,13 +64,31 @@ async function inboxReply(db, channel, ids, gap) {
   // 수신함에는 프로필 이름이 없다. 보낸 이 번호를 이름으로 쓰지 않는다.
   const empty = { reply: '', names: [] };
   if (!gap.caseId || !gap.sourceAtMs || ids.length !== 1) return empty;
-  const row = await db.collection(EXTERNAL_INBOX_REPLY_WORKFLOWS).doc(externalInboxReplyDocId({ channel, messageId: ids[0] })).get();
-  if (!row.exists || row.data().status !== 'provider_accepted' || !(row.data().updatedAtMs > gap.sourceAtMs)) return empty;
+  const accepted = async messageId => {
+    const row = await db.collection(EXTERNAL_INBOX_REPLY_WORKFLOWS).doc(externalInboxReplyDocId({ channel, messageId })).get();
+    const data = row.data();
+    return data?.status === 'provider_accepted' ? data : null;
+  };
+  const reply = await accepted(ids[0]);
+  if (!reply) return empty;
+  const start = replyStart(reply, reply.updatedAtMs);
+  if (!(start > gap.sourceAtMs && start <= reply.updatedAtMs)) return empty;
   const messages = await db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).where('caseId', '==', gap.caseId).limit(100).get();
   if (messages.docs.length >= 100 || !messages.docs.some(doc => doc.id === ids[0])) return empty;
-  const intervened = messages.docs.some(doc => doc.id !== ids[0] && (!doc.data().sourceAtMs
-    || (doc.data().sourceAtMs >= gap.sourceAtMs && doc.data().sourceAtMs <= row.data().updatedAtMs)));
-  return intervened ? empty : { ...empty, reply: text(row.data().request?.text) };
+  let previous;
+  for (const doc of messages.docs) {
+    if (doc.id === ids[0]) continue;
+    const at = doc.data().sourceAtMs;
+    if (!at || (at >= gap.sourceAtMs && at < start)) return empty;
+    if (at < gap.sourceAtMs && (!previous || previous.at < at)) previous = { id: doc.id, at };
+  }
+  if (previous) {
+    const prior = await accepted(previous.id);
+    if (!prior) return empty;
+    const priorStart = replyStart(prior, prior.updatedAtMs);
+    if (!(priorStart > previous.at && priorStart <= gap.sourceAtMs && priorStart <= prior.updatedAtMs)) return empty;
+  }
+  return { ...empty, reply: text(reply.request?.text) };
 }
 
 /**

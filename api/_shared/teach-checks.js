@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { STATION_OVERRIDES } from '../_transit_localization.js';
 import { TOUR_NAMES } from './booking-details.js';
 import { PLAIN_WORDS } from './plain-words.js';
-import { hasMoney, unclearMoney, withoutMoney, newNumbers } from './teach-numbers.js';
+import { hasMoney, unclearMoney, withoutMoney, withoutMeasurements, numbersIn, compareNumbers } from './teach-numbers.js';
 export { newNumbers, numbersIn } from './teach-numbers.js';
 
 export const TEACH_LANGUAGES = ['ko', 'en', 'ja', 'zh'];
@@ -55,7 +55,9 @@ const BOOKING = /\b(?!\d+(?:am|pm|mins?|hours?|kg|km)\b)(?=[a-z\d_-]{5,}\b)(?=[a
 const LONG_NUMBER = /(?<![\d,])\d{5,}(?![\d,]|\s*(?:원|won|krw|ウォン|韩元|韓元))/iu;
 const DATE = new RegExp([
   '\\d{1,4}\\s*[-./]\\s*\\d{1,2}(?:\\s*[-./]\\s*\\d{1,4})?(?!\\d)',
-  '\\d{4}\\s*[년年]|\\d{1,2}\\s*(?:월|月)\\s*\\d{1,2}|\\d{1,2}\\s*(?:일에|일날|号|號)',
+  '\\d{4}\\s*[년年]|\\d{1,2}\\s*(?:월|月)\\s*\\d{1,2}',
+  '\\d{1,2}\\s*(?:일(?!\\s*(?:간|동안|투어|여행|코스|일정|소요))|日(?!\\s*(?:間|间|ツアー|旅行|游|遊))|号|號)',
+  '\\b\\d{1,2}(?:st|nd|rd|th)\\b(?!\\s*(?:floors?|levels?|days?|nights?|weeks?|exits?|gates?|stops?)\\b)',
   '\\b\\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)',
   '\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.? ?\\d{1,2}',
   '오늘|내일(?!로)|모레|어제|그날|이번 ?(?:주|달|연휴)|다음 ?(?:주|달)(?! ?날)', '\\b(?:today|tomorrow|tonight|yesterday|this (?:week|weekend|month)|next (?:week|month))\\b',
@@ -74,11 +76,22 @@ const ZH_NAME = /\p{Script=Han}(?:先生|女士|小姐)/u;
 // 등록된 이름을 구 단위로 먼저 구분한다. 이름을 부르는 말과 상담에 적힌 손님 이름은 그보다 먼저 검사한다.
 const places = JSON.parse(readFileSync(new URL('./place-name-map.json', import.meta.url), 'utf8'));
 const locations = new Set([...Object.keys(places), ...Object.keys(STATION_OVERRIDES), ...Object.values(places).flatMap(place => [place.ja, place.zh])]);
-const labels = [...Object.values(places).map(place => place.en), ...Object.values(STATION_OVERRIDES), ...TOUR_NAMES, 'N Seoul Tower'];
+const stations = Object.values(STATION_OVERRIDES);
+const labels = [...Object.values(places).map(place => place.en), ...stations, ...stations.map(label => label.replace(/\bUniv\./g, 'University')), ...TOUR_NAMES, 'N Seoul Tower'];
 const registered = labels.sort((a, b) => b.length - a.length).map(label => label.replace(/[.*+?^$()|[\]\\]/g, '\\$&')).join('|');
 const suffix = '(?:station|airport|palace|island|hotel|market|tower|park|village|beach|temple|street|mall|university|line|card)';
-const KNOWN_LABEL = new RegExp("\\b(?:" + registered + "|[a-z][a-z0-9'-]* " + suffix + ')(?: ' + suffix + ')*(?![a-z0-9])', 'giu');
-const PRODUCT = /\b(?:wi[-‐‑ ]?fi|t[-‐‑ ]?money|gs25|cu)\b/giu;
+const KNOWN_LABEL = new RegExp('\\b(?:' + registered + ')(?: ' + suffix + ')*(?![a-z0-9])', 'giu');
+const FACILITY = new RegExp("(?<![\\p{Script=Latin}0-9])([\\p{Script=Latin}][\\p{Script=Latin}0-9'’-]*) (?:"
+  + suffix + ')(?: ' + suffix + ')*(?![a-z0-9])', 'giu');
+const stores = new Set(['GS25', 'CU']);
+const PRODUCT = new RegExp('\\b(?:wi[-‐‑ ]?fi|t[-‐‑ ]?money|' + [...stores].join('|') + ')\\b', 'giu');
+// 어느 가게든 된다는 설명 뒤의 선택 예시만 구분한다. 특정 매장이나 번호를 지정한 문장은 그대로 대조한다.
+function withoutStoreExamples(text) {
+  return text.replace(/\b(any (?:convenience )?(?:store|shop)) (?:like|such as) ([\w ]+)(?=[.!?]?$)/i, (phrase, category, examples) => {
+    const choices = new Set(examples.split(/ or /i));
+    return choices.size > 1 && [...choices].every(name => stores.has(name)) ? category : phrase;
+  });
+}
 const COMMON = /^(?:a|i|am|pm|krw|usd|jpy|cny|rmb|eur|gbp|won|yen|cocotrip|cocotripkr|ok|k|english|korean|chinese|japanese|korea|seoul)$/i;
 
 function knownGuest(text, names) {
@@ -93,7 +106,10 @@ function namesSomebody(text, names, uncertain) {
   if ([...text.matchAll(JA_NAME)].some(found => !JA_ANYBODY.test(found[1]))) return true;
   if (/(?:제|내) ?이름|(?:저는|저희는) ?[가-힣]{2,5}(?:입니다|예요|이에요)|我叫|我的名字|私の名前|と申します/u.test(text)) return true;
   if (!locations.has(text.trim()) && /^(?:[가-힣]{2,4}(?:입니다|라고 합니다|이라 해요)(?:[.!,。]|$)|[가-힣]{2,4}(?:,|$)|\p{Script=Han}{2,5}$)/u.test(text.trim())) return true;
-  const rest = text.replace(LINK, ' ').replace(KNOWN_LABEL, ' ').replace(PRODUCT, ' ');
+  const rest = text.replace(LINK, ' ').replace(/(?<=\d)\s*[ap]\.m\b\.?/giu, ' ').replace(KNOWN_LABEL, ' ').replace(FACILITY, (phrase, word) => {
+    if (!PLAIN_WORDS.has(word.toLowerCase()) && !/^a$/i.test(word) && !/^t[-‐‑]money card$/iu.test(phrase)) uncertain.add(phrase);
+    return ' ';
+  }).replace(PRODUCT, ' ');
   if (/\b[A-Z][a-z]+ [A-Z][a-z]+\b|\b(?:I am|I'm|I’m|[Tt]his is|Thanks|Thank you)[, ]+\p{Lu}\p{Ll}+/u.test(rest)) return true;
   for (const match of rest.matchAll(/\p{Script=Latin}+(?:['’\-]\p{Script=Latin}+)*\d*/gu)) {
     const word = match[0];
@@ -113,10 +129,28 @@ const PROMISE = /무료|공짜|서비스로|그냥 ?드|덤으로|보장|약속|
 
 const found = (pattern, texts) => texts.some(text => pattern.test(text));
 const PRICE = /얼마(?!나)|임금|월급|급여|일당|정산|돈|얼만|내야|드려야|報酬|報价|報價|报价|賃金|给多少|給多少|要付|工資|工资|薪水|薪资|薪資|給料|給与|支給|運賃|\b(?:money|salary|earn\w*|tipping|gratuity|gratuities|payable|payments?)\b|가격|요금|금액|비용|지불|지급|드리면|팁|할증|견적|유료|싸게|비싸|\b(?:how much|prices?|pricing|charges?|pay\w*|paid|fare|fees?|cost\w*|rates?|quote|tips?|wages?|salary|surcharges?)\b|料金|価格|いくら|代金|値段|支払|割増|費用|费用|收费|收費|多少錢|多少钱|价格|價格|价钱|價錢|付钱|付錢|小费|小費|チップ/iu;
-const OTHER_PLACE = /입장|관람료|박물관|미술관|한복|식당|입장권|놀이공원|관광지|카페|궁궐|admission|entrance|museum|hanbok|restaurant|theme park|palace|入場|入馆|入館|博物|美術館|美术馆|韓服|韩服|门票|門票|餐厅|餐廳|レストラン/iu;
+const EXTERNAL_FEE = /입장(?:료|권|비)|관람(?:료|권)|요금표|가격표|(?:^|\s)표(?=$|[는가를도값이은을\s?!.,])|\b(?:admission|entry fees?|entrance fees?|tickets?|price list|rate chart)\b|入[場场館馆](?:料|券|費|费)|料金表|チケット|門票|门票|票价|票價|价目表|價目表/iu;
+const TRANSPORT = /차(?:은|도|만|랑|와|는|를|가|로|[.!?])|데려|모셔|모시|태워|태우|가져|실어|싣고|바래다|마중|픽[ -]?업|드롭|(?:우리|저희) ?서비스|\b(?:tak(?:e|es|ing|en)|took|bring(?:s|ing)?|brought|driv(?:e|es|ing|en)|drove|pick(?:s|ed|ing)?[ -]?up|pick(?:s|ed|ing)? .{1,30} up|drop[ -]?off|our services?)\b|送|迎|連れ|乗せ|載せ|お連れ|ピックアップ|接|带|帶|开车|開車|服务|服務|サービス/iu;
+const FREE = /무료|공짜|무상|(?<!\bfeel )\bfree\b|\b(?:complimentary|no charge)\b|無料|免费|免費/iu;
 const moneyIn = texts => texts.some(hasMoney);
-export const unsafePrice = texts => found(DRIVER_MONEY, texts) || found(DISCOUNT, texts) || texts.some(unclearMoney)
-  || ((moneyIn(texts) || texts.some(text => PRICE.test(text.replace(/\bt[-‐‑ ]?money\b/giu, ' ')))) && (found(OUR_SERVICE, texts) || !found(OTHER_PLACE, texts)));
+// 충전 동사와 케이블 명칭만 제외한다. 같은 문장의 별도 요금 표현은 그대로 검사한다.
+const DEVICE = '(?:(?:cell ?|mobile |smart|i)?phones?|batter(?:y|ies))';
+const DEVICE_CHARGE = new RegExp([
+  '\\bcharges? (?:(?:it )?(?:with|via|using) )?(?:(?:my|your|our|the|a|this) )?(?:' + DEVICE + '|cables?)\\b(?! (?:bill|account|deposit|rental)\\b)',
+  '\\b(?:can|will|does) (?:my |your |our |the |this )?' + DEVICE + ' charge\\b',
+  '\\b' + DEVICE + ' (?:can|will) charge\\b',
+].join('|'), 'giu');
+export function unsafePrice(texts) {
+  if (found(DRIVER_MONEY, texts) || found(DISCOUNT, texts) || texts.some(unclearMoney)) return true;
+  const service = found(OUR_SERVICE, texts) || found(TRANSPORT, texts);
+  // '픽업은요? / 무료예요'처럼 주어가 빠지면 앞 문장의 서비스를 가리킬 수 있다.
+  // 별도 주어를 밝힌 약속(예: '물은 무료예요')은 그 문장 자체에 서비스가 있는지 본다.
+  if (service && texts.some(text => FREE.test(text) && (OUR_SERVICE.test(text) || TRANSPORT.test(text)
+    || !/^(?:[가-힣]+[은는이가] (?:무료|공짜)|(?!(?:it|this|that|they)\b)[a-z]+ (?:is|are) free\b|[\p{Script=Han}ァ-ヶ]+(?:は|是)(?:無料|免费|免費))/iu.test(text)))) return true;
+  const priced = moneyIn(texts) || texts.some(text => PRICE.test(text
+    .replace(DEVICE_CHARGE, ' ').replace(/\bt[-‐‑ ]?money\b/giu, ' ').replace(/\bhow much (?=(?:luggage|baggage)\b)/giu, ' ')));
+  return priced && (service || !found(EXTERNAL_FEE, texts));
+}
 
 /** 원문과 직접 쓴 글, 번역, 되짚은 뜻과 이미 저장된 글 모두 같은 기준으로 본다. */
 export function checkInput(values, names = []) {
@@ -128,7 +162,7 @@ export function checkInput(values, names = []) {
   const plain = all.map(withoutMoney);
   if (found(REACH, plain) || all.some(unsafeLink)) block('CONTACT', '연락처나 개인 주소를 빼 주세요.');
   if (found(BOOKING, plain) || found(LONG_NUMBER, plain)) block('BOOKING', '예약 번호나 항공편 번호를 빼 주세요.');
-  if (found(DATE, plain.map(text => text.replace(/\d{1,2}:\d{2}/g, ' ')))) block('DATE', '날짜를 빼 주세요. 언제 물어도 맞는 말만 배워요.');
+  if (found(DATE, plain.map(text => withoutMeasurements(text.replace(/\d{1,2}:\d{2}/g, ' '))))) block('DATE', '날짜를 빼 주세요. 언제 물어도 맞는 말만 배워요.');
   if (found(DRIVER_MONEY, all)) block('DRIVER_MONEY', '기사님과 가이드의 급여나 마진 이야기를 빼 주세요.');
   for (const topic of PROTECTED) if (all.some(text => topic.test(text))) block('TOPIC_' + topic.key.toUpperCase(), topic.say + '. 이 내용은 빼 주세요.');
   if (unsafePrice(all)) block('OUR_PRICE', '우리 요금이나 출처가 불분명한 금액은 빼 주세요.');
@@ -155,16 +189,33 @@ export function checkTaught({ ask, askEn, answer, meaning }, { names = [], said 
   const add = (list, code, say, when) => { if (when) list.push({ code, say }); };
   const question = flat(ask);
   const texts = TEACH_LANGUAGES.map(lang => flat(answer?.[lang]));
-  const all = [question, flat(askEn), ...texts, ...['en', 'ja', 'zh'].map(lang => flat(meaning?.[lang]))];
+  const backTranslations = meaning ? ['en', 'ja', 'zh'].map(lang => flat(meaning[lang])) : [];
+  const all = [question, flat(askEn), ...texts, ...backTranslations];
   const { blocks, ticks } = checkInput(all, names);
-  add(blocks, 'EMPTY', '빠진 글이 있어요. 다시 만들어 주세요', !question.trim() || texts.some(text => !text.trim()) || (meaning && ['en', 'ja', 'zh'].some(lang => !flat(meaning[lang]).trim())));
+  add(blocks, 'EMPTY', '빠진 글이 있어요. 다시 만들어 주세요', !question.trim() || texts.some(text => !text.trim()) || backTranslations.some(text => !text.trim()));
   add(blocks, 'LONG', '글이 너무 길어요. 짧게 줄여 주세요', question.length > MAX_ASK || flat(askEn).length > MAX_ASK || all.some(text => text.length > MAX_ANSWER));
-  const differs = (a, b) => newNumbers(a, b).length > 0 || newNumbers(b, a).length > 0;
-  const strange = (askEn && differs(question, askEn)) || (said && newNumbers(said, texts[0]).length > 0)
-    || ['en', 'ja', 'zh'].some(lang => differs(texts[0], answer?.[lang]) || (meaning && differs(texts[0], meaning[lang])));
-  add(blocks, 'NUMBERS', '언어마다 시간, 금액이나 숫자가 달라요. 오전·오후와 통화도 확인해 주세요.', strange);
+  // 한국어 자체가 모호해도 다른 두 언어끼리 명백히 다르면 거절한다.
+  const labels = ['한국어', '영어', '일본어', '중국어'];
+  const answers = [...texts, ...backTranslations];
+  if (said) answers.push(flat(said));
+  const tokens = answers.map(text => numbersIn(withoutStoreExamples(text)));
+  const askResult = askEn ? compareNumbers(numbersIn(question), numbersIn(flat(askEn))) : 'same';
+  const results = [askResult];
+  for (const [i, row] of tokens.entries()) {
+    for (const other of tokens.slice(i + 1)) results.push(compareNumbers(row, other));
+  }
+  add(blocks, 'NUMBERS', '언어마다 시간, 금액, 숫자나 표기가 달라요. 번호와 단위, 오전·오후와 통화를 확인해 주세요.', results.includes('different'));
+  if (!blocks.length && results.includes('unclear')) {
+    const original = texts.map((text, index) => labels[index] + ' ‘' + text + '’');
+    if (askResult === 'unclear') original.unshift('질문 ‘' + question + '’', '영어 질문 ‘' + askEn + '’');
+    for (const [index, back] of backTranslations.entries()) {
+      if (compareNumbers(tokens[0], tokens[texts.length + index]) === 'unclear') original.push(labels[index + 1] + ' 뜻 ‘' + back + '’');
+    }
+    if (said && compareNumbers(tokens[0], tokens.at(-1)) === 'unclear') original.push('직접 쓴 답 ‘' + said + '’');
+    ticks.push({ code: 'NUMBER_CHECK', say: original.join(' / ') + ' — 숫자의 단위와 오전·오후가 모두 같아요' });
+  }
   add(ticks, 'MONEY', '다른 곳의 금액이며 모든 손님께 같아요', moneyIn(all) && !unsafePrice(all));
-  add(ticks, 'PROMISE', '이 약속은 모든 손님께 드려도 돼요', found(PROMISE, all));
+  add(ticks, 'PROMISE', '이 약속은 모든 손님께 드려도 돼요', !blocks.some(block => block.code === 'OUR_PRICE') && (found(PROMISE, all) || found(FREE, all)));
   add(ticks, 'ONE_GUEST', '한 손님만이 아니라 모든 손님께 맞는 답이에요', oneGuest === true);
   return { blocks, ticks };
 }

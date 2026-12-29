@@ -62,10 +62,10 @@ const ids = (list, known) => list.split(',').map(id => id.trim().toUpperCase()).
  */
 export async function compareWithAll({ ask: question, answer, others, createModel }) {
   const known = new Map(others.map(other => [other.id, other]));
-  const raw = await ask(createModel, COMPARE_RULES, `<manual>\n${others.map(other => `${other.id}: ${other.ask ? `${inside(other.ask)} → ` : ''}${inside(other.ko)}`).join('\n')}\n</manual>\n<new>\nquestion: ${inside(question)}\nanswer: ${inside(answer)}\n</new>`, { maxOutputTokens: 200 });
+  const raw = await ask(createModel, COMPARE_RULES, `<manual>\n${others.map(other => `${other.id}: ${other.ask ? `${inside(other.ask)} → ` : ''}${inside(other.ko)}`).join('\n')}\n</manual>\n<new>\nquestion: ${inside(question)}\nanswer: ${inside(answer)}\n</new>`, { maxOutputTokens: 4096 });
   const found = /^COMPARE \| against=([A-Z0-9, -]+|none) \| same=([A-Z0-9, -]+|none)$/i.exec(raw);
   if (!found) return null;
-  const against = ids(found[1], known);
+  const against = [...new Set(ids(found[1], known))];
   const show = id => ({ id, ...(known.get(id).revision !== undefined ? { revision: known.get(id).revision } : {}), ask: known.get(id).ask || '', ko: known.get(id).ko });
-  return { against: against.slice(0, 3).map(show), same: ids(found[2], known).filter(id => !against.includes(id)).slice(0, 2).map(show) };
+  return { against: against.map(show), same: ids(found[2], known).filter(id => !against.includes(id)).slice(0, 2).map(show) };
 }
