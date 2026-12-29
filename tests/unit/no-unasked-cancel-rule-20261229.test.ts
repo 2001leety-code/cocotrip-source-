@@ -224,10 +224,12 @@ describe('묻지 않은 취소 안내는 0번', () => {
       expect(one.korean, `${text} | ${ids}`).toMatch(/24시간/);
       expect(one.escalate, text).toBe(true);
     }
-    // 번호는 못 골랐지만 취소나 결제라고 표시했고(money=yes), 손님이 무언가를 알렸다. 물음만 있거나 표시가 없으면 나가지 않는다.
-    for (const [text, lang] of [['We picked a different company for the airport ride, sorry', 'en'], ['죄송한데 다른 업체로 하기로 했어요', 'ko'], ['別の会社にお願いすることにしました', 'ja'], ['我们已经找了别的车，接机就算了', 'zh']]) {
-      expect(picked(text, lang, 'none', [], 'handoff', 'yes').korean, text).toMatch(/24시간/);
-      expect(picked(text, lang, 'none', [], 'handoff', 'no').korean, text).not.toMatch(/24시간[^.]*취소/);
+    // 번호를 못 골랐고 손님 글에도 취소, 환불, 날짜라는 분명한 말이 없으면 안내 없이 담당자가 읽는다. 돈 표시(money=yes)만으로는 이체했다는 글과 가를 수 없다.
+    for (const [text, lang] of [['We picked a different company for the airport ride, sorry', 'en'], ['I just sent the bank transfer. Please check.', 'en'], ['Do you accept Visa cards?', 'en'], ['Could you turn on the AC please', 'en'], ['방금 계좌이체했어요. 확인 부탁드립니다.', 'ko'], ['에어컨 좀 틀어 주세요', 'ko'], ['엔진 소리가 이상해요', 'ko'],
+      ['ビザカードは使えますか？', 'ja'], ['さっき振り込みました。確認お願いします。', 'ja'], ['エアコンをつけてください', 'ja'], ['可以用Visa卡吗？', 'zh'], ['刚刚转账了，请确认。', 'zh'], ['请开一下空调', 'zh']] as Array<[string, Lang]>) for (const status of ['handoff', 'answer']) for (const money of ['yes', 'no']) {
+      const one = picked(text, lang, 'none', [], status, money);
+      expect(`${one.korean}\n${one.reply}`, `${text} | ${status} ${money}`).not.toMatch(/24시간 ?(?:이상|전)|취소|환불|cancel|キャンセル|取消/i);
+      expect(one.escalate, text).toBe(true);
     }
     expect(picked('Can we bring our dog in the van?', 'en', 'none', [], 'handoff', 'yes').korean).not.toMatch(/24시간[^.]*취소/);
     expect(picked('이용 못 할 것 같아요. 감사합니다.', 'ko', 'none', ['모레 공항 픽업 예약했어요.'], 'thanks', 'no')).toMatchObject({ escalate: true, korean: expect.stringMatching(/24시간/) });

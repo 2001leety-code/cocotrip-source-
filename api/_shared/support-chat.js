@@ -497,11 +497,9 @@ const PLAIN_TOPIC = new RegExp([
   '下雨|下雪|天气|天氣|午餐|午饭|午飯|菜单|菜單|行李|(?<!钱|錢)包落|儿童座椅|安全座椅|地道|换钱|換錢|晕车|暈車|保险|保險|门票|門票|泰语|泰語|英语|英語|几点|幾點|大堂|厕所|廁所|停车位|定金|如果.{0,8}事故|地点|地點|时间|時間|包车一天|包車一天|会等|會等|可以接机|走不了|\\d ?座',
 ].join('|'), 'iu');
 /** Something came between: the guest does not say it, but the trip is in doubt. */
-const IN_DOUBT = /\blatest\b|\b(?:until|by) when\b|(?:언제|몇 ?시|며칠)까지|(?:いつ|何時|何日)まで|(?:几点|幾點|几天|幾天|多久|什么时候|什麼時候)(?:之)?前|\bpull(?:ing)? out\b|말고 ?(?:모레|내일|[월화수목금토일]요일|\d+ ?일)|날짜[^.!?]{0,8}당[길겨기]|ではなく(?:明|来週|[月火水木金土日]曜|\d+日)|못 ?나가(?!는)|\bskip\b|\brather (?:not|than)\b|\bfever\b|\bhospital|\bvisa\b|\bdenied\b|\b(?:push|delay)(?:ed|ing)?\b[^.!?]{0,20}\b(?:tour|trip|days?)\b|\bflight\b[^.!?]{0,20}\bmoved\b|\bother plans\b|\b(?:aren'?t|isn'?t|not) (?:travell?ing|flying)\b|그만|떼나|떼요|어렵겠|틀어|하루 ?밀|입원|다음에 ?할|못 ?쉬|못 ?받을|다시 ?받|戻(?:り|して|る)|間に合|行かない|熱を|入院|用不上|用不着|不跟|往后推|往後推|不需要了|回国|回國|发烧|發燒|住院/iu;
+const IN_DOUBT = /\blatest\b|\b(?:until|by) when\b|(?:언제|몇 ?시|며칠)까지|(?:いつ|何時|何日)まで|(?:几点|幾點|几天|幾天|多久|什么时候|什麼時候)(?:之)?前|\bpull(?:ing)? out\b|말고 ?(?:모레|내일|[월화수목금토일]요일|\d+ ?일)|날짜[^.!?]{0,8}당[길겨기]|ではなく(?:明|来週|[月火水木金土日]曜|\d+日)|못 ?나가(?!는)|\bskip\b|\brather (?:not|than)\b|\bfever\b|\bhospital|\bvisa\b(?! ?(?:card|卡|カード|카드))|\bdenied\b|\b(?:push|delay)(?:ed|ing)?\b[^.!?]{0,20}\b(?:tour|trip|days?)\b|\bflight\b[^.!?]{0,20}\bmoved\b|\bother plans\b|\b(?:aren'?t|isn'?t|not) (?:travell?ing|flying)\b|그만|떼나|떼요|어렵겠|틀어[졌지질]|하루 ?밀|입원|다음에 ?할|못 ?쉬|못 ?받을|다시 ?받|戻(?:り|して|る)|間に合|行かない|熱を|入院|用不上|用不着|不跟|往后推|往後推|不需要了|回国|回國|发烧|發燒|住院/iu;
 /** "We picked another company, sorry." tells something. A message of questions only does not. */
 const tells = text => (String(text).match(/[^.!?。！？\n]+[.!?。！？]*/gu) || []).some(one => /[\p{L}]{2}/u.test(one) && !/[?？]\s*$|(?:나요|까요|가요|습니까|ㅂ니까|ますか|ですか|せんか|吗|嗎|呢)[.。!！]?\s*$/u.test(one));
-/** "I made the transfer, please check": a payment, and nobody cancels. */
-const PAID_NOW = /계좌 ?이체|이체(?:했|한)|영수증|\btransferred\b|\bwired\b|\breceipt\b|\binvoice\b|\bconfirmation\b|確認メール|領収|汇款|匯款|转了|轉了|收据|收據|发票|發票|确认邮件|確認郵件/iu;
 const straight = value => String(value || '').replace(/[\u2018\u2019\u02bc\u0060\u00b4]/g, "'").replace(/\b(tax|vat|duty)(?:es)? money\b/giu, '$1');
 /** The guest speaks of cancelling, of money back for a booking, of another day, or cannot come. choice = what the AI read. */
 export const mayReadCancelRule = (value, choice = null) => {
@@ -520,10 +518,10 @@ export const mayReadCancelRule = (value, choice = null) => {
   // asked and nothing told ("It will rain, so we stay in. How much do we get?" is no question about the rain), without a doubtful word beside it, overrules it now. One more guest or a corrected name (CHG-3, CHG-4) is no cancellation.
   if (ids.some(id => /^(?:CXL-|CHG-[12]$)/.test(id))) return !(known || (plain && !tells(own))) || MAYBE_HEARD.test(left) || IN_DOUBT.test(text);
   if (TAX_WORDS.test(text)) return false;
-  // It found no entry, and its own mark says "a payment, or a guest who wants to cancel or change" (money=yes): right on all 14 such answers. Then the rule goes
-  // out unless the message is about a plain topic, a thing, a payment that was made, or something else that cannot be done or is to be changed.
+  // It found no entry: only plain words of the guest open the gate. "I just sent the bank transfer" and "We picked another company" both carry money=yes, and that
+  // mark alone cannot tell them apart, so staff reads such a message and no rule goes out unasked (their word of 2026-12-29).
   if (choice && !ids.length && choice.money === 'yes' && !['hello', 'thanks'].includes(choice.status)) {
-    return IN_DOUBT.test(text) || (plain || thing || left !== read || GAVE_MONEY.test(text) || PAID_NOW.test(text) ? MAYBE_HEARD.test(left) : tells(own) || MAYBE_HEARD.test(left));
+    return IN_DOUBT.test(text) || MAYBE_HEARD.test(left);
   }
   return MAYBE.test(left) && !ABOUT_ELSE.test(text);
 };
