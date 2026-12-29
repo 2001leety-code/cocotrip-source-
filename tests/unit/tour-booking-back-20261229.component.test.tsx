@@ -33,7 +33,13 @@ vi.mock('@/components/PayPalBookingButton', () => ({
 const { TourBookingDialog } = await import('../../src/components/tours/TourBookingDialog');
 
 const later = (ms = 40) => act(() => new Promise<void>((done) => { setTimeout(done, ms); }));
-const back = async (n = 1) => { window.history.go(-n); await later(); };
+// 실제로 뒤로 간 것(popstate)을 본 다음에 잰다 — 정한 시간만 기다리면 컴퓨터가 바쁠 때 늦어 떨어졌다.
+const back = async (n = 1) => {
+  const moved = new Promise<void>((done) => { window.addEventListener('popstate', () => done(), { once: true }); setTimeout(done, 3000); });
+  window.history.go(-n);
+  await act(() => moved);
+  await later();
+};
 const depth = () => (window.history.state as { bookingDepth?: number } | null)?.bookingDepth || 0;
 const press = async (name: string | RegExp) => { fireEvent.click(screen.getByRole('button', { name })); await later(); };
 const type = (placeholder: string, value: string) => fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
