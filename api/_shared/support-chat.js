@@ -270,7 +270,7 @@ const EMERGENCY_ENTRY = 'INFO-6';
 export const EMERGENCY_BLOCK = helpBlock(EMERGENCY_ENTRY);
 const UNWELL = new RegExp([
   // en
-  '\\binjur|\\bsick\\b|\\bill\\b|illness|unwell|\\bswallow|call 119|\\bhurts?\\b(?! to (?:ask|try|check))|\\bpains?\\b|headache|\\bnumb\\b|\\bpainful|\\bbleed|unconscious|\\bfell\\b(?! in love| asleep| behind| on (?:a |the )?(?:mon|tue|wed|thu|fri|sat|sun|holiday))|has fallen|(?:hit|bumped|banged) (?:my|his|her|their|the) (?:head|face|back|knee|arm|leg)|tipped over|knocked (?:over|down|out)|slipped|sprain|twisted (?:my|his|her)',
+  '\\binjur|(?<!\\b(?:car|sea|motion|travel|bus|air)[- ]?)\\bsick\\b|\\bill\\b|illness|unwell|\\bswallow|call 119|\\bhurts?\\b(?! to (?:ask|try|check))|\\bpains?\\b|headache|\\bnumb\\b|\\bpainful|\\bbleed|unconscious|\\bfell\\b(?! in love| asleep| behind| on (?:a |the )?(?:mon|tue|wed|thu|fri|sat|sun|holiday))|has fallen|(?:hit|bumped|banged) (?:my|his|her|their|the) (?:head|face|back|knee|arm|leg)|tipped over|knocked (?:over|down|out)|slipped|sprain|twisted (?:my|his|her)',
   '(?:broke|broken|cut|burn(?:t|ed)?) (?:(?:my|his|her|their|an?|the) )?(?:arm|leg|foot|hand|wrist|ankle|finger|head|face|nose|rib|knee|back|bone)|got burn|hit by (?:a |an |the |another )?(?:car|bus|van|taxi|bike|scooter|truck)',
   '(?:we|car|van|bus|taxi|driver) (?:has |have |was |just )?crashed|(?:car|van|bus) crash|collision|breath(?:e|ing)?\\b(?!taking)|throat .{0,14}(?:clos|tight)|anaphyla|epi-?pen|allergic (?:reaction|shock)|allergy attack|asthma|swell|swollen|chok(?:ing|ed)|\\bhives\\b|seizure|\\bstroke\\b|heart (?:attack|is racing)|passed out|\\bfaint|collapsed|not responding|wo(?:n[\'’]?t|nt) wake|not waking|dizzy|vomit|throwing up|food poisoning|\\bfever|\\blabou?r\\b|water (?:just )?broke|ambulance|(?:need|find|see) an? (?:doctor|hospital)|to (?:a|the) hospital|there is a fire|kill myself|suicid|following me|robbed|\\bmissing\\b',
   // ko
@@ -378,7 +378,7 @@ const maybeUnwell = (value, earlier) => {
 
 // Health, disability, diet, belief: sensitive information, for which the policy promises a separate consent. The WhatsApp consent has none.
 const BELIEF_OR_CARE = new RegExp([
-  '\\bwheel ?chair|\\bdisab(?:led|ility)|\\bpregnan|\\bdiabet|\\binsulin|\\bmedic(?:ine|ation|al)|\\bepilep|\\bautis|\\bdementia|\\bcancer\\b|\\bdisease|\\bsurgery|\\bhospital|\\bdoctor|\\bblind\\b|\\bdeaf\\b|\\bdialysis|\\bintoleran|\\bdiet(?:s|ary)?\\b|\\bmuslim|\\bislam|\\bjewish|\\bchristian|\\bcatholic|\\bbuddhist|\\bhindu|\\bpray(?:er|ing)?\\b|\\bmosque|\\breligio|\\bramadan',
+  '\\b(?:car|sea|motion|travel|bus|air)[- ]?sick|\\bwheel ?chair|\\bdisab(?:led|ility)|\\bpregnan|\\bdiabet|\\binsulin|\\bmedic(?:ine|ation|al)|\\bepilep|\\bautis|\\bdementia|\\bcancer\\b|\\bdisease|\\bsurgery|\\bhospital|\\bdoctor|\\bblind\\b|\\bdeaf\\b|\\bdialysis|\\bintoleran|\\bdiet(?:s|ary)?\\b|\\bmuslim|\\bislam|\\bjewish|\\bchristian|\\bcatholic|\\bbuddhist|\\bhindu|\\bpray(?:er|ing)?\\b|\\bmosque|\\breligio|\\bramadan',
   '휠체어|장애(?!물)|임신|임산부|당뇨|인슐린|복용|(?<![예계])약(?:을|이) ?(?:먹|있|필요)|의료|지병|질병|질환|수술|병원|의사 ?선생|투석|암 ?환자|못 ?드시|식이|무슬림|이슬람|기독교|천주교|불교 ?신자|기도|예배|종교|라마단',
   '車椅子|車いす|障害|障がい|妊娠|妊婦|糖尿|インスリン|薬を|服薬|持病|病気|手術|病院|透析|ムスリム|イスラム|礼拝|お祈り|宗教|キリスト教|ラマダン',
   '轮椅|輪椅|残疾|殘疾|残障|怀孕|懷孕|孕妇|孕婦|糖尿|胰岛素|吃药|吃藥|服药|疾病|手术|手術|医院|醫院|透析|忌口|穆斯林|伊斯兰|伊斯蘭|礼拜|禮拜|祷告|禱告|宗教|基督|斋月',
@@ -450,8 +450,8 @@ const ANOTHER_DAY = /\btomorrow\b|\bnext (?:day|week|month)|(?:mon|tues|wednes|t
 const COMPLAINT_OR_TAXI = new Set(['HELP-8', 'HELP-11']);
 // Only money that went out twice. "I paid and looked in the spam folder twice" is none: there the free cancellation may still be open.
 const DOUBLE_PAID = /\bcharged? (?:me |us |my card )?(?:twice|two times|double)\b|\bdouble[- ]?(?:charg|pay|paid)\w*|\bpaid (?:it |for (?:it|this) |you |the \w+ )?twice\b|(?:두 ?번|이중|중복)(?:으로)? ?(?:이나 ?)?(?:결제|빠져|나갔|청구|출금)|(?:결제|청구|출금)(?:가|이)? ?(?:두 ?번|이중|중복)|二重(?:に)?(?:請求|決済|引き落)|2回(?:請求|決済|引き落)|(?:扣|付|刷|收)(?:款|了|钱|錢|费|費)?.{0,2}(?:两次|兩次|2次)|(?:重复|重複)(?:扣|付|收)/iu;
-// "It was not charged twice" and "두 번 결제된 건 아니에요" say the opposite.
-const paidTwice = text => { const hit = DOUBLE_PAID.exec(text); return Boolean(hit) && !/^[^.!?。]{0,8}(?:아니|아닌|않|ではな|ではあり|じゃな)/u.test(text.slice(hit.index + hit[0].length)) && !/(?:\bnot|n't|\bnever|不是|没有?|沒有?|안) ?(?:\w+ ){0,2}$/iu.test(text.slice(0, hit.index)); };
+// "It was not charged twice" and "두 번 결제된 건 아니에요" say the opposite. "두 번 결제됐는데 이건 아니죠" is a complaint about it.
+const paidTwice = text => { const hit = DOUBLE_PAID.exec(text); return Boolean(hit) && !/^(?:(?!는데|지만|니까|けど|のに|但)[^.!?。]){0,8}(?:아니|아닌|않|ではな|ではあり|じゃな)/u.test(text.slice(hit.index + hit[0].length)) && !/(?:\bnot|n't|\bnever|不是|没有?|沒有?|안) ?(?:\w+ ){0,2}$/iu.test(text.slice(0, hit.index)); };
 /**
  * Which HELP entry fits. A danger that the AI named is never replaced by another entry. Then a danger that the words name, then what the list for ill and hurt
  * people hears, then the other words, then the AI's own pick, then a guest who waits. said = the AI's urgent: after its "no" the words for a missing person or
@@ -615,7 +615,8 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
 }
 
 /** Somebody was missing, hurt, threatened or without a driver in a former message. */
-const hadTrouble = one => surelyUrgent(one) || realTrouble(one) || Boolean(driverMissing(one)) || maybeUnwell(one, []);
+// "What happens if there is an accident?" and "I get car sick easily" were no trouble: the thank-you after them is a plain one.
+const hadTrouble = one => !sureQuestion(one)?.supposed && (surelyUrgent(one) || realTrouble(one) || Boolean(driverMissing(one)) || maybeUnwell(one, []));
 /** Two or more were gone: one who is found is not the end of it. */
 const MORE_THAN_ONE = /\b(?:and|two|both|three|kids|children|sons|daughters|friends|they|them)\b|&|아이들|애들|(?:이랑|하고|[와과랑]) |둘|두 ?(?:명|사람|아이)|세 ?명|たち|二人|2人|三人|と.{1,4}(?:が|と)|[们們]|[两兩二三]个|[两兩]個|[和跟]/iu;
 /**
