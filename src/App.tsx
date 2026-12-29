@@ -7,7 +7,6 @@ import { RouteLanguageProvider } from '@/components/RouteLanguageProvider';
 import { AuthRequired } from '@/components/AuthRequired';
 import { Header } from '@/sections/Header';
 import { PromoBanner } from '@/components/PromoBanner';
-import { PromoPopup } from '@/components/PromoPopup';
 import { isLinkHubPath } from '@/lib/linkInBio';
 import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/customer-night.css';
@@ -37,6 +36,8 @@ import { Footer } from '@/sections/Footer';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { HOME_V3 } from '@/lib/homeV3Flag';
 import { loadPage, page } from '@/lib/firstPage';
+// 관리자가 켰을 때만 뜨는 창 — 첫 화면 파일에서 뺀다. 받지 못하면 창만 안 뜬다(화면은 그대로).
+const PromoPopup = lazy(() => import('@/components/PromoPopup').then((m) => ({ default: m.PromoPopup }), () => ({ default: () => null })));
 const RegionDetail = lazy(page('/region/:slug', () => import('@/pages/RegionDetail').then(m => ({ default: m.RegionDetail }))));
 // Booking 레거시 페이지 — /booking 라우트는 /tours로 redirect (북마크 호환).
 // BookingPageWrapper + Booking lazy import는 PR #197에서 제거됨.
@@ -881,7 +882,7 @@ function NonMoodChrome() {
   return (
     <>
       <PromoBanner />
-      <PromoPopup />
+      <Suspense fallback={null}><PromoPopup /></Suspense>
     </>
   );
 }
