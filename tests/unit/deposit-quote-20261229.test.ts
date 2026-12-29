@@ -147,6 +147,19 @@ describe('견적 저장', () => {
     expect(await call({ action: 'collect', id: ID, rev: 2, date: '2027-05-03', method: 'card' })).toMatchObject({ status: 409, body: { code: 'CHANGED' } });
   });
 
+  it('그만둔 견적에 뒤늦게 돈이 들어오면 되살려 적고, 끝난 견적이 많아도 할 일이 남은 옛 견적은 목록에 있다', async () => {
+    const { call, doc, db } = server();
+    await call({ action: 'create', id: ID, quote: input });
+    await call({ action: 'cancel', id: ID, rev: 1 });
+    expect((await call({ action: 'deposit', id: ID, rev: 2 })).body.quote.status).toBe('paid');
+    expect(await doc(`bookings/MANUAL-${ID}-1`)).toMatchObject({ tourDate: '2027-05-03' });
+    const saved = await doc(`deposit_quotes/${ID}`);
+    for (let i = 0; i < 205; i += 1) await db.collection('deposit_quotes').doc(`q${String(i).padStart(24, '0')}`).set({ ...saved, status: 'done', updatedAtMs: saved.updatedAtMs + 1 + i });
+    const { quotes } = (await call()).body;
+    expect(quotes).toHaveLength(201);
+    expect(quotes.filter((quote: Any) => quote.id === ID)).toHaveLength(1);
+  });
+
   it('캘린더에서 지운 예약이어도 잔금 기록은 남는다', async () => {
     const { call, doc, db } = server();
     await call({ action: 'create', id: ID, quote: input });

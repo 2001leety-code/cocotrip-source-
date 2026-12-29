@@ -21,7 +21,8 @@ export const config = { runtime: 'nodejs' };
 
 const METHODS = 'GET, POST, OPTIONS';
 const STEPS = new Set(['sent', 'deposit', 'cancel', 'collect', 'missed', 'undo']);
-const LIST_LIMIT = 200;
+const OPEN = ['draft', 'sent', 'paid'];
+const ENDED_LIMIT = 200;
 
 function send(req, res, status, body) {
   res.writeHead(status, { ...buildAdminJsonCors(req, { methods: METHODS, headers: 'Authorization, Content-Type' }), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -113,8 +114,11 @@ export function createAdminQuotesHandler({ authenticate = verifyAdminToken, load
       const enabled = await getFailClosedRuntimeFlag(db, DEPOSIT_QUOTE_FLAG);
       if (req.method === 'GET') {
         if (!enabled || req.query?.only === 'flag') return send(req, res, 200, { ok: true, enabled });
-        const snap = await db.collection(DEPOSIT_QUOTES).orderBy('updatedAtMs', 'desc').limit(LIST_LIMIT).get();
-        return send(req, res, 200, { ok: true, enabled, quotes: snap.docs.map((doc) => shown(doc.id, doc.data())) });
+        // 할 일이 남은 견적은 오래돼도 모두, 끝난 견적은 새것부터 200건까지.
+        const all = db.collection(DEPOSIT_QUOTES);
+        const [open, recent] = await Promise.all([all.where('status', 'in', OPEN).get(), all.orderBy('updatedAtMs', 'desc').limit(ENDED_LIMIT).get()]);
+        const docs = [...new Map([...recent.docs, ...open.docs].map((doc) => [doc.id, doc])).values()];
+        return send(req, res, 200, { ok: true, enabled, quotes: docs.map((doc) => shown(doc.id, doc.data())) });
       }
       if (!enabled) return fail(req, res, 403, 'QUOTE_DISABLED', '견적 기능이 꺼져 있어요.');
       const body = bodyOf(req);

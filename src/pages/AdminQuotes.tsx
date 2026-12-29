@@ -16,7 +16,7 @@ import type { DepositQuote, QuoteSeed } from '@/lib/depositQuotes';
 import { askServer, type Did } from '@/lib/didIt';
 import { freeJobs } from '@/lib/jobs';
 import { useKstToday } from '@/lib/shortView';
-import { collectedKRW, dueKRW, nextDay } from '../../api/_shared/deposit-quote.js';
+import { dueKRW, missedKRW, nextDay } from '../../api/_shared/deposit-quote.js';
 
 type Tab = 'send' | 'wait' | 'field' | 'end';
 type State = 'checking' | 'live' | 'failed' | 'off';
@@ -85,7 +85,7 @@ export default function AdminQuotes() {
     if (quote.status === 'draft') return { value: won(quote.totalKRW), word: '보낼 글 있음', tone: 'warn' };
     if (quote.status === 'sent') return { value: won(quote.depositKRW), word: '보증금 기다림', tone: 'plain' };
     if (quote.status === 'canceled') return { value: won(quote.totalKRW), word: '그만둠', tone: 'quiet' };
-    if (quote.status === 'done') return quote.days.some((day) => day.state === 'missed') ? { value: won(quote.depositKRW + collectedKRW(quote)), word: '못 받은 잔금', tone: 'bad' } : { value: won(quote.totalKRW), word: '다 받음', tone: 'good' };
+    if (quote.status === 'done') return quote.days.some((day) => day.state === 'missed') ? { value: won(missedKRW(quote)), word: '못 받은 잔금', tone: 'bad' } : { value: won(quote.totalKRW), word: '다 받음', tone: 'good' };
     const day = nextDay(quote) as { date: string; balanceKRW: number } | null;
     return { value: day ? won(day.balanceKRW) : '', word: day && day.date <= today ? '오늘 받을 잔금' : '받을 잔금', tone: day && day.date <= today ? 'warn' : 'plain' };
   };

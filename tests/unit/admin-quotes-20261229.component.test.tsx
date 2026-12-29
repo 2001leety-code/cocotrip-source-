@@ -17,6 +17,7 @@ const { default: AdminQuotes } = await import('../../src/pages/AdminQuotes');
 const { MakeQuoteLink } = await import('../../src/components/short/MakeQuoteLink');
 
 let posts: Record<string, unknown>[] = [];
+let server: (body: Record<string, unknown>) => Promise<Response>;
 let lose = '';
 function serve(on = true) {
   const db = createFakeFirestore(on ? { 'admin_config/runtime_flags': { deposit_quote_enabled: true } } : {});
@@ -29,6 +30,7 @@ function serve(on = true) {
     if (body && body.action === lose) throw new TypeError('network'); // 서버는 했는데 답이 끊겼다
     return { ok: status === 200, status, json: async () => JSON.parse(text) };
   }));
+  server = (body) => fetch('/api/admin-quotes', { method: 'POST', body: JSON.stringify(body) });
 }
 const day = (plus: number) => new Date(Date.now() + 9 * 3_600_000 + plus * 86_400_000).toISOString().slice(0, 10);
 const show = (state?: unknown) => render(<MemoryRouter initialEntries={[{ pathname: '/admin/quotes', state }]}><AdminQuotes /></MemoryRouter>);
@@ -90,6 +92,73 @@ describe('견적과 보증금 화면', () => {
     press('네, 받았어요');
     await screen.findByText('모두 받은 돈');
     expect(posts.map((post) => post.action)).toEqual(['create', 'sent', 'deposit', 'collect', 'collect']);
+  });
+
+  it('못 받은 잔금에는 못 받은 돈이 나오고, 그만둔 견적에 늦게 온 보증금을 적을 수 있다', async () => {
+    serve();
+    show();
+    await make();
+    press('그만두기');
+    fireEvent.click(screen.getByRole('button', { name: '꾹 눌러 그만두기' }));
+    fireEvent.click(screen.getByRole('button', { name: /한 번 더 누르면/ }));
+    await screen.findByText('그만둠');
+    press('확인');
+    press('늦게 보증금이 들어왔어요');
+    expect(screen.getByText(/그만둔 견적을 다시 살려요/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '꾹 눌러 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: /한 번 더 누르면/ }));
+    await screen.findByText('보증금 받음');
+    press('확인');
+    press('카드로 받음');
+    press('네, 받았어요');
+    await screen.findByText('잔금 받음');
+    press('확인');
+    press('못 받았어요');
+    fireEvent.click(screen.getAllByRole('button', { name: '못 받았어요' }).slice(-1)[0]);
+    await screen.findByText('못 받음', { selector: '.cs-paper *' }).catch(() => undefined);
+    await waitFor(() => expect(posts.map((post) => post.action)).toEqual(['create', 'cancel', 'deposit', 'collect', 'missed']));
+    press('닫기');
+    const row = await screen.findByRole('button', { name: /Mina Test/ });
+    expect(row.textContent).toContain('못 받은 잔금');
+    expect(row.textContent).toContain('₩280,000');
+  });
+
+  it('복사가 막힌 폰에서는 글을 보여 주고 직접 복사한 뒤 보냈다고 적을 수 있다', async () => {
+    serve();
+    Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => { throw new Error('denied'); }) } });
+    show();
+    await make();
+    press('글이 맞아요');
+    screen.getAllByRole('checkbox').forEach((tick) => fireEvent.click(tick));
+    press('글 복사하기');
+    await screen.findByText('글을 길게 눌러 복사해 주세요');
+    expect(screen.getByText(/KRW 280,000 on the day/)).toBeTruthy();
+    press('직접 복사했어요');
+    press('네, 보냈어요');
+    await screen.findByText('보냄');
+  });
+
+  it('창을 연 사이에 다른 기기에서 적은 잔금을 옛 화면의 되돌리기가 지우지 않는다', async () => {
+    serve();
+    const view = show();
+    await make();
+    const id = String(posts[0].id);
+    const first = day(3);
+    await server({ action: 'sent', id, rev: 1 });
+    await server({ action: 'deposit', id, rev: 2 });
+    await server({ action: 'missed', id, rev: 3, date: first });
+    view.unmount();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: /Mina Test/ }));
+    press('고치기');
+    // 다른 기기가 '못 받음'을 고쳐 받은 것으로 적었고, 이 화면의 목록만 새로 읽혔다.
+    await server({ action: 'undo', id, rev: 4, date: first });
+    await server({ action: 'collect', id, rev: 5, date: first, method: 'cash' });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh', hidden: true }));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.filter(([, init]) => !init || !init.method || init.method === 'GET').length).toBeGreaterThan(2));
+    press('되돌리기');
+    await screen.findByText(/그사이 이 견적이 바뀌었어요/);
+    expect(posts.slice(-1)[0]).toMatchObject({ action: 'undo', rev: 4 });
   });
 
   it('답이 끊기면 됐다고 하지 않고 단추를 거둔다', async () => {

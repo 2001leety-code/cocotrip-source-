@@ -549,6 +549,17 @@ async function sweepFreeClaims(run, storage, buckets) {
  * holdWhenDue(data, id) = 때가 된 문서만 한 번 더 보는 (비싼) 확인, 건너뛸 이유 또는 null. countOnly = 세기만.
  * remove(doc, data) = 지우는 법이 따로 있을 때. 남겼으면 그 이유를, 지웠으면 null 을 돌려준다.
  */
+const heldQuote = d => (d.status === 'paid' || d.status === 'done' ? 'heldPaid' : null);
+/** 지우기 바로 앞에 다시 읽는다: 그 순간 운영자가 보증금을 적었으면 남긴다. */
+function deleteQuote(run, doc) {
+  return run.db.runTransaction(async tx => {
+    const now = (await tx.get(doc.ref)).data();
+    if (now && (heldQuote(now) || now.updatedAtMs !== doc.data().updatedAtMs)) return 'heldChanged';
+    tx.delete(doc.ref);
+    return null;
+  });
+}
+
 async function sweepWholeDocs(run, T, { query, orderField, period, baseOf, baseYmd = null, hold = () => null, holdWhenDue = null, countOnly = false, remove = null }) {
   await scan(run, T, query, orderField, async (doc, d) => {
     const reason = hold(d, doc.id);
@@ -670,7 +681,7 @@ function wholeDocTargets(run, ctx) {
     // 보증금이 안 들어온 견적 = 여행 마지막 날과 마지막으로 만진 날 가운데 늦은 날 + 1개월. 돈을 받은 견적은 예약과 같은 계약 기록이라 남긴다.
     target('deposit_quotes', 'updatedAtMs', cutoffMs(run, MONTH), MONTH, {
       baseYmd: d => [R.msToKstYmd(d.updatedAtMs), ...(Array.isArray(d.days) ? d.days.map(day => day.date) : [])].filter(R.validYmd).sort().pop() || null,
-      hold: d => (d.status === 'paid' || d.status === 'done' ? 'heldPaid' : null) }),
+      hold: heldQuote, remove: doc => deleteQuote(run, doc) }),
     target('chat_sessions', 'lastMessageAt', cutoffDate(run, MONTH), MONTH, {
       baseOf: d => d.lastMessageAt, remove: (doc, d) => deleteChatSession(run, doc, d) }),
     target('instagram_talks', 'updatedAtMs', cutoffMs(run, THIRTY_DAYS), THIRTY_DAYS, {
