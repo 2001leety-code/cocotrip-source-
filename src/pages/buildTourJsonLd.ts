@@ -1,3 +1,10 @@
+const SITE = 'https://cocotripkr.com';
+
+/** 구글은 '/사진 (1).jpg' 같은 사이트 안 주소를 상품 사진으로 받지 않는다 ("'image' 입력란의 URL이 잘못되었습니다"). */
+export function fullImageUrl(image: string): string {
+  return new URL(image, SITE).href;
+}
+
 // JSON-LD 빌더 — 순수함수 (firebase/React 의존 0 → CI 테스트에서 직접 import 가능).
 // PR-B: TourDetailPage.tsx 에서 분리 (테스트가 TourDetailPage 전체를 import 하면
 //   src/lib/firebase.js getAuth() 가 CI(키 없음)에서 throw → "0 test" 실패. 순수 모듈로 격리.)
@@ -43,7 +50,7 @@ export function buildTourJsonLd(params: {
     '@type': 'Product',
     name: tourTitle,
     description: tourSummary,
-    image: tourImage,
+    image: fullImageUrl(tourImage),
     brand: { '@type': 'Brand', name: 'CocoTrip' },
     offers: {
       '@type': 'Offer',

@@ -1,0 +1,108 @@
+name: SEO After Deploy
+
+# 올린 뒤 진짜 사이트에서 구글 색인 확인을 한 번 더 한다 (2026-12-28).
+# 합치기 전 확인은 pr-bundle-size.yml 이 한다. 여기서만 아는 것: 서버가 붙이는 noindex 헤더, 없는 주소의 404,
+# 운영 빌드의 켜고 끄는 값, 진짜 파일을 못 받았을 때.
+#
+# 걸리면 GitHub Issue 에 적고 텔레그램 운영 채널로 한 번 알린다. 같은 내용이 이어지면 다시 보내지 않는다.
+# 되돌리지는 않는다. 되돌릴지는 사람이 정한다.
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+       (github.event.deployment_status.environment == 'Production' ||
+        github.event.deployment.environment == 'Production'))
+    # 잇달아 올리면 마지막 판만 본다.
+    concurrency:
+      group: seo-after-deploy
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TITLE: '[색인] 올린 사이트에서 구글 색인 확인이 걸림'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check every public page on the live site
+        id: seo
+        env:
+          SEO_BUILD: ${{ github.event.deployment.sha }}
+          SEO_REPORT: seo-report.txt
+        run: node scripts/ci/seo-check.mjs live https://cocotripkr.com
+
+      # 취소된 실행(더 새 판이 올라감)은 알리지 않는다: failure() 는 취소에서 거짓이다.
+      - name: Open or update the issue
+        id: issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -e
+          [ -s seo-report.txt ] || echo "확인을 시작하지 못함 (설치나 준비 단계 실패)" > seo-report.txt
+          mark="<!-- seo:$(sha256sum seo-report.txt | cut -c1-16) -->"
+          { echo "$mark"; echo "run: $WORKFLOW_URL"; echo; echo '```'; head -c 6000 seo-report.txt; echo; echo '```'; } > body.md
+          num=$(gh issue list --repo "$REPOSITORY" --state open --limit 100 --json number,title | jq -r --arg t "$TITLE" '[.[] | select(.title == $t) | .number][0] // empty')
+          tell=true
+          if [ -z "$num" ]; then
+            gh issue create --repo "$REPOSITORY" --title "$TITLE" --body-file body.md
+          else
+            if gh issue view "$num" --repo "$REPOSITORY" --json body --jq .body | grep -qF "$mark"; then tell=false; fi
+            gh issue edit "$num" --repo "$REPOSITORY" --body-file body.md
+          fi
+          echo "tell=$tell" >> "$GITHUB_OUTPUT"
+
+      - name: Telegram alert
+        if: failure() && steps.issue.outputs.tell != 'false'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::error::TELEGRAM secret 미설정 — 알림을 보낼 수 없음"
+            exit 1
+          fi
+          MSG=$(printf '%s\n' \
+            "[구글 색인 확인] 방금 올린 사이트에서 걸린 것이 있어요." \
+            "사이트는 그대로 열려 있고, 저절로 되돌리지 않았어요." \
+            "" \
+            "$(head -c 1500 seo-report.txt | iconv -c -f utf-8 -t utf-8)" \
+            "" \
+            "자세히: ${WORKFLOW_URL}")
+          curl --fail-with-body --silent --show-error \
+            -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${MSG}" \
+            -d "disable_web_page_preview=true" > /dev/null
+
+      - name: Close the issue when all is well again
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          num=$(gh issue list --repo "$REPOSITORY" --state open --limit 100 --json number,title | jq -r --arg t "$TITLE" '[.[] | select(.title == $t) | .number][0] // empty')
+          if [ -n "$num" ]; then gh issue close "$num" --repo "$REPOSITORY" --comment "다시 확인하니 걸린 것이 없다."; fi
