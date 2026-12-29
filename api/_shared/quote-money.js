@@ -50,8 +50,8 @@ export function putMoney(pay, captureID, entry, nowMs) {
     ...pay, money, captureIDs: Object.keys(money), refundedCents: rows.reduce((sum, one) => sum + returnedOf(one), 0),
     refundAskAtMs: rows.some((one) => refundsOf(one).some((refund) => refund.state === 'PENDING')) ? pay.refundAskAtMs || nowMs : null,
   };
-  // 돈이 남은 줄이 손으로 본 한 번을 대신한다. 주문이 하나면 다 돌려준 줄도 그 돈이다.
-  if (pay.linked && (pay.n === 1 || leftOf(row) > 0 || heldRows(pay))) delete next.linked;
+  // 주문이 여럿이면 환불 소식만으로는 손으로 본 돈을 특정할 수 없다. 입금이 확인된 줄만 대신한다.
+  if (pay.linked && (pay.n === 1 || [before, ...rows].some((one) => one.capture === 'settled' && leftOf(one) > 0))) delete next.linked;
   return next;
 }
 

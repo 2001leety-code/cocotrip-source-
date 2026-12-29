@@ -365,6 +365,24 @@ describe('두 번 들어온 돈의 장부', () => {
     await s.pay.sweep();
     expect(s.tell.mock.calls.map(([kind]: Any) => kind)).toEqual(['review']);
   });
+  it('둘째 입금의 환불 실패와 전액 환불이 어떤 차례로 와도 손으로 확인한 첫 입금은 남는다', async () => {
+    for (const order of orders(['B', 'R1', 'R2'])) {
+      const s = await confirmedByHand();
+      const where = order.join();
+      for (const id of order) {
+        if (id === 'B') expect(await s.pay.settleOrder(s.fresh, ID), where).toBe(true);
+        else expect(await s.pay.refunded(`CAP${s.fresh}`, { id, cents: 10_370, state: id === 'R1' ? 'FAILED' : 'COMPLETED' }), where).toBe(true);
+      }
+      const check = () => {
+        expect(alive(s), where).toEqual([true, true]);
+        expect(s.quote(), where).toMatchObject({ status: 'paid', pay: { state: 'review', refundedCents: 10_370 } });
+      };
+      expect(s.quote().pay.linked, where).toBe(true);
+      check();
+      expect(await s.pay.settleOrder(s.old, ID), where).toBe(true);
+      check();
+    }
+  });
   it('새 주문이 열린 동안 앞 주문의 일부 환불이 먼저 와도 입금 확인과 알림은 한 번이다', async () => {
     const s = await twice(false);
     const [old, fresh] = s.ids;
