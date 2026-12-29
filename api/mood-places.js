@@ -298,7 +298,7 @@ async function handlePost(db, req, res, JSON_HEADERS, email) {
   }
   const { docId, existingDirectorIds, savedAliases } = result;
 
-  console.log('[mood-places] POST', docId, result.exists ? '수정' : '신규');
+  console.log('[mood-places] POST', result.exists ? '수정' : '신규');
 
   res.writeHead(200, JSON_HEADERS);
   return res.end(JSON.stringify({
@@ -368,7 +368,7 @@ async function handleDelete(db, req, res, JSON_HEADERS) {
     deletedIds.push(ref.id);
   }
 
-  console.log('[mood-places] DELETE', deletedIds.join(', '));
+  console.log('[mood-places] DELETE');
 
   res.writeHead(200, JSON_HEADERS);
   return res.end(JSON.stringify({ ok: true, data: { deletedIds } }));

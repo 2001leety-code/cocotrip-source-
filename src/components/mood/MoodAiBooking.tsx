@@ -79,6 +79,7 @@ const C = {
 interface ParsedStop {
   order: number;
   people?: string[];
+  unconfirmedPeople?: string[];
   added?: boolean;
   label: string;
   address: string;
@@ -111,6 +112,7 @@ interface ParsedStop {
   /** 아래 다섯은 사람이 봐야 할 표시 (moodPasteReview 가 읽는다). */
   timeUnclear?: boolean;
   startChoices?: string[];
+  timeConflict?: boolean;
   vague?: boolean;
   needsWhere?: boolean;
   notInText?: boolean;
@@ -343,7 +345,7 @@ export function MoodAiBooking({
 
   // 날짜/시각/시간
   const [date, setDate] = useState(kept?.date || todayISO());
-  const [startTime, setStartTime] = useState(kept?.startTime || DEFAULT_START);
+  const [startTime, setStartTime] = useState(kept ? kept.startTime : DEFAULT_START);
   const [baseHours, setBaseHours] = useState(kept?.durationHours || MOOD_MIN_DURATION_HOURS);
   const [editedNotes, setEditedNotes] = useState(kept?.editedNotes || {});
 
@@ -450,8 +452,8 @@ export function MoodAiBooking({
   const advice: PasteServiceGuess = result && activeDay === null
     ? { service: result.serviceGuess, airportCode: result.airportCodeGuess || null, airportDirection: result.airportDirectionGuess || null }
     : guessDayService(visibleStops);
-  const checksKey = [dropoff ? [leg?.query, date, startTime, serviceType].join('|') : '', ...checks.map((c) => c.text)].join('\n');
-  const chooseStart = timing.issue === 'ambiguous';
+  const checksKey = [startTime, dropoff ? [leg?.query, date, serviceType].join('|') : '', ...checks.map((c) => c.text)].join('\n');
+  const chooseStart = !startTime || timing.issue === 'ambiguous';
   const needsCheck = chooseStart || (checks.length > 0 && checkedKey !== checksKey);
 
   // 입력칸의 기본값(오늘, 10시)은 글에서 읽은 날짜·시각이 아니다.
@@ -1114,7 +1116,7 @@ export function MoodAiBooking({
     const list = stopsOfDay(stops, d.key);
     const read = readPasteTiming(list, { minHours: MOOD_MIN_DURATION_HOURS, maxHours: MOOD_MAX_DURATION_HOURS });
     const here = d.key === activeDay ? { date, startTime, durationHours, serviceType, airportCode, touched } : dayChoices[d.key];
-    const unresolved = read.issue === 'ambiguous' && !here?.touched.startTime;
+    const unresolved = here ? !here.startTime : read.issue === 'ambiguous';
     const guess = guessDayService(list);
     const service = here ? here.serviceType : guess.service;
     const hours = here ? here.durationHours : read.durationHours || MOOD_MIN_DURATION_HOURS;
@@ -1744,7 +1746,7 @@ export function MoodAiBooking({
           )}
 
           {/* 이용 시간 — 공항은 정액이라 숨김 */}
-          {chooseStart && (
+          {chooseStart && first?.startChoices && (
             <div className="flex gap-2" role="group" aria-label="시작 시각 선택">
               {first.startChoices?.map(value => (
                 <button key={value} type="button" onClick={() => editStart(value)}
@@ -1862,8 +1864,8 @@ export function MoodAiBooking({
             <div className="flex flex-col gap-2 rounded-xl px-3 py-3" role="group" aria-label="예약 전에 확인할 것" style={{ background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.40)' }}>
               <p className="text-sm font-bold" style={{ color: '#fcd34d' }}>확인할 것 {checks.length}가지</p>
               <ul className="flex flex-col gap-1.5">
-                {checks.map((c) => (
-                  <li key={c.code} className="text-xs leading-relaxed" style={{ color: C.text }}>
+                {checks.map((c, i) => (
+                  <li key={c.code + i} className="text-xs leading-relaxed" style={{ color: C.text }}>
                     {c.text}
                     {(c.code === 'missing-origin' || c.code === 'missing-destination') && (
                       <button type="button" className="mt-1.5 block min-h-11 rounded-lg px-3 text-xs font-bold"

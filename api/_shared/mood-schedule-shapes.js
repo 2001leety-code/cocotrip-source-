@@ -1,6 +1,6 @@
 /** 배차 글 전체가 맞을 때만 결과를 준다. 부분 결과나 원문을 오류에 담지 않는다. */
 import {
-  dateMarks, expandPlaceShorthand, isAirportText, isExactAddress, lacksWhere,
+  dateMarks, expandPlaceShorthand, isAirportText, isExactAddress, isInText, lacksWhere,
   readScheduleDate, readScheduleTime, saysCancelled, settleDayTimes, splitTimeRange, timeTokens,
 } from './mood-schedule-read.js';
 import { withoutPhones } from './mood-schedule-phone.js';
@@ -18,7 +18,7 @@ const MEMO = /^(?:안녕하세요[!.]?|감사합니다[!.]?|\(매니저\s*동행
 const CHANGE = /변경|보류|미루|미뤄|미룸|연기|가정|바꾸|바뀌|수정|조정|결정중|미확정|취소/;
 export const RETURN_WORD = /왕복|복귀|귀가|돌아오|돌아올|회차|회송/;
 const VENUE = /^[가-힣]{2,10}(?:호텔|백화점|플라자|타워|스토어|카페|공원(?:\s+축구장\d)?|회관|관)(?:\s*(?:동|서|남|북|정)문)?$/;
-const GATE = /^(?:아파트|오피스텔|(강남|잠실|홍대|압구정|성수|청담|신사|한남|이태원|역삼|[가-힣]{2,4}[동구]))?(?:점|[동서남북정]문)?(?:앞|집)?$/;
+const GATE = /^(?:아파트|오피스텔|([가-힣]{2,4}[동구]))?(?:점|[동서남북정]문)?(?:앞|집)?$/;
 const ROAD = /^((?:(?:서울|인천|경기|충남|[가-힣]{2,6}[시군구읍면])\s+){0,4}[가-힣][가-힣\d]*(?:로|길|동|리|가|읍|면)\s*\d+(?:-\d+)?(?:\s+\d+F)?)(?:\s+([가-힣]+))?$/;
 
 function address(s) {
@@ -40,7 +40,10 @@ function airport(s) {
 
 function placeIndex(places) {
   return places.flatMap(p => [p.nameNorm || p.name, ...(p.aliases || [])]
-    .filter(Boolean).map(name => ({ name: tight(name).replace(/[()]/g, ''), key: p.key, address: p.address || '' })))
+    .filter(Boolean).map(name => ({
+      name: tight(name).replace(/[()]/g, ''), key: p.key, address: p.address || '',
+      primary: tight(p.name || name), isDirector: p.isDirector,
+    })))
     .filter(p => p.name).sort((a, b) => b.name.length - a.name.length);
 }
 
@@ -55,7 +58,8 @@ function lookup(s, book) {
     if (label === name) return [{ name, key }];
     if (name.length < 2 || !label.startsWith(name)) return [];
     const suffix = label.slice(name.length);
-    const gate = suffix.match(GATE);
+    // 붙여 쓴 지명은 목록으로 단정하지 않고 주소의 동과 대조한다.
+    const gate = suffix.match(GATE) || (!/\s/.test(s) && suffix.match(/^([가-힣]{2,4}?)(?:점)?$/));
     if (!gate) return [];
     const area = gate[1];
     if (!area) return [{ name, key }];
@@ -110,12 +114,41 @@ function placeDetail(s) {
     || /(?:건물|빌딩|타워|상가|본관|별관|신관|센터|호텔|플라자|빌라|주택|맨션|단지|아파트|오피스텔)(?:앞)?$/.test(s);
 }
 
+function savedPerson(name, book) {
+  const key = tight(name);
+  return book.some(p => (p.name === key || p.name.replace(/(?:집|댁|자택)$/, '') === key)
+    && (p.isDirector || /(?:집|댁|자택)$/.test(p.primary) || p.primary === key));
+}
+
+function branch(base, detail, book) {
+  return book.some(p => p.name === base + tight(detail)
+    || (p.name === base && addressAreas(p.address).includes(detail + '동')));
+}
+
+// 다른 줄 때문에 AI로 넘어갔을 때에도 사람이란 근거는 주소록과 원문에서만 찾는다.
+export function bracketPassengers(line, row, places) {
+  if (!line?.includes('(')) return [];
+  const book = placeIndex(places);
+  for (const match of line.matchAll(/\(([가-힣]{2,4}?)\s*(?:픽업|드랍|드롭|drop|out)?\)/gi)) {
+    const before = tight(line.slice(0, match.index)).replace(/(?:픽업|드랍|드롭|drop|out)$/, '');
+    const base = [row.addressHint, row.personOrPlace].find(s => s && before.endsWith(tight(s)));
+    if (!base || branch(tight(base), match[1], book)) continue;
+    try {
+      const names = people(match[1], book);
+      return names.filter(name => !savedPerson(name, book));
+    } catch (error) {
+      if (!(error instanceof Unread)) throw error;
+    }
+  }
+  return [];
+}
+
 function people(s, book) {
   return s.split(/[,/&+]/).map(part => {
     const name = part.trim();
     requireShape(/^(?:[가-힣]{2,4}(?:실장님?|작가|대표님|매니저)?|촬영팀\s*\d인)$/.test(name));
     requireShape(!timeTokens(name).length && !/(?:픽업|도착|출발|종료|드랍|드롭|공항|호텔|아파트|학교|역|샵|집|홀|내일|오늘|오전|오후|미정|이동|대기|경유|[동구로길]$)/.test(name)
-      && !placeDetail(name) && (name.endsWith('님') || !lookup(name, book)));
+      && !placeDetail(name) && (name.endsWith('님') || savedPerson(name, book) || !lookup(name, book)));
     return name;
   });
 }
@@ -130,6 +163,7 @@ const ACTIONS = [
 function stopAt(row, body, timeHint, day, forced = '') {
   const { book, memos } = day;
   const names = [];
+  const unconfirmedPeople = [];
   let action = forced;
   let written;
   function setAction(value) {
@@ -158,11 +192,9 @@ function stopAt(row, body, timeHint, day, forced = '') {
     const detail = note.replace(/\s*(?:픽업|출발|도착|드랍|드롭|drop|out)$/i, '').trim();
     const base = tight(body.slice(0, at));
     if (!base || !detail || /[,/&+]/.test(detail) || address(detail)) return whole;
-    // 같은 이름의 다른 지점이 있으면, 모르는 지점도 사람으로 바꿔 본점에 보내지 않는다.
-    const combined = base + tight(detail);
-    if (book.some(p => p.name === combined) || placeDetail(detail)) return ' ' + note.trim();
-    const other = book.some(p => p.name.startsWith(base) && p.name !== base);
-    return other ? ' ' + note.trim() : whole;
+    if (branch(base, detail, book)) return note.trim();
+    if (placeDetail(detail)) return ' ' + note.trim();
+    return whole;
   });
   const group = body.match(/\(([^()]+)\)/);
   if (group) {
@@ -188,6 +220,7 @@ function stopAt(row, body, timeHint, day, forced = '') {
       if (passenger.endsWith('집')) requireShape(action === 'dropoff' && address(body.replace(group[0], '').trim()));
       names.push(...people(passenger.replace(/집$/, ''), book));
     }
+    if (group.index > 0) unconfirmedPeople.push(...names.filter(name => !savedPerson(name, book)));
     body = body.replace(group[0], ' ').trim();
   }
   const mark = body.search(/[_/]/);
@@ -217,6 +250,7 @@ function stopAt(row, body, timeHint, day, forced = '') {
   return {
     rawText: row.raw, lines: [row.i], kind: 'place', addressHint: '',
     ...(written || place(body, book)), people: names, action: action || 'via',
+    ...(unconfirmedPeople.length && { unconfirmedPeople }),
     timeHint, dateHint: day.dateHint, cancelled: false,
   };
 }
@@ -276,11 +310,6 @@ function sections(text, todayIso, book, memos) {
     }
     day.rows.push({ i, raw, body, marked: /^\s*[>-]/.test(raw) });
   }
-  // 제목이나 메모로 분류한 줄도 그날 운행에 관한 말이다.
-  const common = returnEveryDay(lines, [...lines.slice(0, days[0]?.start), days[0]?.prefix].join('\n'));
-  days.forEach((d, i) => {
-    d.needsReturn = common || lines.slice(d.start, days[i + 1]?.start).some(line => RETURN_WORD.test(line));
-  });
   return days;
 }
 
@@ -530,12 +559,6 @@ function readDay(day, flights) {
     const { index, from, to } = direction;
     requireShape(matchesDirection(from, stops[index], book) && matchesDirection(to, stops[index + 1], book, stops));
   }
-  // 종료 뒤 직접 읽은 하차지만 센다. 출국편으로 보충하는 공항은 귀가 장소가 아니다.
-  if (day.needsReturn && !roundTripComplete(stops)) {
-    const last = stops.at(-1);
-    requireShape(returnAt && stops.length > returnAt && last.action === 'dropoff'
-      && returnMovement(last.rawText, rows.some(row => row.body === '[돌아올때]')));
-  }
   if (flightStop?.action === 'dropoff') stops.push(flightStop);
   if (flightStop && !flight.flightNo) memos.push(flightStop.rawText);
   requireShape(stops.length, 'none');
@@ -551,18 +574,40 @@ function readDay(day, flights) {
   return stops;
 }
 
-export function returnEveryDay(lines, preamble) {
-  return RETURN_WORD.test(preamble) || lines.some(line => RETURN_WORD.test(line)
-    && /두\s*일정\s*모두|매일|전부|모든\s*(?:날|일정)|양일/.test(line));
+const lineOf = stop => stop.lines ? stop.lines[0] : stop.sourceLine;
+
+// 장소 자체나 날짜 하나에 붙은 요청만 그날로 한정한다.
+export function sharedReturnLines(lines, marks, stops) {
+  const stopLines = new Set(stops.map(lineOf));
+  return lines.flatMap((line, i) => RETURN_WORD.test(line) && !stopLines.has(i)
+    && new Set(marks.filter(m => m.line === i).map(m => m.iso)).size !== 1 ? [i] : []);
 }
 
-export function returnMovement(line, hasAction = false) {
-  return !/주차|발렛|메모/.test(line) && (hasAction || /drop|드[랍롭]|도착|귀가|이동|[>→]|돌아올\s*때|에서\s*종료/i.test(line));
-}
+const off = /drop|드[랍롭]|하차|내려|도착|에서\s*종료/i;
+const arrived = stop => stop.action === 'dropoff' || stop.action === 'arrive';
 
-export function roundTripComplete(route) {
-  return route[0]?.action === 'pickup' && route.at(-1)?.action === 'dropoff'
-    && route.slice(1, -1).some(stop => stop.picksUp || stop.action === 'pickup');
+// 내린 곳 → 다시 태우거나 행사 종료 → 최종 하차. 같은 장소에 합친 재출발도 순서대로 본다.
+export function needsReturnStop(source, indices, route) {
+  if (!indices.some(i => RETURN_WORD.test(source[i]))) return false;
+  const last = route.at(-1);
+  if (!last || last.notInText || last.action === 'pickup' || last.picksUp) return true;
+  const at = lineOf(last);
+  const line = source[at];
+  const place = last.personOrPlace || last.addressHint;
+  if (!indices.includes(at) || !isInText(place, line)) return true;
+  if (!off.test(line) && (/주차|발렛|메모/.test(line) || !arrived(last))) return true;
+
+  const before = route.slice(0, -1).filter(s => !s.notInText && indices.includes(lineOf(s)) && lineOf(s) <= at);
+  const hasRange = s => s.until || splitTimeRange(s.timeHint || s.hint)[1];
+  const drop = before.findIndex(s => arrived(s) || (s.action === 'via' && (off.test(s.rawText) || hasRange(s))));
+  if (drop < 0) return true;
+  const start = lineOf(before[drop]);
+  const pickup = before.slice(drop).some(s => s.picksUp || (s.action === 'pickup' && lineOf(s) >= start));
+  const between = indices.filter(i => i > start && i < at);
+  const ended = between.some(i => /(?<!에서\s*)종료/.test(source[i]))
+    || isInText(place, line.split(/종료\s*후/)[1])
+    || (hasRange(before[drop]) && between.some(i => /돌아올\s*때/.test(source[i])));
+  return !pickup && !ended;
 }
 
 /** 한 곳뿐이어도 픽업이라고 적혀 있으면 타는 곳은 안다. */
@@ -583,8 +628,13 @@ export function readByShape(text, { todayIso, places = [] } = {}) {
     const stops = [], memos = [], flights = [], missing = new Set();
     const days = sections(text, todayIso, placeIndex(places), memos);
     requireShape(days.length, 'none');
-    for (const day of days) {
-      const route = readDay(day, flights);
+    const lines = text.split(/\r?\n/);
+    const routes = days.map(day => readDay(day, flights));
+    const common = sharedReturnLines(lines, dateMarks(text, todayIso), routes.flat());
+    for (const [i, day] of days.entries()) {
+      const route = routes[i];
+      const indices = lines.flatMap((_, n) => common.includes(n) || (n >= day.start && (!days[i + 1] || n < days[i + 1].start)) ? [n] : []);
+      requireShape(!needsReturnStop(lines, indices, route));
       if (!day.dateHint) missing.add('date');
       for (const field of missingEndpoints(route)) missing.add(field);
       for (const stop of route) stops.push({ order: stops.length + 1, ...stop });

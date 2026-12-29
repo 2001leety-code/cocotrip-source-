@@ -102,11 +102,28 @@ describe('주소록 별명', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const { json } = await post(place);
-      expect(log.mock.calls).toEqual([['[mood-places] POST', json.data.id, '신규']]);
+      expect(json.data.id).toBeTruthy();
+      expect(log.mock.calls).toEqual([['[mood-places] POST', '신규']]);
       vi.spyOn(dbMock, 'runTransaction').mockRejectedValueOnce(new Error('별빛관 가상길 하나 admin@x.com'));
       expect((await post(place)).status).toBe(500);
       expect(error.mock.calls).toEqual([['[mood-places]', 'POST', 'failed']]);
       expect(captureError).toHaveBeenCalledWith(new Error('MOOD_PLACES_FAILED'), { route: '/api/mood-places', method: 'POST' });
+    } finally { vi.restoreAllMocks(); }
+  });
+
+  it('영문 이름이 문서 번호가 되어도 저장·수정·삭제 기록에는 남지 않는다', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const entry = { name: 'Lilac Quay', address: '소담로 49' };
+      const { json } = await post(entry);
+      expect(json.data.id).toBe('lilac-quay');
+      await post(entry);
+      vi.spyOn(dbMock, 'collection').mockReturnValueOnce({
+        doc: () => ({ id: json.data.id, store: docs, get: async () => ({ exists: true }), delete: vi.fn() }),
+        get: async () => ({ docs: [] }),
+      });
+      expect((await post({ id: json.data.id }, 'DELETE')).status).toBe(200);
+      expect(log.mock.calls).toEqual([['[mood-places] POST', '신규'], ['[mood-places] POST', '수정'], ['[mood-places] DELETE']]);
     } finally { vi.restoreAllMocks(); }
   });
 

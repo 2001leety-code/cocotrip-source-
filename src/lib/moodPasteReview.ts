@@ -10,6 +10,7 @@ import { withoutPhones } from '../../api/_shared/mood-schedule-phone.js';
 export interface PasteStop {
   label: string;
   people?: string[];
+  unconfirmedPeople?: string[];
   address?: string;
   action?: string;
   geocodeOk?: boolean;
@@ -25,6 +26,7 @@ export interface PasteStop {
   timeHint?: string;
   timeUnclear?: boolean;
   startChoices?: string[];
+  timeConflict?: boolean;
   nextDay?: boolean;
   leaveTime?: string;
   leaveNextDay?: boolean;
@@ -64,7 +66,7 @@ export type PasteCheckCode =
   | 'place-vague' | 'place-search' | 'place-not-in-text' | 'place-cancel' | 'leftover' | 'cancelled'
   | 'overnight-joined' | 'overnight-maybe' | 'overnight-wrapped' | 'day-guess' | 'time-short' | 'leftover-date' | 'first-dropoff' | 'written-hours' | 'date-past' | 'overnight-goes-on' | `signal-${Exclude<PasteSignal['kind'], 'hours'>}` | 'truncated'
   | 'airport-long' | 'airport-other' | 'already-booked' | 'answer-lost'
-  | 'missing-origin' | 'missing-destination' | 'time-estimate';
+  | 'missing-origin' | 'missing-destination' | 'time-estimate' | 'person-guess' | 'time-conflict';
 
 export type PasteMissing = 'origin' | 'destination' | 'date' | 'start';
 
@@ -353,8 +355,10 @@ export function reviewPaste(args: {
   else if (guessed.length) {
     add('time-guess', `글의 시각이 분명하지 않아서 이렇게 봤어요: ${guessed.slice(0, 4).map((s) => `${s.label} ${sayTime(s.timeHint || '')}`).join(', ')}.`);
   }
+  if (stops.some(s => s.timeConflict)) add('time-conflict', '오전·오후 표시와 숫자가 맞지 않아요. 시작과 끝 시각을 확인해 주세요.');
   if (timing.issue === 'order') add('time-order', '글의 시각이 뒤죽박죽이에요. 가는 순서가 맞는지 봐 주세요.');
-  if (!touched.startTime && (missing.includes('start') || timing.issue === 'none' || timing.issue === 'start')) {
+  if (!startTime && timing.issue !== 'ambiguous') add('time-start', '시작 시각을 입력해 주세요.');
+  else if (startTime && !touched.startTime && (missing.includes('start') || timing.issue === 'none' || timing.issue === 'start')) {
     add('time-start', `출발 시각이 글에 없어요. 지금은 ${sayTime(startTime)}로 되어 있어요.`);
   }
   if (hourly && args.dropoff) {
@@ -373,6 +377,13 @@ export function reviewPaste(args: {
     add('time-short', `장소의 시각으로는 ${timing.durationHours}시간인데 이용 시간은 ${durationHours}시간이에요.`);
   }
 
+  for (const stop of stops) {
+    for (const name of stop.unconfirmedPeople || []) {
+      const action = stop.action === 'dropoff' ? '내리는' : '타는';
+      const who = josa("'" + name, "'을", "'를");
+      add('person-guess', `${who} ${action} 사람 이름으로 읽었어요. 지점이나 동네 이름이면 장소를 고쳐 주세요.`);
+    }
+  }
   const vague = stops.filter((s) => s.geocodeOk && s.vague);
   if (vague.length) add('place-vague', `${josa(names(vague), '은', '는')} 넓은 곳이에요. 정확한 주소로 바꿔야 거리 요금이 맞아요.`);
   const searched = stops.filter((s) => s.geocodeOk && s.searchGuessed);

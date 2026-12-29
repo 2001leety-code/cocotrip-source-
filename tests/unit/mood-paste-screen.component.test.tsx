@@ -370,6 +370,20 @@ describe('배차 글을 모양으로 읽은 뒤', () => {
     await screen.findByRole('button', { name: '일정 분석' });
   };
 
+  it('괄호 안 승객을 확인하기 전에는 예약으로 넘어가지 않는다', async () => {
+    parsed = { ...trip, stops: [
+      at(1, '모란관', date, '09:00', { action: 'pickup', people: ['마루섬'], unconfirmedPeople: ['마루섬'] }),
+      at(2, '한울관', date, '13:00', { action: 'dropoff', people: ['다래'], unconfirmedPeople: ['다래'] }),
+    ] };
+    show();
+    await paste();
+    expect(asks()).toContain("'마루섬'을 타는 사람 이름으로 읽었어요");
+    expect(asks()).toContain("'다래'를 내리는 사람 이름으로 읽었어요");
+    expect(screen.getByRole('button', { name: '위의 확인할 것부터 봐 주세요' })).toBeDisabled();
+    confirm();
+    expect(screen.getByRole('button', { name: '예약 내용 확인' })).toBeEnabled();
+  });
+
   it('하늘샵청담에 쓴 주소록 이름과 주소를 확인하기 전에는 예약으로 넘어갈 수 없다', async () => {
     parsed = { ...trip, stops: [
       at(1, '은행나무 서문', date, '11:30', { action: 'pickup' }),
@@ -516,6 +530,42 @@ describe('배차 글을 모양으로 읽은 뒤', () => {
     fireEvent.change(screen.getByLabelText('새봄플라자 재출발(픽업) 시각'), { target: { value: '17:00' } });
     await waitFor(() => expect(asks()).toContain('7시간이 필요한데 이용 시간은 5시간'), { timeout: 3000 });
     expect(screen.getByRole('button', { name: '위의 확인할 것부터 봐 주세요' })).toBeDisabled();
+  });
+
+  it('하차 길을 못 재면 이용 시간이 같아도 시작을 옮길 때 다시 확인한다', async () => {
+    parsed = { ...trip, stops: [
+      at(1, '호두정원', date, '09:00', { action: 'pickup' }),
+      at(2, '연꽃전당', date, '10:00', { action: 'arrive', leaveTime: '13:00' }),
+      at(3, '호두정원', date, '', { action: 'dropoff' }),
+    ] };
+    const usual = authFetchMock.getMockImplementation()!;
+    authFetchMock.mockImplementation(async (url: string) => {
+      if (url.includes('mood-route') && routes().length === 2) throw new TypeError('offline');
+      return usual(url);
+    });
+    show();
+    await paste();
+    await waitFor(() => expect(asks()).toContain('끝나는 시각을 글에서 못 읽었어요'), { timeout: 3000 });
+    expect(hours()).toBe('4');
+    confirm();
+    expect(screen.getByRole('button', { name: '예약 내용 확인' })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '09:30' } });
+    expect(hours()).toBe('4');
+    expect(screen.getByRole('button', { name: '위의 확인할 것부터 봐 주세요' })).toBeDisabled();
+  });
+
+  it('비운 시작 시각은 임시 저장을 다시 열어도 입력하기 전까지 비어 있다', async () => {
+    parsed = { ...trip, stops: [at(1, '별담관', date, '09:00'), at(2, '산들관', date, '13:00')] };
+    const { keep, unmount } = show();
+    await paste();
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '' } });
+    unmount();
+    show(keep);
+    expect(screen.getByLabelText('시작 시각')).toHaveValue('');
+    expect(asks()).toContain('시작 시각을 입력해 주세요');
+    expect(screen.getByRole('button', { name: '모두 확인했어요' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '09:30' } });
+    expect(asks()).not.toContain('시작 시각을 입력해 주세요');
   });
 
   it('하차 경로 조회 실패 때 전체 경로의 시간은 쓰지 않고 끝 시각을 묻는다', async () => {
