@@ -213,14 +213,13 @@ export async function answerTurn({ message, messages = [], language, apiKey, cha
   try {
     const kst = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
     // 고객 메시지 번역 (Korean target).
-    let detectedLang = language;
+    let detectedLang = answer.language || language;
     let customerTranslationFailed = false;
     // 정해 둔 답이고 담당자가 볼 일이 없으면 번역도 부르지 않는다: 알림에는 번역 대신 "문의 종류"를 적는다.
     // 담당자가 볼 문의(단체 견적, 음식, 환불, 픽업 장소, 보험)는 인원 같은 말이 빠지지 않게 손님 글을 그대로 번역한다.
-    if (isFixed && (!escalate || answer.language === 'ko')) detectedLang = answer.language;
-    else try {
+    if (!isFixed || (escalate && detectedLang !== 'ko')) try {
       const det = await detectAndTranslate(message, 'ko');
-      detectedLang = isFixed ? answer.language : det.sourceLang || language;
+      if (!isFixed) detectedLang = det.sourceLang || detectedLang;
       if (!det.isOriginal) {
         customerKo = det.translation;
         if (customerKo === null) customerTranslationFailed = true;

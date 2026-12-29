@@ -166,7 +166,7 @@ export async function commitAdminWebchatReply({ db, actorUid, input, nowMs }) {
     // here: a concurrent receipt/session change retries and re-checks first.
     tx.set(receiptRef, { version: 1, actorUid, sessionId: input.sessionId, fingerprint: fingerprintValue, response, createdAtMs: nowMs });
     tx.set(messageRef, { from: 'admin', text: input.text, language: session.language, ts: new Date(nowMs) });
-    tx.update(sessionRef, { lastMessageAt: new Date(nowMs), lastMessageFrom: 'admin', ...staffReplyFields(input.sessionId, nowMs) });
+    tx.update(sessionRef, { lastMessageAt: new Date(nowMs), lastMessageFrom: 'admin', ...staffReplyFields(input.sessionId, messageRef.id, nowMs) });
     return { ok: true, data: response };
   });
   return result;

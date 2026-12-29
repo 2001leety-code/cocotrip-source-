@@ -89,16 +89,23 @@ function Conversation({ proof, language, onDenied, onOpened }: { proof: ChatProo
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notice, setNotice] = useState('');
   const chatId = useRef('');
-  const last = useRef(0);
-  const seen = useRef(0);
+  const last = useRef({ after: 0, afterId: '', seen: 0, seenIds: [] as string[] });
   const busy = useRef(false);
   const log = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
 
   const take = useCallback((next: ChatView) => {
     chatId.current = next.chatId;
-    last.current = Math.max(last.current, ...next.messages.map((message) => message.ts));
-    seen.current = Math.max(seen.current, ...next.messages.filter((message) => message.from === 'admin').map((message) => message.ts));
+    const cursor = last.current;
+    for (const { ts, id, from } of next.messages) {
+      if (ts > cursor.after || (ts === cursor.after && id > cursor.afterId)) {
+        cursor.after = ts; cursor.afterId = id;
+      }
+      // 같은 시각의 답장이 두 쪽에 나뉠 수 있다. 실제로 받은 번호만 돌려준다.
+      if (from !== 'admin' || ts < cursor.seen) continue;
+      if (ts > cursor.seen) { cursor.seen = ts; cursor.seenIds = []; }
+      if (!cursor.seenIds.includes(id)) cursor.seenIds.push(id);
+    }
     setView((old) => {
       const known = new Map((old ? old.messages : []).map((message) => [message.id, message]));
       next.messages.forEach((message) => known.set(message.id, message));
@@ -108,7 +115,7 @@ function Conversation({ proof, language, onDenied, onOpened }: { proof: ChatProo
 
   // 회원은 늘 예약 번호로 묻는다: 아직 글이 없는 대화는 대화 번호만으로 어느 예약인지 알 수 없다. 링크로 온 손님은 받은 쿠키와 대화 번호로 묻는다.
   const ask = useCallback((request: ChatAction) => bookingChat(chatId.current && !('bookingID' in proof!) ? { chatId: chatId.current } : proof!, {
-    ...request, language, looking: looking(), ...(request.action === 'open' ? {} : { after: last.current, seen: seen.current }),
+    ...request, language, looking: looking(), ...(request.action === 'open' ? {} : last.current),
   }), [language, proof]);
 
   const refuse = useCallback((result: Extract<ChatResult, { ok: false }>) => {
@@ -140,13 +147,13 @@ function Conversation({ proof, language, onDenied, onOpened }: { proof: ChatProo
     setOffline(!result.ok && result.status === 0);
     if (result.ok) take(result.view); else refuse(result);
   }, [ask, refuse, take]);
-  // 담당자의 답장을 받으면 바로 한 번 더 묻는다: 서버는 이 물음의 seen 으로 손님이 답장을 받았다고 안다. 못 받았으면 알림과 메일이 간다.
-  const staffAt = view ? Math.max(0, ...view.messages.filter((message) => message.from === 'admin').map((message) => message.ts)) : 0;
+  // 담당자의 답장을 받으면 바로 한 번 더 묻는다: 못 받았으면 알림과 메일이 간다.
+  const staffId = view?.messages.filter((message) => message.from === 'admin').at(-1)?.id;
   useEffect(() => {
-    if (phase !== 'ready' || !staffAt) return undefined;
+    if (phase !== 'ready' || !staffId) return undefined;
     const soon = window.setTimeout(() => void poll(), 0);
     return () => window.clearTimeout(soon);
-  }, [phase, poll, staffAt]);
+  }, [phase, poll, staffId]);
 
   useEffect(() => {
     if (phase !== 'ready') return undefined;
@@ -185,7 +192,7 @@ function Conversation({ proof, language, onDenied, onOpened }: { proof: ChatProo
     // 못 보낸 것은 다음에 누른 것과 함께 간다. 새 글을 쓰든 "사람과 이야기하기"를 누르든 앞의 글이 조용히 사라지지 않는다.
     const all = [...(lost ? lost.texts : []), ...(words ? [words] : [])];
     const joined = all.join('\n');
-    const now: Draft = { since: last.current, texts: joined.length > MAX_TEXT ? all : [joined].filter(Boolean), person: person || Boolean(lost?.person), failed: false };
+    const now: Draft = { since: last.current.after, texts: joined.length > MAX_TEXT ? all : [joined].filter(Boolean), person: person || Boolean(lost?.person), failed: false };
     if (!now.texts.length && !now.person) return;
     busy.current = true;
     setNotice(''); setText('');
@@ -198,7 +205,7 @@ function Conversation({ proof, language, onDenied, onOpened }: { proof: ChatProo
       result = await ask(first ? { action: 'send', text: first } : { action: 'person' });
       if (!result.ok) break;
       take(result.view);
-      rest = { ...rest, since: last.current, texts: later, person: first ? rest.person : false };
+      rest = { ...rest, since: last.current.after, texts: later, person: first ? rest.person : false };
     }
     busy.current = false;
     if (!result) return;

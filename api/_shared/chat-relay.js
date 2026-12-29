@@ -93,7 +93,7 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
         ownerNotificationEligible: true,
         ownerNotificationAt: FieldValue.serverTimestamp(),
       } : {}),
-      ...(from === 'admin' ? staffReplyFields(sessionId) : {}),
+      ...(from === 'admin' ? staffReplyFields(sessionId, msgRef.id) : {}),
       // 담당자에게 넘긴 때. 답이 늦으면 inquiry-wait-reminder 가 운영자에게 다시 알린다.
       ...(staffNeeded === true ? { staffNeededAtMs: Date.now(), ...(urgent === true ? { staffUrgentAtMs: Date.now() } : {}) } : {}),
       ...(ownerFields || {}),

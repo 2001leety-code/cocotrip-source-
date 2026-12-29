@@ -109,8 +109,25 @@ describe('a plain question is answered without the AI', () => {
     expect(alert).toContain('<b>문의 종류:</b> 단체 견적 부탁드려요');
     expect(alert).toContain('🌐 언어: ja');
     await turn('可以送机吗？', { language: 'zh' });
-    expect(s.notify.mock.lastCall![1]).toContain('<b>문의 종류:</b> 공항 픽업 가능한가요?');
+    expect(s.notify.mock.lastCall![1]).toContain('<b>문의 종류:</b> 공항 이동 문의');
     expect(s.notify.mock.lastCall![1]).not.toMatch(/번역:<\/b> 공항 픽업/);
+  });
+  it('the staff label says only what the different questions have in common', () => {
+    for (const [q, kind] of [
+      ['可以送机吗？', '공항 이동 문의'], ['可以接机吗？', '공항 이동 문의'],
+      ['How do I book the concert van?', '공연 차량 문의'], ['What is the AI trip planner?', 'AI 플래너 문의'],
+      ['Do you have vegetarian options?', '식사 조건 문의'], ['Do we have to tip the driver?', '팁 문의'],
+      ['Do we need a K-ETA for Korea?', '입국 요건 문의'], ['有eSIM吗', 'eSIM 문의'],
+      ['How can we book?', '예약 방법 문의'], ['保険と安全について教えてください', '보험·안전 문의'],
+      ['Can we change our meeting point?', '만나는 장소 변경 문의'], ['What should we wear?', '준비 사항 문의'],
+    ]) expect(faqQuestion(q)?.faq.asks, q).toBe(kind);
+  });
+  it('a failed staff translation keeps the question language for the reply', async () => {
+    s.translate.mockRejectedValueOnce(new Error('down'));
+    await turn('20名の団体見積もりをお願いします', { language: 'ko' });
+    expect(s.notify.mock.lastCall![1]).toContain('번역 실패');
+    expect(s.notify.mock.lastCall![1]).toContain('🌐 언어: ja');
+    expect(s.db.__get('inquiry_messages/1').language).toBe('ja');
   });
   it('when the hand-over did not arrive, nothing is promised', async () => {
     s.notify.mockResolvedValue({ ok: false });

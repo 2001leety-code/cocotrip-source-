@@ -84,10 +84,9 @@ function readChatToken(token, nowMs) {
 }
 /** 대화마다 쿠키 하나: 예약이 둘인 손님의 링크 둘이 서로 덮지 않는다. */
 const cookieName = chatId => `ct_bchat_${chatId.slice(6, 22)}`;
-function giveCookie(res, { bookingID, booking, nowMs, who }) {
-  const maxAge = Math.floor((proofEndsAtMs(booking, nowMs) - nowMs) / 1000);
+function setChatCookie(res, chatId, token, maxAge) {
   const secure = process.env.VERCEL || process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `${cookieName(chatIdFor(bookingID))}=${createChatToken({ bookingID, booking, nowMs, who })}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`);
+  res.setHeader('Set-Cookie', `${cookieName(chatId)}=${token}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`);
 }
 
 /**
@@ -110,7 +109,10 @@ export async function openChat({ db, req, res, body, nowMs = Date.now() }) {
     const booking = await load(payload.oid);
     if (!matches(booking)) return DENIED;
     const result = await opened(payload.oid, booking, false);
-    if (result.ok) giveCookie(res, { bookingID: payload.oid, booking, nowMs, who: whoIs(await login()) });
+    if (result.ok) {
+      const token = createChatToken({ bookingID: payload.oid, booking, nowMs, who: whoIs(await login()) });
+      setChatCookie(res, result.chatId, token, Math.floor((proofEndsAtMs(booking, nowMs) - nowMs) / 1000));
+    }
     return result;
   };
   const chatTokenFits = (booking, payload) => Boolean(booking) && isGuestManagedBooking(booking) && matchGuestEnvironment(booking, payload);
@@ -134,6 +136,8 @@ export async function openChat({ db, req, res, body, nowMs = Date.now() }) {
       // 로그인했으면 그 로그인으로 받은 쿠키거나 결제한 메일의 주인이어야 한다. 로그인하고 받은 쿠키는 로그아웃한 뒤에 쓰지 못한다.
       const mine = !signedIn ? payload.who === '' : (await login()).ok && (payload.who === whoIs(account) || isMemberBooking(booking, account));
       if (mine && chatTokenFits(booking, payload)) return opened(payload.oid, booking, false);
+      // 다른 회원이 로그아웃해도 앞 손님의 쿠키가 다시 통하지 않게 한다.
+      if (!mine && account?.ok && payload.who === '') setChatCookie(res, chatId, '', 0);
     }
   }
   if (!(await login()).ok) return DENIED;
@@ -170,8 +174,8 @@ export async function aiRestsInSiteChat(db, sessionId, nowMs = Date.now()) {
   try { return staffIsAnswering((await db.collection('chat_sessions').doc(sessionId).get()).data(), nowMs); } catch { return false; }
 }
 /** 담당자의 답장을 저장하는 세 곳(컨트롤, 텔레그램 둘)이 답장과 같은 쓰기에 넣는다: 답장은 남았는데 AI 가 또 끼어들거나 손님께 알리지 못하는 틈이 없다. */
-export const staffReplyFields = (sessionId, nowMs = Date.now()) => ({ staffTurnAtMs: nowMs, staffReplyAtMs: nowMs,
-  ...(isBookingChat(sessionId) ? { guestMailDueAtMs: nowMs + MAIL_AFTER_MS } : {}) });
+export const staffReplyFields = (sessionId, messageId, nowMs = Date.now()) => ({ staffTurnAtMs: nowMs, staffReplyAtMs: nowMs,
+  ...(isBookingChat(sessionId) ? { staffReplyId: messageId, guestMailDueAtMs: nowMs + MAIL_AFTER_MS } : {}) });
 
 // ── 손님께 "답장이 왔어요" ──
 /**
@@ -192,7 +196,8 @@ export const MAIL_AFTER_MS = 3 * 60_000;
 export const MAIL_AFTER_PUSH_MS = 30 * 60_000;
 /** 메일 사이의 틈. 그 사이 온 답장은 다음 한 통에 묶인다. */
 export const MAIL_GAP_MS = 30 * 60_000;
-export const hasUnseenReply = talk => (talk?.staffReplyAtMs || 0) > (talk?.guestSeenAtMs || 0);
+export const hasUnseenReply = talk => (talk?.staffReplyAtMs || 0) > (talk?.guestSeenAtMs || 0)
+  || Boolean(talk?.staffReplyId && talk.staffReplyId !== talk.guestSeenId);
 
 /** 처리방침 초안에 적은 두 곳(구글, 애플)이 전하는 주소만. dispatch-members.js 와 같은 규칙. */
 export function guestPhone(phone) {

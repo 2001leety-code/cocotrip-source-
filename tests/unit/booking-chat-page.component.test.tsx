@@ -122,6 +122,18 @@ describe('BookingChatPage', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(8000); }); await flush();
     expect(requests.filter((r) => r.action === 'poll').map((r) => [r.after, r.seen])).toEqual([[0, 0], [T + 5, T + 5]]);
   });
+  it('continues and confirms each reply by id even when the time is the same', async () => {
+    const reply = (id: string) => ({ id, from: 'admin', text: id, ts: T });
+    answers = [
+      () => [200, { ok: true, data: view({ messages: [reply('first')] }) }],
+      () => [200, { ok: true, data: view({ messages: [reply('second')] }) }],
+      () => [200, { ok: true, data: view() }],
+    ];
+    page({ bookingID: 'B1' }); await flush(); await flush(); await flush();
+    expect(requests[1]).toMatchObject({ action: 'poll', after: T, afterId: 'first', seenIds: ['first'] });
+    expect(requests[2]).toMatchObject({ action: 'poll', after: T, afterId: 'second', seenIds: ['first', 'second'] });
+    expect(screen.getAllByText('second')).toHaveLength(1);
+  });
   it('sends once, shows the reply, and keeps an unsent message with a button to send it again', async () => {
     page({ bookingID: 'B1' }); await flush();
     const field = screen.getByLabelText('Write a message');

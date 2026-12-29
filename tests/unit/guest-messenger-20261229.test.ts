@@ -139,6 +139,18 @@ describe('another person’s conversation never opens', () => {
     expect(await open(asMember)).toBe(401);
     expect(Buffer.from(asMember.split('=')[1].split('.')[0], 'base64url').toString()).not.toContain('uid-m');
   });
+  it('a different login expires the guest cookie, but the owner and the mail link still work', async () => {
+    const chatToken = createChatToken({ bookingID: 'GST1', booking: guestBooking(), nowMs: NOW });
+    const cookie = cookieOf((await ask({ action: 'open', chatToken })).cookie);
+    const open = { action: 'open', chatId: G };
+    const owner = { ...member, email: 'guest@example.invalid' };
+    expect(await ask(open, { cookie, auth: owner })).toMatchObject({ status: 200, cookie: '' });
+    const denied = await ask(open, { cookie, auth: stranger });
+    expect(denied.status).toBe(401);
+    expect(denied.cookie).toContain(`${cookie.split('=')[0]}=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0`);
+    expect((await ask(open, { cookie: cookieOf(denied.cookie) })).status).toBe(401);
+    expect((await ask({ action: 'open', chatToken })).status).toBe(200);
+  });
   it('the old site-chat poll does not open it either', async () => {
     const { default: poll } = await import('../../api/chat-poll.js');
     s.auth = member;
@@ -301,15 +313,18 @@ describe('the guest hears about a reply', () => {
     expect(payload).toEqual({ title: 'CocoTrip', body: 'You have a new message.', url: `/messages/${G}`, tag: 'guest-messenger' });
   });
   it('nothing at all when the guest is looking', async () => {
-    await tellGuest(s.db, G, { pause: async () => { await ask({ action: 'poll', manageToken: manageToken(), looking: true, after: NOW, seen: NOW }); } } as any);
+    const reply = (await ask({ action: 'open', manageToken: manageToken() })).json.data.messages.at(-1);
+    await tellGuest(s.db, G, { pause: async () => { await ask({ action: 'poll', manageToken: manageToken(), looking: true, after: NOW, seen: NOW, seenIds: [reply.id] }); } } as any);
     expect(s.push).not.toHaveBeenCalled();
     vi.setSystemTime(NOW + 60 * MIN);
     expect(await sendReplyMails({ db: s.db, FieldValue })).toMatchObject({ due: 0, sent: 0 });
   });
   it('a reply that was sent but never confirmed counts as not seen', async () => {
-    const poll = (after: number, seen = after) => ask({ action: 'poll', manageToken: manageToken(), looking: true, after, seen });
+    let seenIds: string[] = [];
+    const poll = (after: number, seen = after) => ask({ action: 'poll', manageToken: manageToken(), looking: true, after, seen, seenIds: seen ? seenIds : [] });
     expect((await poll(NOW - 1)).json.data.messages.at(-1).from).toBe('admin'); // 보내다 끊겼을 수 있다
-    await ask({ action: 'open', manageToken: manageToken(), looking: true });
+    const opened = await ask({ action: 'open', manageToken: manageToken(), looking: true });
+    seenIds = [opened.json.data.messages.at(-1).id];
     expect(session(G).guestMailDueAtMs).toBeGreaterThan(NOW);
     expect(await tellGuest(s.db, G, { pause } as any)).toEqual({ sent: 1 });
     await poll(NOW, 0); // 다른 글만 갖고 있다
@@ -323,14 +338,37 @@ describe('the guest hears about a reply', () => {
     const at = (n: number) => ({ from: 'customer', text: `m${n}`, ts: new Date(NOW + 1000 + n) });
     for (let n = 0; n < 130; n += 1) s.db.__set(`chat_sessions/${G}/messages/more${String(n).padStart(3, '0')}`, at(n));
     s.db.__set(`chat_sessions/${G}/messages/late`, { from: 'admin', text: 'late reply', ts: new Date(NOW + 5000) });
-    s.db.__patch(`chat_sessions/${G}`, { staffReplyAtMs: NOW + 5000 });
+    s.db.__patch(`chat_sessions/${G}`, { staffReplyAtMs: NOW + 5000, staffReplyId: 'late' });
+    let afterId = ''; let seenIds: string[] = [];
     let after = NOW; let seen = NOW; const steps: boolean[] = [];
     for (let n = 0; n < 3; n += 1) {
-      const { messages } = (await ask({ action: 'poll', manageToken: manageToken(), looking: true, after, seen })).json.data;
+      const { messages } = (await ask({ action: 'poll', manageToken: manageToken(), looking: true, after, seen, afterId, seenIds })).json.data;
       steps.push(session(G).guestSeenAtMs === NOW + 5000);
+      afterId = messages.at(-1)?.id || afterId;
+      seenIds = messages.filter((m: any) => m.from === 'admin').map((m: any) => m.id);
       after = Math.max(after, ...messages.map((m: any) => m.ts)); seen = Math.max(seen, ...messages.filter((m: any) => m.from === 'admin').map((m: any) => m.ts));
     }
     expect(steps).toEqual([false, false, true]);
+  });
+  it('two replies in the same millisecond across pages: only receiving the second clears the alert', async () => {
+    const previous = (await ask({ action: 'open', manageToken: manageToken() })).json.data.messages.at(-1);
+    const at = NOW + 5000;
+    const add = (id: string, from: string, ts: number) => s.db.__set(`chat_sessions/${G}/messages/${id}`, { from, text: id, ts: new Date(ts) });
+    for (let n = 1; n <= 99; n += 1) add(`m${n}`, 'customer', NOW + n);
+    add('reply-a', 'admin', at); add('reply-b', 'admin', at);
+    s.db.__patch(`chat_sessions/${G}`, { staffReplyAtMs: at, staffReplyId: 'reply-b' });
+    const poll = async (after: number, afterId: string, seenIds: string[]) => (await ask({
+      action: 'poll', manageToken: manageToken(), looking: true, after, afterId, seen: after, seenIds,
+    })).json.data.messages;
+    const first = await poll(previous.ts, previous.id, [previous.id]);
+    expect(first).toHaveLength(100);
+    expect(first.at(-1).id).toBe('reply-a');
+    const second = await poll(at, first.at(-1).id, ['reply-a']);
+    expect(session(G).guestMailDueAtMs).toBeGreaterThan(NOW);
+    expect(second.map((m: any) => m.id)).toEqual(['reply-b']);
+    await poll(at, second[0].id, ['reply-a', second[0].id]);
+    expect(session(G).guestMailDueAtMs).toBeUndefined();
+    expect(session(G).guestSeenId).toBe('reply-b');
   });
   it('a reply nobody could read is refused, in Control and in Telegram, and nothing is saved', async () => {
     const { relayAdminReply } = await import('../../api/_shared/chat-relay.js');

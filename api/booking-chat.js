@@ -2,10 +2,10 @@
  * POST /api/booking-chat — 예약한 손님의 메신저 (2026-12-29). 화면은 src/pages/BookingChatPage.tsx.
  *
  * body: { action, language, after?, 그리고 여는 증명 하나(manageToken | chatToken | bookingID + 로그인 | chatId + 쿠키나 로그인) }
- *   open   대화를 연다(최근 100개)            poll    after(ms) 뒤의 새 글
+ *   open   대화를 연다(최근 100개)            poll    after(ms), afterId 뒤의 새 글
  *   send   { text } 글을 보낸다               person  "사람과 이야기하기"
  *   alerts { on, phone } 답장 알림을 이 폰에서 켜고 끈다
- * 답장을 봤다는 표시는 화면이 갖고 있는 마지막 답장의 때(seen)를 적어 다시 물을 때 적는다: 보내다 끊긴 답장은 안 본 것이라 알림과 메일이 간다.
+ * 화면이 마지막으로 받은 답장의 때(seen)와 그때 받은 답장 번호(seenIds)를 다시 보낼 때만 읽었다고 적는다.
  * 답은 언제나 { chatId, trip, turn, messages, phones } 한 꼴이다. phones = 알림을 켠 기기의 이름(주소는 내보내지 않는다).
  *
  * 누구의 대화인지는 openChat(_shared/guest-messenger.js) 하나가 정한다. 다른 예약, 틀린 링크, 없는 대화는 모두 같은 401 이다.
@@ -37,13 +37,17 @@ const fail = (res, status, code) => send(res, status, { ok: false, code });
 const ymdInKorea = ms => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
 const timeOf = value => (typeof value?.toMillis === 'function' ? value.toMillis() : Number(value) || Date.now());
 
-async function readMessages(ref, after) {
+async function readMessages(ref, after, afterId) {
   const messages = ref.collection('messages');
-  const { docs } = after > 0
-    ? await messages.where('ts', '>', new Date(after)).orderBy('ts', 'asc').limit(PAGE).get()
-    : await messages.orderBy('ts', 'desc').limit(PAGE).get();
+  let query = messages.orderBy('ts', 'desc');
+  if (after !== undefined) {
+    // 문서로 이어 읽으면 같은 시각에도 문서 번호 순으로 이어진다. 문서가 사라졌으면 그 시각부터 다시 읽고 화면에서 겹친 글을 거른다.
+    const last = after > 0 && typeof afterId === 'string' && /^[\w-]{1,128}$/.test(afterId) && await messages.doc(afterId).get();
+    query = last?.exists ? messages.orderBy('ts').startAfter(last) : messages.where('ts', '>=', new Date(after)).orderBy('ts');
+  }
+  const { docs } = await query.limit(PAGE).get();
   const rows = docs.map(doc => ({ id: doc.id, from: doc.data().from, text: String(doc.data().text || ''), ts: timeOf(doc.data().ts) }));
-  return after > 0 ? rows : rows.reverse();
+  return after === undefined ? rows.reverse() : rows;
 }
 
 export default async function handler(req, res) {
@@ -77,7 +81,7 @@ export default async function handler(req, res) {
     if (writes) {
       const talk = (await ref.get()).data();
       // AI 가 앞뒤를 알도록 저장된 대화에서 읽는다. 화면이 보낸 이력은 쓰지 않는다.
-      const messages = (await readMessages(ref, 0)).slice(-10).map(row => ({ role: row.from === 'customer' ? 'user' : row.from, text: row.text }));
+      const messages = (await readMessages(ref)).slice(-10).map(row => ({ role: row.from === 'customer' ? 'user' : row.from, text: row.text }));
       const turn = await answerTurn({
         message: action === 'person' ? ASK_PERSON[language] : text, messages, language, apiKey: resolveLlmApiKey('chat'),
         chatSession: { sessionId: chatId, uid: null, ownerFields: chatFields({ bookingID, booking, language }) },
@@ -101,18 +105,18 @@ export default async function handler(req, res) {
       if (!saved) return fail(res, 409, 'NO_MESSAGES');
     }
 
-    const after = action === 'open' ? 0 : Number(body.after) || 0;
-    // 대화를 먼저 읽고 글을 읽는다: 여기 적힌 답장은 아래 글에 반드시 들어 있다.
+    const after = action === 'open' ? undefined : Number(body.after) || 0;
     const snap = await ref.get();
-    const messages = await readMessages(ref, after);
+    const messages = await readMessages(ref, after, body.afterId);
     const talk = snap.exists ? snap.data() : {};
-    // 화면이 마지막 답장을 정말 갖고 있는가: 가진 답장이 그때의 것이고, 아직 못 받은 글이 더 없다. 글의 때와 대화에 적은 때는 조금 다를 수 있다.
-    const holds = (Number(body.seen) || 0) > (talk.staffReplyAtMs || 0) - 60_000 && messages.length < PAGE && !messages.some(row => row.from === 'admin' && row.ts > after);
+    const holds = talk.staffReplyId && Array.isArray(body.seenIds) && body.seenIds.includes(talk.staffReplyId);
     if (body.looking === true && after > 0 && hasUnseenReply(talk) && holds) {
       // 화면을 보고 있고 답장도 이미 받았다: 폰 알림도 메일도 필요 없다. 그 사이 새 답장이 왔으면 적지 않는다.
       await db.runTransaction(async (tx) => {
         const fresh = (await tx.get(ref)).data();
-        if (fresh?.staffReplyAtMs === talk.staffReplyAtMs) tx.update(ref, { guestSeenAtMs: talk.staffReplyAtMs, guestMailDueAtMs: FieldValue.delete() });
+        if (fresh?.staffReplyId === talk.staffReplyId && fresh.staffReplyAtMs === talk.staffReplyAtMs) {
+          tx.update(ref, { guestSeenAtMs: talk.staffReplyAtMs, guestSeenId: talk.staffReplyId, guestMailDueAtMs: FieldValue.delete() });
+        }
       });
     }
     const facts = { productType: booking.productType, memo: booking.memo, tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed };
