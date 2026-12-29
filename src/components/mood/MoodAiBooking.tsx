@@ -80,6 +80,9 @@ interface ParsedStop {
   order: number;
   people?: string[];
   unconfirmedPeople?: string[];
+  writtenAddress?: string;
+  roundTrip?: boolean;
+  noDropWord?: boolean;
   added?: boolean;
   label: string;
   address: string;
@@ -655,7 +658,7 @@ export function MoodAiBooking({
     setStops((prev) => prev.map((st) => (st.order === order
       // 라벨도 고른 장소 이름으로 갱신 — 성공 stop 을 다른 지점으로 바꿀 때 옛 이름이 남으면
       // 화면엔 '신라호텔'인데 좌표는 다른 곳인 상태가 되어 운영자가 오인한다.
-      ? { ...st, label: hit.name || st.label, address: hit.address || hit.name, lat: hit.lat, lng: hit.lng, geocodeOk: true, searchGuessed: false, guessedPlaceName: undefined, vague: false, needsWhere: false, notInText: false }
+      ? { ...st, label: hit.name || st.label, address: hit.address || hit.name, writtenAddress: undefined, lat: hit.lat, lng: hit.lng, geocodeOk: true, searchGuessed: false, guessedPlaceName: undefined, vague: false, needsWhere: false, notInText: false }
       : st)));
     setSearchHits(null);
     setQueries({});

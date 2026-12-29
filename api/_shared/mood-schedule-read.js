@@ -321,6 +321,17 @@ export function timeTokens(text) {
   return (digitHours(text).match(TIME_TOKEN) || []).map((t) => t.trim());
 }
 
+// 한 줄에 쓴 이용 범위만 나눈다. 한 장소의 대기 시간이나 따로 쓴 시각은 그대로 둔다.
+export function pickupRouteRange(line) {
+  const source = digitHours(line);
+  const pickup = source.search(/픽업.*[>→]/);
+  if (pickup < 0) return null;
+  const [a, b, more] = source.matchAll(TIME_TOKEN);
+  if (!b || more || b.index >= pickup || !/^\s*(?:[~∼～–-]|부터)\s*$/.test(source.slice(a.index + a[0].length, b.index))) return null;
+  const range = splitTimeRange(source.slice(a.index, b.index + b[0].length));
+  return range[1] ? range : null;
+}
+
 // 시각을 따로 적거나 두 장소에 나눠 붙여도 그날 원문의 범위를 모두 본다.
 export function reviewTimeRanges(hint, lines) {
   const start = minutesOfDay(readScheduleTime(hint));
@@ -541,6 +552,9 @@ export function lacksWhere(name, kind) {
   return kind === 'person' || BARE_PLACE.test(s) || PERSON_TITLE.test(s);
 }
 
+// 도로명·번지 뒤에 직접 적은 동과 출입문도 주소의 일부다.
+export const ADDRESS_DETAIL = /(?:\d+|[A-Z가나다라마바사아자차카타파하])\s*동|(?:제\s*)?(?:\d+|[A-Z])\s*번?\s*(?:출입구|입구|출구|게이트|문)|(?:게이트|gate)\s*(?:\d+|[A-Z])|[정후동서남북쪽옆]문|[동서남북]쪽\s*(?:출입구|입구)/i;
+
 /** 건물 번호까지 적힌 주소인가. "강남", "인천 강화군 불은면"은 넓은 곳이다. */
 export function isExactAddress(text) {
   return /(?:로|길)\s*\d|(?:동|리|가|면|읍)\s*(?:산\s*)?\d|\d+\s*번지|\d+-\d+/.test(String(text || ''));
@@ -663,6 +677,7 @@ export function joinSamePlace(stops) {
       leaveTime: leave && leave !== last.timeHint ? leave : last.leaveTime,
       leaveNextDay: leave && leave !== last.timeHint ? stop.nextDay : last.leaveNextDay,
       timeUnclear: last.timeUnclear || stop.timeUnclear,
+      ...(stop.writtenAddress && { writtenAddress: stop.writtenAddress }),
       notInText: last.notInText || stop.notInText,
       overnight: last.overnight || stop.overnight,
       picksUp: stop.action === 'pickup',

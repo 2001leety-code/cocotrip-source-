@@ -18,7 +18,7 @@ vi.mock('../../api/_shared/mood-route.js', () => ({ geocodeAddress: async () => 
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: h.capture }));
 
 import handler from '../../api/mood-parse-schedule.js';
-import { readPasteTiming, reviewPaste, type PasteStop } from '../../src/lib/moodPasteReview';
+import { readPasteTiming, reviewPaste, stopsOfDay, type PasteDay, type PasteMissing, type PasteStop } from '../../src/lib/moodPasteReview';
 import { splitTimeRange } from '../../api/_shared/mood-schedule-read.js';
 
 const first = `1월 8일 차량 요청
@@ -62,9 +62,9 @@ describe('확인되지 않은 배차 정보', () => {
     id: p.id, data: () => ({ ...p, lat: 37.5, lng: 127 }),
   })));
   beforeEach(() => { load(); });
-  const checks = (stops: PasteStop[]) => {
+  const checks = (stops: PasteStop[], day: PasteDay | null = null, missing?: PasteMissing[]) => {
     const timing = readPasteTiming(stops, { minHours: 3, maxHours: 15 });
-    return reviewPaste({ stops, day: null, date: '2027-02-11', startTime: timing.startTime || '',
+    return reviewPaste({ stops, day, missing, date: day?.date || '2027-02-11', startTime: timing.startTime || '',
       durationHours: timing.durationHours || 3, timing, service: 'vehicle', touched: {} });
   };
 
@@ -106,6 +106,149 @@ describe('확인되지 않은 배차 정보', () => {
       action: /픽업|탑승/.test(rawText) ? 'pickup' : /도착/.test(rawText) ? 'arrive' : 'dropoff',
     }));
   }
+  function questions(body: { stops: PasteStop[]; days: PasteDay[]; missing: PasteMissing[] }, index = 0) {
+    const day = body.days[index];
+    return checks(stopsOfDay(body.stops, day.key), day, day.missing || body.missing).map(c => c.text);
+  }
+  const noDestination = '내리는 곳이 글에 없어요. 아래에서 넣어 주세요.';
+  const lastQuestions = (lines: string[]) => lines.filter(line => /내리는 곳이 글에|왕복이라고|마지막 장소/.test(line));
+  const viaShop = ['08:40 루비댁 픽업', '09:10 레몬샵 도착', '10:30 레몬샵 픽업', '11:20 물결관 도착'];
+  describe.each(['shape', 'ai'])('원문으로 다시 확인 · %s', readBy => {
+    async function read(lines: string[], stops: unknown[]) {
+      h.mock.mockReturnValue(readBy === 'ai');
+      respond(stops);
+      const body = await parse(lines.join('\n'));
+      expect(body.readBy).toBe(readBy);
+      return body;
+    }
+    it('A. 귀가가 다 읽혔어도 왕복이라고 쓴 날만 마지막 장소를 확인한다', async () => {
+      const body = await read(['2/11 왕복 일정', ...viaShop, '2/12', ...outward],
+        [...mockStops(viaShop), ...mockStops(outward, '2/12')]);
+      expect(lastQuestions(questions(body))).toEqual(["왕복이라고 적혀 있어요. 마지막에 내려 주는 곳이 '물결관'이 맞나요?"]);
+      expect(lastQuestions(questions(body, 1))).toEqual([]);
+    });
+    it('B · 1. 장소 앞의 괄호도 일반 주소록 이름으로는 사람임을 확인할 수 없다', async () => {
+      load([...book, { id: 'isle', name: '여의도', address: '나래로 23' }]);
+      for (const place of ['(여의도) 레몬샵', '레몬샵(여의도)', '(루비) 레몬샵']) {
+        const lines = [`08:40 ${place} 픽업`, '12:30 물결관 드롭'];
+        const stops = mockStops(lines);
+        stops[0].personOrPlace = '레몬샵';
+        const body = await read(['2/11', ...lines], stops);
+        expect(questions(body).filter(line => line.includes('사람 이름'))).toEqual(place.includes('루비') ? [] : [
+          "'여의도'를 타는 사람 이름으로 읽었어요. 지점이나 동네 이름이면 장소를 고쳐 주세요.",
+        ]);
+      }
+    });
+    it('C. 마지막 장소에 하차 표현이 없으면 행동을 드롭으로 읽었어도 묻는다', async () => {
+      const lines = [outward[0], '12:30 물결관'];
+      const body = await read(['2/11', ...lines], mockStops(lines));
+      expect(lastQuestions(questions(body))).toEqual(["마지막 장소 '물결관'에서 내리는 것이 맞나요?"]);
+    });
+    it('D. 글에서 채운 12시간부터 이용 시간을 확인한다', async () => {
+      for (const hours of [11, 12, 14]) {
+        const lines = [outward[0], `${8 + hours}:40 물결관 드롭`];
+        const body = await read(['2/11', ...lines], mockStops(lines));
+        expect(questions(body).filter(line => line.startsWith('이용 시간이 ')))
+          .toEqual(hours < 12 ? [] : [`이용 시간이 ${hours}시간으로 읽혔어요. 맞나요?`]);
+      }
+    });
+    it('E. 시·구와 띄어쓰기만 다르면 묻지 않고 주소록에만 동이 있으면 묻는다', async () => {
+      const lines = ['08:40 레몬샵 픽업(소담로 49)', '12:30 물결관 드롭'];
+      const [start, end] = mockStops(lines);
+      for (const extra of ['', ' 101동']) {
+        const address = '서울 중구 소담로49' + extra;
+        load([...book.slice(1), { ...shop, address }]);
+        const body = await read(['2/11', ...lines], [{ ...start, addressHint: '소담로 49' }, end]);
+        expect(body.stops[0]).toMatchObject({ address, matchedFromPlacebook: true });
+        expect(questions(body).filter(line => line.includes('주소록 주소로')))
+          .toEqual(extra ? [`글에는 '소담로 49', 주소록에는 '${address}'로 적혀 있어요. 주소록 주소로 갈까요?`] : []);
+      }
+    });
+    it('6. 마지막 픽업위치주소는 내리는 곳이 아니다', async () => {
+      const address = '서울 송파구 올림픽로 300';
+      const rawText = '📍픽업위치주소: ' + address;
+      const body = await read(['2/11', outward[0], '12:30', rawText], [mockStops(outward)[0],
+        { rawText, dateHint: '2/11', timeHint: '12:30', personOrPlace: address, addressHint: address, action: 'dropoff' }]);
+      expect(body.stops[1].action).toBe('pickup');
+      expect(lastQuestions(questions(body))).toEqual([noDestination]);
+    });
+    it('한 줄 이용 범위의 끝은 첫 장소의 재출발이 아닌 마지막 하차 시각이다', async () => {
+      const rawText = '10:00~18:00 레몬샵 픽업 → 물결관 드롭';
+      const body = await read(['2/11', rawText], [
+        { rawText, personOrPlace: '레몬샵', timeHint: '10:00~18:00', action: 'pickup' },
+        { rawText, personOrPlace: '물결관', timeHint: '', action: 'dropoff' },
+      ]);
+      expect(body.stops).toMatchObject([{ timeHint: '10:00', leaveTime: '' }, { timeHint: '18:00', leaveTime: '' }]);
+      expect(readPasteTiming(body.stops, { minHours: 3, maxHours: 15 }).durationHours).toBe(8);
+    });
+  });
+
+  it.each(['shape', 'ai'])('2. 같은 번지라도 다른 동과 출입문은 글을 따르고 주소록 좌표를 쓰지 않는다 · %s', async readBy => {
+    for (const [saved, detail] of [['101동', '102동'], ['정문', '후문'], ['1번 출입구', '2번 출입구']]) {
+      const base = '서울 송파구 나래로 10 ';
+      const written = base + detail;
+      h.mock.mockReturnValue(readBy === 'ai');
+      const rawText = `08:40 은행나무아파트(${written}) 픽업`;
+      const end = '12:30 레몬샵 드롭';
+      for (const addressHint of [written, base.trim()]) {
+        const apartment = { ...places[1], address: base + saved, aliases: addressHint === written ? [] : [written] };
+        load([...book, apartment]);
+        respond([{ rawText, personOrPlace: '은행나무아파트', action: 'pickup', timeHint: '08:40', addressHint }, ...mockStops([end])]);
+        const body = await parse(['2/11', rawText, end].join('\n'));
+        expect(body.readBy).toBe(readBy);
+        expect(body.stops[0]).toMatchObject({ address: written, matchedFromPlacebook: false, lat: 37.6 });
+        expect(questions(body).some(line => line.includes('주소록 주소로'))).toBe(false);
+      }
+    }
+  });
+  it('AI가 다음 줄 주소에서 동을 빼도 원문에 적힌 동을 남긴다', async () => {
+    load([...book, { ...places[1], address: '서울 송파구 나래로 10 101동' }]);
+    const rawText = '08:40 은행나무아파트 픽업';
+    h.mock.mockReturnValue(true);
+    respond([{ rawText, personOrPlace: '은행나무아파트', action: 'pickup', timeHint: '08:40', addressHint: '나래로 10' },
+      ...mockStops(['12:30 레몬샵 드롭'])]);
+    const body = await parse(['2/11', rawText, '주소: 서울 송파구 나래로 10 102동', '12:30 레몬샵 드롭'].join('\n'));
+    expect(body.stops[0]).toMatchObject({ address: '서울 송파구 나래로 10 102동', matchedFromPlacebook: false });
+  });
+
+  it.each(['2/11~12 왕복', '왕복 차량 요청', '돌아올 때도 부탁해요'])('공통 왕복 문구가 앞이나 뒤에 있어도 두 날의 실제 마지막 장소를 각각 묻는다 · %s', async line => {
+    const second = [...viaShop.slice(0, -1), '12:30 해든관 도착'];
+    respond([...mockStops(viaShop), ...mockStops(second, '2/12')]);
+    const lines = ['2/11', ...viaShop, '2/12', ...second];
+    if (line.startsWith('돌아')) lines.push(line);
+    else lines.unshift(line);
+    const body = await parse(lines.join('\n'));
+    expect(lastQuestions(questions(body))).toEqual(["왕복이라고 적혀 있어요. 마지막에 내려 주는 곳이 '물결관'이 맞나요?"]);
+    expect(lastQuestions(questions(body, 1))).toEqual(["왕복이라고 적혀 있어요. 마지막에 내려 주는 곳이 '해든관'이 맞나요?"]);
+  });
+  it('3. 날짜 범위에 적힌 왕복은 두 날 모두 내리는 곳만 한 번 묻는다', async () => {
+    const second = ['09:20 레몬샵 픽업', '12:30 물결관 도착'];
+    respond([...mockStops(outward), ...mockStops(second, '2/12')]);
+    const body = await parse(['2/11~12 이틀 모두 왕복', '2/11', ...outward, '2/12', ...second].join('\n'));
+    for (const i of [0, 1]) {
+      expect(body.days[i].lines).toContain(0);
+      expect(lastQuestions(questions(body, i))).toEqual([noDestination]);
+    }
+  });
+  it('4. 행사 전 샵에서 다시 태워도 행사 종료 뒤 내릴 곳이 빠졌으면 묻는다', async () => {
+    const body = await roundTrip([...viaShop, '14:00 행사 종료']);
+    expect(lastQuestions(questions(body))).toEqual([noDestination]);
+  });
+  it('5. 날짜 위의 공통 시간은 두 날 모두 오전·오후 선택 전까지 이용 시간을 비운다', async () => {
+    const rawText = '레몬샵 승차 → 물결관 하차';
+    respond(['2/11', '2/12'].flatMap(dateHint => [
+      { dateHint, rawText, personOrPlace: '레몬샵', action: 'pickup', timeHint: '09:00' },
+      { dateHint, rawText, personOrPlace: '물결관', action: 'dropoff', timeHint: '11pm' },
+    ]));
+    const body = await parse(['이틀 모두 차량 이용 9:00-11pm', '2/11', rawText, '2/12', rawText].join('\n'));
+    for (const i of [0, 1]) {
+      const stops = stopsOfDay<PasteStop>(body.stops, body.days[i].key);
+      expect(stops[0].startChoices).toEqual(['09:00', '21:00']);
+      expect(readPasteTiming(stops, { minHours: 3, maxHours: 15 }).durationHours).toBeNull();
+      expect(questions(body, i)).toContain('시작 시각이 오전인지 오후인지 골라 주세요.');
+    }
+  });
+
   async function twoDays(request: string) {
     const first = [...outward];
     if (request.includes('물결관')) first[1] = request;
@@ -296,6 +439,12 @@ describe('배차 글 읽기 API', () => {
     respond([{ personOrPlace: '하늘샵 010-0000-0000', timeHint: '10:30' }]);
     expect(JSON.stringify(await parse(text))).not.toContain('010-0000');
     expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain('010-0000');
+  });
+  it('AI 요청 전에 띄어 쓴 전화번호와 0507 번호만 지우고 편명과 금액은 남긴다', async () => {
+    h.mock.mockReturnValue(true);
+    await parse('10:30 하늘샵\n010 - 0000 - 0000\n0507-0000-0000\nZZ02 1200000원');
+    const sent = h.generate.mock.calls[0][0].contents[0].parts[0].text;
+    expect(sent.trim().split(/\n+/).map((line: string) => line.trim()).filter(Boolean)).toEqual(['10:30 하늘샵', 'ZZ02 1200000원']);
   });
 
   it('제목이나 메모에 돌아온다고 쓰면 종료 뒤 장소가 없을 때 AI도 하차지를 묻는다', async () => {

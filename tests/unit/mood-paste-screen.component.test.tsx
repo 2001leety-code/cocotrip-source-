@@ -3,7 +3,7 @@
  * MOOD "일정 붙여넣기" 화면 — 돈이 어긋나던 자리와, 현황에 다녀오면 적은 것이 사라지던 것 (2026-12-29).
  */
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
 const authFetchMock = vi.fn();
@@ -89,6 +89,47 @@ describe('붙여넣은 일정으로 기존 예약 바꾸기', () => {
     fireEvent.click(button('이 일정 화면에 적용'));
     fireEvent.change(screen.getByLabelText(/변경 이유/), { target: { value: '출발 시각 조정' } });
   };
+
+  it.each(['닫기', '전체 일정 붙여넣기'])('다시 읽는 중 %s로 닫으면 늦은 미리보기가 저장을 막지 않는다', async (close) => {
+    render(view([existing]));
+    await paste();
+    fireEvent.click(change());
+    apply();
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(button('전체 일정 붙여넣기'));
+    fireEvent.change(dialog.getByLabelText('카카오톡 전체 일정'), { target: { value: '물결관에서 레몬샵까지 가요' } });
+    let finish!: () => void;
+    authFetchMock.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ ok: true, json: async () => TWO_DAYS });
+    }));
+    fireEvent.click(button('미리보기 만들기'));
+    expect(button('일정 읽는 중…')).toBeDisabled();
+    const panel = document.getElementById('mood-schedule-paste-panel')!;
+    fireEvent.click((close === '닫기' ? within(panel) : dialog).getByRole('button', { name: close }));
+    await act(async () => { finish(); });
+    expect(dialog.queryByLabelText('카카오톡 전체 일정')).toBeNull();
+    expect(button('금액 변동 없이 변경 저장')).toBeEnabled();
+    expect(changes()).toHaveLength(0);
+  });
+
+  it('확인할 것은 하루에 한 번 함께 누르고 다음 날에 다시 확인한다', async () => {
+    parsed = { ...TWO_DAYS, stops: TWO_DAYS.stops.map(s => ({
+      ...s, roundTrip: true, unconfirmedPeople: ['솔별'], noDropWord: true,
+    })) };
+    show();
+    await paste();
+    expect(asks()).toContain("마지막에 내려 주는 곳이 '다'");
+    expect(asks().match(/솔별/g)).toHaveLength(1);
+    expect(asks()).not.toContain('마지막 장소');
+    expect(button('위의 확인할 것부터 봐 주세요')).toBeDisabled();
+    fireEvent.click(button('모두 확인했어요'));
+    expect(review()).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: /01\/06/ }));
+    expect(asks()).toContain("마지막에 내려 주는 곳이 '라'");
+    expect(button('위의 확인할 것부터 봐 주세요')).toBeDisabled();
+    fireEvent.click(button('모두 확인했어요'));
+    expect(review()).toBeEnabled();
+  });
 
   it('선택 전에는 잠기고, 따로 잡을 때만 마지막 확인 뒤 한 번 예약한다', async () => {
     render(view([existing]));

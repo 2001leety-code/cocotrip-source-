@@ -847,6 +847,7 @@ function MoodBookingChangeEditor({ booking, initialPreview, balanceKRW, isAdmin 
   const [schedulePasteText, setSchedulePasteText] = useState('');
   const [schedulePreview, setSchedulePreview] = useState<MoodSchedulePreview | null>(initialPreview || null);
   const [scheduleParsing, setScheduleParsing] = useState(false);
+  const scheduleRead = useRef(0);
   const [scheduleTransferMessage, setScheduleTransferMessage] = useState('');
   const [influencerName, setInfluencerName] = useState(booking.influencerName || '');
   const [note, setNote] = useState(booking.note || '');
@@ -1007,6 +1008,11 @@ function MoodBookingChangeEditor({ booking, initialPreview, balanceKRW, isAdmin 
 
   // 현황에서 연 창은 포털이 뒤로 가기를 맡는다.
   const fromPaste = Boolean(initialPreview);
+  const discardPendingRead = () => {
+    if (!fromPaste) return;
+    scheduleRead.current++;
+    setScheduleParsing(false);
+  };
   const needsApplication = fromPaste && schedulePreview !== null;
   useEffect(() => {
     if (fromPaste) return holdBack(() => closeButtonRef.current?.click());
@@ -1208,6 +1214,7 @@ function MoodBookingChangeEditor({ booking, initialPreview, balanceKRW, isAdmin 
       return;
     }
 
+    const request = ++scheduleRead.current;
     setScheduleParsing(true);
     try {
       const response = await authFetch('/api/mood-parse-schedule', {
@@ -1216,15 +1223,16 @@ function MoodBookingChangeEditor({ booking, initialPreview, balanceKRW, isAdmin 
         body: JSON.stringify({ text }),
       });
       const json = await response.json().catch(() => ({}));
+      if (request !== scheduleRead.current) return;
       if (!response.ok || !json.ok) throw new Error(json.error || '일정을 분석하지 못했습니다.');
       const preview = buildAiSchedulePreview(json as Record<string, unknown>);
       if (!preview) throw new Error(`일정은 주소가 확인된 2~${MAX_ROUTE_STOPS}곳이어야 합니다.`);
       setSchedulePreview(preview);
       setScheduleTransferMessage('자유문장을 분석했습니다. 아래 미리보기를 확인한 뒤 적용해 주세요.');
     } catch (error) {
-      setScheduleTransferMessage(moodFaultText(error, '일정을 분석하지 못했습니다.'));
+      if (request === scheduleRead.current) setScheduleTransferMessage(moodFaultText(error, '일정을 분석하지 못했습니다.'));
     } finally {
-      setScheduleParsing(false);
+      if (request === scheduleRead.current) setScheduleParsing(false);
     }
   };
 
@@ -1611,6 +1619,7 @@ function MoodBookingChangeEditor({ booking, initialPreview, balanceKRW, isAdmin 
             <button
               type="button"
               onClick={() => {
+                discardPendingRead();
                 setShowSchedulePaste((visible) => !visible);
                 setSchedulePreview(null);
                 setScheduleTransferMessage('');
@@ -1644,6 +1653,7 @@ function MoodBookingChangeEditor({ booking, initialPreview, balanceKRW, isAdmin 
                 id="mood-schedule-paste-text"
                 value={schedulePasteText}
                 onChange={(event) => {
+                  discardPendingRead();
                   setSchedulePasteText(event.target.value);
                   setSchedulePreview(null);
                 }}
@@ -1664,6 +1674,7 @@ function MoodBookingChangeEditor({ booking, initialPreview, balanceKRW, isAdmin 
                 <button
                   type="button"
                   onClick={() => {
+                    discardPendingRead();
                     setShowSchedulePaste(false);
                     setSchedulePreview(null);
                   }}
