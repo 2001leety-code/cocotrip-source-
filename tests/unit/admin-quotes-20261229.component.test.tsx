@@ -132,7 +132,7 @@ describe('견적과 보증금 화면', () => {
     const view = show();
     await make();
     const { id } = posts[0] as { id: string };
-    await shop.collection('deposit_quotes').doc(id).update({ status: 'paid', depositBy: 'paypal', pay: { n: 1, orderID: 'O1', state: 'captured', captureID: 'C1' } });
+    await shop.collection('deposit_quotes').doc(id).update({ status: 'paid', depositBy: 'paypal', pay: { n: 1, orderID: 'O1', state: 'captured', captureIDs: ['C1'], money: { C1: { orderID: 'O1', cents: 10_370, refunds: {} } } } });
     view.unmount();
     show();
     press(await screen.findByRole('button', { name: /Mina Test/ }).then(() => /Mina Test/));
@@ -145,6 +145,24 @@ describe('견적과 보증금 화면', () => {
     expect(screen.getByRole('alert').textContent).toContain('두 번 들어왔어요');
     press('닫기');
     expect((await screen.findByRole('button', { name: /Mina Test/ })).textContent).toContain('두 번 들어옴');
+  });
+
+  it('환불이 실패한 견적은 목록과 창에 남고, 그대로 두기로 하면 사라진다', async () => {
+    serve(true, true);
+    const view = show();
+    await make();
+    const { id } = posts[0] as { id: string };
+    await shop.collection('deposit_quotes').doc(id).update({ status: 'paid', depositBy: 'paypal', pay: { n: 1, orderID: 'O1', state: 'captured', captureIDs: ['C1'], money: { C1: { orderID: 'O1', cents: 10_370, refunds: { R1: { cents: 10_370, state: 'FAILED', atMs: 1 } } } } } });
+    view.unmount();
+    show();
+    press(await screen.findByRole('button', { name: /Mina Test/ }).then((row) => { expect(row.textContent).toContain('환불 실패'); return /Mina Test/; }));
+    expect(screen.getByRole('alert').textContent).toContain('손님께 돈이 안 갔어요');
+    press('그대로 두기');
+    press('그대로 둘게요');
+    await screen.findByText('그대로 둠');
+    expect(posts.at(-1)).toMatchObject({ action: 'seen' });
+    press('확인');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('PayPal 이 답하지 않은 견적은 링크 돈인지 다른 길로 받은 돈인지 골라 적는다', async () => {

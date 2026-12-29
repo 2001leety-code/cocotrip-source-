@@ -48,7 +48,7 @@ export const paypalFor = (env) => ({
     const { status, body } = await within(LOOK_MS, call(env, `/captures/${encodeURIComponent(captureID)}`, { base: '/v2/payments' }), { status: 0 });
     if (!status || status === 429 || status >= 500) throw new Error(`CAPTURE_NOT_READABLE_${status}`);
     if (status !== 200 || !body) return null;
-    return { quoteID: body.custom_id || '', orderID: body.supplementary_data?.related_ids?.order_id || '' };
+    return { quoteID: body.custom_id || '', orderID: body.supplementary_data?.related_ids?.order_id || '', value: body.amount?.value };
   },
   async refund(refundID) {
     const { status, body } = await call(env, `/refunds/${encodeURIComponent(refundID)}`, { base: '/v2/payments' });
@@ -60,12 +60,13 @@ export const paypalFor = (env) => ({
 const NEWS = {
   paid: '✓ 견적 보증금이 들어왔어요',
   review: '🔴 견적 보증금을 확인해 주세요. 그만뒀거나 이미 받은 견적에 돈이 들어왔거나, 금액이 다르거나, PayPal 이 여섯 시간 넘게 답하지 않았어요. PayPal 을 열어 봐 주세요',
-  twice: '🔴 견적 보증금이 두 번 들어왔어요. 다른 길로 이미 받았는데 링크로 또 들어왔어요. 링크로 들어온 돈을 PayPal 에서 돌려주세요. 예약은 그대로예요',
+  twice: '🔴 견적 보증금이 두 번 들어왔어요. 링크로 들어온 돈 가운데 한 번치를 PayPal 에서 돌려주세요. 예약은 그대로예요',
   returned: '견적 보증금을 모두 돌려줬어요. 이 견적의 예약과 손님 링크가 닫혔어요',
   returnedKept: '견적 보증금을 모두 돌려줬어요. 현장에서 받은 돈이 있어서 예약은 그대로 뒀어요',
   returnedOld: '견적 보증금을 모두 돌려줬어요. 이미 그만둔 견적이에요. 예약 캘린더에 남은 예약이 있는지 한 번 봐 주세요',
+  returnedOpen: '손님이 앞서 낸 견적 보증금을 돌려줬어요. 손님은 링크로 다시 낼 수 있어요. 여행을 안 가면 컨트롤에서 그만두기를 눌러 주세요',
   returnedPart: '견적 보증금의 일부를 돌려줬어요',
-  returnedExtra: '두 번 들어온 견적 보증금을 돌려줬어요. 먼저 받은 보증금과 예약은 그대로예요',
+  returnedExtra: '두 번 들어온 견적 보증금 가운데 한 번치를 돌려줬어요. 남은 보증금과 예약은 그대로예요',
   returning: '견적 보증금 환불을 PayPal 이 처리하는 중이에요. 끝나면 다시 알려 드려요. 예약은 아직 그대로예요',
   refundFailed: '🔴 견적 보증금 환불이 실패했어요. 손님께 돈이 안 갔어요. 예약은 환불하기 전 그대로예요. PayPal 을 열어 다시 돌려주세요',
   refundFailedLook: '🔴 견적 보증금 환불이 실패했어요. 손님께 돈이 안 갔어요. 그 사이 예약을 고치거나 지우셔서 예약은 되돌리지 않았어요. PayPal 에서 다시 돌려주시거나, 여행을 그대로 가면 컨트롤에서 보증금을 받은 것으로 눌러 주세요',

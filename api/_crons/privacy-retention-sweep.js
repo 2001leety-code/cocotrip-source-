@@ -550,7 +550,7 @@ async function sweepFreeClaims(run, storage, buckets) {
  * remove(doc, data) = 지우는 법이 따로 있을 때. 남겼으면 그 이유를, 지웠으면 null 을 돌려준다.
  */
 /** 돈을 받았거나, 링크로 낸 돈이 아직 정리되지 않은 견적(quote-pay.js: 답을 모름, 확인할 일)은 남긴다. */
-const heldQuote = d => (d.status === 'paid' || d.status === 'done' || (d.pay && !['open', 'dead'].includes(d.pay.state)) ? 'heldPaid' : null);
+const heldQuote = d => (d.status === 'paid' || d.status === 'done' || (d.pay && (d.pay.money || !['open', 'dead'].includes(d.pay.state))) ? 'heldPaid' : null);
 /** 지우기 바로 앞에 다시 읽는다: 그 순간 운영자가 보증금을 적었으면 남긴다. */
 function deleteQuote(run, doc) {
   return run.db.runTransaction(async tx => {

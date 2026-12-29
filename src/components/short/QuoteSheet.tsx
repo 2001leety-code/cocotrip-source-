@@ -14,7 +14,7 @@ const LANGUAGE = { en: '영어', ja: '일본어', zh: '중국어' };
 const CHECKS = ['날짜와 금액이 맞아요', '차와 기사님을 정했어요', '계약 서류를 봤어요'];
 const DAY_WORD: Record<QuoteDay['state'], string> = { due: '받을 돈', got: '받음', missed: '못 받음', none: '없음' };
 
-type Step = { kind: 'look' } | { kind: 'deposit'; from?: 'link' | 'other' } | { kind: 'twice' } | { kind: 'cancel' } | { kind: 'collect'; day: QuoteDay; method: 'card' | 'cash' } | { kind: 'missed'; day: QuoteDay } | { kind: 'undo'; day: QuoteDay };
+type Step = { kind: 'look' } | { kind: 'deposit'; from?: 'link' | 'other' } | { kind: 'twice' | 'seen' } | { kind: 'cancel' } | { kind: 'collect'; day: QuoteDay; method: 'card' | 'cash' } | { kind: 'missed'; day: QuoteDay } | { kind: 'undo'; day: QuoteDay };
 
 /** 견적 하나의 창. 지금 할 일 하나만 노랗게 보인다. */
 export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: DepositQuote; today: string; onAct: (body: Record<string, unknown>) => Promise<Did>; onRead: () => Promise<boolean>; onClose: () => void }) {
@@ -58,6 +58,14 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
       <Sheet title={title} onClose={onClose}>
         <ActStep job={jobOf('twice')} ask="보증금을 다른 길로도 받았나요?" why="두 번 받은 것으로 적어요. 링크로 들어온 돈을 PayPal에서 돌려줘도 예약은 그대로예요." hold label="꾹 눌러 확인" busyText="적는 중"
           warns={[]} onBack={back} onCheck={onRead} onDo={act('deposit', '두 번 받음', { from: 'other' })} />
+      </Sheet>
+    );
+  }
+  if (step.kind === 'seen') {
+    return (
+      <Sheet title={title} onClose={onClose}>
+        <ActStep job={jobOf('seen')} ask="돌려주지 않고 그대로 둘까요?" why="환불이 실패했다는 말만 사라져요. 돈과 예약은 지금 그대로예요." label="그대로 둘게요" busyText="적는 중"
+          warns={[]} onBack={back} onCheck={onRead} onDo={act('seen', '그대로 둠')} />
       </Sheet>
     );
   }
@@ -146,8 +154,9 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
         {quote.status === 'paid' && day && <p className="cs-big">{won(day.balanceKRW)}<small>{day.date === today ? '오늘' : dayWord(day.date)} 받을 잔금</small></p>}
         {quote.status === 'done' && <p className="cs-big">{won(quote.depositKRW + collectedKRW(quote))}<small>모두 받은 돈</small></p>}
         {quote.status === 'canceled' && <p className="cs-say">그만둔 견적이에요.</p>}
-        {quote.pay === 'review' && <p role="alert" className="cs-say !text-[#a3271f]">PayPal을 열어 봐 주세요. 이 견적의 보증금을 눈으로 확인해야 해요.</p>}
-        {quote.pay === 'twice' && <p role="alert" className="cs-say !text-[#a3271f]">보증금이 두 번 들어왔어요. 링크로 들어온 돈을 PayPal에서 돌려주세요.</p>}
+        {quote.refundFailed && <p role="alert" className="cs-say !text-[#a3271f]">환불이 실패했어요. 손님께 돈이 안 갔어요. PayPal에서 다시 돌려주세요.{quote.pay === 'review' ? ' 여행을 그대로 가면 아래에서 받은 것으로 눌러 주세요.' : !stamp && <button type="button" className="ml-2 underline underline-offset-4" onClick={() => go({ kind: 'seen' })}>그대로 두기</button>}</p>}
+        {quote.pay === 'review' && !quote.refundFailed && <p role="alert" className="cs-say !text-[#a3271f]">PayPal을 열어 봐 주세요. 이 견적의 보증금을 눈으로 확인해야 해요.</p>}
+        {quote.pay === 'twice' && !quote.refundFailed && <p role="alert" className="cs-say !text-[#a3271f]">보증금이 두 번 들어왔어요. 링크로 들어온 돈 한 번치를 PayPal에서 돌려주세요.</p>}
         {quote.pay === 'refunded' && <p className="cs-say">보증금을 손님께 모두 돌려줬어요.</p>}
         {quote.pay === 'extra' && <p className="cs-say">링크로 들어온 보증금은 돌려줬어요.</p>}
         {quote.refunding && <p role="status" className="cs-say">PayPal이 보증금을 돌려주는 중이에요.</p>}

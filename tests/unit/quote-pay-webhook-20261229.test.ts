@@ -16,7 +16,7 @@ const { default: handler } = await import('../../api/paypal-webhook.js');
 const ID = `q${'a1'.repeat(12)}`;
 const quote = {
   ...(readQuote({ guestName: 'Mina Test', guestEmail: 'mina@example.com', language: 'en', pax: 4, totalKRW: 700_000, depositKRW: 140_000, stopWait: true, days: [{ date: '2027-05-03', place: '무주', balanceKRW: 280_000 }, { date: '2027-05-06', place: '무주', balanceKRW: 280_000 }] }, { today: '2027-01-04' }) as any).quote,
-  env: 'live', status: 'paid', rev: 3, createdAtMs: 1, updatedAtMs: 1, pay: { n: 1, orderID: 'ORDER00000001', state: 'captured', captureID: 'CAPQUOTE1', paidMinor: 10_370 },
+  env: 'live', status: 'paid', rev: 3, createdAtMs: 1, updatedAtMs: 1, pay: { n: 1, orderID: 'ORDER00000001', state: 'captured', captureIDs: ['CAPQUOTE1'], money: { CAPQUOTE1: { orderID: 'ORDER00000001', cents: 10_370, refunds: {} } } },
 };
 
 async function send(event: any, txn = 'txn-1') {
@@ -61,7 +61,7 @@ describe('웹훅: 견적 보증금', () => {
     const silent = refund('R1', '103.70') as any;
     delete silent.resource.status;
     expect((await send(silent)).json.status).toBe('quote_deposit_refunded');
-    expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'paid', pay: { refunds: { R1: { state: 'PENDING' } } } });
+    expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'paid', pay: { money: { CAPQUOTE1: { refunds: { R1: { state: 'PENDING' } } } } } });
     const nameless = refund('', '60.00');
     for (const txn of ['txn-2', 'txn-3']) expect((await send(nameless, txn)).json.status).toBe('unmatched');
     expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'paid', pay: { refundedCents: 0 } });

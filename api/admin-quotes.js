@@ -7,6 +7,7 @@
  *   POST { action: 'sent' | 'deposit' | 'cancel', id, rev }   링크의 돈을 확인해야 하는 견적의 deposit 에는 from: 'link' | 'other' 가 꼭 있다.
  *                                                             이미 링크로 받은 견적에 'other' 를 보내면 '두 번 받음'으로 적는다(rev 와 상관없이)
  *   POST { action: 'collect' | 'missed' | 'undo', id, rev, date, method }
+ *   POST { action: 'seen', id }                                실패한 환불을 다시 하지 않고 그대로 두기로 했다(알림만 사라진다)
  *
  * 여기서는 메일을 보내지 않고 돈도 움직이지 않는다. 운영자가 보고 누른 것을 적기만 한다.
  * 'deposit' 은 예약 캘린더에 날마다 예약을 하나씩 같은 트랜잭션에서 만든다. 두 번 눌러도 한 번만 만들어진다.
@@ -17,6 +18,7 @@ import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { isPaying, NEEDS_LOOK, newPayKey, QUOTE_PAY_FLAG, quotePayUrl } from './_shared/quote-pay.js';
+import { hasMoney, isPaid, moneyState, refundFailed, seeFailedRefunds, timesPaid } from './_shared/quote-money.js';
 import { PAYPAL_MONEY_FLAG } from './_shared/paypal-money.js';
 import { quotePayEnv } from './_shared/quote-pay-live.js';
 import { bookingBalance, DEPOSIT_QUOTES, DEPOSIT_QUOTE_FLAG, isQuoteId, quoteBookingId, quoteBookings, readQuote, stepQuote } from './_shared/deposit-quote.js';
@@ -25,7 +27,7 @@ export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
 
 const METHODS = 'GET, POST, OPTIONS';
-const STEPS = new Set(['sent', 'deposit', 'cancel', 'collect', 'missed', 'undo']);
+const STEPS = new Set(['sent', 'deposit', 'cancel', 'collect', 'missed', 'undo', 'seen']);
 const OPEN = ['draft', 'sent', 'paid'];
 const ENDED_LIMIT = 200;
 
@@ -42,6 +44,17 @@ function bodyOf(req) {
   } catch { return {}; }
 }
 
+/** 링크의 돈이 지금 어떤가. 뜻은 src/lib/depositQuotes.ts 의 pay. */
+function payWord(quote) {
+  const { pay } = quote;
+  if (!pay) return null;
+  if (isPaying(quote)) return 'busy';
+  if (isPaid(quote) && pay.state === 'review') return timesPaid(pay) > 1 || pay.extra ? 'twice' : 'review';
+  if (pay.state === 'refunded') return isPaid(quote) && pay.extra ? 'extra' : 'refunded';
+  if (isPaid(quote) && pay.extra) return null;
+  return NEEDS_LOOK.includes(pay.state) ? 'review' : pay.state === 'captured' ? 'link' : null;
+}
+
 /** 화면에 보낼 것만. 누가 눌렀는지는 문서에만 둔다. */
 function shown(id, data, payOn) {
   const { guestName, guestEmail, language, pax, days, totalKRW, depositKRW, depositUsdCents, krwPerUsd, status, rev, createdAtMs, sentAtMs, depositAtMs, updatedAtMs } = data;
@@ -50,7 +63,7 @@ function shown(id, data, payOn) {
     sentAtMs: sentAtMs || null, depositAtMs: depositAtMs || null, stopWait: data.stopWait === true,
     // 손님이 낼 링크. 스위치가 꺼졌거나 다른 결제 환경에서 만든 견적이면 없다. pay = 손님이 내는 중인지, 확인할 일이 있는지
     payLink: payOn && data.payKey && data.env === payOn ? quotePayUrl(publicSiteOrigin(), id, data.payKey) : null,
-    pay: isPaying(data) ? 'busy' : data.pay && data.pay.extra && data.pay.state !== 'refunded' ? (data.pay.state === 'review' ? 'twice' : null) : data.pay && NEEDS_LOOK.includes(data.pay.state) ? 'review' : data.pay && data.pay.state === 'captured' ? 'link' : data.pay && data.pay.state === 'refunded' ? (data.pay.extra ? 'extra' : 'refunded') : null,
+    pay: payWord(data), refundFailed: refundFailed(data.pay),
     refunding: Boolean(data.pay && data.pay.refundAskAtMs),
     refundedUsdCents: (data.pay && data.pay.refundedCents) || 0,
     days: days.map(({ date, place, balanceKRW, state, method, atMs }) => ({ date, place, balanceKRW, state, method: method || null, atMs: atMs || null })),
@@ -79,12 +92,19 @@ async function step(db, { action, id, rev, date, method, from }, by, nowMs, serv
     const snap = await tx.get(ref);
     if (!snap.exists) return { status: 404, body: { ok: false, code: 'NOT_FOUND', error: '이 견적을 찾지 못했어요.' } };
     const quote = snap.data();
+    if (action === 'seen') {
+      if (!refundFailed(quote.pay)) return { status: 200, body: { ok: true, quote: shown(id, quote, payOn), already: true } };
+      const kept = { ...quote, pay: seeFailedRefunds(quote.pay), rev: quote.rev + 1, updatedAtMs: nowMs, updatedBy: by };
+      tx.set(ref, kept);
+      return { status: 200, body: { ok: true, quote: shown(id, kept, payOn) } };
+    }
     const next = stepQuote(quote, action, { date, method, nowMs, by, other: from === 'other' });
     if (!next.ok) return { status: 409, body: next };
     // 링크의 돈이 먼저 확정됐는데 다른 길로도 받았다. 링크의 돈은 겹친 돈이라, 그것만 돌려줘도 예약이 남게 적는다.
     // 화면을 연 뒤에 확정되는 일이 흔해서 rev 를 보지 않는다. 더하기만 하는 사실이라 다른 기기에서 고친 것을 지우지 않는다.
-    if (!next.patch && action === 'deposit' && from === 'other' && quote.pay && quote.pay.state === 'captured' && !quote.pay.extra) {
-      const twice = { ...quote, pay: { ...quote.pay, extra: true, state: 'review' }, rev: quote.rev + 1, updatedAtMs: nowMs, updatedBy: by };
+    if (!next.patch && action === 'deposit' && from === 'other' && quote.pay && !quote.pay.extra && (hasMoney(quote.pay) || quote.pay.linked)) {
+      const pay = { ...quote.pay, extra: true };
+      const twice = { ...quote, pay: { ...pay, state: moneyState(quote, pay) }, rev: quote.rev + 1, updatedAtMs: nowMs, updatedBy: by };
       tx.set(ref, twice);
       return { status: 200, body: { ok: true, quote: shown(id, twice, payOn) } };
     }
@@ -94,14 +114,14 @@ async function step(db, { action, id, rev, date, method, from }, by, nowMs, serv
     // 손님이 링크로 내는 중이면 그만두거나 손으로 확인하지 않는다. 답을 알게 되면(길어도 몇 분) 저절로 정해진다.
     if ((action === 'cancel' || action === 'deposit') && isPaying(quote)) return { status: 409, body: { ok: false, code: 'PAYING', error: '손님이 지금 내는 중이에요. 5분 뒤에 새로 읽어 주세요.' } };
     const after = { ...quote, ...next.patch, rev: quote.rev + 1 };
-    if (after.pay && after.pay.unsaid) after.pay = { ...after.pay, unsaid: null }; // 운영자가 이미 이 견적을 봤다. 못 간 알림을 다시 보내지 않는다
     if (action === 'deposit') {
-      if (after.pay && NEEDS_LOOK.includes(after.pay.state)) {
-        // 어느 돈을 보고 확인했는지 적는다. 다른 길로 받았으면 링크의 돈은 겹친 돈이라, 나중에 그것만 돌려줘도 예약이 남는다.
-        if (from !== 'link' && from !== 'other') return { status: 400, body: { ok: false, code: 'FROM', error: '링크로 들어온 돈인지, 다른 길로 받은 돈인지 골라 주세요.' } };
-        after.pay = from === 'link' ? { ...after.pay, state: 'captured' } : { ...after.pay, extra: true };
-      } else if (from === 'other' && after.pay) after.pay = { ...after.pay, extra: true };
-      if (after.pay && after.pay.undo) { const { undo: _done, ...pay } = after.pay; after.pay = pay; } // 운영자가 다시 정했다. 옛 모습으로 되돌릴 일이 없다
+      // 어느 돈을 보고 확인했는지 적는다. 다른 길로 받았으면 링크의 돈은 겹친 돈이라, 나중에 그것만 돌려줘도 예약이 남는다.
+      if (after.pay && NEEDS_LOOK.includes(after.pay.state) && from !== 'link' && from !== 'other') return { status: 400, body: { ok: false, code: 'FROM', error: '링크로 들어온 돈인지, 다른 길로 받은 돈인지 골라 주세요.' } };
+      if (after.pay) {
+        const { undo: _done, ...rest } = after.pay; // 운영자가 다시 정했다. 옛 모습으로 되돌릴 일이 없다
+        const pay = from === 'link' ? { ...seeFailedRefunds(rest), linked: true } : { ...rest, extra: true };
+        after.pay = hasMoney(pay) || pay.linked ? { ...pay, state: moneyState(after, pay) } : pay; // 링크의 답을 아직 모르면 계속 찾는다
+      }
       // 읽기를 먼저 다 하고 쓴다(Firestore 트랜잭션 규칙). 이미 있으면 덮지 않는다: 캘린더에서 고친 것이 사라지지 않게.
       const rows = quoteBookings(id, after).map((row) => ({ ...row, ref: db.collection('bookings').doc(row.id) }));
       const there = [];

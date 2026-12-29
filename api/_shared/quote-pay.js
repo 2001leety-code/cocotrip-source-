@@ -7,18 +7,19 @@
  *   - 청구를 보내기 전에 'charging' 을 먼저 적는다. 답이 끊기면 PayPal 에 물어보고(조회만), 모르는 동안 새 주문을 만들지 않는다.
  *   - 받은 금액과 통화가 다르면 예약을 넣지 않고 운영자가 본다. 여기서 환불하지 않는다.
  *
- * quote.pay = { n, orderID, state, createdAtMs, agreedAtMs, chargingAtMs?, captureID?, paidAtMs?, paidMinor?, tries?,
- *   refunds?: { [환불 번호]: { cents, state: COMPLETED|PENDING|FAILED } }, refundedCents?(끝난 환불만), refundAskAtMs?(처리 중인 환불이 있다. 마지막으로 물어본 때),
- *   extra?(보증금은 다른 길로 받았다. 링크로 들어온 돈은 겹친 돈이다), undo?(환불로 닫기 전의 모습. 환불이 실패하면 되돌린다),
- *   second?(두 번째로 들어온 돈의 번호), askAtMs?(답을 모르는 청구가 있다. 마지막으로 물어본 때), unsaid?: { kind, atMs }(못 간 급한 알림. 하루 동안 다시 보낸다) }
+ * quote.pay = { n, orderID, state, createdAtMs, agreedAtMs, chargingAtMs?, paidAtMs?, tries?,
+ *   money?, captureIDs?, refundedCents?, refundAskAtMs?, extra?, linked?(들어온 돈의 장부 quote-money.js. 입금마다 한 줄),
+ *   undo?(환불로 닫기 전의 모습. 환불이 실패하면 되돌린다), askAtMs?(답을 모르는 청구가 있다. 마지막으로 물어본 때),
+ *   unsaid?: { [알림]: 때 }, unsaidAtMs?(못 간 급한 알림. 그 일이 풀리거나 하루가 지날 때까지 다시 보낸다) }
  *   state: open(아직 안 냄) → charging(청구를 보냄) → captured
- *          unknown(답을 모름) · pending(PayPal 이 검토 중) · dead(못 쓰는 주문, 다시 만든다) · review(금액이 다르거나 그만둔 견적에 들어온 돈)
+ *          unknown(답을 모름) · pending(PayPal 이 검토 중) · dead(못 쓰는 주문, 다시 만든다) · review(운영자가 볼 돈: 금액이 다르거나, 그만둔 견적에 들어왔거나, 두 번 들어왔다)
  *          lost(여섯 시간 넘게 답을 모름. 운영자에게 알리고 이레까지 계속 물어본다) · refunded(보증금을 모두 돌려줬다)
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { classifyCaptureResponse, classifyOrderLookup } from './payment-fulfillment-recovery.js';
 import { verifyCaptureIntegrity } from './paypal-capture-verify.js';
 import { kstDatePlusDays } from './calendar-date.js';
+import { allReturned, isPaid, leftOf, moneyState, putMoney, refundFailed, timesPaid } from './quote-money.js';
 import { DEPOSIT_QUOTES, isQuoteId, quoteBookingId, quoteBookings, stepQuote, usdText } from './deposit-quote.js';
 
 export const QUOTE_PAY_FLAG = 'quote_pay_enabled';
@@ -31,10 +32,22 @@ const CHARGE_LEASE_MS = 90_000;
 const GIVE_UP_MS = 6 * 3_600_000;
 /** 그래도 모르면 안 낸 것으로 본다(PayPal 의 승인은 세 시간이면 끝난다). 그 뒤에는 손님 정보도 제때 지워진다. */
 const FORGET_MS = 7 * 86_400_000;
+/** 못 간 알림을 다시 보내는 동안. */
+const UNSAID_MS = 86_400_000;
 const BUSY = ['charging', 'unknown', 'pending'];
 const WAITING = [...BUSY, 'lost'];
-/** 안 가면 돈을 놓치는 알림. */
-const URGENT = ['review', 'twice', 'refundFailed', 'refundFailedLook'];
+/** 이 주문의 끝을 아직 모르거나, 다시 낼 수 있다. */
+const RUNNING = ['open', 'dead', ...WAITING];
+/** 안 가면 돈을 놓치는 알림과, 그 일이 아직 안 풀렸는지. */
+const URGENT = {
+  review: (quote) => NEEDS_LOOK.includes(quote.pay.state) && !isPaid(quote),
+  twice: (quote) => isPaid(quote) && timesPaid(quote.pay) > 1,
+  refundFailed: (quote) => refundFailed(quote.pay),
+  refundFailedLook: (quote) => refundFailed(quote.pay),
+};
+/** 다른 길로 받은 보증금이 있는가. 링크의 돈을 한 번도 못 봤는데 받은 견적이면 다른 길로 받은 것이다. */
+const byHand = (quote) => Boolean(quote.pay.extra || (isPaid(quote) && !quote.pay.money && !quote.pay.linked));
+const centsOf = (value) => Math.round(Number(value) * 100) || 0;
 /** 운영자가 PayPal 을 봐야 하는 상태. */
 export const NEEDS_LOOK = ['review', 'lost'];
 
@@ -66,7 +79,7 @@ const sameKey = (a, b) => typeof a === 'string' && KEY_RE.test(a) && timingSafeE
 export function payStateOf(quote, today) {
   const pay = quote.pay ? quote.pay.state : '';
   if (pay === 'refunded' && quote.status === 'canceled') return 'refunded';
-  if (quote.status === 'paid' || quote.status === 'done') return 'paid';
+  if (isPaid(quote)) return 'paid';
   if (NEEDS_LOOK.includes(pay)) return 'checking';
   if (quote.status === 'canceled') return 'closed';
   if (isPaying(quote)) return 'checking';
@@ -103,8 +116,8 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
 
   /** 운영자에게 알린다. 급한 알림이 안 갔으면 적어 두고 sweep 이 다시 보낸다. */
   async function say(kind, quote) {
-    if (await tell(kind, quote) !== false || !URGENT.includes(kind)) return;
-    await quotes.doc(quote.id).update({ 'pay.unsaid': { kind, atMs: now() } }).catch((error) => { console.warn('[quote-pay] unsaid:', error.message); });
+    if (await tell(kind, quote) !== false || !URGENT[kind]) return;
+    await quotes.doc(quote.id).update({ [`pay.unsaid.${kind}`]: now(), 'pay.unsaidAtMs': now() }).catch((error) => { console.warn('[quote-pay] unsaid:', error.message); });
   }
 
   async function read(link) {
@@ -123,7 +136,7 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
   async function setPay(ref, orderID, patch, seen, only = null) {
     return db.runTransaction(async (tx) => {
       const quote = (await tx.get(ref)).data();
-      if (!quote || !quote.pay || quote.pay.orderID !== orderID || ['captured', 'refunded'].includes(quote.pay.state) || !sameTry(quote.pay, seen) || (only && !only.includes(quote.pay.state))) return quote;
+      if (!quote || !quote.pay || quote.pay.orderID !== orderID || !RUNNING.includes(quote.pay.state) || !sameTry(quote.pay, seen) || (only && !only.includes(quote.pay.state))) return quote;
       const ask = WAITING.includes(patch.state) && !quote.pay.askAtMs ? { askAtMs: now() } : {}; // 답을 모르게 됐으면 sweep 의 줄에 세운다
       const next = { ...quote, pay: { ...quote.pay, ...patch, ...ask }, updatedAtMs: now() };
       tx.set(ref, next);
@@ -135,7 +148,7 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
   async function settle({ id, ref }, orderID, capture, seen) {
     const first = (await ref.get()).data();
     const verdict = verifyCaptureIntegrity({ capture, expectedAmountMinor: first.depositUsdCents, expectedCurrency: 'USD' });
-    if (verdict.pending) return setPay(ref, orderID, { state: 'pending', captureID: verdict.captureID }, seen);
+    if (verdict.pending) return setPay(ref, orderID, { state: 'pending' }, seen);
     const money = capture.purchase_units?.[0]?.payments?.captures?.[0] || {};
     const returned = ['REFUNDED', 'PARTIALLY_REFUNDED'].includes(String(money.status).toUpperCase()); // 받았다가 돌려준 돈이다. 안 낸 것으로 보고 새 주문을 만들면 안 된다
     if (!verdict.ok && !returned && verdict.code === 'CAPTURE_NOT_COMPLETED') { // 거절됐다. 이 주문은 다시 쓸 수 없다
@@ -144,31 +157,26 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
       if (was === 'pending' && next.pay.state === 'dead') await say('refused', { id, ...next });
       return next;
     }
-    if (!verdict.ok) {
-      const next = await setPay(ref, orderID, { state: 'review', captureID: verdict.captureID || money.id || '', paidMinor: verdict.amountMinor || 0 }, seen);
+    if (!money.id) { // 무슨 답인지 알 수 없다. 적을 돈의 번호도 없다
+      const next = await setPay(ref, orderID, { state: 'review' }, seen);
       if ((!first.pay || first.pay.state !== 'review') && next.pay.state === 'review') await say('review', { id, ...next });
       return next;
     }
     const at = now();
     const done = await db.runTransaction(async (tx) => {
       const quote = (await tx.get(ref)).data();
-      if (quote.pay && [quote.pay.captureID, quote.pay.second].includes(verdict.captureID) && ['captured', 'review', 'refunded'].includes(quote.pay.state)) return { quote, news: '' };
-      if (quote.pay && quote.pay.state === 'captured' && quote.pay.orderID === orderID && !quote.pay.captureID) { // 답을 모르던 동안 운영자가 손으로 확인했다. 돈이 진짜 들어온 것은 지금 알았으니 알린다
-        const next = { ...quote, pay: { ...quote.pay, captureID: verdict.captureID, paidAtMs: at, paidMinor: verdict.amountMinor } };
+      if ((quote.pay.money || {})[money.id] && !RUNNING.includes(quote.pay.state)) return { quote, news: '' };
+      const seenByHand = isPaid(quote) && quote.pay.linked && !quote.pay.money; // 답을 모르던 동안 운영자가 손으로 확인했다. 돈이 진짜 들어온 것은 지금 알았으니 알린다
+      const pay = putMoney({ ...quote.pay, paidAtMs: quote.pay.paidAtMs || at, ...(byHand(quote) ? { extra: true } : {}) }, money.id, { orderID, cents: centsOf(money.amount && money.amount.value) || quote.depositUsdCents }, at);
+      const step = verdict.ok ? stepQuote(quote, 'deposit', { nowMs: at, by: 'paypal', online: true }) : {};
+      if (!step.ok || !step.patch) { // 금액이 다르거나, 그만둔 견적이거나, 이미 받은 견적에 또 들어왔다
+        const old = !isPaid(quote) && allReturned(pay) && RUNNING.includes(quote.pay.state) && orderID !== quote.pay.orderID; // 이미 돌려준 옛 주문의 돈이다. 손님이 새로 내는 주문을 멈추지 않는다
+        const next = { ...quote, pay: { ...pay, state: old ? quote.pay.state : moneyState(quote, pay) }, rev: quote.rev + 1, updatedAtMs: at };
         tx.set(ref, next);
-        return { quote: next, news: 'paid' };
+        return { quote: next, news: old || next.pay.state === 'refunded' ? '' : !isPaid(quote) ? 'review' : seenByHand ? 'paid' : timesPaid(pay) > 1 ? 'twice' : '' };
       }
-      const pay = { ...(quote.pay || {}), orderID, captureID: verdict.captureID, paidAtMs: at, paidMinor: verdict.amountMinor, state: 'captured' };
-      const step = stepQuote(quote, 'deposit', { nowMs: at, by: 'paypal', online: true });
-      if (!step.ok || !step.patch) { // 그만둔 견적이거나, 이미 다른 길로 받은 견적에 또 들어왔다
-        const extra = pay.extra || quote.status === 'paid' || quote.status === 'done';
-        // 링크로만 두 번 들어왔으면 첫 돈의 번호를 지우지 않는다. 둘 가운데 어느 것을 돌려줘도 겹친 돈을 돌려준 것이다
-        const again = quote.pay && quote.pay.captureID && quote.pay.captureID !== verdict.captureID ? { ...quote.pay, second: verdict.captureID } : pay;
-        const next = { ...quote, pay: { ...again, state: 'review', ...(extra ? { extra: true } : {}) }, updatedAtMs: at };
-        tx.set(ref, next);
-        return { quote: next, news: extra ? 'twice' : 'review' };
-      }
-      const next = { ...quote, ...step.patch, pay, rev: quote.rev + 1 };
+      const next = { ...quote, ...step.patch, rev: quote.rev + 1 };
+      next.pay = { ...pay, state: moneyState(next, pay) };
       const rows = quoteBookings(id, next).map((row) => ({ ...row, ref: db.collection('bookings').doc(row.id) }));
       const there = [];
       for (const row of rows) there.push((await tx.get(row.ref)).exists);
@@ -231,7 +239,9 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
       if (latest.depositUsdCents !== quote.depositUsdCents) return { state: 'busy' };
       if (quote.pay && latest.pay && latest.pay.n < n && !sameTry(latest.pay, quote.pay)) return { state: 'busy' }; // 옛 주문으로 그 사이 청구가 나갔다
       if (latest.pay && latest.pay.n >= n) return latest.pay.state === 'open' ? { state: 'open', orderID: latest.pay.orderID } : { state: 'busy' }; // 다른 창이 먼저 만들었다
-      tx.set(found.ref, { ...latest, pay: { n, orderID, state: 'open', createdAtMs: now(), agreedAtMs: now() }, updatedAtMs: now() });
+      const { money, captureIDs, refundedCents, refundAskAtMs } = latest.pay || {}; // 앞 주문으로 들어왔다 돌려준 돈이 있으면 장부는 이어 간다
+      const kept = money ? { money, captureIDs, refundedCents, refundAskAtMs } : {};
+      tx.set(found.ref, { ...latest, pay: { ...kept, n, orderID, state: 'open', createdAtMs: now(), agreedAtMs: now() }, updatedAtMs: now() });
       return { state: 'open', orderID };
     });
   }
@@ -269,34 +279,32 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
     const doc = snap.docs.length ? snap.docs[0] : isQuoteId(quoteID) ? await quotes.doc(quoteID).get() : null;
     const quote = doc && (snap.docs.length || doc.exists) ? doc.data() : null;
     if (!quote || quote.env !== env || !quote.pay) return false;
-    if (quote.pay.orderID === orderID && ['captured', 'review', 'refunded'].includes(quote.pay.state) && quote.pay.captureID) return true;
+    if (!RUNNING.includes(quote.pay.state) && Object.values(quote.pay.money || {}).some((row) => row.orderID === orderID)) return true;
     const look = classifyOrderLookup(await paypal.lookup(orderID), orderID);
     if (look.state !== 'captured') throw new Error('QUOTE_ORDER_NOT_READABLE'); // PayPal 이 웹훅을 다시 보낸다
     const after = await settle({ id: doc.id, ref: quotes.doc(doc.id) }, orderID, look.capture, quote.pay);
-    // 새 주문으로 바뀐 뒤 들어온 옛 주문의 돈을 적지 못했으면(금액이 다르다) 견적의 것이 아니라고 답한다. 웹훅이 '모르는 돈'으로 운영자를 부른다
+    // 새 주문으로 바뀐 뒤 온 옛 주문의 답을 적을 수 없었으면(검토 중) 견적의 것이 아니라고 답한다. 웹훅이 운영자를 부른다
     const money = look.capture.purchase_units?.[0]?.payments?.captures?.[0] || {};
-    return after.pay.orderID === orderID || [after.pay.captureID, after.pay.second].includes(money.id);
+    return after.pay.orderID === orderID || Boolean((after.pay.money || {})[money.id]);
   }
 
   /**
-   * 이 돈(captureID)으로 보증금을 낸 견적. 운영자가 손으로 먼저 확인한 견적에는 아직 captureID 가 없다 → PayPal 에 어느 주문의 돈인지 물어 찾는다.
+   * 이 돈(captureID)으로 보증금을 낸 견적. 장부에 아직 없는 돈이면 PayPal 에 어느 견적의 돈인지 물어 찾는다.
    * customID = 소식에 적힌 견적 번호. 있는데 견적 번호가 아니면 우리 견적의 돈이 아니니 묻지 않는다. 결제가 있었던 견적이 하나도 없어도 묻지 않는다.
    */
   async function ofCapture(captureID, customID) {
-    for (const field of ['pay.captureID', 'pay.second']) {
-      const snap = await quotes.where(field, '==', captureID).limit(1).get();
-      if (snap.docs.length) return snap.docs[0].data().env === env ? { id: snap.docs[0].id } : null;
-    }
+    const snap = await quotes.where('pay.captureIDs', 'array-contains', captureID).limit(1).get();
+    if (snap.docs.length) return snap.docs[0].data().env === env ? { id: snap.docs[0].id } : null;
     if (customID && !isQuoteId(customID)) return null;
     if (!(await quotes.where('pay.n', '>=', 1).limit(1).get()).docs.length) return null;
     const money = await paypal.captured(captureID);
-    return money && isQuoteId(money.quoteID) && money.orderID ? { id: money.quoteID, orderID: money.orderID } : null;
+    return money && isQuoteId(money.quoteID) && money.orderID ? { id: money.quoteID, orderID: money.orderID, cents: centsOf(money.value) } : null;
   }
 
   /**
    * PayPal 에서 보증금을 돌려준 소식(웹훅, 5분마다 도는 확인). 이 견적의 돈이 아니면 false. 같은 소식은 몇 번 와도 한 번만 센다.
-   *   COMPLETED: 받은 돈을 모두 돌려줬으면 견적을 그만두고 그 견적의 예약을 취소로 적는다. 현장에서 받은 돈이 있거나, 다른 길로 받은 보증금에
-   *              겹쳐 들어온 돈(extra)을 돌려준 것이면 예약은 그대로 둔다.
+   *   COMPLETED: 그 입금의 줄에 적는다. 링크로 들어온 돈을 모두 돌려줬으면 견적을 그만두고 그 견적의 예약을 취소로 적는다.
+   *              다른 입금이 남았거나, 다른 길로 받은 보증금(extra)이나 현장에서 받은 돈이 있으면 예약은 그대로 둔다.
    *   PENDING:   적어 두고 알리기만 한다. 끝났는지는 sweep 이 물어본다.
    *   FAILED:    손님께 돈이 안 갔다. 환불로 닫은 견적과 예약을 되돌리고 운영자를 부른다. 닫은 뒤 사람이 예약을 고쳤거나 지웠으면
    *              아무 예약도 건드리지 않고, 견적을 '확인할 돈이 있는 그만둔 견적'으로 두어 운영자가 정한다.
@@ -308,46 +316,42 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
     const ref = quotes.doc(id);
     const done = await db.runTransaction(async (tx) => {
       const quote = (await tx.get(ref)).data();
-      // 찾는 사이에 바뀌었을 수 있으니 적기 직전에 다시 맞춰 본다: 같은 환경, 같은 주문, 받은 돈 번호가 비었거나 같다
-      if (!quote || quote.env !== env || !quote.pay || (owner.orderID && quote.pay.orderID !== owner.orderID) || (quote.pay.captureID && ![quote.pay.captureID, quote.pay.second].includes(captureID))) return null;
-      const before = (quote.pay.refunds || {})[refundID];
+      // 장부를 적기 직전에 다시 읽었다. 찾는 사이 입금이 먼저 적혔으면 그 줄에, 아직이면 새 줄에 적는다(어느 견적의 돈인지는 PayPal 이 답했다)
+      if (!quote || quote.env !== env || !quote.pay) return null;
+      const row = (quote.pay.money || {})[captureID];
+      if (!row && !owner.orderID) return null;
+      const before = row && (row.refunds || {})[refundID];
       // 늦게 온 옛 소식은 새 소식을 덮지 않는다: 실패가 마지막 말이고, 끝난 것이 처리 중으로 돌아가지 않는다
       if (before && (before.state === state || before.state === 'FAILED' || state === 'PENDING')) return { kind: '' };
-      // 보증금을 다른 길로 받은 견적이면, 이제야 알게 된 이 돈은 겹쳐 들어온 돈이다
-      const extra = Boolean(quote.pay.extra || (!quote.pay.captureID && quote.pay.state !== 'captured' && (quote.status === 'paid' || quote.status === 'done')));
-      const refunds = { ...quote.pay.refunds, [refundID]: { cents: cents || (before ? before.cents : 0), state } };
-      const list = Object.values(refunds);
-      const refundedCents = list.reduce((sum, one) => sum + (one.state === 'COMPLETED' ? one.cents : 0), 0);
-      const whole = refundedCents > 0 && refundedCents >= (quote.pay.paidMinor || quote.depositUsdCents);
-      const drop = whole && !quote.pay.undo && !extra && quote.status !== 'canceled' && !quote.days.some((day) => day.state === 'got' && day.balanceKRW > 0);
+      const refund = { cents: cents || (before ? before.cents : 0), state, atMs: now() };
+      const money = putMoney({ ...quote.pay, ...(byHand(quote) ? { extra: true } : {}) }, captureID, row ? { refunds: { [refundID]: refund } } : { orderID: owner.orderID, cents: owner.cents || quote.depositUsdCents, refunds: { [refundID]: refund } }, now());
+      const whole = allReturned(money);
+      // 손님이 아직 낼 수 있거나 답을 기다리는 주문이 따로 있으면, 옛 돈의 환불로 그 주문을 멈추지 않는다
+      const running = !isPaid(quote) && RUNNING.includes(quote.pay.state) && !(whole && money.money[captureID].orderID === quote.pay.orderID);
+      const drop = whole && !running && !quote.pay.undo && !money.extra && quote.status !== 'canceled' && !quote.days.some((day) => day.state === 'got' && day.balanceKRW > 0);
       const restore = whole ? null : quote.pay.undo;
       const refs = drop || restore ? quote.days.map((day, i) => db.collection('bookings').doc(quoteBookingId(id, i))) : [];
       const rows = [];
       for (const one of refs) { const snap = await tx.get(one); rows.push(snap.exists ? snap.data() : null); }
-      const { undo, ...kept } = quote.pay;
-      const pay = {
-        ...kept, ...(extra ? { extra } : {}), captureID: kept.captureID || captureID, unsaid: null, refunds, refundedCents, refundAskAtMs: list.some((one) => one.state === 'PENDING') ? quote.pay.refundAskAtMs || now() : null,
-        state: whole ? 'refunded' : kept.state === 'refunded' ? (extra ? 'review' : 'captured') : kept.state,
-      };
-      let next = { ...quote, pay: undo && !restore ? { ...pay, undo } : pay };
+      const { undo, ...pay } = money;
+      let next = { ...quote, pay: undo && !restore ? money : pay };
       let touched = false;
       if (drop) {
         const closed = { status: 'cancelled', adminStatus: 'cancelled', balanceDueKRW: 0 };
         const was = rows.map((row) => (row ? { status: row.status || '', adminStatus: row.adminStatus || '', balanceDueKRW: row.balanceDueKRW || 0, mark: markOf({ ...row, ...closed }) } : null));
         rows.forEach((row, i) => { if (row) tx.update(refs[i], closed); });
-        next = { ...next, status: 'canceled', canceledAtMs: now(), pay: { ...pay, undo: { status: quote.status, state: quote.pay.state, rows: was } } };
+        next = { ...next, status: 'canceled', canceledAtMs: now(), pay: { ...pay, undo: { status: quote.status, rows: was } } };
       } else if (restore) {
         touched = restore.rows.some((was, i) => !was || !rows[i] || markOf(rows[i]) !== was.mark);
-        if (touched) next = { ...next, pay: { ...pay, state: 'review' } };
-        else {
+        if (!touched) {
           restore.rows.forEach((was, i) => { tx.update(refs[i], { status: was.status, adminStatus: was.adminStatus, balanceDueKRW: was.balanceDueKRW }); });
-          next = { ...next, status: restore.status, canceledAtMs: null, pay: { ...pay, state: restore.state } };
+          next = { ...next, status: restore.status, canceledAtMs: null };
         }
       }
-      next = { ...next, rev: quote.rev + 1, updatedAtMs: now() };
+      next = { ...next, pay: { ...next.pay, state: running ? quote.pay.state : moneyState(next, next.pay) }, rev: quote.rev + 1, updatedAtMs: now() };
       tx.set(ref, next);
-      const kind = state === 'FAILED' ? (touched ? 'refundFailedLook' : 'refundFailed') : state === 'PENDING' ? 'returning' : !whole ? 'returnedPart' : extra ? 'returnedExtra'
-        : drop || undo ? 'returned' : next.status === 'canceled' ? 'returnedOld' : 'returnedKept';
+      const kind = state === 'FAILED' ? (touched ? 'refundFailedLook' : 'refundFailed') : state === 'PENDING' ? 'returning' : leftOf(money.money[captureID]) > 0 ? 'returnedPart' : isPaid(next) && timesPaid(money) > 0 ? 'returnedExtra'
+        : running ? 'returnedOpen' : drop || undo ? 'returned' : next.status === 'canceled' ? 'returnedOld' : 'returnedKept';
       return { kind, quote: { id, ...next } };
     });
     if (!done) return false;
@@ -366,22 +370,32 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
         const quote = (await tx.get(ref)).data();
         if (quote && quote.pay && quote.pay.refundAskAtMs) tx.update(ref, { 'pay.refundAskAtMs': now() });
       });
-      for (const [refundID, one] of Object.entries(pay.refunds)) {
+      for (const [captureID, row] of Object.entries(pay.money)) for (const [refundID, one] of Object.entries(row.refunds || {})) {
         if (one.state !== 'PENDING') continue;
         try {
           const state = refundState(await paypal.refund(refundID));
-          if (state && state !== 'PENDING') await refunded(pay.captureID, { id: refundID, cents: one.cents, state });
+          if (state && state !== 'PENDING') await refunded(captureID, { id: refundID, cents: one.cents, state });
         } catch (error) { console.warn('[quote-pay] refund:', error.message); }
       }
     }
   }
 
-  /** 못 간 급한 알림을 하루 동안 다시 보낸다. 그 사이 사정이 바뀌었으면 refunded 가 지운다. */
+  /** 못 간 급한 알림을 다시 보낸다. 정말 갔거나, 그 일이 풀렸거나, 하루가 지났을 때만 지운다. 컨트롤 화면에는 풀릴 때까지 보인다. */
   async function sayAgain(limit) {
-    const snap = await quotes.where('pay.unsaid.atMs', '>=', now() - 86_400_000).limit(limit).get();
+    const snap = await quotes.where('pay.unsaidAtMs', '>=', 1).orderBy('pay.unsaidAtMs').limit(limit).get();
     for (const doc of snap.docs) {
-      const quote = doc.data();
-      if (quote.env === env && await tell(quote.pay.unsaid.kind, { id: doc.id, ...quote }) !== false) await quotes.doc(doc.id).update({ 'pay.unsaid': null });
+      const quote = { id: doc.id, ...doc.data() };
+      if (quote.env !== env) continue;
+      const over = {};
+      for (const [kind, atMs] of Object.entries(quote.pay.unsaid || {})) {
+        if (now() - atMs > UNSAID_MS || !URGENT[kind] || !URGENT[kind](quote) || await tell(kind, quote) !== false) over[kind] = atMs;
+      }
+      await db.runTransaction(async (tx) => { // 보내는 사이 새로 못 간 알림은 남긴다
+        const latest = (await tx.get(quotes.doc(doc.id))).data();
+        if (!latest || !latest.pay) return;
+        const unsaid = Object.fromEntries(Object.entries(latest.pay.unsaid || {}).filter(([kind, atMs]) => over[kind] !== atMs));
+        tx.update(quotes.doc(doc.id), { 'pay.unsaid': unsaid, 'pay.unsaidAtMs': Object.keys(unsaid).length ? now() : null });
+      });
     }
   }
 

@@ -86,6 +86,7 @@ export default function AdminQuotes() {
   const list = quotes.filter((quote) => TAB_OF[quote.status] === now).sort((a, b) => (now === 'end' ? b.updatedAtMs - a.updatedAtMs : dateOf(a) < dateOf(b) ? -1 : 1));
   const whenOf = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}${date === today ? '\n오늘' : ''}`;
   const rowOf = (quote: DepositQuote): { value: string; word: string; tone: ShortTone } => {
+    if (quote.refundFailed) return { value: won(quote.depositKRW), word: '환불 실패', tone: 'bad' };
     if (quote.pay === 'review') return { value: won(quote.depositKRW), word: '보증금 확인', tone: 'bad' };
     if (quote.pay === 'twice') return { value: won(quote.depositKRW), word: '두 번 들어옴', tone: 'bad' };
     if (quote.status === 'draft') return { value: won(quote.totalKRW), word: '보낼 글 있음', tone: 'warn' };
