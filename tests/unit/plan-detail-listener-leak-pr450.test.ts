@@ -76,7 +76,7 @@ describe('PR #450 W-H16 — onSnapshot effect deps use uid (stable string), not 
 
   it('cleanup cancels first and independently releases both observers', () => {
     const start = src.indexOf('return () => {', src.indexOf('let unsubCompletion'));
-    const end = src.indexOf('}, [planId, token, uid, authLoading, localScenario, dataIdentity]);', start);
+    const end = src.indexOf('}, [planId, token, uid, authLoading, localScenario, dataIdentity, isOperator, showClosed]);', start);
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const cleanup = src.slice(start, end);

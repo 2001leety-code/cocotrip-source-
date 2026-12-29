@@ -291,6 +291,24 @@ describe('booking-processor — 픽업·출발 시각', () => {
     expect(db.__get(DOC).pickupTime).toBe('09:30');
   });
 
+  const MAJANG = 'Tour: Majang Lake Bridge & North Korea View Tour | 2 pax | EN driver | Phone: x | Notes: 10am please';
+  it('출발 시각을 약속한 투어 → 결제 뒤 화면과 같은 09:00 이 PDF·지갑·메일·기사 글·문서에 (2026-12-29)', async () => {
+    seed();
+    await run({ product: 'charter_majang', memo: MAJANG });
+    for (const list of allSeen()) expect(bookingPickupTime(list[0])).toBe('09:00');
+    expect(db.__get(DOC)).toMatchObject({ pickupTime: '09:00', tourTime: '' });
+  });
+
+  it('약속하지 않은 투어·이미 시각 없음으로 정한 옛 예약은 그대로 시각 없음', async () => {
+    seed();
+    await run({ product: 'charter_dmz', memo: TOUR_HEAD });
+    expect(seen.fallback[0].pickupTime).toBe('');
+    seed({ pickupTime: '' });
+    await run({ product: 'charter_majang', memo: MAJANG });
+    expect(seen.fallback[1].pickupTime).toBe('');
+    expect(db.__get(DOC).pickupTime).toBe('');
+  });
+
   it('수동 결제 확정 길(문서 tourTime) → 같은 시각, tourTime 은 그대로', async () => {
     seed({ tourTime: '14:00' });
     await run();

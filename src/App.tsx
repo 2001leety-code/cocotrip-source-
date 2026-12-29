@@ -7,7 +7,6 @@ import { RouteLanguageProvider } from '@/components/RouteLanguageProvider';
 import { AuthRequired } from '@/components/AuthRequired';
 import { Header } from '@/sections/Header';
 import { PromoBanner } from '@/components/PromoBanner';
-import { PromoPopup } from '@/components/PromoPopup';
 import { isLinkHubPath } from '@/lib/linkInBio';
 import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/customer-night.css';
@@ -37,6 +36,8 @@ import { Footer } from '@/sections/Footer';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { HOME_V3 } from '@/lib/homeV3Flag';
 import { loadPage, page } from '@/lib/firstPage';
+// 관리자가 켰을 때만 뜨는 창 — 첫 화면 파일에서 뺀다. 받지 못하면 창만 안 뜬다(화면은 그대로).
+const PromoPopup = lazy(() => import('@/components/PromoPopup').then((m) => ({ default: m.PromoPopup }), () => ({ default: () => null })));
 const RegionDetail = lazy(page('/region/:slug', () => import('@/pages/RegionDetail').then(m => ({ default: m.RegionDetail }))));
 // Booking 레거시 페이지 — /booking 라우트는 /tours로 redirect (북마크 호환).
 // BookingPageWrapper + Booking lazy import는 PR #197에서 제거됨.
@@ -45,6 +46,7 @@ const Terms = lazy(page('/terms', () => import('@/pages/Terms')));
 const Privacy = lazy(page('/privacy', () => import('@/pages/Privacy')));
 const AccountDeletion = lazy(() => import('@/pages/AccountDeletion'));
 const BookingManagePage = lazy(() => import('@/pages/BookingManagePage'));
+const BookingViewPage = lazy(() => import('@/pages/BookingViewPage'));
 const TravelTerms = lazy(page('/travel-terms', () => import('@/pages/TravelTerms')));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const Admin = lazy(page('/admin', () => import('@/pages/Admin')));
@@ -119,20 +121,8 @@ const PwaUpdateDevHarness = import.meta.env.DEV
   ? lazy(() => import('@/pages/PwaUpdateDevHarness'))
   : null;
 
-// Retry dynamic import — if chunk is stale after deploy, force one page reload
-function lazyRetry(importFn: () => Promise<{ default: React.ComponentType }>) {
-  return lazy(() =>
-    importFn().catch(() => {
-      const key = 'chunk_reload';
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, '1');
-        window.location.reload();
-      }
-      return importFn();
-    })
-  );
-}
-const PlanDetailPage = lazyRetry(() => import('@/pages/PlanDetailPage'));
+// A page file that did not arrive (new release, dropped connection) is handled for every page at once: ErrorBoundary + lib/staleRelease.ts.
+const PlanDetailPage = lazy(() => import('@/pages/PlanDetailPage'));
 const SharedCoursePage = lazy(() => import('@/pages/SharedCoursePage')); // 코스 빌더 공유 수신 /s/:id (2026-07-04)
 const ToursPage = lazy(page('/tours', () => import('@/pages/ToursPage')));
 const AllInOnePassPage = lazy(page('/tours/all-in-one-pass', () => import('@/pages/AllInOnePassPage')));
@@ -236,8 +226,8 @@ function GlobalWidgets() {
   //   버튼 하나를 누르고 끝나야 하는데 하단탭 6개가 그 자리를 두고 경쟁한다.
   //   (쿠키배너는 GDPR 이라 여기서도 유지 — 공유 플랜과 같은 규칙.)
   const isLinkHub = isLinkHubPath(location.pathname);
-  // Keep the consent step free of competing navigation/coupon prompts; CookieBanner stays.
-  const isBareLanding = isSharedPlan || isCommunity || isLinkHub || location.pathname === '/whatsapp-support';
+  // Keep the consent step free of competing navigation/coupon prompts; CookieBanner stays. /booking/view 는 기사님께 보여 주는 화면.
+  const isBareLanding = isSharedPlan || isCommunity || isLinkHub || /^\/(whatsapp-support|booking\/view)$/.test(location.pathname);
 
   return (
     <>
@@ -325,6 +315,7 @@ function AnimatedRoutes() {
           <Route path="/booking" element={<Navigate to="/tours" replace />} />
           {/* 게스트 예약 관리(취소) — 확인 메일 링크 #t=<token>, 로그인 불필요 (2026-10-23) */}
           <Route path="/booking/manage" element={<Suspense fallback={ROUTE_FALLBACK}><BookingManagePage /></Suspense>} />
+          <Route path="/booking/view" element={<Suspense fallback={ROUTE_FALLBACK}><BookingViewPage /></Suspense>} />
           {/* 경로 지도 — 내 플랜 day 별 동선 (비로그인/플랜없음 빈 상태 포함, 게스트 접근 허용) */}
           <Route path="/map" element={<Suspense fallback={ROUTE_FALLBACK}><MapPage /></Suspense>} />
           <Route path="/food-map" element={<Suspense fallback={ROUTE_FALLBACK}><FoodMapPage /></Suspense>} />
@@ -885,12 +876,13 @@ function NonMoodChrome() {
     location.pathname === '/driver' ||
     location.pathname.startsWith('/community') ||
     location.pathname === '/whatsapp-support' ||
+    location.pathname === '/booking/view' ||
     isLinkHubPath(location.pathname)
   ) return null;
   return (
     <>
       <PromoBanner />
-      <PromoPopup />
+      <Suspense fallback={null}><PromoPopup /></Suspense>
     </>
   );
 }

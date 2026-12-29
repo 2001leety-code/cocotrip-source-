@@ -82,7 +82,7 @@ describe('CRITICAL-1 회귀 — 투어 메신저 배선 + memo (2026-06-29)', ()
     expect(dialog).not.toMatch(/const \[lineId\] = useState/);
   });
   it('onFieldsChange 가 messenger 배선 (d.messengerId → setMessenger)', () => {
-    expect(dialog).toMatch(/if \(d\.messengerId\) setMessenger/);
+    expect(dialog).toMatch(/setMessenger\(d\.messengerId \? `\$\{d\.messenger\}: \$\{d\.messengerId\}` : ''\)/);
   });
   it('fullMemo 가 단일 Messenger 라인 (WhatsApp:/LINE: 2줄 누락 버그 재발 금지)', () => {
     expect(dialog).toContain('`Messenger: ${messenger}`');

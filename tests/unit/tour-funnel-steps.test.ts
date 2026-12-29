@@ -74,7 +74,7 @@ describe('TourBookingDialog — 계측 배선 가드 (dead-code 회귀 방지)',
   });
 
   it('Dialog onOpenChange 가 열림 신호를 state 로 올린다 (snapshot step=2 복원도 커버)', () => {
-    expect(src).toMatch(/<Dialog onOpenChange=\{\(open\) => \{ if \(open\) setDialogEverOpened\(true\); \}\}>/);
+    expect(src).toMatch(/onOpenChange=\{\(open\) => \{ if \(!open\) \{ closeDialog\(\); return; \} setShown\(true\); setDialogEverOpened\(true\); \}\}>/);
   });
 
   it('열린 적 없으면 아무것도 안 쏜다 (dialogEverOpened 게이트)', () => {

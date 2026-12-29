@@ -22,6 +22,9 @@ export interface PlanSummary {
   createdAt: string | null;
   updatedAt: string | null;
   language: string | null;
+  /** 손님이 볼 수 있는 마지막 날과 고칠 수 있는 마지막 날(한국 날짜). null = 기한 없음. */
+  viewUntil?: string | null;
+  editUntil?: string | null;
   complaintsCount: number;
 }
 
@@ -362,6 +365,14 @@ export default function AdminPlans() {
               <div>
                 <p className="text-slate-300 uppercase">결제</p>
                 <p className="font-bold text-white mt-1">{selectedPlan.paymentStatus || '-'}</p>
+              </div>
+              <div>
+                <p className="text-slate-300 uppercase">손님이 보는 기한</p>
+                <p className="font-bold text-white mt-1">{selectedPlan.viewUntil ? `${selectedPlan.viewUntil}까지` : '기한 없음'}</p>
+              </div>
+              <div>
+                <p className="text-slate-300 uppercase">손님이 고치는 기한</p>
+                <p className="font-bold text-white mt-1">{selectedPlan.editUntil ? `${selectedPlan.editUntil}까지` : '기한 없음'}</p>
               </div>
             </div>
 

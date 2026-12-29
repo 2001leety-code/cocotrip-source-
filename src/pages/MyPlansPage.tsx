@@ -26,6 +26,7 @@ import { customerThemeClass } from '@/lib/customerNight';
 import { PageHead } from '@/components/page-head/PageHead';
 import { planHeadPhoto } from '@/pages/PlanDetailPage/lib/planHeadPhoto';
 import { listedTripTitle } from '../../api/_shared/diet-dishes.js';
+import { listPeriod } from '@/lib/planPeriodCopy';
 import '@/styles/editorial-my-plans.css';
 import '@/lib/creamFonts';
 import '@/styles/cream-page.css';
@@ -43,6 +44,11 @@ interface PlanRef {
   startDate?: string;
   area?: string;
   pax?: number;
+  /** 보는 기한(plan-access.js). 먼저 산 플랜에는 없다. */
+  viewUntilYmd?: string;
+  editUntilYmd?: string;
+  viewClosesAtMs?: number;
+  editClosesAtMs?: number;
 }
 
 type MyPlansLanguage = 'ko' | 'en' | 'ja' | 'zh';
@@ -496,6 +502,7 @@ export default function MyPlansPage() {
                       const displayDate = formatDate(plan, selectedLanguage);
                       const hasPax = typeof plan.pax === 'number' && plan.pax > 0;
                       const hasMetadata = Boolean(displayDate || plan.area || hasPax);
+                      const period = listPeriod({ ...plan }, selectedLanguage);
                       return (
                         <Link
                           key={plan.id}
@@ -504,8 +511,8 @@ export default function MyPlansPage() {
                           aria-label={copy.openPlan(title)}
                           data-testid="my-plans-plan-card"
                         >
-                          <span className={`my-plans-editorial-status is-${plan.status}`}>
-                            {plan.status === 'ready'
+                          <span className={`my-plans-editorial-status is-${period?.closed ? 'closed' : plan.status}`}>
+                            {period?.closed ? period.text : plan.status === 'ready'
                               ? mp.myPlansStatusReady || 'Ready'
                               : mp.myPlansStatusGenerating || 'Generating'}
                           </span>
@@ -515,6 +522,7 @@ export default function MyPlansPage() {
                               {displayDate && <span><Calendar aria-hidden />{displayDate}</span>}
                               {plan.area && <span><MapPin aria-hidden />{plan.area}</span>}
                               {hasPax && <span>{plan.pax} {mp.myPlansPaxUnit || 'pax'}</span>}
+                              {period && !period.closed && <span data-testid="my-plans-until">{period.text}</span>}
                             </div>
                           )}
                           <ChevronRight className="my-plans-editorial-chevron" aria-hidden />

@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inTrouble, isOnTheDay, mayWaitForTheDriver, waitsForTheDriver } from '../../api/_shared/auto-reply-center.js';
+import { helpBlock } from '../../api/_shared/support-manual-help.js';
 import { composeChatReply, DRIVER_IF_WAITING, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, ON_THE_SPOT_REST } from '../../api/_shared/support-chat.js';
 
 const entries = loadChatEntries();
@@ -21,7 +22,7 @@ describe('a fire, a missing person or a threat in the chat of the site', () => {
       const { reply, escalate } = chat(question, pick);
       expect(escalate, pick).toBe(true);
       const [first] = reply.split('\n\n');
-      expect([EMERGENCY_BLOCK.en, HANDOFF_REPLY.en], pick).toContain(first);
+      expect([EMERGENCY_BLOCK.en, HANDOFF_REPLY.en, helpBlock('HELP-4')?.en, helpBlock('HELP-9')?.en], pick).toContain(first);
       expect(first).toMatch(/119/);
       expect(reply.split(HANDOFF_REPLY.en).length, pick).toBeLessThan(3);
     }
@@ -44,7 +45,7 @@ describe('a fire, a missing person or a threat in the chat of the site', () => {
 
   it.each([["We can't find our driver", 'en'], ['기사님이 안 보여요', 'ko'], ['ドライバーさんが見つかりません', 'ja'], ['找不到司机', 'zh']] as const)('tells that guest to contact the driver also when nobody of our team could be told: %s', (question, lang) => {
     const { undelivered } = chat(question, `status=handoff | lang=${lang} | money=no | entries=none`);
-    expect(undelivered).toContain(DRIVER_IF_WAITING[lang]);
+    expect(undelivered).toMatch(/contact the driver directly|기사 연락처로|ドライバーの連絡先に直接|司机联系方式联系司机/);
     expect(undelivered).toMatch(/119/);
     expect(undelivered).not.toContain(ON_THE_SPOT_REST[lang]);
   });

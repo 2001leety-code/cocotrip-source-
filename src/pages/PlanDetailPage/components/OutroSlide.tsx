@@ -36,12 +36,14 @@ interface OutroSlideProps {
   isPdfGenerating: boolean;
   isTranslating: boolean;
   isOwner: boolean;
+  /** 운영자 보기. 손님의 다시 만들기 횟수를 쓰는 단추를 보이지 않는다. */
+  readOnly?: boolean;
   /** P207: streaming 진행 중 PDF 버튼 비활성화 */
   isStreamingInProgress?: boolean;
   onDownloadPDF: () => void;
 }
 
-export function OutroSlide({ plan, planId, token, isPdfGenerating, isTranslating, isOwner, isStreamingInProgress, onDownloadPDF }: OutroSlideProps) {
+export function OutroSlide({ plan, planId, token, isPdfGenerating, isTranslating, isOwner, readOnly, isStreamingInProgress, onDownloadPDF }: OutroSlideProps) {
   const { t, language } = useLanguage();
   const pd = getPlanDetailDict(t);
   const sw = pd.swipe || {};
@@ -208,7 +210,7 @@ export function OutroSlide({ plan, planId, token, isPdfGenerating, isTranslating
       <SeasonalBanner plan={plan} />
 
       {/* Revision */}
-      <RevisionCard plan={plan} planId={planId} token={token} />
+      {!readOnly && <RevisionCard plan={plan} planId={planId} token={token} />}
 
       <div className="mb-16" />
     </div>

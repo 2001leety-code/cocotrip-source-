@@ -270,6 +270,13 @@ describe('hand-over marker for inquiry-wait-reminder', () => {
     await relayAdminReply({ replyToMessageId: 50, text: 'Synthetic reply', adminName: 'Synthetic operator' }); // main bot
     expect(messages().map(([, row]) => (row as Record<string, unknown>).replyStartedAtMs)).toEqual([1_000, 1_000]);
   });
+  it('an accident or a driver problem is marked too, and only when it goes to the team', async () => {
+    await saveChatMessage({ sessionId: 'urgent', from: 'ai', text: 'Synthetic', staffNeeded: true, urgent: true });
+    await saveChatMessage({ sessionId: 'not-handed', from: 'ai', text: 'Synthetic', staffNeeded: false, urgent: true });
+    expect(db.__get('chat_sessions/urgent').staffUrgentAtMs).toBeGreaterThan(0);
+    expect(db.__get('chat_sessions/not-handed')).not.toHaveProperty('staffUrgentAtMs');
+    expect(messages().map(([path, row]) => [path.split('/')[1], (row as Record<string, unknown>).urgent])).toEqual(expect.arrayContaining([['urgent', true], ['not-handed', undefined]]));
+  });
   it('only a reply that hands the guest to the team carries it, on the session and on the message', async () => {
     await saveChatMessage({ sessionId: 'asked', from: 'ai', text: 'Synthetic', staffNeeded: true });
     await saveChatMessage({ sessionId: 'answered', from: 'ai', text: 'Synthetic', staffNeeded: false });

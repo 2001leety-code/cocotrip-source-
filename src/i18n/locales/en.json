@@ -2531,9 +2531,9 @@
     "bdcErrChanged": "This booking changed in the meantime. Please reload to see the latest status.",
     "bdcReload": "Reload",
     "bdcErrGeneric": "Something went wrong. Please try again or contact us.",
-    "bdcSavedGuestMailSent": "Date changed to {date}. We also emailed you the new management link and voucher.",
+    "bdcSavedGuestMailSent": "Date changed to {date}. We also emailed you the new management link and booking details.",
     "bdcSavedGuestMailFailed": "Date changed to {date}. The email could not be sent — you can keep managing your booking on this page, and our team will resend the link.",
-    "bdcSavedMemberMailSent": "Date changed to {date}. A confirmation email with the updated voucher has been sent.",
+    "bdcSavedMemberMailSent": "Date changed to {date}. A confirmation email with the updated booking has been sent.",
     "bdcSavedMemberMailFailed": "Date changed to {date}. The confirmation email could not be sent — please check this page for your booking details.",
     "bdcIgnored": "Not applied: {fields}",
     "bdcSavedRecovered": "Your date change to {date} is confirmed. You can keep managing your booking on this page."

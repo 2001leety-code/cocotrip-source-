@@ -32,7 +32,7 @@ const draft = (customerText: string, raw: string, channel = 'whatsapp') => compo
 const pick = (status: string, ids: string, lang = 'en') => `CHECK | status=${status} | lang=${lang} | entries=${ids}`;
 
 // "January to March" and "April to October" are written with digits in ko, ja and zh
-const MONTHS: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-8': [3, 6, 9, 12], 'TOUR-9': [3, 6, 9, 12], 'TOUR-14': [3, 10], 'TOUR-30': [11], 'TOUR-43': [3, 10], 'INFO-10': [12], 'INFO-16': [4, 5, 6, 7, 8, 9, 11, 12], 'INFO-17': [9], 'INFO-22': [3] };
+const MONTHS: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-8': [3, 6, 9, 12], 'TOUR-9': [3, 6, 9, 12], 'TOUR-14': [3, 10], 'TOUR-30': [11], 'TOUR-43': [3, 10], 'TOUR-60': [3], 'INFO-10': [12], 'INFO-16': [4, 5, 6, 7, 8, 9, 11, 12], 'INFO-17': [9], 'INFO-22': [3] };
 
 describe('manual content', () => {
   it('has unique ids, a known topic, four languages and a source for every entry, and no entry drops out', () => {
@@ -197,7 +197,7 @@ describe('the draft is built from manual sentences only', () => {
     expect(draft('x', pick('answer', 'TOUR-1,PAY-1')).warnings).toEqual([]);
   });
   it('every draft with a refund, cancellation or date-change rule warns staff, whatever status the model gave', () => {
-    const about = manual.filter(item => /(?<!tax )refund|cancel|settled|change the date|date of a/i.test(item.en)).map(item => item.id);
+    const about = manual.filter(item => !item.id.startsWith('HELP-') && /(?<!tax )refund|cancel|settled|change the date|date of a/i.test(item.en)).map(item => item.id);
     for (const id of ['CXL-1', 'CXL-2', 'CXL-3', 'CXL-4', 'CHG-1', 'CHG-2', 'SHOW-4', 'SHOW-5', 'CHAR-8', 'PAY-2', 'PLAN-2']) expect(about).toContain(id);
     for (const id of about) for (const status of ['answer', 'partial']) expect(draft('My flight was cancelled', pick(status, id)).warnings, id).toContain('MANUAL_REFUND');
   });
