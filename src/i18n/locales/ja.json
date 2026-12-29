@@ -2531,9 +2531,9 @@
     "bdcErrChanged": "その間にご予約内容が変わりました。再読み込みして最新の状態をご確認ください。",
     "bdcReload": "再読み込み",
     "bdcErrGeneric": "問題が発生しました。再度お試しいただくか、お問い合わせください。",
-    "bdcSavedGuestMailSent": "日程を{date}に変更しました。新しい管理リンクとバウチャーをメールでもお送りしました。",
+    "bdcSavedGuestMailSent": "日程を{date}に変更しました。新しい管理リンクとご予約内容をメールでもお送りしました。",
     "bdcSavedGuestMailFailed": "日程を{date}に変更しました。メールの送信に失敗しました — この画面で引き続き管理でき、担当者がリンクを再送します。",
-    "bdcSavedMemberMailSent": "日程を{date}に変更しました。変更後のバウチャー付きの確認メールをお送りしました。",
+    "bdcSavedMemberMailSent": "日程を{date}に変更しました。変更後のご予約内容を記載した確認メールをお送りしました。",
     "bdcSavedMemberMailFailed": "日程を{date}に変更しました。確認メールを送信できませんでした — ご予約内容はこの画面でご確認ください。",
     "bdcIgnored": "反映されなかった項目: {fields}",
     "bdcSavedRecovered": "{date}への日程変更を確認しました。この画面で引き続きご予約を管理できます。"

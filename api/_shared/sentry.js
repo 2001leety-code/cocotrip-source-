@@ -29,7 +29,7 @@ let initState = 'pending'; // 'pending' | 'active' | 'disabled'
 let SentryRef = null;
 
 /** 본문에 게스트 예약 관리 토큰이 실리는 경로 — http 통합이 본문을 수집하지 않는다. */
-const SENSITIVE_BODY_ROUTES = /\/api\/(booking-manage|cancelBooking|modifyBooking)\b/;
+const SENSITIVE_BODY_ROUTES = /\/api\/(booking-manage|booking-view|cancelBooking|modifyBooking)\b/;
 
 /** 추적 한 칸에서 텔레그램(…/bot<열쇠>/sendMessage)·디스코드(…/webhooks/<번호>/<열쇠>) 주소의 열쇠와 접속 IP 를 가린다. */
 function cleanSpan(span) {

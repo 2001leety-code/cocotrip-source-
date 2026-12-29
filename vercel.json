@@ -271,7 +271,7 @@
       ]
     },
     {
-      "source": "/booking/manage",
+      "source": "/booking/(manage|view)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -330,6 +330,7 @@
       "destination": "/index.html"
     },
     { "source": "/booking/manage", "destination": "/index.html" },
+    { "source": "/booking/view", "destination": "/index.html" },
     { "source": "/((?!api/).*)", "destination": "/api/not-found" }
   ]
 }
