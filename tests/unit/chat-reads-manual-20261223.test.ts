@@ -529,7 +529,7 @@ describe('a hand-over that did not arrive', () => {
   it('a booking made by accident is not an accident', () => {
     for (const text of ['I booked the wrong date by accident', 'I accidentally paid twice', 'Booked two vans by accident, can you check?', '실수로 두 번 결제했어요', '기념품 사고 싶어요', '표를 사고 나서 연락드릴게요']) {
       const { reply: sent } = reply(line('handoff', 'en', 'none'), text);
-      expect([handOver('en'), helpBlock('HELP-7')?.en, `${HANDOFF_REPLY.en}\n\n${WRONG_CHARGE.en.replace(', whatever the cancellation rule says', '')}`], text).toContain(sent);
+      expect([handOver('en'), `${handOver('en')}\n\n${WHILE_WAITING.en}`, helpBlock('HELP-7')?.en, `${HANDOFF_REPLY.en}\n\n${WRONG_CHARGE.en.replace(', whatever the cancellation rule says', '')}`], text).toContain(sent);
     }
   });
   it('119 and 112 come first in an allergy or breathing emergency, even when the model saw a food question', () => {

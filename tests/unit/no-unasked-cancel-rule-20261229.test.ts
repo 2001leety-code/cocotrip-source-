@@ -82,6 +82,7 @@ describe('묻지 않은 취소 안내는 0번', () => {
 "We won't be joining tomorrow",'We have to call off tomorrow','Please drop my booking','I need to back out','My wife is ill and we will not be able to join','We decided not to go','We are not coming','I will not be there tomorrow','Can we skip the tour and get the money returned?','Could we do it next week instead?','Can I push the tour back one day?','Can we do Friday instead of Thursday?','Our flight got canceled','My visa was refused, we can\'t come','I dont want the tour anymore','I want to withdraw my reservation','reimbursement please',
 '明日行けなくなりました','ツアーに行けません','予約をなしにしたい','参加を見送ります','明日のツアーは辞退します','別の日にできますか','来週に変更できますか','土曜日に変えられますか',
 '明天来不了','我们去不成了','不想参加了','能不能改到周五','可以延期吗','想换一天','不去可以退吗','我不要这个订单了','行程作废吧','來不了了'];
+    texts.push('취소할게요','취소하려는데요','캔슬 되나요?','켄슬할게요','내일 투어 못 갈 것 같아요','저희 못 가요','못갈거같아요 어떡하죠','아이가 아파서 내일 못 가겠어요','비행기가 결항됐어요','일정이 바뀌어서 안 갈래요','한국에 못 들어가게 됐어요','예약 없던 걸로 해 주세요','투어 안 할래요','돈 돌려받을 수 있나요?','다음 주로 옮길 수 있어요?','노쇼하면 어떻게 돼요?','예약 철회하고 싶어요','예약 물러 주세요','환뷸 가능한가요','I want to cancel','cancle my booking pls',"we can't make it tomorrow","We won't be able to join the tour","My wife is ill, we can't go tomorrow",'Our flight got cancelled','can i get my money back','We need to call off the tour','Can we do it another day instead?','Can we move it to Sunday?',"we're not coming",'We decided not to go','Please remove my booking','I booked the wrong date','What if I no show?',"we don't want the tour anymore",'Is the booking refundable?','If my plans change, do I lose my money?','I have covid, cannot come','キャンセルしたいです','明日行けなくなりました','参加できません','飛行機が欠航になりました','子供が熱を出して行けません','別の日にできますか','予約を取り消したい','返金できますか','予約をなしにしてください','我想取消','明天去不了了','我们不去了','航班取消了','孩子生病了,明天不能去','可以改到下周吗','可以退吗','能退钱吗','预订不要了','我想退订','도저히 갈 수가 없게 됐어요','갈 수 없을 것 같아요','투어 빼 주세요','예약 지워 주세요','날짜를 잘못 예약했어요','안 오면 돈 못 받나요','I need to cancle','cancelation fee?','We missed the tour, what now?','can not attend','予定が入ってしまいました','日にちを間違えて予約しました','行くのをやめます','订错日期了','不能来了','来不及了，去不了','想退掉'); // PC 검사 (2026-12-29)
     expect(texts.filter(text => !mayReadCancelRule(text))).toEqual([]);
   });
   it('비슷한 낱말만 있는 글은 취소 이야기로 듣지 않는다', () => {
@@ -89,7 +90,13 @@ describe('묻지 않은 취소 안내는 0번', () => {
 "We can't travel with a big car, do you have a small one?","My grandmother can't walk well","We can't come to the lobby, can the driver come up?","Kids can't go on the zipline?",'Can we go back to the hotel at 5?','When will we get back to Seoul?','Can you change the order of the stops on Friday?','Can we move to another seat?','Is the cable car running in May?','Do you run tours on Monday?','We may not eat lunch there, is that ok?','I cannot go up stairs. Is there an elevator?','We could not find the lobby',"I can't make a payment with my card",'Can we return to the airport after the tour?','What time do we come back?',
 '車いすでも行けない場所はありますか','英語が話せないのですが参加できますか','何時に戻りますか','座席を変えられますか','月曜日もやっていますか','一人でも参加できますか','ホテルに戻れますか',
 '哪些地方去不了？','几点回来？','可以换座位吗','周一有团吗','不能吃辣可以吗','老人走不了太远可以参加吗','可以改变路线吗','几点能回到酒店'];
+    texts.push('여권을 잃어버려서 못 가요?','사진 찍으면 안 되나요','No rain tomorrow?','I do not eat pork','不吃辣','可以退税吗','退房后可以存行李吗','退税在哪里','짐 빼 주세요','고수 빼 주세요','비가 와서 정상에 갈 수 없나요?','갈 수 있는 곳이 어디예요?','Can we remove a stop from the tour?','the wrong hotel is on my booking','退烧药哪里买','来不及吃早饭怎么办','차를 놓치면 어떻게 하나요?','We missed breakfast');
     expect(texts.filter(text => mayReadCancelRule(text))).toEqual([]);
+  });
+  it('목록이 모르는 말투는 AI 가 취소로만 들었고 손님이 "안 한다"고 쓴 글일 때만 AI 를 믿는다', () => {
+    const heard = (customerText: string, ids: string) => composeChatReply({ raw: `CHECK | status=answer | lang=en | money=yes | urgent=no | entries=${ids}`, entries, customerText, brief: true }).korean;
+    expect(heard('The tour will not work for us after all.', 'CXL-1')).toContain('24시간');
+    for (const [text, ids] of [['The tour will not work for us after all.', 'CXL-1,CAR-1'], ['Why is the tunnel not open?', 'CXL-1'], ['It may rain tomorrow.', 'CXL-1'], ['Our driver is not here yet', 'CXL-1']]) expect(heard(text, ids), text).not.toMatch(CANCEL);
   });
   it('네 언어가 아닌 글은 AI 가 고른 것을 믿는다', () => {
     expect(composeChatReply({ raw: 'CHECK | status=answer | lang=de | money=yes | urgent=no | entries=CXL-1', entries, customerText: 'Ich möchte stornieren', brief: true }).korean).toContain('24시간');
