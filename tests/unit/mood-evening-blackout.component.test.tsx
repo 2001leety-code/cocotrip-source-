@@ -580,6 +580,13 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
 });
 
 describe('MoodAiBooking 임시 저녁 제한 UI', () => {
+  // 지난 날짜면 확인을 받으므로, 시험의 날짜 무렵으로 둔다.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-08-29T09:00:00+09:00'));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
   it('사진 속 9월 5일 14시 20분 일정은 AI 분석 뒤 예약 버튼까지 활성화한다', async () => {
     parsePayload = {
       ...parseResponse,

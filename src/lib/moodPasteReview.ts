@@ -24,7 +24,7 @@ export interface PasteStop {
   leaveTime?: string;
   leaveNextDay?: boolean;
   /** 'joined' 앞날 밤 운행에 이은 곳, 'maybe' 이어진 것 같지만 나눠 둔 곳, 'wrapped' 말 없이 자정을 넘긴 시각. */
-  overnight?: '' | 'joined' | 'maybe' | 'wrapped';
+  overnight?: '' | 'joined' | 'maybe' | 'wrapped' | 'goes-on';
   /** 날이 바뀌는 자리에서 날짜가 빠져 앞 줄의 날로 둔 곳. */
   dayGuess?: boolean;
   isAirport?: boolean;
@@ -54,8 +54,25 @@ export type PasteCheckCode =
   | 'date-missing' | 'date-not-in-text' | 'date-midnight' | 'date-relative' | 'date-weekday' | 'date-day-only' | 'date-unreadable'
   | 'time-guess' | 'time-none' | 'time-start' | 'time-end' | 'time-order' | 'time-midnight' | 'time-long'
   | 'place-vague' | 'place-search' | 'place-not-in-text' | 'place-cancel' | 'leftover' | 'cancelled'
-  | 'overnight-joined' | 'overnight-maybe' | 'overnight-wrapped' | 'day-guess' | 'time-short' | 'leftover-date' | 'first-dropoff' | 'truncated'
+  | 'overnight-joined' | 'overnight-maybe' | 'overnight-wrapped' | 'day-guess' | 'time-short' | 'leftover-date' | 'first-dropoff' | 'written-hours' | 'date-past' | 'overnight-goes-on' | `signal-${Exclude<PasteSignal['kind'], 'hours'>}` | 'truncated'
   | 'airport-long' | 'airport-other' | 'already-booked' | 'answer-lost';
+
+/** 원문에 있는데 읽은 결과에 드러나지 않은 말. 서버(mood-schedule-signals.js)가 찾는다. */
+export interface PasteSignal {
+  kind: 'lost-line' | 'cancel' | 'change' | 'eve' | 'days' | 'hours' | 'weekday' | 'open';
+  text: string;
+  day: string | null;
+  hours?: number;
+}
+const SIGNAL_SAYS: Record<Exclude<PasteSignal['kind'], 'hours'>, string> = {
+  'lost-line': '이 줄이 동선에 없어요. 빠진 곳이면 넣어 주세요.',
+  cancel: '취소라는 말이 있어요. 가는 일정이 맞는지 봐 주세요.',
+  change: '바뀌었다는 말이 있어요. 바뀐 내용대로 되어 있는지 봐 주세요.',
+  eve: '하루 전 이야기가 있어요. 날짜가 맞는지 봐 주세요.',
+  days: '여러 날 이야기 같아요. 지금은 하루만 예약돼요.',
+  open: '시작하는 시각 같아요. 언제 끝나는지 보고 이용 시간을 맞춰 주세요.',
+  weekday: '날짜와 요일이 서로 달라요. 며칠이 맞는지 봐 주세요.',
+};
 
 export interface PasteCheck { code: PasteCheckCode; text: string }
 
@@ -241,23 +258,30 @@ export function reviewPaste(args: {
   touched: { date?: boolean; startTime?: boolean; duration?: boolean; durationFor?: number | null };
   leftoverTimes?: string[];
   leftoverDates?: string[];
+  signals?: PasteSignal[];
   cancelled?: string[];
+  /** 오늘(YYYY-MM-DD). 지난 날짜로 읽었으면 묻는다. */
+  today?: string;
   /** AI 답이 중간에 잘렸는가. */
   truncated?: boolean;
   /** 이 날짜를 방금 예약했는가. */
   alreadyBooked?: boolean;
   /** 예약하다 답을 못 받은 날짜. 됐는지 안 됐는지 모른다. */
   answerLost?: string;
+  /** 그때 보낸 내용("오전 9:00, 8시간"). */
+  lostNote?: string;
 }): PasteCheck[] {
   const { stops, day, date, startTime, durationHours, timing, service, touched } = args;
   const out: PasteCheck[] = [];
   const add = (code: PasteCheckCode, text: string) => { out.push({ code, text }); };
   const hourly = service !== 'airport';
 
-  if (args.alreadyBooked) add('already-booked', '이 날짜는 이미 예약했어요. 또 누르면 한 건이 더 잡히고 금액도 또 빠져요.');
-  if (args.answerLost) add('answer-lost', `${sayDate(args.answerLost)} 예약은 보냈는데 답을 못 받았어요. 현황에 이미 있는지 먼저 봐 주세요.`);
+  if (args.alreadyBooked) add('already-booked', `${sayDate(date)}은 이미 예약했어요. 또 누르면 한 건이 더 잡히고 금액도 또 빠져요.`);
+  if (args.answerLost) add('answer-lost', `${sayDate(args.answerLost)}${args.lostNote ? ` ${args.lostNote}` : ''} 예약은 보냈는데 답을 못 받았어요. 현황에 이미 있는지 먼저 봐 주세요.`);
+  if (args.today && date < args.today) add('date-past', `${sayDate(date)}은 이미 지난 날이에요. 날짜가 맞는지 봐 주세요.`);
   if (args.truncated) add('truncated', '글이 길어서 뒤쪽 일정이 빠졌을 수 있어요. 글과 장소 수를 견줘 봐 주세요.');
-  if (!touched.date && (timing.startsNextDay || startTime.startsWith('00:'))) {
+  // 날짜를 손으로 정했어도, 밤 12시를 넘긴 출발은 어느 밤인지 한 번 더 본다.
+  if ((!touched.date && timing.startsNextDay) || startTime.startsWith('00:')) {
     // "1월 9일 밤 12시"는 사람마다 뜻이 다르다. 어느 밤인지 두 날짜로 말한다.
     const night = startTime < '06:00' ? `${sayDate(dayBefore(date))}에서 ${sayDate(date)}로 넘어가는 밤,` : sayDate(date);
     add('date-midnight', `${night} ${sayTime(startTime)} 출발로 봤어요. 날짜가 맞는지 봐 주세요.`);
@@ -301,6 +325,15 @@ export function reviewPaste(args: {
   if (args.leftoverTimes?.length) add('leftover', `글에 있는 시각 ${args.leftoverTimes.join(', ')}가 동선에 없어요. 빠진 곳이 있는지 봐 주세요.`);
 
   if (args.leftoverDates?.length) add('leftover-date', `글에 있는 날짜 ${args.leftoverDates.join(', ')}의 일정이 동선에 없어요. 빠진 날이 있는지 봐 주세요.`);
+  const signals = (args.signals || []).filter((s) => !s.day || !day?.date || s.day === day.date || s.kind === 'cancel' || s.kind === 'days');
+  for (const kind of Object.keys(SIGNAL_SAYS) as Array<keyof typeof SIGNAL_SAYS>) {
+    const found = signals.filter((s) => s.kind === kind).slice(0, 2);
+    if (kind === 'weekday' && day?.unclear === 'weekday') continue;
+    if (kind === 'open' && (!hourly || touched.duration)) continue;
+    if (found.length) add(`signal-${kind}`, `${found.map((s) => `"${s.text}"`).join(', ')}: ${SIGNAL_SAYS[kind]}`);
+  }
+  const written = signals.filter((s) => s.kind === 'hours' && (s.hours || 0) > durationHours)[0];
+  if (hourly && !touched.duration && written) add('written-hours', `글에는 "${written.text}"인데 이용 시간은 ${durationHours}시간이에요.`);
   if (stops.length > 1 && stops[0].action === 'dropoff') add('first-dropoff', `${josa(stops[0].label, '은', '는')} 내려 주는 곳인데 맨 앞에 있어요. 가는 순서가 맞는지 봐 주세요.`);
 
   const joined = stops.filter((s) => s.overnight === 'joined');
@@ -309,6 +342,9 @@ export function reviewPaste(args: {
   if (wrapped.length) add('overnight-wrapped', `${josa(names(wrapped), '은', '는')} 다음 날 ${sayTime(wrapped[0].timeHint || '')}에 가는 것으로 봤어요. 맞는지 봐 주세요.`);
   const dayless = stops.filter((s) => s.dayGuess);
   if (dayless.length) add('day-guess', `${josa(names(dayless), '은', '는')} 며칠 일정인지 글에서 분명하지 않아요. 지금은 ${sayDate(date)} 일정에 들어 있어요. 맞는지 봐 주세요.`);
+  // 이미 이 날에 이어 붙여 물었으면 두 번 묻지 않는다.
+  const goesOn = stops.some((s) => s.overnight === 'joined') ? [] : stops.filter((s) => s.overnight === 'goes-on');
+  if (goesOn.length) add('overnight-goes-on', `${josa(names(goesOn), '은', '는')} 다음 날 새벽까지 이어지는 것 같아요. 이용 시간이 거기까지인지 봐 주세요.`);
   const maybe = stops.filter((s) => s.overnight === 'maybe');
   if (maybe.length) add('overnight-maybe', `${josa(names(maybe), '은', '는')} 전날 밤 일정에서 이어진 곳 같아요. 이어진 거면 전날 날짜로 적고 다시 분석해 주세요.`);
 

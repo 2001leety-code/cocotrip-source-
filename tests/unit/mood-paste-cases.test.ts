@@ -45,10 +45,10 @@ vi.mock('axios', () => ({ default: { get: async (url: string, { params }: { para
 import handler from '../../api/mood-parse-schedule.js';
 import { computeRoute } from '../../api/_shared/mood-route.js';
 import { computeMoodTotalKRW } from '../../api/_shared/mood-pricing.js';
-import { guessDayService, nextIsoDate, readPasteTiming, reviewPaste, sortStopsByTime, stopsOfDay, type PasteDay, type PasteStop } from '../../src/lib/moodPasteReview';
+import { guessDayService, nextIsoDate, readPasteTiming, reviewPaste, sortStopsByTime, stopsOfDay, type PasteDay, type PasteSignal, type PasteStop } from '../../src/lib/moodPasteReview';
 
 type Stop = PasteStop & { order: number; address: string; lat: number; lng: number };
-type Body = { ok: boolean; stops: Stop[]; days: PasteDay[]; leftoverTimes: string[]; leftoverDates: string[]; cancelled: string[] };
+type Body = { ok: boolean; stops: Stop[]; days: PasteDay[]; leftoverTimes: string[]; leftoverDates: string[]; signals: PasteSignal[]; cancelled: string[] };
 
 // 장소 번호: 1 신라호텔, 2 청담 샵, 3 성수 스튜디오, 4 코엑스, 5 파주 스튜디오, 6 이태원로 222, 7 상암 MBC, 8 남이섬,
 //           9 인천공항 T2, 10 김포공항, 11 PICNIC, 12 강남, 13 홍대, 14 강화도
@@ -96,7 +96,7 @@ async function readDay(body: Body, key: string | null, options: { sorted?: boole
   const date = day?.date ? (timing.startsNextDay ? nextIsoDate(day.date) : day.date) : '2026-12-29';
   const startTime = timing.startTime || '10:00';
   const durationHours = timing.durationHours || 3;
-  const checks = reviewPaste({ stops, day, date, startTime, durationHours, timing, service: guess.service, touched: {}, leftoverTimes: body.leftoverTimes, leftoverDates: body.leftoverDates, cancelled: body.cancelled });
+  const checks = reviewPaste({ stops, day, date, startTime, durationHours, timing, service: guess.service, touched: {}, leftoverTimes: body.leftoverTimes, leftoverDates: body.leftoverDates, signals: body.signals, cancelled: body.cancelled });
   const blocked = stops.some((s) => !s.geocodeOk);
   let km: number | null = null;
   let won: number | null = null;
@@ -598,7 +598,7 @@ describe('MOOD 일정 붙여넣기 — 우리가 먼저 흔들어 본 글', () =
     expect(body.leftoverTimes).toEqual([]);
   });
 
-  const NOTES = ['5-6명 탑승', '2-3시간 소요', '9.5km 이동', '3-4층 주차', '1.5톤 탑차', '12-3번지 옆', '2.5만원 주차', '1/2 인원만', '2/3 정도 진행', '4/5인승 차량', '2일간 진행', '3일 뒤 정산', '15일 정산', '0315', '익일 정산',
+  const NOTES = ['5-6명 탑승', '2-3시간 소요', '9.5km 이동', '3-4층 주차', '1.5톤 탑차', '12-3번지 옆', '2.5만원 주차', '1/2 인원만', '2/3 정도 진행', '4/5인승 차량', '3일 뒤 정산', '15일 정산', '0315', '익일 정산',
     '1/10 귀국', '11월 12일생 모델', '주차 1/2 지원', '씬 12/15 촬영', '12/29 공유드립니다', '다음날 귀국', '1.5인분', '문의 010-1234-5678', '비밀번호 0112', '도착한 시각 알려 주세요', '한시름 놓았어요', '스탭 2-3명'];
   for (const note of NOTES) {
     it(`날짜처럼 생긴 말 "${note}"는 일정을 쪼개지도, 묻지도 않는다`, async () => {
@@ -639,7 +639,7 @@ describe('MOOD 일정 붙여넣기 — 우리가 먼저 흔들어 본 글', () =
 
   it('같은 시각에 두 곳에서 태우는데 한 곳이 빠지면 알아챈다', async () => {
     const body = await go(`1/8\n09:00 ${A} 픽업\n09:00 ${C} 픽업\n14:00 ${B} 드랍`, `09:00|${A}|pickup`, `14:00|${B}|dropoff`);
-    expect(body.leftoverTimes).toEqual(['09:00']);
+    expect((await readDay(body, null)).asks).toContain('signal-lost-line');
   });
 
   for (const [from, to, hours] of [['10:00', '18:00', 8], ['10:00', '23:30', 14], ['6:00', '20:00', 14], ['7시', '21시', 14]] as Array<[string, string, number]>) {
@@ -665,5 +665,143 @@ describe('MOOD 일정 붙여넣기 — 우리가 먼저 흔들어 본 글', () =
     const started = performance.now();
     await go(`1/8\n10:00 ${A} 픽업\n${' '.repeat(2500)}${'1/2 '.repeat(400)}\n14:00 ${B} 드랍`, `10:00|${A}|pickup`, `14:00|${B}|dropoff`);
     expect(performance.now() - started).toBeLessThan(1500);
+  });
+
+  it('"10:00~22:00"의 시작은 10시다', async () => {
+    const body = await go(`1/8\n10:00~22:00 ${A} 촬영\n22:30 ${B} 드랍`, `10:00~22:00|${A}|via`, `22:30|${B}|dropoff`);
+    expect(await readDay(body, null)).toMatchObject({ start: '10:00', hours: 13, times: ['10:00~22:00', '22:30'], asks: [] });
+    const lost = await go(`1/8\n10:00 ${A} 픽업\n22:00 ${B} 드랍`, `22:00|${B}|dropoff`);
+    expect(lost.leftoverTimes).toEqual(['10:00']);
+  });
+
+  it('줄에 다른 주소가 적혀 있으면 AI 가 다른 날에서 옮겨 온 주소를 쓰지 않는다', async () => {
+    const body = await read(`1/8\n09:00 지수(${A}) 픽업\n13:00 ${C} 도착\n1/9\n09:00 지수(${B}) 픽업\n13:00 ${C} 도착`, [
+      row(`09:00 지수(${A}) 픽업`, '지수', B, 'pickup', '09:00', '1/8', { kind: 'person' }), row(`13:00 ${C} 도착`, '', C, 'arrive', '13:00'),
+      row(`09:00 지수(${B}) 픽업`, '지수', B, 'pickup', '09:00', '1/9', { kind: 'person' }), row(`13:00 ${C} 도착`, '', C, 'arrive', '13:00', '1/9')]);
+    expect(await readDay(body, '2027-01-08')).toMatchObject({ blocked: true, asks: ['place-not-in-text'] });
+    expect(await readDay(body, '2027-01-09')).toMatchObject({ spots: [4, 3], blocked: false, asks: [] });
+  });
+
+  it('한 줄에 도착과 "픽업 취소"가 같이 있어도 취소를 묻는다', async () => {
+    const line = `11:00 코엑스(${B}) 도착, 14:00 코엑스(${B}) 픽업 취소`;
+    const body = await read(`1/8\n09:00 ${A} 픽업\n${line}\n18:00 ${A} 드랍`, [row(`09:00 ${A} 픽업`, '', A, 'pickup', '09:00'), row(`11:00 코엑스(${B}) 도착`, '코엑스', B, 'arrive', '11:00'),
+      row(`14:00 코엑스(${B}) 픽업`, '코엑스', B, 'pickup', '14:00'), row(`18:00 ${A} 드랍`, '', A, 'dropoff', '18:00')]);
+    const day = await readDay(body, null);
+    expect(day.asks).toEqual(['place-cancel']);
+    expect(day.times).toEqual(['09:00', '11:00', '14:00', '18:00']);
+  });
+
+  it('밤에 태워 다음 날 아침 6시 반에 도착하는 운행도 한 건이다', async () => {
+    const body = await go(`1/8 22:00 ${A} 픽업\n1/9 06:30 ${B} 도착`, `22:00|${A}|pickup`, `06:30|${B}|arrive|1/9`);
+    expect(await readDay(body, null)).toMatchObject({ date: '2027-01-08', start: '22:00', hours: 9, asks: ['overnight-joined'] });
+  });
+
+  it('달 없이 "9일 일정"이라고 적은 제목 아래로 간다', async () => {
+    const text = `1/8 일정\n09:00 ${A} 픽업\n12:00 ${B} 드랍\n9일 일정\n14:00 ${C} 픽업\n18:00 ${A} 드랍`;
+    const body = await go(text, `09:00|${A}|pickup`, `12:00|${B}|dropoff`, `14:00|${C}|pickup|`, `18:00|${A}|dropoff|9일`);
+    expect(await readDay(body, '2027-01-08')).toMatchObject({ hours: 3, asks: [] });
+    expect(await readDay(body, '2027-01-09')).toMatchObject({ start: '14:00', hours: 4, asks: [] });
+  });
+
+  it('이틀의 줄이 똑같아도 오전과 저녁 제목은 그날 것을 쓴다', async () => {
+    const day = `일곱 시 ${A} 픽업\n열 시 ${B} 드랍`;
+    for (const later of ['1/9', '']) {
+      const body = await go(`1/8 오전 일정\n${day}\n1/9 저녁 일정\n${day}`, `일곱 시|${A}|pickup`, `열 시|${B}|dropoff`, `일곱 시|${A}|pickup|${later}`, `열 시|${B}|dropoff|${later}`);
+      expect((await readDay(body, '2027-01-08')).start).toBe('07:00');
+      const evening = await readDay(body, '2027-01-09');
+      expect(evening).toMatchObject({ start: '19:00', hours: 3 });
+      expect(evening.asks).toContain('time-guess');
+    }
+  });
+
+  for (const head of ['1/3~1/5 매일', '1/3 ~ 1/5', '1/3-1/5 촬영', '1월 3일~1월 5일 동일', '1/3, 1/4, 1/5 각각']) {
+    it(`"${head}"는 첫 날만 말없이 잡지 않는다`, async () => {
+      for (const hint of ['', '1/3', head]) {
+        const body = await go(`${head}\n09:00 ${A} 픽업\n18:00 ${B} 드랍`, `09:00|${A}|pickup|${hint}`, `18:00|${B}|dropoff|${hint}`);
+        expect((await readDay(body, null)).asks.some((code) => ['leftover-date', 'day-guess', 'date-missing', 'date-unreadable'].includes(code))).toBe(true);
+      }
+    });
+  }
+});
+
+describe('MOOD 일정 붙여넣기 — 모르면 묻는 그물', () => {
+  const A = '동호로 249';
+  const B = '영동대로 513';
+  const C = '연무장길 40';
+  const day = `10:00 ${A} 픽업\n18:00 ${B} 드랍`;
+  const two = (date = '1/8') => [row(`10:00 ${A} 픽업`, '', A, 'pickup', '10:00', date), row(`18:00 ${B} 드랍`, '', B, 'dropoff', '18:00', date)];
+  const asksOf = async (text: string, stops: Array<ReturnType<typeof row>>, key: string | null = null) => (await readDay(await read(text, stops), key)).asks;
+
+  for (const head of ['1/8(금)~10(일)', '1/8-10', '1/8,9,10', '1월 8일, 9일 동일', '1월 8-9일', '1/8부터 1/10까지', '1/8 및 1/9', '1/8 금 ~ 1/10 일', '1/8부터 3일간 매일', '1/8~9 10:00~18:00']) {
+    it(`"${head}"에서 하루만 읽히면 묻는다`, async () => {
+      expect((await asksOf(`${head}\n${day}`, two())).length).toBeGreaterThan(0);
+    });
+  }
+  for (const tail of ['다음날도 동일', '9일도 같아요', '* 3일간 동일', '토요일도 같은 일정', '1/9도 동일합니다']) {
+    it(`"${tail}"가 뒤에 붙어도 묻는다`, async () => {
+      expect(await asksOf(`1/8\n${day}\n${tail}`, two())).toContain('signal-days');
+    });
+  }
+  for (const [note, code] of [['총 10시간 이용', 'written-hours'], ['차량 10시간 대여', 'written-hours'], ['* 1/8 일정은 취소되었습니다', 'signal-cancel'], ['→ 1/9로 변경됐습니다', 'signal-change'],
+    ['픽업 1시간 당겨주세요', 'signal-change'], ['종료 2시간 연장됐어요', 'signal-change'], [`전날 22:00 ${C} 픽업`, 'signal-eve'], [`${C} 도착`, 'signal-lost-line']] as Array<[string, string]>) {
+    it(`"${note}"를 지나치지 않는다`, async () => {
+      expect(await asksOf(`1/8\n${day}\n${note}`, two())).toContain(code);
+    });
+  }
+  for (const note of ['24시간 전 연락 부탁드려요', '2-3시간 촬영', '취소 시 미리 말씀드릴게요', '수정본입니다', '픽업 차량은 카니발이요', '도착하면 전화 주세요', '총 8시간 이용', 'KE701 11:00 출발']) {
+    it(`"${note}"에는 새로 묻지 않는다`, async () => {
+      const asks = await asksOf(`1/8\n${day}\n${note}`, two());
+      expect(asks.filter((code) => code !== 'leftover')).toEqual([]);
+    });
+  }
+
+  it('요일과 날짜가 다르면 AI 가 요일을 빼고 주어도 묻는다', async () => {
+    expect(await asksOf(`토요일 1/8\n${day}`, two())).toEqual(['signal-weekday']);
+    expect(await asksOf(`금요일 1/8\n${day}`, two())).toEqual([]);
+  });
+
+  it('마지막 곳의 시각이 촬영 시작이면 언제 끝나는지 묻는다', async () => {
+    const start = row(`10:00 ${A} 픽업`, '', A, 'pickup', '10:00');
+    for (const last of [`14:00부터 ${B} 촬영`, `14:00~ ${B} 촬영`, `14:00 ${B} 미팅`]) {
+      expect(await asksOf(`1/8\n10:00 ${A} 픽업\n${last}`, [start, row(last, '', B, 'via', '14:00')])).toEqual(['signal-open']);
+    }
+    expect(await asksOf(`1/8\n10:00 ${A} 픽업\n14:00 ${B} 도착`, [start, row(`14:00 ${B} 도착`, '', B, 'arrive', '14:00')])).toEqual([]);
+  });
+
+  it('이틀에 똑같은 줄이 있는데 하루치만 오면 묻는다', async () => {
+    expect(await asksOf(`1일차 - 1/8\n${day}\n2일차 - 1/9\n${day}`, two())).not.toEqual([]);
+  });
+
+  it('밤에 이어지는 일정이 이틀로 나뉘면 첫날에도 알린다', async () => {
+    const text = `1/8 21:00 ${A} 픽업\n22:00 ${C} 도착\n1/9 01:30 ${C} 출발\n02:00 ${A} 드랍`;
+    const stops = [row(`21:00 ${A} 픽업`, '', A, 'pickup', '21:00'), row(`22:00 ${C} 도착`, '', C, 'arrive', '22:00'), row(`01:30 ${C} 출발`, '', C, 'pickup', '01:30', '1/9'), row(`02:00 ${A} 드랍`, '', A, 'dropoff', '02:00', '1/9')];
+    expect(await asksOf(text, stops, '2027-01-08')).toContain('overnight-goes-on');
+    expect(await asksOf(text, stops, '2027-01-09')).toContain('overnight-maybe');
+  });
+
+  it('"10시->11시"는 바뀐 11시이고, "2시"를 AI 가 02:00 으로 고쳐 줘도 묻는다', async () => {
+    const moved = await read(`1/8\n10시->11시 ${A} 픽업\n18:00 ${B} 드랍`, [row(`10시->11시 ${A} 픽업`, '', A, 'pickup', '10시->11시'), two()[1]]);
+    expect((await readDay(moved, null)).start).toBe('11:00');
+    expect(await asksOf(`1/8\n2시 ${A} 픽업\n4시 ${B} 드랍`, [row(A, '', A, 'pickup', '02:00'), row(B, '', B, 'dropoff', '04:00')])).toContain('time-guess');
+  });
+
+  it('AI 가 두 줄의 장소를 서로 바꿔 주면 묻는다', async () => {
+    const text = `1/8\n09:00 ${A} 픽업\n13:00 ${B}\n18:00 ${C} 드랍`;
+    const right = [row(`09:00 ${A} 픽업`, '', A, 'pickup', '09:00'), row(`13:00 ${B}`, '', B, 'via', '13:00'), row(`18:00 ${C} 드랍`, '', C, 'dropoff', '18:00')];
+    expect(await asksOf(text, right)).toEqual([]);
+    const swapped = [{ ...right[0], personOrPlace: B }, { ...right[1], personOrPlace: A }, right[2]];
+    expect(await asksOf(text, swapped)).toContain('place-not-in-text');
+  });
+
+  it('다음 줄이나 괄호에 적힌 그 사람의 주소 대신 다른 날 주소가 오면 묻는다', async () => {
+    const below = `1/8\n09:00 지수 픽업\n서울 ${A}\n18:00 ${B} 드랍\n1/9\n09:00 지수 픽업\n서울 ${C}\n18:00 ${B} 드랍`;
+    const stops = (one: string, other: string) => [row('09:00 지수 픽업', '지수', one, 'pickup', '09:00'), row(`18:00 ${B} 드랍`, '', B, 'dropoff', '18:00'),
+      row('09:00 지수 픽업', '지수', other, 'pickup', '09:00', '1/9'), row(`18:00 ${B} 드랍`, '', B, 'dropoff', '18:00', '1/9')];
+    expect(await asksOf(below, stops(`서울 ${A}`, `서울 ${C}`), '2027-01-08')).toEqual([]);
+    expect(await asksOf(below, stops(`서울 ${C}`, `서울 ${A}`), '2027-01-08')).toContain('place-not-in-text');
+  });
+
+  it('같은 시각에 두 사람을 태우는데 한 줄이 빠지면 보여 준다', async () => {
+    expect(await asksOf(`1/8\n10:00 ${A} 픽업\n10:00 ${C} 픽업\n18:00 ${B} 드랍`, two())).toEqual(['signal-lost-line']);
   });
 });
