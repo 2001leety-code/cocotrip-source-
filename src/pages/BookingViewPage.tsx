@@ -186,9 +186,9 @@ export default function BookingViewPage() {
             <div className="booking-view-top">
               <h1>{copy.title}</h1>
               {phase === 'ready' && booking && (
-                <span className="booking-view-state" data-state={booking.state}>
-                  {confirmed ? <Check size={16} aria-hidden="true" /> : booking.state === 'canceled' ? <X size={16} aria-hidden="true" /> : <Clock3 size={16} aria-hidden="true" />}
-                  {copy[booking.state]}
+                <span className="booking-view-state" data-state={stale ? 'checking' : booking.state}>
+                  {confirmed && !stale ? <Check size={16} aria-hidden="true" /> : booking.state === 'canceled' ? <X size={16} aria-hidden="true" /> : <Clock3 size={16} aria-hidden="true" />}
+                  {stale && confirmed ? copy.recheck : copy[booking.state]}
                 </span>
               )}
             </div>
@@ -211,7 +211,12 @@ export default function BookingViewPage() {
 
             {phase === 'ready' && booking && words && (
               <>
-                {stale && checkedAt && <p className="booking-view-stale" role="status">{copy.stale(clock(checkedAt, language))}</p>}
+                {stale && checkedAt && (
+                  <div className="booking-view-stale" role="status">
+                    <p>{copy.stale(clock(checkedAt, language))}</p>
+                    <button type="button" onClick={() => { void refresh(token, true); }}>{copy.retry}</button>
+                  </div>
+                )}
                 {!confirmed && <p className="booking-view-say">{booking.state === 'canceled' ? copy.canceledBody : copy.checkingBody}</p>}
                 <p className="booking-view-when">
                   <CalendarDays size={22} aria-hidden="true" />

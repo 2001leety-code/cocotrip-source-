@@ -24,6 +24,8 @@
 .booking-view-state[data-state='checking'] { color: var(--ec-notice); }
 
 .booking-view-stale { margin: 12px 0 0; padding: 8px 10px; border: 1px solid var(--ec-notice); border-radius: var(--ec-radius-sm); color: var(--ec-notice); font-size: 15px; line-height: 1.45; }
+.booking-view-stale p { margin: 0; }
+.booking-view-stale button { min-height: 44px; color: inherit; font-weight: 700; text-decoration: underline; }
 .booking-view-say { margin: 14px 0 0; font-size: 17px; line-height: 1.5; }
 
 .booking-view-when, .booking-view-time, .booking-view-where { display: flex; align-items: center; gap: 10px; margin: 0; }

@@ -82,9 +82,10 @@ describe('/booking/view', () => {
     fireEvent(window, new Event('focus'));
     expect((await screen.findByText(/could not check for updates/)).textContent).toMatch(/\d{2}:\d{2}/);
     expect(screen.getByText('09:30')).toBeTruthy();
+    expect(screen.getByText(copy.recheck)).toBeTruthy();
+    expect(screen.queryByText(copy.confirmed)).toBeNull();
     fetchMock.mockResolvedValue(answer(200, { ...DATA, state: 'canceled', time: undefined }));
-    now.mockReturnValue(new Date().getTime() + 7200_000);
-    fireEvent(window, new Event('focus'));
+    fireEvent.click(screen.getByRole('button', { name: copy.retry }));
     expect(await screen.findByText(copy.canceled)).toBeTruthy();
     expect(screen.queryByText(/could not check for updates/)).toBeNull();
     now.mockRestore();
