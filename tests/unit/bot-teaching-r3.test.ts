@@ -9,6 +9,16 @@ const opening = { ko: '아침 7시부터 저녁 7시까지', en: '7 AM – 7 PM'
 const reversed = { ko: '저녁 7시부터 아침 7시까지', en: '7 PM – 7 AM', ja: '夜7時から朝7時まで', zh: '晚上7点到早上7点' };
 const hasCode = (code: string) => expect.objectContaining({ code });
 
+it.each(['있어요', '없어요', '가능해요', '아니요', '맞아요', '그럼요', '돼요', '괜찮아요', '있습니다', '맞죠', '됩니까',
+  '물론', '그럼', '당연히', '보통', '아쉽게도', '죄송하지만', '다만', '대신'])('첫말을 이름으로 막지 않는다 — %s', word => {
+  for (const text of [word, word + ', 차에 우산이 준비되어 있습니다.'])
+    expect(checkInput([text]).blocks, text).not.toContainEqual(hasCode('NAME'));
+});
+
+it.each(['민수, 우산 있어요', '김하나,', '안나', '김민수입니다'])('이름은 계속 막는다 — %s', text => {
+  expect(checkInput([text]).blocks).toContainEqual(hasCode('NAME'));
+});
+
 describe.each(['ko', 'en', 'ja', 'zh'] as const)('봇 가르치기 세 번째 검토 — %s', lang => {
   it('A. 손님 이름이 장소처럼 보여도 AI에 보내지 않는다', () => {
     const name = { ko: 'A Park 이름으로 짐을 맡겼어요.', en: 'The bags are under the name A Park.', ja: 'A Parkの名前で荷物を預けました。', zh: '用A Park的名字寄存了行李。' };

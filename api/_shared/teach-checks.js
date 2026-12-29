@@ -108,7 +108,7 @@ function namesSomebody(text, names, uncertain) {
   if ([...text.matchAll(KO_NAME)].some(found => !ANYBODY.test(found[1]))) return true;
   if ([...text.matchAll(JA_NAME)].some(found => !JA_ANYBODY.test(found[1]))) return true;
   if (/(?:제|내) ?이름|(?:저는|저희는) ?[가-힣]{2,5}(?:입니다|예요|이에요)|我叫|我的名字|私の名前|と申します/u.test(text)) return true;
-  if (!locations.has(text.trim()) && /^(?:[가-힣]{2,4}(?:입니다|라고 합니다|이라 해요)(?:[.!,。]|$)|[가-힣]{2,4}(?:,|$)|\p{Script=Han}{2,5}$)/u.test(text.trim())) return true;
+  if (!locations.has(text.trim()) && /^(?:[가-힣]{2,4}(?:입니다|라고 합니다|이라 해요)(?:[.!,。]|$)|(?!(?:물론|그럼|당연히|보통|아쉽게도|죄송하지만|다만|대신)(?:,|$))[가-힣]{2,4}(?<![요다죠까])(?:,|$)|\p{Script=Han}{2,5}$)/u.test(text.trim())) return true;
   const rest = text.replace(LINK, ' ').replace(/(?<=\d)\s*[ap]\.m\b\.?/giu, ' ').replace(KNOWN_LABEL, ' ').replace(FACILITY, (phrase, word) => {
     if (!PLAIN_WORDS.has(word.toLowerCase()) && !/^a$/i.test(word) && !/^t[-‐‑]money card$/iu.test(phrase)) uncertain.add(phrase);
     return ' ';
