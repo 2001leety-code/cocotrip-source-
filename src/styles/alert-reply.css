@@ -1,0 +1,16 @@
+/* 폰 알림에서 넘어온 답장 한 장(AlertReplySheet). 색은 control-glance.css 의 값만 쓴다. 노란 단추는 "보내기" 하나. */
+.ar { display: flex; flex-direction: column; gap: 8px; word-break: keep-all; overflow-wrap: anywhere; }
+.ar-label { margin-top: 6px; font-size: 14px; font-weight: 700; color: var(--cg-dim); }
+.ar-guest { padding-left: 12px; border-left: 2px solid var(--cg-line); }
+.ar-guest .ar-label { margin-top: 0; }
+.ar-guest p:last-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; font-size: 15px; line-height: 1.55; white-space: pre-wrap; color: var(--cg-soft); }
+.ar-words { font-size: 18px; line-height: 1.55; white-space: pre-wrap; color: var(--cg-paper); }
+.ar-out { padding: 12px 14px; border: 1px solid rgb(244 239 231 / 0.26); border-radius: 12px; font-size: 16px; line-height: 1.55; white-space: pre-wrap; color: var(--cg-paper); }
+.ar textarea { width: 100%; min-height: 130px; padding: 12px 14px; border: 1.5px solid rgb(244 239 231 / 0.3); border-radius: 12px; background: var(--cg-road); font-size: 17px; line-height: 1.55; color: var(--cg-paper); }
+.ar textarea:focus { border-color: var(--cg-yellow); outline: none; }
+.ar .cg-button { flex: none; width: 100%; }
+.ar .ar-send { min-height: 54px; margin-top: 6px; font-size: 18px; }
+.ar-wait { padding: 12px 0; font-size: 16px; color: var(--cg-soft); }
+.ar-trouble { font-size: 15px; font-weight: 650; line-height: 1.5; color: var(--cg-yellow); }
+.ar-done { padding: 14px; border-radius: 12px; background: #3a3733; text-align: center; font-size: 18px; font-weight: 800; color: var(--cg-paper); }
+.ar-close { min-height: 46px; font-size: 15px; font-weight: 650; color: var(--cg-soft); }

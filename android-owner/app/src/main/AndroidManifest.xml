@@ -54,6 +54,14 @@
         android:name="android.support.customtabs.trusted.FILE_PROVIDER_AUTHORITY"
         android:value="com.cocotrip.owner.fileprovider" />
     </activity>
+    <!-- Only our own alert opens it, with the text typed there. No window of its own. -->
+    <activity
+      android:name=".OwnerReplyActivity"
+      android:excludeFromRecents="true"
+      android:exported="false"
+      android:launchMode="singleTop"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <!-- Android Browser Helper creates the site-settings shortcut during startup. -->
     <activity
       android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
