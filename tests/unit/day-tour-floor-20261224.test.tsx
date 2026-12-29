@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 카드에 없는 곳으로 가는 하루 투어의 가장 낮은 값 (운영자 2026-12-24 "다 추천대로 해"):
- * 부산 쪽 ₩450,000(부산 카드), 그 밖은 모두 ₩343,200(근교 카드). 전에는 서울 호텔 → 인천 ₩136,600, 부산 호텔 → 울산 ₩171,170.
+ * 부산 쪽 ₩457,000(부산 카드), 그 밖은 모두 ₩403,000(근교 카드) — 2026-12-29 운영자 "같이 299달러로 올려"(그 전 450,000, 343,200). 전에는 서울 호텔 → 인천 ₩136,600, 부산 호텔 → 울산 ₩171,170.
  * 금액은 일부러 손으로 적었다.
  */
 import { readFileSync } from 'node:fs';
@@ -19,6 +19,7 @@ vi.mock('../../api/_shared/paypal.js', () => ({
 }));
 
 import createPaypalOrder from '../../api/createPaypalOrder.js';
+import { ESTIMATE_SET } from '../../api/_shared/day-tour-cards.js';
 import { SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
 import { ESTIMATE_CONSENT_TEXT, RECONCILIATION_NOTICE } from '../../api/_shared/estimate-consent.js';
 import { ESTIMATE_POLICY_VERSION } from '@/lib/estimateConsent';
@@ -51,34 +52,34 @@ afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe('카드에 없는 곳의 하루 값', () => {
   it.each([
-    ['서울 → 인천', SEOUL_HOTEL, INCHEON, 343_200],
-    ['서울 → 강화', SEOUL_HOTEL, GANGHWA, 343_200],
-    ['부산 → 울산', BUSAN_HOTEL, ULSAN, 450_000],
-    ['부산 → 대구', BUSAN_HOTEL, DAEGU, 450_000],
+    ['서울 → 인천', SEOUL_HOTEL, INCHEON, 403_000],
+    ['서울 → 강화', SEOUL_HOTEL, GANGHWA, 403_000],
+    ['부산 → 울산', BUSAN_HOTEL, ULSAN, 457_000],
+    ['부산 → 대구', BUSAN_HOTEL, DAEGU, 457_000],
   ])('%s: 9인승은 그 값, 7인승은 좌석 값 33,000원을 더하고, 스프린터는 두 배', (_name, origin, dest, floor) => {
     const krw = (vehicle: WizardState['vehicle']) => quote(trip({ ...origin, ...dest, vehicle })).subtotalKRW;
     expect([krw('staria_9'), krw('staria'), krw('sprinter')]).toEqual([floor, floor + 33_000, floor * 2]);
   });
 
-  it('대전·대구·광주·울산·제주에서 떠나도 343,200원보다 싸지 않다 (운영자 "다른 도시도 넣어 올려") — 울산·대구 출발은 부산 쪽이 아니다', () => {
+  it('대전·대구·광주·울산·제주에서 떠나도 403,000원보다 싸지 않다 (운영자 "다른 도시도 넣어 올려") — 울산·대구 출발은 부산 쪽이 아니다', () => {
     const starts: Array<[string, number, number, Partial<WizardState>]> = [
       ['대전', 36.3504, 127.3845, to('공주', 36.4465, 127.119)], ['대구', 35.8694, 128.606, to('경주', 35.7903, 129.3319)], ['광주', 35.1547, 126.915, to('담양', 35.3211, 126.9882)],
       ['울산', 35.5384, 129.3114, to('부산 해운대', 35.1587, 129.1604)], ['제주', 33.4996, 126.5312, to('서귀포', 33.2541, 126.5601)],
     ];
     for (const [name, originLat, originLng, dest] of starts) {
       const at = { origin: 'CUSTOM', originCustom: name, originLat, originLng, ...dest } as Partial<WizardState>;
-      expect(quote(trip(at)).subtotalKRW, name).toBe(343_200);
-      expect(quote(trip({ ...at, vehicle: 'sprinter' })).subtotalKRW, name).toBe(686_400);
+      expect(quote(trip(at)).subtotalKRW, name).toBe(403_000);
+      expect(quote(trip({ ...at, vehicle: 'sprinter' })).subtotalKRW, name).toBe(806_000);
     }
     const far = quote(trip({ ...DAEJEON_HOTEL, ...to('강릉시', 37.7519, 128.8761) }));
     expect(far.subtotalKRW).toBe(calcSimpleByVehicle('staria_9', far.distanceKm!)!.krw);
-    expect(far.subtotalKRW).toBeGreaterThan(343_200);
+    expect(far.subtotalKRW).toBeGreaterThan(403_000);
   });
 
   it('거리 값이 더 비싸면 그 값 그대로이고 거리 영수증도 그대로다', () => {
     const q = quote(trip({ ...SEOUL_HOTEL, ...ANDONG }));
     expect(q.subtotalKRW).toBe(calcSimpleByVehicle('staria_9', q.distanceKm!)!.krw);
-    expect(q.subtotalKRW).toBeGreaterThan(343_200);
+    expect(q.subtotalKRW).toBeGreaterThan(403_000);
     expect(q.receipt).toMatchObject({ isPackage: false });
     expect(q.receipt).not.toHaveProperty('isDayMinimum');
   });
@@ -92,7 +93,7 @@ describe('카드에 없는 곳의 하루 값', () => {
   it('영수증은 거리 항목 대신 한 줄이고, 그 줄이 총액과 같다', () => {
     const state = trip({ ...SEOUL_HOTEL, ...INCHEON });
     render(<Step6Quote quote={quote(state)} state={state} language="ko" />);
-    expect(screen.getAllByText('₩343,200').length).toBe(2); // 차량 줄과 합계
+    expect(screen.getAllByText('₩403,000').length).toBe(2); // 차량 줄과 합계
     expect(document.body.textContent).not.toContain('136,600');
     for (const lang of ['ko', 'en', 'ja', 'zh']) expect(readFileSync(`src/i18n/locales/${lang}.json`, 'utf-8')).toContain('"dayMinimumRowLabel": "');
   });
@@ -109,12 +110,12 @@ describe('바뀌지 않는 것', () => {
     for (const service of ['transfer', 'airport_transfer', 'multi_day'] as const) {
       const q = quote(trip({ ...SEOUL_HOTEL, ...INCHEON, service, endDate: '2030-01-09' }));
       expect(q.receipt || {}, service).not.toHaveProperty('isDayMinimum');
-      if (service !== 'multi_day' && !q.needsCustomQuote) expect(q.subtotalKRW, service).not.toBe(343_200);
+      if (service !== 'multi_day' && !q.needsCustomQuote) expect([343_200, 403_000], service).not.toContain(q.subtotalKRW);
     }
   });
 
   it('카드 값과 시간제 투어 값은 그대로다', () => {
-    expect(quote(trip({ origin: 'SEL_METRO', destinationKey: 'dmz' })).subtotalKRW).toBe(343_200);
+    expect(quote(trip({ origin: 'SEL_METRO', destinationKey: 'dmz' })).subtotalKRW).toBe(403_000);
     const hourly = trip({ origin: 'CJU', ...to('제주시', 33.4996, 126.5312) });
     expect(resolveProductType(hourly)).toMatchObject({ productType: 'tour_hourly', priceKRW: 423_225 });
     expect(quote(hourly).subtotalKRW).toBe(423_225);
@@ -158,12 +159,14 @@ describe('서버', () => {
 
   it('화면에 보인 값 그대로 주문이 만들어진다', async () => {
     const krw = quote(trip({ ...BUSAN_HOTEL, ...ULSAN })).subtotalKRW;
-    const out = await order({ customAmountKRW: krw, expectedUSD: charterUsdFromKrw(krw), estimateSet: 1 });
+    const out = await order({ customAmountKRW: krw, expectedUSD: charterUsdFromKrw(krw), estimateSet: ESTIMATE_SET });
     expect(out.status, JSON.stringify(out.json)).toBe(200);
-    expect(Number(out.made[0].purchase_units[0].amount.value)).toBe(charterUsdFromKrw(450_000));
+    expect(Number(out.made[0].purchase_units[0].amount.value)).toBe(charterUsdFromKrw(457_000));
   });
 
   it('바뀌기 전에 열어 둔 화면의 옛 값은 주문을 만들지 않고 새로고침을 부탁한다', async () => {
+    // 2026-12-29 값이 오르기 전 화면은 판 번호 1 로 343,200원을 보낸다
+    expect(await order({ customAmountKRW: 343_200, expectedUSD: 254, estimateSet: 1 })).toMatchObject({ status: 409, made: [], json: { code: 'PRICE_CHANGED' } });
     const out = await order({ customAmountKRW: 110_000, expectedUSD: charterUsdFromKrw(110_000) });
     expect(out).toMatchObject({ status: 409, json: { code: 'PRICE_CHANGED' } });
     expect(out.json.error).toContain('refresh');
