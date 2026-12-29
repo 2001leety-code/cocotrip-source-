@@ -40,6 +40,7 @@ interface Booking {
   amountKRW: number;
   amountUSD: string;
   balanceKRW?: number;
+  balancePaidKRW?: number;
   /** 실제로 받은 달러. 전액 환불은 이 금액이 돌아간다. 옛 응답엔 없음. */
   paidUSD?: number;
   createdAt: unknown;
@@ -792,6 +793,7 @@ function BookingDetailModal({
               </span>
             }
           />
+          {!!booking.balancePaidKRW && <DetailRow label={depositWords(language).paid} value={`\u20A9${booking.balancePaidKRW.toLocaleString('en-US')}`} />}
           {!!booking.balanceKRW && <DetailRow label={depositWords(language).balance} value={depositWords(language).left(`\u20A9${booking.balanceKRW.toLocaleString('en-US')}`)} />}
           {userEmail && <DetailRow label={fallback.email} value={<span className="text-white/80 text-xs break-all">{userEmail}</span>} />}
           {booking.airport?.terminal && <DetailRow label={fallback.terminal} value={booking.airport.terminal} />}

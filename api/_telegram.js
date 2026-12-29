@@ -15,6 +15,7 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME } from './_shared/booking-details.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
 import { escapeTelegram } from './_shared/escape.js';
+import { depositNoteKo } from './_shared/site-deposit.js';
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
@@ -120,6 +121,9 @@ export function airportSectionHtml(airport) {
   return `\n\n✈️ <b>공항 픽업</b>\n━━━━━━━━━━━━━━━\n${lines.join('\n')}`;
 }
 
+/** 보증금만 낸 예약이면 금액 아래에 한 줄. */
+const depositLine = (booking) => { const note = depositNoteKo(booking); return note ? `\n(${note})` : ''; };
+
 /**
  * 새 예약 알림 (legacy — booking + dispatch 합본). 호환을 위해 유지하되 신규 호출처는
  * sendDispatchAlert + sendBookingPaymentAlert 두 개를 분리 호출 권장.
@@ -142,7 +146,7 @@ export async function sendBookingAlert(booking) {
 
 💰 <b>결제 정보</b>
 ━━━━━━━━━━━━━━━
-결제 금액: $${booking.amountUSD || '0'} USD
+결제 금액: $${booking.amountUSD || '0'} USD${depositLine(booking)}
 원화 환산: ₩${amountKRW.toLocaleString()} (환율 ${rate})
 쿠폰 적용: ${booking.couponApplied || '없음'}
 PayPal 거래ID: <code>${booking.transactionId || '-'}</code>
@@ -216,7 +220,7 @@ export async function sendBookingPaymentAlert(booking) {
 이메일: ${booking.customerEmail || '-'}
 상품: ${(booking.product || booking.productType) ? productDisplayLabel(booking.product || booking.productType) : '-'}
 
-💰 결제 금액: <b>$${booking.amountUSD || '0'} USD</b>
+💰 결제 금액: <b>$${booking.amountUSD || '0'} USD</b>${depositLine(booking)}
 원화 환산: ₩${amountKRW.toLocaleString()} (환율 ${rate})
 쿠폰 적용: ${booking.couponApplied || '없음'}
 거래ID: <code>${booking.transactionId || '-'}</code>

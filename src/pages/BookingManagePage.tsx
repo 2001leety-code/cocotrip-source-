@@ -51,6 +51,7 @@ type ManagedBooking = {
   vehicleType: string;
   amountUSD: string;
   balanceKRW?: number;
+  balancePaidKRW?: number;
   currency: string;
   status: string;
   canRefund: boolean;
@@ -226,6 +227,7 @@ export default function BookingManagePage() {
       : [copy.bmPickup, bookingPlace(booking.pickupLocation, language)],
     [copy.bmVehicle, booking.vehicleType],
     [copy.bmAmount, booking.amountUSD ? `${booking.currency} ${booking.amountUSD}` : ''],
+    [depositWords(language).paid, booking.balancePaidKRW ? `\u20A9${booking.balancePaidKRW.toLocaleString('en-US')}` : ''],
     [depositWords(language).balance, booking.balanceKRW ? depositWords(language).left(`\u20A9${booking.balanceKRW.toLocaleString('en-US')}`) : ''],
     [copy.bmStatus, statusLabel(booking.status)],
     [copy.bmEmail, booking.maskedEmail],

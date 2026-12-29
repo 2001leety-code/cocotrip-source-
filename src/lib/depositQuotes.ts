@@ -5,6 +5,12 @@ export interface DepositQuote {
   id: string; guestName: string; guestEmail: string; language: QuoteLanguage; pax: number; days: QuoteDay[];
   totalKRW: number; depositKRW: number; depositUsdCents: number; krwPerUsd: number;
   status: 'draft' | 'sent' | 'paid' | 'done' | 'canceled'; rev: number; createdAtMs: number; updatedAtMs: number; sentAtMs: number | null; depositAtMs: number | null;
+  stopWait?: boolean;
+  /** 손님이 낼 링크. 스위치가 꺼져 있으면 null */
+  payLink?: string | null;
+  /** busy = 손님이 내는 중, review = PayPal 을 열어 볼 일, link = 링크로 받음, refunded = 모두 돌려줌 */
+  pay?: 'busy' | 'review' | 'link' | 'refunded' | null;
+  refundedUsdCents?: number;
 }
 /** 사이트에서 보증금만 내고 산 예약 하나의 잔금. */
 export interface RideBalance { id: string; guestName: string; date: string; product: string; pax: number; totalKRW: number; balanceKRW: number; state: 'due' | 'got'; method: 'card' | 'cash' | null; atMs: number | null }

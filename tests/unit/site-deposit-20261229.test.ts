@@ -17,11 +17,12 @@ vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: async () => 1400
 
 import createPaypalOrder from '../../api/createPaypalOrder.js';
 import promoConfig from '../../api/promo-config.js';
+import { bookingView } from '../../api/_shared/owner-alert-view.js';
 import { createAdminQuotesHandler } from '../../api/admin-quotes.js';
 import { aggregateAdminSales } from '../../api/_shared/adminSalesAggregate.js';
 import { buildDefaultConfirmationEmail } from '../../api/_send-email.js';
 import { buildVoucherHtml } from '../../api/_generate-voucher.js';
-import { balanceLeftKRW, balanceRow, depositBookingFields, siteDepositOf } from '../../api/_shared/site-deposit.js';
+import { balanceLeftKRW, balancePaidOnDayKRW, depositNoteKo, balanceRow, depositBookingFields, siteDepositOf } from '../../api/_shared/site-deposit.js';
 import { EXTRA_CHARGES } from '../../src/data/charterPricing';
 import { TOUR_CARD_SET } from '../../api/_shared/day-tour-cards.js';
 import { createFakeFirestore, FieldValue } from '../helpers/fake-firestore.js';
@@ -111,6 +112,17 @@ describe('예약에 적히는 잔금', () => {
     for (const status of ['CANCELED', 'REFUNDED', 'REFUND_PENDING']) expect(balanceLeftKRW({ status, balanceDueKRW: 280_000 })).toBe(0);
     expect(balanceLeftKRW({ status: 'CONFIRMED', amountUSD: 259 })).toBe(0);
   });
+  it('새 예약 알림과 예약 표에 보증금이라고 적히고, 다 낸 예약의 글은 그대로다', () => {
+    const row = { status: 'CONFIRMED', productType: 'charter_seoul_city', tourDate: FUTURE, paxCount: 4, amountUSD: '52.00', bookingRef: 'CT-1' };
+    const seen = bookingView('CT-1', { ...row, balanceDueKRW: 280_000 }, Date.now()) as Any;
+    expect(seen.body).toContain('보증금만 받음, 만나는 날 받을 잔금 280,000원');
+    expect((bookingView('CT-1', row, Date.now()) as Any).body).not.toContain('보증금');
+    expect(depositNoteKo({ status: 'CONFIRMED', balanceDueKRW: 280_000, balancePaidKRW: 280_000 })).toBe('');
+  });
+  it('현장에서 다 낸 잔금만 손님 화면에 낸 돈으로 보인다', () => {
+    expect(balancePaidOnDayKRW({ balanceDueKRW: 280_000, balancePaidKRW: 280_000 })).toBe(280_000);
+    for (const no of [null, {}, { balanceDueKRW: 280_000 }, { balanceDueKRW: 280_000, balancePaidKRW: 0 }, { balancePaidKRW: 5 }]) expect(balancePaidOnDayKRW(no as Any)).toBe(0);
+  });
   it('확인 메일과 바우처가 네 언어로 잔금을 말하고, 다 낸 예약의 글은 그대로다', () => {
     const booking = { bookingRef: 'CT-1', customerName: 'Mina Test', product: 'charter_seoul_city', tourDate: FUTURE, pickupTime: '09:00', paxCount: 4, amountUSD: '52.00', amountKRW: 70_000, exchangeRate: 1350, memo: '' };
     for (const lang of ['ko', 'en', 'ja', 'zh']) {
@@ -148,6 +160,17 @@ describe('컨트롤에서 잔금 적기', () => {
     expect(saved).toMatchObject({ balancePaidKRW: 280_000, amountUSD: '52.00', status: 'CONFIRMED' });
     expect(aggregateAdminSales([{ id: 'ORDER1', ...saved, _createdAtMs: NOW }], { now: new Date(NOW + 9 * 3_600_000), days: 30 })).toMatchObject({ kpi: { month: { usd: 52, count: 1 } }, onSiteKRW: { today: 280_000, month: 280_000 } });
     expect((await call({ action: 'ride-undo', id: 'ORDER1', balanceKRW: 280_000 })).body.ride.state).toBe('due');
+  });
+  it('스위치를 꺼도 이미 보증금을 낸 예약의 잔금은 적을 수 있고, 새 견적은 못 만든다', async () => {
+    const off = { 'admin_config/runtime_flags': { deposit_quote_enabled: false } };
+    const { call } = server(off);
+    const seen = (await call()).body;
+    expect(seen).toMatchObject({ ok: true, enabled: false, collect: true, quotes: [] });
+    expect(seen.rides.map((item: Any) => item.id)).toEqual(['ORDER1']);
+    expect((await call({ action: 'create', id: `q${'a1'.repeat(12)}`, quote: {} })).body.code).toBe('QUOTE_DISABLED');
+    expect((await call({ action: 'ride-got', id: 'ORDER1', balanceKRW: 280_000, method: 'cash' })).body.ride.state).toBe('got');
+    // 다 받으면 화면이 닫힌다
+    expect((await call()).body).toEqual({ ok: true, enabled: false, collect: false });
   });
   it('잔금이 없는 예약, 다른 금액, 방법이 없는 것은 적지 않는다', async () => {
     const { call } = server();

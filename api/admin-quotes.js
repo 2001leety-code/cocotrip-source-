@@ -2,7 +2,7 @@
  * 견적 손님의 보증금과 현장 잔금 (2026-12-29). 셈과 순서는 _shared/deposit-quote.js.
  *
  *   GET            → { ok, enabled, quotes }                     quotes 는 켜져 있을 때만
- *   GET ?only=flag → { ok, enabled }
+ *   GET ?only=flag → { ok, enabled, money }                     money = PayPal 로 들어온 돈 화면(paypal-money.js)을 메뉴에 낼지
  *   POST { action: 'create', id, quote }                          id 는 화면이 만든다. 같은 id 를 또 보내면 새로 만들지 않는다
  *   POST { action: 'sent' | 'deposit' | 'cancel', id, rev }
  *   POST { action: 'collect' | 'missed' | 'undo', id, rev, date, method }
@@ -18,6 +18,10 @@ import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
 import { isClosedBooking } from './_shared/admin-cancelled.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
+import { publicSiteOrigin } from './_shared/internal-base-url.js';
+import { isPaying, NEEDS_LOOK, newPayKey, QUOTE_PAY_FLAG, quotePayUrl } from './_shared/quote-pay.js';
+import { PAYPAL_MONEY_FLAG } from './_shared/paypal-money.js';
+import { quotePayEnv } from './_shared/quote-pay-live.js';
 import { bookingBalance, DEPOSIT_QUOTES, DEPOSIT_QUOTE_FLAG, isQuoteId, quoteBookingId, quoteBookings, readQuote, stepQuote } from './_shared/deposit-quote.js';
 
 export const maxDuration = 30;
@@ -25,7 +29,11 @@ export const config = { runtime: 'nodejs' };
 
 const METHODS = 'GET, POST, OPTIONS';
 const STEPS = new Set(['sent', 'deposit', 'cancel', 'collect', 'missed', 'undo']);
-const LIST_LIMIT = 200;
+const OPEN = ['draft', 'sent', 'paid'];
+const ENDED_LIMIT = 200;
+/** 스위치가 꺼져 있어도 되는 일: 이미 보증금을 낸 예약의 현장 잔금 적기 */
+const COLLECTING = ['paid', 'done'];
+const COLLECT_ACTIONS = new Set(['collect', 'missed', 'undo', 'ride-got', 'ride-undo']);
 
 function send(req, res, status, body) {
   res.writeHead(status, { ...buildAdminJsonCors(req, { methods: METHODS, headers: 'Authorization, Content-Type' }), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -41,30 +49,34 @@ function bodyOf(req) {
 }
 
 /** 화면에 보낼 것만. 누가 눌렀는지는 문서에만 둔다. */
-function shown(id, data) {
+function shown(id, data, payOn) {
   const { guestName, guestEmail, language, pax, days, totalKRW, depositKRW, depositUsdCents, krwPerUsd, status, rev, createdAtMs, sentAtMs, depositAtMs, updatedAtMs } = data;
   return {
     id, guestName, guestEmail, language, pax, totalKRW, depositKRW, depositUsdCents, krwPerUsd, status, rev, createdAtMs, updatedAtMs,
-    sentAtMs: sentAtMs || null, depositAtMs: depositAtMs || null,
+    sentAtMs: sentAtMs || null, depositAtMs: depositAtMs || null, stopWait: data.stopWait === true,
+    // 손님이 낼 링크. 스위치가 꺼졌거나 다른 결제 환경에서 만든 견적이면 없다. pay = 손님이 내는 중인지, 확인할 일이 있는지
+    payLink: payOn && data.payKey && data.env === payOn ? quotePayUrl(publicSiteOrigin(), id, data.payKey) : null,
+    pay: isPaying(data) ? 'busy' : data.pay && NEEDS_LOOK.includes(data.pay.state) ? 'review' : data.pay && data.pay.state === 'captured' ? 'link' : data.pay && data.pay.state === 'refunded' ? 'refunded' : null,
+    refundedUsdCents: (data.pay && data.pay.refundedCents) || 0,
     days: days.map(({ date, place, balanceKRW, state, method, atMs }) => ({ date, place, balanceKRW, state, method: method || null, atMs: atMs || null })),
   };
 }
 
-async function create(db, { id, quote: input }, by, nowMs) {
+async function create(db, { id, quote: input }, by, nowMs, payOn) {
   const read = readQuote(input, { today: kstDatePlusDays(nowMs) });
   if (!read.ok) return { status: 400, body: read };
   const ref = db.collection(DEPOSIT_QUOTES).doc(id);
   return db.runTransaction(async (tx) => {
     const before = await tx.get(ref);
     // 답이 끊겨 다시 누른 것이다. 먼저 저장된 것을 그대로 돌려준다.
-    if (before.exists) return { status: 200, body: { ok: true, quote: shown(id, before.data()) } };
-    const data = { ...read.quote, status: 'draft', rev: 1, createdAtMs: nowMs, createdBy: by, updatedAtMs: nowMs, updatedBy: by };
+    if (before.exists) return { status: 200, body: { ok: true, quote: shown(id, before.data(), payOn) } };
+    const data = { ...read.quote, payKey: newPayKey(), env: quotePayEnv() || 'none', status: 'draft', rev: 1, createdAtMs: nowMs, createdBy: by, updatedAtMs: nowMs, updatedBy: by };
     tx.set(ref, data);
-    return { status: 200, body: { ok: true, quote: shown(id, data) } };
+    return { status: 200, body: { ok: true, quote: shown(id, data, payOn) } };
   });
 }
 
-async function step(db, { action, id, rev, date, method }, by, nowMs, serverTimestamp) {
+async function step(db, { action, id, rev, date, method }, by, nowMs, serverTimestamp, payOn) {
   const ref = db.collection(DEPOSIT_QUOTES).doc(id);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -72,11 +84,14 @@ async function step(db, { action, id, rev, date, method }, by, nowMs, serverTime
     const quote = snap.data();
     const next = stepQuote(quote, action, { date, method, nowMs, by });
     if (!next.ok) return { status: 409, body: next };
-    if (!next.patch) return { status: 200, body: { ok: true, quote: shown(id, quote), already: true } };
+    if (!next.patch) return { status: 200, body: { ok: true, quote: shown(id, quote, payOn), already: true } };
     // 화면이 본 뒤에 다른 기기에서 바뀌었으면 하지 않는다.
     if (rev !== quote.rev) return { status: 409, body: { ok: false, code: 'CHANGED', error: '그사이 이 견적이 바뀌었어요. 새로 읽고 다시 봐 주세요.' } };
+    // 손님이 링크로 내는 중이면 그만두거나 손으로 확인하지 않는다. 답을 알게 되면(길어도 몇 분) 저절로 정해진다.
+    if ((action === 'cancel' || action === 'deposit') && isPaying(quote)) return { status: 409, body: { ok: false, code: 'PAYING', error: '손님이 지금 내는 중이에요. 5분 뒤에 새로 읽어 주세요.' } };
     const after = { ...quote, ...next.patch, rev: quote.rev + 1 };
     if (action === 'deposit') {
+      if (after.pay && NEEDS_LOOK.includes(after.pay.state)) after.pay = { ...after.pay, state: 'captured' }; // 운영자가 PayPal 을 보고 확인했다
       // 읽기를 먼저 다 하고 쓴다(Firestore 트랜잭션 규칙). 이미 있으면 덮지 않는다: 캘린더에서 고친 것이 사라지지 않게.
       const rows = quoteBookings(id, after).map((row) => ({ ...row, ref: db.collection('bookings').doc(row.id) }));
       const there = [];
@@ -90,7 +105,7 @@ async function step(db, { action, id, rev, date, method }, by, nowMs, serverTime
       if ((await tx.get(booking)).exists) tx.update(booking, bookingBalance(after.days[i]));
     }
     tx.set(ref, after);
-    return { status: 200, body: { ok: true, quote: shown(id, after) } };
+    return { status: 200, body: { ok: true, quote: shown(id, after, payOn) } };
   });
 }
 
@@ -104,6 +119,12 @@ function rideOf(id, data) {
     totalKRW: Number(data.totalKRW) || balanceKRW + (Number(data.amountKRW) || 0), balanceKRW, state: got ? 'got' : 'due',
     method: got ? data.balancePaidMethod || null : null, atMs: got ? data.balancePaidAtMs || null : null,
   };
+}
+
+/** 아직 받을 현장 잔금이 있는가. 스위치가 꺼졌을 때 메뉴를 남길지 정한다. */
+async function hasBalance(db, quotes) {
+  const [open, sold] = await Promise.all([quotes.where('status', '==', 'paid').limit(1).get(), db.collection('bookings').where('balanceDueKRW', '>=', 1).limit(500).get()]);
+  return open.docs.length > 0 || sold.docs.some((doc) => { const ride = rideOf(doc.id, doc.data()); return ride && ride.state === 'due'; });
 }
 
 async function rideStep(db, { action, id, balanceKRW, method }, by, nowMs) {
@@ -144,15 +165,26 @@ export function createAdminQuotesHandler({ authenticate = verifyAdminToken, load
       const db = await loadDb();
       if (!db) return fail(req, res, 503, 'DB_UNAVAILABLE', '지금은 읽을 수 없어요. 잠시 뒤 다시 눌러 주세요.');
       const enabled = await getFailClosedRuntimeFlag(db, DEPOSIT_QUOTE_FLAG);
+      const payOn = enabled && await getFailClosedRuntimeFlag(db, QUOTE_PAY_FLAG) ? quotePayEnv() : null;
       if (req.method === 'GET') {
-        if (!enabled || req.query?.only === 'flag') return send(req, res, 200, { ok: true, enabled });
-        const snap = await db.collection(DEPOSIT_QUOTES).orderBy('updatedAtMs', 'desc').limit(LIST_LIMIT).get();
-        const sold = await db.collection('bookings').where('balanceDueKRW', '>=', 1).limit(500).get();
+        const money = await getFailClosedRuntimeFlag(db, PAYPAL_MONEY_FLAG);
+        // 스위치를 꺼도 이미 보증금을 낸 손님의 잔금은 받아야 한다. 그때는 받을 것과 받은 것만 보이고, 새 견적은 못 만든다.
+        const all = db.collection(DEPOSIT_QUOTES);
+        if (req.query?.only === 'flag') return send(req, res, 200, { ok: true, enabled, collect: enabled || await hasBalance(db, all), money });
+        // 할 일이 남은 견적은 오래돼도 모두, 끝난 견적은 새것부터 200건까지.
+        const [open, recent, sold] = await Promise.all([
+          all.where('status', 'in', enabled ? OPEN : ['paid']).get(),
+          all.orderBy('updatedAtMs', 'desc').limit(ENDED_LIMIT).get(),
+          db.collection('bookings').where('balanceDueKRW', '>=', 1).limit(500).get(),
+        ]);
+        const docs = [...new Map([...recent.docs, ...open.docs].map((doc) => [doc.id, doc])).values()].filter((doc) => enabled || COLLECTING.includes(doc.data().status));
         const rides = sold.docs.map((doc) => rideOf(doc.id, doc.data())).filter(Boolean);
-        return send(req, res, 200, { ok: true, enabled, quotes: snap.docs.map((doc) => shown(doc.id, doc.data())), rides });
+        const quotes = docs.map((doc) => shown(doc.id, doc.data(), payOn));
+        const collect = enabled || rides.some((ride) => ride.state === 'due') || quotes.some((quote) => quote.status === 'paid');
+        return send(req, res, 200, collect ? { ok: true, enabled, collect, quotes, rides } : { ok: true, enabled, collect });
       }
-      if (!enabled) return fail(req, res, 403, 'QUOTE_DISABLED', '견적 기능이 꺼져 있어요.');
       const body = bodyOf(req);
+      if (!enabled && !COLLECT_ACTIONS.has(body.action)) return fail(req, res, 403, 'QUOTE_DISABLED', '견적 기능이 꺼져 있어요.');
       if (body.action === 'ride-got' || body.action === 'ride-undo') {
         const saved = await rideStep(db, body, auth.email || auth.uid || 'admin', now());
         return send(req, res, saved.status, saved.body);
@@ -160,8 +192,8 @@ export function createAdminQuotesHandler({ authenticate = verifyAdminToken, load
       if (!isQuoteId(body.id)) return fail(req, res, 400, 'ID', '견적 번호가 이상해요. 화면을 새로 열어 주세요.');
       const by = auth.email || auth.uid || 'admin';
       let done;
-      if (body.action === 'create') done = await create(db, body, by, now());
-      else if (STEPS.has(body.action)) done = await step(db, body, by, now(), await loadStamp());
+      if (body.action === 'create') done = await create(db, body, by, now(), payOn);
+      else if (STEPS.has(body.action)) done = await step(db, body, by, now(), await loadStamp(), payOn);
       else return fail(req, res, 400, 'ACTION', '모르는 일이에요.');
       return send(req, res, done.status, done.body);
     } catch (error) {

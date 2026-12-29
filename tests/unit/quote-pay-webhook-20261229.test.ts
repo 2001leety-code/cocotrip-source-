@@ -1,0 +1,64 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 웹훅을 통째로 부르는 가짜 요청과 응답. */
+// PayPal 웹훅과 견적 보증금: 돌려준 돈은 견적과 예약에 적히고, 다른 결제는 견적을 읽지 않아 늦어지지 않는다.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
+import { quoteBookings, readQuote } from '../../api/_shared/deposit-quote.js';
+
+const notifySpy = vi.fn<(...args: any[]) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
+let db: any;
+vi.mock('../../api/_shared/paypal.js', () => ({ getPaypalAccessToken: async () => ({ accessToken: 'tok', baseUrl: 'https://api.paypal.com' }), resolveIsSandbox: () => false }));
+vi.mock('../../api/_shared/notify.js', () => ({ notify: (...args: any[]) => notifySpy(...args) }));
+vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
+vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
+const { default: handler } = await import('../../api/paypal-webhook.js');
+
+const ID = `q${'a1'.repeat(12)}`;
+const quote = {
+  ...(readQuote({ guestName: 'Mina Test', guestEmail: 'mina@example.com', language: 'en', pax: 4, totalKRW: 700_000, depositKRW: 140_000, stopWait: true, days: [{ date: '2027-05-03', place: '무주', balanceKRW: 280_000 }, { date: '2027-05-06', place: '무주', balanceKRW: 280_000 }] }, { today: '2027-01-04' }) as any).quote,
+  env: 'live', status: 'paid', rev: 3, createdAtMs: 1, updatedAtMs: 1, pay: { n: 1, orderID: 'ORDER00000001', state: 'captured', captureID: 'CAPQUOTE1', paidMinor: 10_370 },
+};
+
+async function send(event: any, txn = 'txn-1') {
+  const out = { status: 0, body: '' };
+  const headers = { 'paypal-transmission-id': txn, 'paypal-auth-algo': 'SHA256withRSA', 'paypal-cert-url': 'https://api.paypal.com/cert', 'paypal-transmission-sig': 'sig', 'paypal-transmission-time': '2027-01-04T00:00:00Z' };
+  await handler({ method: 'POST', headers, body: JSON.stringify(event) } as any, { writeHead: (code: number) => { out.status = code; }, end: (body?: string) => { out.body = body || ''; } } as any);
+  return { status: out.status, json: JSON.parse(out.body) };
+}
+const refund = (id: string, value: string, cap = 'CAPQUOTE1') => ({ event_type: 'PAYMENT.CAPTURE.REFUNDED', resource: { id, status: 'COMPLETED', amount: { value, currency_code: 'USD' }, links: [{ rel: 'up', href: `https://api.paypal.com/v2/payments/captures/${cap}` }] } });
+
+beforeEach(() => {
+  notifySpy.mockClear();
+  process.env.PAYPAL_WEBHOOK_ID = 'wh-test';
+  delete process.env.PAYPAL_SANDBOX_CLIENT_ID;
+  global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ verification_status: 'SUCCESS' }), text: async () => '{}' })) as never;
+  db = createFakeFirestore({ [`deposit_quotes/${ID}`]: quote, ...Object.fromEntries(quoteBookings(ID, quote).map((row: any) => [`bookings/${row.id}`, row.data])) });
+});
+
+describe('웹훅: 견적 보증금', () => {
+  it('PayPal 에서 모두 돌려주면 견적과 예약이 닫히고, "맞는 예약이 없다"고 하지 않는다', async () => {
+    expect(await send(refund('R1', '103.70'))).toMatchObject({ status: 200, json: { status: 'quote_deposit_refunded' } });
+    expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'canceled', pay: { state: 'refunded', refundedCents: 10_370 } });
+    expect(db.__get(`bookings/MANUAL-${ID}-1`).status).toBe('cancelled');
+    expect(notifySpy).toHaveBeenCalledTimes(1);
+    expect(notifySpy.mock.calls[0][1]).toContain('모두 돌려줬어요');
+    // 같은 소식이 다른 번호로 또 와도 한 번만 센다
+    await send(refund('R1', '103.70'), 'txn-2');
+    expect(notifySpy).toHaveBeenCalledTimes(1);
+  });
+  it('견적의 돈이 아닌 환불은 하던 대로 운영자를 부른다', async () => {
+    expect((await send(refund('R1', '50.00', 'CAPOTHER'))).json.status).toBe('unmatched');
+    expect(db.__get(`deposit_quotes/${ID}`).status).toBe('paid');
+  });
+  it('견적 번호가 없는 결제는 견적을 읽지 않는다: 견적을 못 읽어도 다른 결제가 막히지 않는다', async () => {
+    const real = db.collection.bind(db);
+    const asked: string[] = [];
+    db.collection = (name: string) => { asked.push(name); if (name === 'deposit_quotes') throw new Error('UNAVAILABLE'); return real(name); };
+    const paid = (custom?: string) => ({ event_type: 'PAYMENT.CAPTURE.COMPLETED', resource: { id: 'CAPX', status: 'COMPLETED', amount: { value: '10.00', currency_code: 'USD' }, ...(custom ? { custom_id: custom } : {}), supplementary_data: { related_ids: { order_id: 'ORDER00000009' } } } });
+    expect((await send(paid())).status).toBe(200);
+    expect(asked).not.toContain('deposit_quotes');
+    // 견적의 돈인데 못 읽었으면 PayPal 이 다시 보내게 한다
+    expect((await send(paid(ID), 'txn-3')).json.ok).toBe(false);
+    expect(asked).toContain('deposit_quotes');
+  });
+});

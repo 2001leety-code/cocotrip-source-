@@ -527,11 +527,21 @@ describe('스위치 켬 = 지움', () => {
       later: { status: 'sent', updatedAtMs: old, days: [{ date: '2026-10-05' }, { date: '2027-03-02' }] },
       paid: { status: 'paid', updatedAtMs: old, days: [{ date: '2026-10-05' }] },
       done: { status: 'done', updatedAtMs: old, days: [{ date: '2026-10-05' }] },
+      unpaid: { status: 'sent', pay: { state: 'open' }, updatedAtMs: old, days: [{ date: '2026-10-05' }] },
+      unsettled: { status: 'canceled', pay: { state: 'review' }, updatedAtMs: old, days: [{ date: '2026-10-05' }] },
       fresh: { status: 'draft', updatedAtMs: NOW, days: [{ date: '2026-10-05' }] },
     } });
     const fake = makeDb(quotes());
-    expect((await run(fake, ENV)).counts.deposit_quotes).toMatchObject({ applied: 1, notYet: 1, heldPaid: 2 });
-    expect([...fake.col('deposit_quotes').keys()]).toEqual(['later', 'paid', 'done', 'fresh']);
+    expect((await run(fake, ENV)).counts.deposit_quotes).toMatchObject({ applied: 2, notYet: 1, heldPaid: 3 });
+    expect([...fake.col('deposit_quotes').keys()]).toEqual(['later', 'paid', 'done', 'unsettled', 'fresh']);
+    // 지우는 바로 그때 운영자가 보증금을 적었다 → 남는다.
+    const racing = makeDb(quotes());
+    const db = { ...racing.db, runTransaction: async (fn: (tx: any) => Promise<unknown>) => {
+      if (racing.col('deposit_quotes').has('due')) racing.col('deposit_quotes').set('due', { status: 'paid', updatedAtMs: NOW, days: [{ date: '2026-10-05' }] });
+      return racing.db.runTransaction(fn);
+    } };
+    expect((await run({ ...racing, db } as typeof racing, ENV)).counts.deposit_quotes).toMatchObject({ heldChanged: 1, applied: 1 });
+    expect(racing.col('deposit_quotes').get('due')).toMatchObject({ status: 'paid' });
   });
 
   it('어드민 삭제 사본: 지운 날 + 30일 지난 것만 지운다(운영자 12/3), 날짜 없는 것·신고 걸린 것은 남김', async () => {

@@ -14,10 +14,10 @@ const CARD: Record<string, string> = { '입금 확인 대기': '입금 대기', 
 interface Item { icon: LucideIcon; name: string; note: string; href?: string; press?: () => void; busy?: boolean }
 
 /** 전체 메뉴 짧게 보기: 네 숫자, 갈래 다섯, 고른 갈래의 이름만. 이름 아래 말은 한 줄로 줄이고 지우지 않는다. */
-export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetView, tourForm, onTestPush, pushTesting, quotes = false }: {
+export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetView, tourForm, onTestPush, pushTesting, quotes = false, paypal = false }: {
   cards: { label: string; value: string; meta: string; href: string; strong: boolean }[]; failed: boolean; visitors: number | null | 'failed';
   open: Record<'drivers' | 'topup' | 'access' | 'places', () => void>;
-  visitorsView: ReactNode; sheetView: ReactNode; tourForm: ReactNode; onTestPush: () => void; pushTesting: boolean; /** 견적과 보증금(deposit_quote_enabled) */ quotes?: boolean;
+  visitorsView: ReactNode; sheetView: ReactNode; tourForm: ReactNode; onTestPush: () => void; pushTesting: boolean; /** 견적과 보증금(deposit_quote_enabled) */ quotes?: boolean; /** PayPal로 들어온 돈(paypal_money_enabled) */ paypal?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>('guest');
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -36,6 +36,7 @@ export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetVi
       { icon: TriangleAlert, name: '안 맞는 결제', note: '멈춰 둔 주문', href: '/admin/payment-reviews' }, { icon: Calculator, name: '정산', note: '비용과 회계 엑셀', href: '/admin/ops?tab=profit' },
       { icon: MailWarning, name: '정산과 복구', note: '빠진 메일, 정산', href: '/admin/reconciliation' }, { icon: Ticket, name: '쿠폰 보내기', note: '손님께 쿠폰', href: '/admin/coupons' },
       { icon: Percent, name: '쿠폰 통계', note: '보낸 수, 쓴 수', href: '/admin/promo-stats' },
+      ...(paypal ? [{ icon: Wallet, name: 'PayPal 입금', note: '이름, 금액, 수수료', href: '/admin/paypal' }] : []),
     ],
     mood: [
       { icon: Wallet, name: '잔액 충전', note: '입금 확인 뒤', press: open.topup }, { icon: KeyRound, name: '접근 관리', note: '볼 수 있는 이메일', press: open.access }, { icon: MapPin, name: '주소록', note: '자주 가는 곳', press: open.places },

@@ -38,8 +38,8 @@ export function splitBalance(restKRW, days) {
   return Array.from({ length: days }, (_, i) => (i === 0 ? restKRW - each * (days - 1) : each));
 }
 
-/** 사이트의 다른 차 상품과 같이 1달러에 맞춘다(pricing_spec 의 charter_usd_fix_rate_comment). */
-export const usdCentsOf = (krw) => Math.round(krw / QUOTE_KRW_PER_USD) * 100;
+/** 손님께 알린 원화를 그대로 바꾼 달러(센트까지). 140,000원은 $103.70. 사이트 상품처럼 1달러에 맞추면 알린 금액과 달라진다. */
+export const usdCentsOf = (krw) => Math.round((krw * 100) / QUOTE_KRW_PER_USD);
 /** 센트를 날마다 나눈다. 나머지는 첫날에. 합은 늘 처음 센트와 같다. */
 export function splitCents(cents, days) {
   const each = Math.floor(cents / days);
@@ -82,6 +82,7 @@ export function readQuote(input, { today }) {
     quote: {
       guestName, guestEmail, language: q.language, pax: q.pax, days,
       totalKRW: q.totalKRW, depositKRW: q.depositKRW, depositUsdCents: usdCentsOf(q.depositKRW), krwPerUsd: QUOTE_KRW_PER_USD,
+      ...(q.stopWait === true ? { stopWait: true } : {}),
     },
   };
 }
@@ -92,13 +93,15 @@ export const isCollected = (day) => day.state === 'none' || day.state === 'got' 
 export const collectedKRW = (quote) => quote.days.reduce((sum, day) => sum + (day.state === 'got' ? day.balanceKRW : 0), 0);
 /** 아직 받을 잔금 */
 export const dueKRW = (quote) => quote.days.reduce((sum, day) => sum + (day.state === 'due' ? day.balanceKRW : 0), 0);
+/** 손님이 안 와서 못 받은 잔금 */
+export const missedKRW = (quote) => quote.days.reduce((sum, day) => sum + (day.state === 'missed' ? day.balanceKRW : 0), 0);
 export const nextDay = (quote) => quote.days.find((day) => day.state === 'due') || null;
 
 /**
  * 한 걸음. 바뀐 칸만 돌려준다. 이미 된 일을 또 시키면 같은 답을 주고 아무것도 바꾸지 않는다(답이 끊겨 다시 눌러도 두 번 되지 않게).
  * @returns {{ ok: true, patch: Record<string, any>|null } | { ok: false, code: string, error: string }}
  */
-export function stepQuote(quote, action, { date, method, nowMs, by } = {}) {
+export function stepQuote(quote, action, { date, method, nowMs, by, online = false } = {}) {
   const at = { updatedAtMs: nowMs, updatedBy: by };
   const later = no('STATE', '그사이 이 견적이 바뀌었어요. 새로 읽고 다시 봐 주세요.');
   if (action === 'sent') {
@@ -107,7 +110,10 @@ export function stepQuote(quote, action, { date, method, nowMs, by } = {}) {
   }
   if (action === 'deposit') {
     if (quote.status === 'paid' || quote.status === 'done') return { ok: true, patch: null };
-    if (quote.status !== 'sent') return later;
+    // 손님이 링크로 냈으면(online) 운영자가 '보냈어요'를 아직 안 눌렀어도 받은 것이다.
+    // 그만둔 견적에 뒤늦게 들어온 돈은 저절로 되살리지 않고, 운영자가 보고 눌러 되살린다.
+    if (quote.pay && quote.pay.state === 'refunded') return no('REFUNDED', '보증금을 이미 돌려준 견적이에요. 다시 하려면 새 견적을 만들어 주세요.');
+    if (!(online ? ['draft', 'sent'] : ['sent', 'canceled']).includes(quote.status)) return later;
     return { ok: true, patch: { status: quote.days.every(isCollected) ? 'done' : 'paid', depositAtMs: nowMs, depositBy: by, ...at } };
   }
   if (action === 'cancel') {
@@ -172,11 +178,19 @@ const DATE = {
   zh: (m, d) => `${m}月${d}日`,
   ko: (m, d) => `${m}월 ${d}일`,
 };
+/** 가는 길에 잠깐 들르는 곳(스키 빌리는 가게 같은 곳)에서 기다리는 시간. 견적에서 고른 경우에만 글과 결제 화면에 나온다. */
+export const STOP_WAIT = Object.freeze({
+  en: 'Short stops on the way, such as a ski rental shop, include up to 30 minutes of waiting each time. After that it is KRW 15,000 for every extra 30 minutes.',
+  ja: '途中の立ち寄り（スキーレンタル店など）は、1回につき30分までの待ち時間を含みます。30分を超えると、30分ごとに15,000ウォンが加算されます。',
+  zh: '途中短暂停留（例如滑雪租赁店），每次包含30分钟等候时间。超过后每30分钟加收15,000韩元。',
+  ko: '가는 길에 스키 빌리는 가게 같은 곳에 들르면 한 번에 30분까지 포함이에요. 넘으면 30분마다 15,000원이에요.',
+});
 const LETTER = {
   en: {
     subject: 'Your CocoTrip price and deposit',
     body: (v) => [`Hi ${v.name},`, 'Thank you for choosing CocoTrip. Here is your final price for a private car with a driver.',
       [`Total: KRW ${v.total} (tax included)`, `Deposit now: KRW ${v.deposit} (US${v.usd}) by PayPal`, ...v.days.map((d) => `${d.date}: KRW ${d.krw} on the day, by card or cash`)].join('\n'),
+      ...(v.stopWait ? [STOP_WAIT.en] : []),
       `Your booking is confirmed once we receive the deposit. You can pay it here:\n${v.link}`, 'If anything is unclear, just reply to this message.', 'CocoTrip'],
     link: '[deposit link]',
   },
@@ -184,20 +198,23 @@ const LETTER = {
     subject: 'CocoTrip 最終料金と予約金のご案内',
     body: (v) => [`${v.name} 様`, 'CocoTripをお選びいただきありがとうございます。ドライバー付き専用車の最終料金をご案内します。',
       [`合計: ${v.total}ウォン（税込）`, `今お支払いいただく予約金: ${v.deposit}ウォン（US${v.usd}）PayPal`, ...v.days.map((d) => `${d.date}: 当日 ${d.krw}ウォン（カードまたは現金）`)].join('\n'),
+      ...(v.stopWait ? [STOP_WAIT.ja] : []),
       `予約金を確認した時点でご予約が確定します。こちらからお支払いください。\n${v.link}`, 'ご不明な点は、このメッセージにそのままご返信ください。', 'CocoTrip'],
     link: '[予約金リンク]',
   },
   zh: {
-    subject: 'CocoTrip 最终价格与定金',
+    subject: 'CocoTrip 最终价格与订金',
     body: (v) => [`${v.name}，您好：`, '感谢您选择CocoTrip。以下是含司机专车的最终价格。',
-      [`总价：${v.total}韩元（含税）`, `现在支付定金：${v.deposit}韩元（US${v.usd}），通过PayPal`, ...v.days.map((d) => `${d.date}：当天支付${d.krw}韩元（刷卡或现金）`)].join('\n'),
-      `收到定金后，您的预订即确认。请通过以下链接支付：\n${v.link}`, '如有疑问，直接回复此消息即可。', 'CocoTrip'],
-    link: '[定金链接]',
+      [`总价：${v.total}韩元（含税）`, `现在支付订金：${v.deposit}韩元（US${v.usd}），通过PayPal`, ...v.days.map((d) => `${d.date}：当天支付${d.krw}韩元（刷卡或现金）`)].join('\n'),
+      ...(v.stopWait ? [STOP_WAIT.zh] : []),
+      `收到订金后，您的预订即确认。请通过以下链接支付：\n${v.link}`, '如有疑问，直接回复此消息即可。', 'CocoTrip'],
+    link: '[订金链接]',
   },
   ko: {
     subject: '코코트립 마지막 금액과 보증금',
     body: (v) => [`${v.name} 님, 안녕하세요.`, '코코트립을 골라 주셔서 고맙습니다. 기사님이 함께하는 전용 차의 마지막 금액이에요.',
       [`전체: ${v.total}원 (세금 포함)`, `지금 낼 보증금: ${v.deposit}원 (${v.usd}), PayPal`, ...v.days.map((d) => `${d.date}: 그날 ${d.krw}원, 카드나 현금`)].join('\n'),
+      ...(v.stopWait ? [STOP_WAIT.ko] : []),
       `보증금이 들어오면 예약이 확정돼요. 여기서 내실 수 있어요.\n${v.link}`, '궁금한 것은 이 글에 그대로 답해 주세요.', '코코트립'],
     link: '[보증금 링크]',
   },
@@ -211,7 +228,7 @@ export function quoteLetter(quote, link = '') {
     return {
       subject: copy.subject,
       text: copy.body({
-        name: quote.guestName, total: krwText(quote.totalKRW), deposit: krwText(quote.depositKRW), usd: usdText(quote.depositUsdCents), link: link || copy.link,
+        name: quote.guestName, total: krwText(quote.totalKRW), deposit: krwText(quote.depositKRW), usd: usdText(quote.depositUsdCents), link: link || copy.link, stopWait: quote.stopWait === true,
         days: quote.days.filter((d) => d.balanceKRW > 0).map((d) => ({ date: day(d.date), krw: krwText(d.balanceKRW) })),
       }).join('\n\n'),
     };

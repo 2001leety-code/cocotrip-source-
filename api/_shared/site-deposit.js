@@ -58,12 +58,23 @@ export function balanceLeftKRW(booking) {
   return Number.isSafeInteger(due) && due > 0 && paid < due ? due - paid : 0;
 }
 
+/** 현장에서 다 받은 잔금. 아직 안 받았거나 보증금 예약이 아니면 0. */
+export function balancePaidOnDayKRW(booking) {
+  const due = Number(booking && booking.balanceDueKRW);
+  return Number.isSafeInteger(due) && due > 0 && Number(booking.balancePaidKRW) >= due ? due : 0;
+}
+/** 운영자가 보는 알림과 예약 표: 적힌 금액이 전부가 아니라 보증금이라는 말. 보증금 예약이 아니면 ''. */
+export function depositNoteKo(booking) {
+  const left = balanceLeftKRW(booking);
+  return left ? `보증금만 받음, 만나는 날 받을 잔금 ${left.toLocaleString('ko-KR')}원` : '';
+}
+
 const won = (krw) => `₩${krw.toLocaleString('en-US')}`;
 const GUEST = {
-  ko: { deposit: '지금 낼 보증금', balance: '만나는 날 낼 잔금', how: '잔금은 만나는 날 카드나 현금으로 내세요.', left: (n) => `${n} (만나는 날, 카드나 현금)` },
-  en: { deposit: 'Deposit now', balance: 'Balance on the day', how: 'Pay the balance by card or cash when we meet.', left: (n) => `${n} (on the day, by card or cash)` },
-  ja: { deposit: '今お支払いの予約金', balance: '当日お支払いの残金', how: '残金は当日、カードか現金でお支払いください。', left: (n) => `${n}(当日、カードまたは現金)` },
-  zh: { deposit: '现在支付的订金', balance: '当天支付的余款', how: '余款请在当天用银行卡或现金支付。', left: (n) => `${n}(当天，银行卡或现金)` },
+  ko: { deposit: '지금 낼 보증금', balance: '만나는 날 낼 잔금', how: '잔금은 만나는 날 카드나 현금으로 내세요.', paid: '만나는 날 낸 잔금', left: (n) => `${n} (만나는 날, 카드나 현금)` },
+  en: { deposit: 'Deposit now', balance: 'Balance on the day', how: 'Pay the balance by card or cash when we meet.', paid: 'Balance paid on the day', left: (n) => `${n} (on the day, by card or cash)` },
+  ja: { deposit: '今お支払いの予約金', balance: '当日お支払いの残金', how: '残金は当日、カードか現金でお支払いください。', paid: '当日お支払い済みの残金', left: (n) => `${n}(当日、カードまたは現金)` },
+  zh: { deposit: '现在支付的订金', balance: '当天支付的余款', how: '余款请在当天用银行卡或现金支付。', paid: '当天已付余款', left: (n) => `${n}(当天，银行卡或现金)` },
 };
 export const depositWords = (lang) => GUEST[lang] || GUEST.en;
 /** 메일, 바우처, 내 예약에 붙는 잔금 한 줄. 남은 잔금이 없으면 null. */

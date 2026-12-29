@@ -1,7 +1,7 @@
 /**
  * 견적과 보증금 (/admin/quotes, 2026-12-29). 운영자가 폰에서 혼자 끝내는 순서:
  *   견적 만들기 → 글 보내기 → 보증금 확인 → 그날 잔금 받기 → 끝
- * 셈은 api/_shared/deposit-quote.js 한 곳, 저장은 api/admin-quotes.js. 스위치 deposit_quote_enabled 가 꺼져 있으면 아무것도 읽지 않는다.
+ * 셈은 api/_shared/deposit-quote.js 한 곳, 저장은 api/admin-quotes.js. 스위치 deposit_quote_enabled 가 꺼져 있으면 이미 보증금을 낸 예약의 현장 잔금만 적을 수 있다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -17,7 +17,7 @@ import type { DepositQuote, QuoteSeed, RideBalance } from '@/lib/depositQuotes';
 import { askServer, type Did } from '@/lib/didIt';
 import { freeJobs } from '@/lib/jobs';
 import { useKstToday } from '@/lib/shortView';
-import { collectedKRW, dueKRW, nextDay } from '../../api/_shared/deposit-quote.js';
+import { dueKRW, missedKRW, nextDay } from '../../api/_shared/deposit-quote.js';
 
 type Tab = 'send' | 'wait' | 'field' | 'end';
 type State = 'checking' | 'live' | 'failed' | 'off';
@@ -35,6 +35,7 @@ export default function AdminQuotes() {
   const [quotes, setQuotes] = useState<DepositQuote[]>([]);
   const [rides, setRides] = useState<RideBalance[]>([]);
   const [state, setState] = useState<State>('checking');
+  const [canMake, setCanMake] = useState(true);
   const [tab, setTab] = useState<Tab | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
   const seed = (location.state as { quote?: QuoteSeed } | null)?.quote;
@@ -47,10 +48,11 @@ export default function AdminQuotes() {
     const from = Date.now();
     try {
       const res = await fetch('/api/admin-quotes', { cache: 'no-store', headers: { Authorization: `Bearer ${await token()}` } });
-      const json = await res.json() as { ok?: boolean; enabled?: boolean; quotes?: DepositQuote[]; rides?: RideBalance[] };
+      const json = await res.json() as { ok?: boolean; enabled?: boolean; collect?: boolean; quotes?: DepositQuote[]; rides?: RideBalance[] };
       if (!res.ok || json.ok !== true) throw new Error('QUOTES');
       if (mine !== turn.current) return true;
-      if (json.enabled !== true) { setState('off'); return true; }
+      if (json.enabled !== true && json.collect !== true) { setState('off'); return true; }
+      setCanMake(json.enabled === true);
       setQuotes(json.quotes ? json.quotes : []);
       setRides(json.rides ? json.rides : []);
       setState('live');
@@ -94,8 +96,8 @@ export default function AdminQuotes() {
   const rowOf = (quote: DepositQuote): { value: string; word: string; tone: ShortTone } => {
     if (quote.status === 'draft') return { value: won(quote.totalKRW), word: '보낼 글 있음', tone: 'warn' };
     if (quote.status === 'sent') return { value: won(quote.depositKRW), word: '보증금 기다림', tone: 'plain' };
-    if (quote.status === 'canceled') return { value: won(quote.totalKRW), word: '그만둠', tone: 'quiet' };
-    if (quote.status === 'done') return quote.days.some((day) => day.state === 'missed') ? { value: won(quote.depositKRW + collectedKRW(quote)), word: '못 받은 잔금', tone: 'bad' } : { value: won(quote.totalKRW), word: '다 받음', tone: 'good' };
+    if (quote.status === 'canceled') return { value: won(quote.totalKRW), word: quote.pay === 'refunded' ? '돌려줌' : '그만둠', tone: 'quiet' };
+    if (quote.status === 'done') return quote.days.some((day) => day.state === 'missed') ? { value: won(missedKRW(quote)), word: '못 받은 잔금', tone: 'bad' } : { value: won(quote.totalKRW), word: '다 받음', tone: 'good' };
     const day = nextDay(quote) as { date: string; balanceKRW: number } | null;
     return { value: day ? won(day.balanceKRW) : '', word: day && day.date <= today ? '오늘 받을 잔금' : '받을 잔금', tone: day && day.date <= today ? 'warn' : 'plain' };
   };
@@ -118,15 +120,16 @@ export default function AdminQuotes() {
       <main className="cs-main">
         <ShortTabs<Tab> label="견적 갈래" value={now} onChange={setTab} tabs={([['send', '보낼 것'], ['wait', '보증금'], ['field', '현장 잔금'], ['end', '끝']] as [Tab, string][]).map(([key, label]) => ({ key, label, count: state === 'live' ? count[key] : null }))} />
         {state === 'failed' && <ShortWarn onRetry={() => { void load(); }}>견적을 못 읽었어요. 없다는 뜻이 아니에요.</ShortWarn>}
-        <StaleNote state={state} hasOld={quotes.length > 0} />
+        <StaleNote state={state} hasOld={quotes.length + rides.length > 0} />
         {now === 'field' && list.length > 0 && <ShortLead value={list.reduce((sum, item) => sum + (isRide(item) ? item.balanceKRW : dueKRW(item)), 0)} format={won} note="현장에서 받을 돈" />}
         <PagedRows key={now} label="견적" items={list} rowHeight={now === 'end' ? 62 : 88} grow={now === 'end' ? 0 : 118} keyOf={(item) => item.id}
           empty={state === 'live' ? <AllClear>{EMPTY[now]}</AllClear> : state === 'failed' ? '못 읽었어요.' : '서버에 확인하는 중이에요.'}
           render={(quote) => isRide(quote) ? <ShortRow when={whenOf(quote.date)} title={`${quote.guestName} ${quote.pax}명`} sub={`우리 사이트, ${quote.product}`} value={won(quote.balanceKRW)}
             word={quote.state === 'got' ? '잔금 받음' : quote.date <= today ? '오늘 받을 잔금' : '받을 잔금'} tone={quote.state === 'got' ? 'quiet' : quote.date <= today ? 'warn' : 'plain'} onOpen={() => setOpened(quote.id)} /> : <ShortRow when={whenOf(dateOf(quote))} title={`${quote.guestName} ${quote.pax}명`} sub={quote.days.length > 1 ? `${quote.days.length}일, 전체 ${won(quote.totalKRW)}` : `하루, 전체 ${won(quote.totalKRW)}`} todo={now === 'send' || now === 'field'} {...rowOf(quote)} onOpen={() => setOpened(quote.id)} />} />
-        <div className="cs-acts pb-3"><GoButton disabled={state !== 'live'} onClick={() => setMaking(true)}>견적 만들기</GoButton></div>
+        {canMake ? <div className="cs-acts pb-3"><GoButton disabled={state !== 'live'} onClick={() => setMaking(true)}>견적 만들기</GoButton></div>
+          : <p className="cg-why pb-3">새 견적은 꺼 두었어요. 남은 잔금만 적을 수 있어요.</p>}
       </main>
-      {making && <MakeQuote today={today} seed={seed} onAct={act} onClose={close} onMade={(id) => { close(); setTab('send'); setOpened(id); }} />}
+      {making && canMake && <MakeQuote today={today} seed={seed} onAct={act} onClose={close} onMade={(id) => { close(); setTab('send'); setOpened(id); }} />}
       {ride && !making && <RideBalanceSheet key={ride.id} ride={ride} today={today} onAct={act} onRead={load} onClose={() => { setOpened(null); setTab(ride.state === 'due' ? 'field' : 'end'); }} />}
       {open && !making && <QuoteSheet key={open.id} quote={open} today={today} onAct={act} onRead={load} onClose={() => { setOpened(null); setTab(TAB_OF[open.status]); }} />}
     </div>

@@ -19,33 +19,37 @@ type Step = { kind: 'look' } | { kind: 'deposit' } | { kind: 'cancel' } | { kind
 /** 견적 하나의 창. 지금 할 일 하나만 노랗게 보인다. */
 export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: DepositQuote; today: string; onAct: (body: Record<string, unknown>) => Promise<Did>; onRead: () => Promise<boolean>; onClose: () => void }) {
   const [step, setStep] = useState<Step>({ kind: 'look' });
+  const [seenRev, setSeenRev] = useState(quote.rev);
   const [ticks, setTicks] = useState<boolean[]>(() => CHECKS.map(() => false));
   const [copied, setCopied] = useState<'' | 'yes' | 'no'>('');
   const [stamp, setStamp] = useState('');
   const [checking, setChecking] = useState(false);
-  const letter = quoteLetter(quote) as { guest: { subject: string; text: string }; korean: { subject: string; text: string } };
+  const letter = quoteLetter(quote, quote.payLink ? quote.payLink : '') as { guest: { subject: string; text: string }; korean: { subject: string; text: string } };
   const day = nextDay(quote) as QuoteDay | null;
   const back = () => setStep({ kind: 'look' });
   const act = (action: string, done: string, extra: Record<string, unknown> = {}) => async () => {
-    const did = await onAct({ action, id: quote.id, rev: quote.rev, ...extra });
+    // 창을 연 때 본 판으로 보낸다. 그사이 목록이 새로 읽혀도 옛 화면의 되돌리기가 다른 기기에서 방금 적은 것을 지우지 않는다.
+    const did = await onAct({ action, id: quote.id, rev: step.kind === 'look' ? quote.rev : seenRev, ...extra });
     if (did.ok) { setStamp(done); setStep({ kind: 'look' }); }
     return did;
   };
-  const go = (next: Step) => { setStamp(''); setStep(next); };
+  const go = (next: Step) => { setStamp(''); setSeenRev(quote.rev); setStep(next); };
   const jobOf = (kind: string, date = '') => `quote:${quote.id}:${quote.rev}:${kind}:${date}`;
   const copy = () => { void navigator.clipboard.writeText(letter.guest.text).then(() => setCopied('yes'), () => setCopied('no')); };
+  const copyLink = () => { void navigator.clipboard.writeText(quote.payLink || '').then(() => setCopied('yes'), () => setCopied('no')); };
   const title = `${quote.guestName} ${quote.pax}명`;
   const shut = <button type="button" className="cg-button" onClick={onClose}>닫기</button>;
   const money: [string, ReactNode][] = [
     ['전체', won(quote.totalKRW)],
     [quote.depositAtMs ? 'PayPal 보증금, 받음' : 'PayPal 보증금', `${won(quote.depositKRW)} (${usdText(quote.depositUsdCents)})`],
+    ['돌려준 돈', quote.refundedUsdCents ? usdText(quote.refundedUsdCents) : ''],
   ];
 
   if (step.kind === 'deposit') {
     return (
       <Sheet title={title} onClose={onClose}>
         <ActStep job={jobOf('deposit')} ask={`보증금 ${won(quote.depositKRW)}, 들어왔나요?`} why={`PayPal에서 ${usdText(quote.depositUsdCents)}를 눈으로 보고 눌러 주세요.`} hold label="꾹 눌러 확인" busyText="적는 중"
-          warns={[`예약 캘린더에 ${quote.days.map((item) => dayWord(item.date)).join(', ')} 예약이 들어가요.`]} onBack={back} onCheck={onRead} onDo={act('deposit', '보증금 받음')} />
+          warns={[...(quote.status === 'canceled' ? ['그만둔 견적을 다시 살려요. 차와 기사님이 되는지 먼저 봐 주세요.'] : []), `예약 캘린더에 ${quote.days.map((item) => dayWord(item.date)).join(', ')} 예약이 들어가요.`]} onBack={back} onCheck={onRead} onDo={act('deposit', '보증금 받음')} />
       </Sheet>
     );
   }
@@ -92,8 +96,21 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
   if (quote.status === 'draft' && copied === 'yes') {
     return (
       <Sheet title={title} onClose={onClose}>
-        <p role="status" className="mb-3 text-sm font-semibold text-emerald-300">복사했어요. 손님 대화에 붙여 보내 주세요.</p>
+        <p role="status" className="mb-3 text-sm font-semibold text-emerald-300">복사한 글을 손님 대화에 붙여 보내 주세요.</p>
         <ActStep job={jobOf('sent')} ask="손님께 보내셨나요?" why="누르면 보증금을 기다리는 견적으로 옮겨요." label="네, 보냈어요" busyText="적는 중" onBack={() => setCopied('')} onCheck={onRead} onDo={act('sent', '보냄')} />
+      </Sheet>
+    );
+  }
+  if (quote.status === 'draft' && copied === 'no') {
+    return (
+      <Sheet title={title} onClose={onClose}>
+        <h2 className="cg-sheet-title">글을 길게 눌러 복사해 주세요</h2>
+        <p role="alert" className="cg-why">이 폰에서는 단추로 복사가 안 돼요.</p>
+        <div className="cs-paper"><p className="cs-quote-letter select-text">{letter.guest.text}</p></div>
+        <div className="cs-acts">
+          <button type="button" className="cg-button" onClick={copy}>다시 해 보기</button>
+          <GoButton className="flex-[1.7]" onClick={() => setCopied('yes')}>직접 복사했어요</GoButton>
+        </div>
       </Sheet>
     );
   }
@@ -104,7 +121,6 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
           <h2 className="cs-ask">보내기 전에 봐 주세요</h2>
           <p className="cg-why mt-1">세 가지를 다 눌러야 보낼 수 있어요.</p>
           <ul className="cs-ticks">{CHECKS.map((check, i) => <li key={check}><button type="button" role="checkbox" aria-checked={ticks[i]} onClick={() => setTicks((all) => all.map((on, at) => (at === i ? !on : on)))}><i aria-hidden="true">{ticks[i] && <Check />}</i>{check}</button></li>)}</ul>
-          {copied === 'no' && <div role="alert" className="cs-warns"><p>복사하지 못했어요. 뒤로 가서 글을 길게 눌러 주세요.</p></div>}
           <div className="cs-acts">
             <button type="button" className="cg-button" onClick={() => setChecking(false)}>뒤로</button>
             <GoButton className="flex-[1.7]" disabled={!ticks.every(Boolean)} onClick={copy}>글 복사하기</GoButton>
@@ -122,16 +138,26 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
         {quote.status === 'paid' && day && <p className="cs-big">{won(day.balanceKRW)}<small>{day.date === today ? '오늘' : dayWord(day.date)} 받을 잔금</small></p>}
         {quote.status === 'done' && <p className="cs-big">{won(quote.depositKRW + collectedKRW(quote))}<small>모두 받은 돈</small></p>}
         {quote.status === 'canceled' && <p className="cs-say">그만둔 견적이에요.</p>}
+        {quote.pay === 'review' && <p role="alert" className="cs-say !text-[#a3271f]">PayPal을 열어 봐 주세요. 이 견적의 보증금을 눈으로 확인해야 해요.</p>}
+        {quote.pay === 'refunded' && <p className="cs-say">보증금을 손님께 모두 돌려줬어요.</p>}
+        {quote.pay === 'busy' && <p role="status" className="cs-say">손님이 지금 내는 중이에요. 끝나면 저절로 바뀌어요.</p>}
         <hr />
         <ShortFacts rows={money} />
         <dl className="cs-facts">{quote.days.map((item) => (
-          <div key={item.date}><dt>{dayWord(item.date)} {DAY_WORD[item.state]}{item.method && `, ${item.method === 'card' ? '카드' : '현금'}`}</dt>
+          <div key={item.date}><dt>{dayWord(item.date)} {quote.status === 'canceled' && item.state === 'due' ? '잔금, 안 받아요' : DAY_WORD[item.state]}{item.method && `, ${item.method === 'card' ? '카드' : '현금'}`}</dt>
             <dd>{won(item.balanceKRW)}{(item.state === 'got' || item.state === 'missed') && !stamp && <button type="button" className="ml-2 underline underline-offset-4" onClick={() => go({ kind: 'undo', day: item })}>고치기</button>}</dd></div>
         ))}</dl>
         {stamp && <Stamp text={stamp} tone={stamp === '그만둠' || stamp === '못 받음' || stamp === '되돌림' ? 'back' : 'done'} />}
       </div>
       {stamp ? <div className="cs-acts"><GoButton onClick={() => { setStamp(''); if (stamp === '보냄' || !day) onClose(); }}>{stamp === '보냄' || !day ? '닫기' : '확인'}</GoButton></div>
-        : quote.status === 'sent' ? (
+        : quote.pay === 'busy' ? <div className="cs-acts">{shut}</div>
+        : quote.status === 'sent' && quote.payLink && quote.pay !== 'review' ? (
+          <>
+            <p className="cg-why mt-2" role="status">{copied === 'yes' ? '링크를 복사했어요. 손님 대화에 붙여 주세요.' : copied === 'no' ? '복사하지 못했어요. 다시 눌러 주세요.' : '손님이 링크로 내면 저절로 확인되고 예약이 들어가요.'}</p>
+            <div className="cs-acts"><button type="button" className="cg-button" onClick={onClose}>닫기</button><GoButton className="flex-[1.7]" onClick={copyLink}>결제 링크 복사</GoButton></div>
+            <div className="flex justify-between"><button type="button" className="cs-link" onClick={() => go({ kind: 'deposit' })}>다른 길로 받았어요</button><button type="button" className="cs-link" onClick={() => go({ kind: 'cancel' })}>그만두기</button></div>
+          </>
+        ) : quote.status === 'sent' ? (
           <div className="cs-acts">
             <button type="button" className="cg-button" onClick={() => go({ kind: 'cancel' })}>그만두기</button>
             <GoButton className="flex-[1.7]" onClick={() => go({ kind: 'deposit' })}>보증금 들어왔어요</GoButton>
@@ -144,7 +170,7 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
             </div>
             <div className="flex justify-between"><button type="button" className="cs-link" onClick={() => go({ kind: 'missed', day })}>못 받았어요</button><button type="button" className="cs-link" onClick={onClose}>닫기</button></div>
           </>
-        ) : <div className="cs-acts">{shut}</div>}
+        ) : <><div className="cs-acts">{shut}</div>{quote.status === 'canceled' && quote.pay !== 'refunded' && <button type="button" className="cs-link" onClick={() => go({ kind: 'deposit' })}>늦게 보증금이 들어왔어요</button>}</>}
     </Sheet>
   );
 }

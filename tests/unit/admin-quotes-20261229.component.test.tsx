@@ -17,9 +17,10 @@ const { default: AdminQuotes } = await import('../../src/pages/AdminQuotes');
 const { MakeQuoteLink } = await import('../../src/components/short/MakeQuoteLink');
 
 let posts: Record<string, unknown>[] = [];
+let server: (body: Record<string, unknown>) => Promise<Response>;
 let lose = '';
-function serve(on = true) {
-  const db = createFakeFirestore(on ? { 'admin_config/runtime_flags': { deposit_quote_enabled: true } } : {});
+function serve(on = true, link = false) {
+  const db = createFakeFirestore(on ? { 'admin_config/runtime_flags': { deposit_quote_enabled: true, quote_pay_enabled: link } } : {});
   const handler = createAdminQuotesHandler({ authenticate: async () => ({ ok: true, uid: 'a' }), loadDb: async () => db, loadStamp: async () => () => FieldValue.serverTimestamp() } as unknown as Parameters<typeof createAdminQuotesHandler>[0]);
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
@@ -29,6 +30,7 @@ function serve(on = true) {
     if (body && body.action === lose) throw new TypeError('network'); // 서버는 했는데 답이 끊겼다
     return { ok: status === 200, status, json: async () => JSON.parse(text) };
   }));
+  server = (body) => fetch('/api/admin-quotes', { method: 'POST', body: JSON.stringify(body) });
 }
 const day = (plus: number) => new Date(Date.now() + 9 * 3_600_000 + plus * 86_400_000).toISOString().slice(0, 10);
 const show = (state?: unknown) => render(<MemoryRouter initialEntries={[{ pathname: '/admin/quotes', state }]}><AdminQuotes /></MemoryRouter>);
@@ -52,7 +54,7 @@ async function make() {
   type('1일째 날짜', day(3));
   press('하루 더');
   type(/전체 금액/, '700000');
-  expect(screen.getByRole('dialog').textContent).toContain('140,000원 ($104)');
+  expect(screen.getByRole('dialog').textContent).toContain('140,000원 ($103.70)');
   expect(within(screen.getByRole('dialog')).getAllByText('280,000원')).toHaveLength(2);
   press('보낼 글 보기');
   await screen.findByText('손님께 갈 글');
@@ -90,6 +92,95 @@ describe('견적과 보증금 화면', () => {
     press('네, 받았어요');
     await screen.findByText('모두 받은 돈');
     expect(posts.map((post) => post.action)).toEqual(['create', 'sent', 'deposit', 'collect', 'collect']);
+  });
+
+  it('못 받은 잔금에는 못 받은 돈이 나오고, 그만둔 견적에 늦게 온 보증금을 적을 수 있다', async () => {
+    serve();
+    show();
+    await make();
+    press('그만두기');
+    fireEvent.click(screen.getByRole('button', { name: '꾹 눌러 그만두기' }));
+    fireEvent.click(screen.getByRole('button', { name: /한 번 더 누르면/ }));
+    await screen.findByText('그만둠');
+    press('확인');
+    press('늦게 보증금이 들어왔어요');
+    expect(screen.getByText(/그만둔 견적을 다시 살려요/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '꾹 눌러 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: /한 번 더 누르면/ }));
+    await screen.findByText('보증금 받음');
+    press('확인');
+    press('카드로 받음');
+    press('네, 받았어요');
+    await screen.findByText('잔금 받음');
+    press('확인');
+    press('못 받았어요');
+    fireEvent.click(screen.getAllByRole('button', { name: '못 받았어요' }).slice(-1)[0]);
+    await screen.findByText('못 받음', { selector: '.cs-paper *' }).catch(() => undefined);
+    await waitFor(() => expect(posts.map((post) => post.action)).toEqual(['create', 'cancel', 'deposit', 'collect', 'missed']));
+    press('닫기');
+    const row = await screen.findByRole('button', { name: /Mina Test/ });
+    expect(row.textContent).toContain('못 받은 잔금');
+    expect(row.textContent).toContain('₩280,000');
+  });
+
+  it('복사가 막힌 폰에서는 글을 보여 주고 직접 복사한 뒤 보냈다고 적을 수 있다', async () => {
+    serve();
+    Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => { throw new Error('denied'); }) } });
+    show();
+    await make();
+    press('글이 맞아요');
+    screen.getAllByRole('checkbox').forEach((tick) => fireEvent.click(tick));
+    press('글 복사하기');
+    await screen.findByText('글을 길게 눌러 복사해 주세요');
+    expect(screen.getByText(/KRW 280,000 on the day/)).toBeTruthy();
+    press('직접 복사했어요');
+    press('네, 보냈어요');
+    await screen.findByText('보냄');
+  });
+
+  it('창을 연 사이에 다른 기기에서 적은 잔금을 옛 화면의 되돌리기가 지우지 않는다', async () => {
+    serve();
+    const view = show();
+    await make();
+    const id = String(posts[0].id);
+    const first = day(3);
+    await server({ action: 'sent', id, rev: 1 });
+    await server({ action: 'deposit', id, rev: 2 });
+    await server({ action: 'missed', id, rev: 3, date: first });
+    view.unmount();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: /Mina Test/ }));
+    press('고치기');
+    // 다른 기기가 '못 받음'을 고쳐 받은 것으로 적었고, 이 화면의 목록만 새로 읽혔다.
+    await server({ action: 'undo', id, rev: 4, date: first });
+    await server({ action: 'collect', id, rev: 5, date: first, method: 'cash' });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh', hidden: true }));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.filter(([, init]) => !init || !init.method || init.method === 'GET').length).toBeGreaterThan(2));
+    press('되돌리기');
+    await screen.findByText(/그사이 이 견적이 바뀌었어요/);
+    expect(posts.slice(-1)[0]).toMatchObject({ action: 'undo', rev: 4 });
+  });
+
+  it('결제 링크를 켜면 손님 글에 링크가 들어 있고, 보낸 뒤에는 링크 복사가 큰 단추다', async () => {
+    vi.stubEnv('PAYPAL_ENV', 'live'); vi.stubEnv('VERCEL_ENV', 'production');
+    serve(true, true);
+    show();
+    await make();
+    press('글이 맞아요');
+    screen.getAllByRole('checkbox').forEach((tick) => fireEvent.click(tick));
+    press('글 복사하기');
+    await screen.findByText('손님께 보내셨나요?');
+    const link = /https:\/\/\S+\/quote#t=q[0-9a-f]{24}\.[\w-]{22}/.exec(String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]));
+    expect(link).not.toBeNull();
+    press('네, 보냈어요');
+    await screen.findByText('보냄');
+    press('닫기');
+    press(/Mina Test/);
+    press('결제 링크 복사');
+    expect(vi.mocked(navigator.clipboard.writeText).mock.calls[1][0]).toBe(link && link[0]);
+    press('다른 길로 받았어요');
+    expect(screen.getByRole('button', { name: '꾹 눌러 확인' })).toBeTruthy();
+    vi.unstubAllEnvs();
   });
 
   it('답이 끊기면 됐다고 하지 않고 단추를 거둔다', async () => {
@@ -136,6 +227,19 @@ describe('견적과 보증금 화면', () => {
     await screen.findByText('견적을 못 읽었어요. 없다는 뜻이 아니에요.');
     expect(screen.queryByText('보낼 견적이 없어요.')).toBeNull();
     expect(screen.getByRole('button', { name: '견적 만들기' })).toHaveProperty('disabled', true);
+  });
+
+  it('스위치를 꺼도 받을 잔금이 남았으면 잔금만 보이고, 새 견적은 못 만든다', async () => {
+    const ride = { id: 'ORDER1', guestName: 'Jordan Test', date: day(0), product: '서울 투어', pax: 4, totalKRW: 350_000, balanceKRW: 280_000, state: 'due', method: null, atMs: null };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, enabled: false, collect: true, quotes: [], rides: [ride] }) })));
+    show({ quote: { guestName: 'Mina Test' } });
+    await screen.findByRole('button', { name: /Jordan Test/ });
+    expect(screen.getByText('새 견적은 꺼 두었어요. 남은 잔금만 적을 수 있어요.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '견적 만들기' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    render(<MemoryRouter><MakeQuoteLink seed={{}} /></MemoryRouter>);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('link', { name: '이 손님 견적 만들기' })).toBeNull();
   });
 
   it('메일의 보낸 사람에서 이름과 주소를 나눈다', () => {

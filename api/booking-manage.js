@@ -18,7 +18,7 @@ import { canMoveSeat } from './_shared/slot-capacity.js';
 import { bookingSeatState } from './_shared/tour-closure.js';
 import { AUTH_REQUIRED_MESSAGE, verifyGuestManageToken, matchGuestBooking } from './_shared/booking-access.js';
 import { asGuestSees } from './_shared/refund-request.js';
-import { balanceLeftKRW } from './_shared/site-deposit.js';
+import { balanceLeftKRW, balancePaidOnDayKRW } from './_shared/site-deposit.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -111,6 +111,7 @@ export default async function handler(req, res) {
         amountUSD: booking.amountUSD || '',
         amountKRW: Number(booking.amountKRW) || 0,
         ...(balanceLeftKRW(booking) ? { balanceKRW: balanceLeftKRW(booking) } : {}), // 보증금 예약: 만나는 날 낼 잔금
+        ...(balancePaidOnDayKRW(booking) ? { balancePaidKRW: balancePaidOnDayKRW(booking) } : {}), // 현장에서 이미 낸 잔금
         currency: booking.currency || 'USD',
         status: booking.status || '',
         canRefund,

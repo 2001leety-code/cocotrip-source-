@@ -7,6 +7,8 @@
  * 규칙
  *   - 손님 이름·연락처·주소·손님이 쓴 글·결제번호는 저장하지 않는다. note 는 디스코드 사본과 같은 문(discordSafeText)을 지난
  *     우리 문장·상품·날짜·금액뿐이고(예약번호는 잠근 값으로만, owner-alert-ref.js), 기록은 정해 둔 보관 기간(OWNER_NOTIFICATION_RETENTION_DAYS) 뒤에 지운다. 같은 일인지 가리는 값(once)은 해시로만 문서 이름에 쓴다.
+ *   - 보증금 입금(deposit_paid)만 손님 이름을 말한다(2026-12-29 운영자: "누구한테 입금되었다"). 여기에는 잠근 견적 번호만 남기고,
+ *     이름은 푸시를 보낼 때 견적에서 읽는다(owner-alert-view.js depositView). 푸시 본문은 폰에서만 풀리게 잠겨 간다(Web Push).
  *   - 절대 throw 하지 않고 2초를 넘기지 않는다 — 결제·취소·텔레그램 흐름을 막으면 안 된다.
  *   - 운영 배포 + OWNER_EVENT_PUSH_ENABLED=true 일 때만 쓴다.
  *   - 2026-12-26 운영자 "겹치는 것만 끄기": 앱이 새로 울리고 무슨 일인지까지 말할 수 있는 알림은 텔레그램을 보내는 대신 맡겨 둔다(owner-app-first.js).
@@ -19,7 +21,7 @@ import { ownerRefSecret } from './owner-alert-ref.js';
 import { PAYMENT_ALERT_NEEDS_FULL_TEXT, PAYMENT_ALERT_ONLY_RECORDS } from './payment-alert-text.js';
 
 export const OWNER_ALERT_COLLECTION = 'owner_alerts';
-export const OWNER_ALERT_KINDS = Object.freeze(['cancellation', 'refund', 'payment_issue', 'booking_change', 'driver_unassigned']);
+export const OWNER_ALERT_KINDS = Object.freeze(['cancellation', 'refund', 'payment_issue', 'booking_change', 'driver_unassigned', 'deposit_paid']);
 const WRITE_TIMEOUT_MS = 2000;
 /** 이보다 오래된 급한 일은 폰을 울리지 않는다 — 밀렸다가 풀렸을 때 지난 환불이 오늘 일처럼 뜨지 않게. 텔레그램은 이미 갔다. */
 export const OWNER_ALERT_FRESH_MS = 86_400_000;
@@ -103,11 +105,12 @@ export function startOwnerAlert(kind, options = {}) {
  */
 function appSaysAll(kind, note, text) {
   if (!note || PAYMENT_ALERT_NEEDS_FULL_TEXT.test(text)) return false;
+  if (kind === 'deposit_paid') return Boolean(note.ref);
   if (kind === 'payment_issue') return Boolean(note.what && note.detail) && !PAYMENT_ALERT_ONLY_RECORDS.has(note.what);
   return (kind === 'cancellation' || kind === 'refund') && Boolean(note.ref || note.mood) && Boolean(note.money || note.what);
 }
 
-async function writeOwnerAlert(kind, { env = process.env, loadDb = defaultLoadDb, now = Date.now, once = null, text = '' } = {}) {
+async function writeOwnerAlert(kind, { env = process.env, loadDb = defaultLoadDb, now = Date.now, once = null, text = '', ref = '' } = {}) {
   if (!kind || !ownerAlertsEnabled(env)) return null;
   if (!OWNER_ALERT_KINDS.includes(kind)) {
     logger.warn('[owner-alerts] unknown kind');
@@ -118,7 +121,7 @@ async function writeOwnerAlert(kind, { env = process.env, loadDb = defaultLoadDb
     const write = (async () => {
       const db = await loadDb();
       if (!db) return null;
-      const read = ownerAlertNote(text);
+      const read = ref ? { ref } : ownerAlertNote(text); // ref = 부른 쪽이 아는 번호(견적). 글에서 읽지 않는다
       const note = sealOwnerNote(read, ownerRefSecret(env)); // 못 읽으면 null — 예전 고정 문구로 간다
       const says = appSaysAll(kind, read, text);
       const row = { kind, createdAtMs: now(), ...(note ? { note } : {}) };

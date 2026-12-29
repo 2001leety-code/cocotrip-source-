@@ -20,6 +20,7 @@ import { seatAlertName, SEAT_WAIT_ALERT_AFTER_MS, SETTLE_ALERT_AFTER_MS, SETTLE_
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { paymentAlertText } from '../_shared/payment-alert-text.js';
 import { captureError } from '../_shared/sentry.js';
+import { liveQuotePay } from '../_shared/quote-pay-live.js';
 import captureSingle from '../capturePaypalOrder.js';
 import captureCart from '../captureCartOrder.js';
 
@@ -200,6 +201,9 @@ export default async function handler(req, res) {
       if (Date.now() - startedAt > START_BUDGET_MS) { group.forEach(() => count('left-for-next-run')); continue; }
       await Promise.all(group.map(settle));
     }
+    // 견적 보증금 링크에서 답이 끊긴 결제(quote-pay.js). 여기서 실패해도 위의 결제에는 영향이 없다.
+    const quotes = await liveQuotePay(db)?.sweep().catch((error) => { console.error('[cron:payment-settle-sweep] quotes:', error && error.message); return null; });
+    if (quotes && quotes.looked) console.log('[cron:payment-settle-sweep] quotes', JSON.stringify(quotes));
     if (due.length) console.log('[cron:payment-settle-sweep]', JSON.stringify({ open: snap.size, ...outcomes }));
     return res.status(200).json({ ok: true, open: snap.size, outcomes });
   } catch (error) {

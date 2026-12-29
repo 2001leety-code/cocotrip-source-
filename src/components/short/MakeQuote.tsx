@@ -28,13 +28,14 @@ export function MakeQuote({ today, seed, onAct, onMade, onClose }: { today: stri
   const [total, setTotal] = useState('');
   const [percent, setPercent] = useState<number>(DEPOSIT_PERCENTS[0]);
   const [apart, setApart] = useState(false);
+  const [stopWait, setStopWait] = useState(false);
   const { busy, unsure, error, run } = useAct(`quote:${id}:create`);
 
   const totalKRW = numberOf(total);
   const depositKRW = depositOf(totalKRW, percent);
   const even = splitBalance(totalKRW - depositKRW, rows.length);
   const balances = rows.map((row, i) => (apart ? numberOf(row.krw) : even[i] || 0));
-  const quote = { guestName, guestEmail, language, pax, totalKRW, depositKRW, days: rows.map((row, i) => ({ date: row.date, place: row.place, balanceKRW: balances[i] })) };
+  const quote = { guestName, guestEmail, language, pax, totalKRW, depositKRW, stopWait, days: rows.map((row, i) => ({ date: row.date, place: row.place, balanceKRW: balances[i] })) };
   const read = readQuote(quote, { today }) as { ok: boolean; code?: string; error?: string };
   const whoProblem = !read.ok && (read.code === 'NAME' || read.code === 'EMAIL') ? read.error : '';
   const change = (i: number, patch: Partial<Row>) => setRows((all) => all.map((row, at) => (at === i ? { ...row, ...patch } : row)));
@@ -72,7 +73,10 @@ export function MakeQuote({ today, seed, onAct, onMade, onClose }: { today: stri
                 {rows.length > 1 && <button type="button" aria-label={`${i + 1}일째 빼기`} onClick={() => setRows((all) => all.filter((_, at) => at !== i))}><X className="h-5 w-5" aria-hidden="true" /></button>}
               </div>
             ))}
-            {rows.length < MAX_QUOTE_DAYS && <button type="button" className="cs-link" onClick={addDay}>하루 더</button>}
+            <div className="flex items-center justify-between">
+              {rows.length < MAX_QUOTE_DAYS ? <button type="button" className="cs-link" onClick={addDay}>하루 더</button> : <span />}
+              <button type="button" role="switch" aria-checked={stopWait} className="cs-link !no-underline" onClick={() => setStopWait(!stopWait)}>들르는 곳 30분 안내 <b className={stopWait ? 'text-emerald-300' : ''}>{stopWait ? '넣음' : '안 넣음'}</b></button>
+            </div>
             <label className="cs-input !mt-1">전체 금액 (원, 세금 포함)<input value={totalKRW ? totalKRW.toLocaleString('ko-KR') : ''} inputMode="numeric" autoComplete="off" onChange={(event) => setTotal(event.target.value)} /></label>
             <div className="cs-choice" role="group" aria-label="보증금">{DEPOSIT_PERCENTS.map((value) => <button key={value} type="button" aria-pressed={percent === value} onClick={() => setPercent(value)}>보증금 {value}%</button>)}</div>
             {totalKRW > 0 && (
