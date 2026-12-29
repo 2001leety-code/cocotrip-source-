@@ -352,4 +352,13 @@ describe('묻지 않은 취소 안내는 0번', () => {
   it('네 언어가 아닌 글은 AI 가 고른 것을 믿는다', () => {
     expect(composeChatReply({ raw: 'CHECK | status=answer | lang=de | money=yes | urgent=no | entries=CXL-1', entries, customerText: 'Ich möchte stornieren', brief: true }).korean).toContain('24시간');
   });
+  it('감사 인사로 닫는 것은 글 전체가 인사일 때만이다. 다른 말이 있으면 AI 가 무엇이라 적어도 담당자가 본다', () => {
+    const lang = (t: string) => (/[가-힣]/.test(t) ? 'ko' : /[ぁ-んァ-ン]/.test(t) ? 'ja' : /[一-龥]/.test(t) ? 'zh' : 'en');
+    const T = [['A','이용 못 할 것 같아요. 감사합니다.'],['A','내일은 어려울 것 같아요 감사합니다'],['A','죄송한데 다른 데로 할게요. 감사합니다'],['A',"I don't think we can use it. Thank you."],['A',"We'll go by train instead, thanks"],['A','利用できないと思います。ありがとうございます'],['A','電車で行くことにしました。ありがとう'],['A','可能用不了了，谢谢'],['A','我们自己坐车去吧，谢谢'],['A','We never got the mail, thanks'],
+      ['N','네 감사합니다'],['N','네네 알겠습니다 감사합니다!'],['N','OK thanks'],['N','Got it, thank you so much!'],['N','Thanks, see you tomorrow!'],['N','はい、わかりました。ありがとうございます'],['N','明日よろしくお願いします。ありがとうございます'],['N','好的，谢谢'],['N','明白了，谢谢您'],['N','知道了谢谢'],['N','확인했습니다. 감사합니다 😊'],['N','내일 뵙겠습니다! 감사합니다'],['N','감사합니다'],['N','谢谢'],['N','Thank you very much']];
+    for (const [kind, text] of T) for (const mark of ['cancel=no | ', '']) {
+      const raw = `CHECK | status=thanks | lang=${lang(text)} | money=no | urgent=no | ${mark}entries=none`;
+      expect(composeChatReply({ raw, entries: loadChatEntries(), customerText: text, brief: true }).escalate, text).toBe(kind === 'A');
+    }
+  });
 });

@@ -14,6 +14,7 @@ import { MANUAL_HANDOFF } from './support-manual.js';
 import { allergyNow, helpBlock, helpByWords, IN_DANGER, isHelp, KEEP_RECEIPT } from './support-manual-help.js';
 import { driverArrived, driverMissing, driverOnlyIf, inThePast, lostSomething, maybeUrgentWords, onlyRealTrouble, realTrouble, surelyUrgent, tookTaxiThen, waitsLong } from './support-urgent.js';
 import { AFTER_TROUBLE, FOUND_AGAIN, sureQuestion } from './support-sure.js';
+import { onlyThanks } from './support-thanks.js';
 import { CHAT_PRICE_TOURS } from './support-manual-prices.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
 
@@ -632,7 +633,11 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
   const givenMoney = namesGivenMoney(text, choice);
   // "We found our son, thank you" while the daughter is still missing: after trouble a thank-you alone does not end it, and our team looks at the chat (PC check, 2026-12-29).
   if (known && choice.status === 'thanks' && !danger && !waiting && said(earlier).some(hadTrouble)) return say([AFTER_TROUBLE], language, true, '급한 일 뒤의 인사', [], false, null);
-  if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !back && !tax && !dietary && !givenMoney && !maybeUrgent && !asked && (choice.cancel === 'no' || !MAYBE.test(straight(text).replace(EXPLAINED, ' ').replace(/\bcan'?t wait\b/giu, ' ')))) return say([choice.status === 'hello' ? HELLO : THANKS], language, false);
+  if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !back && !tax && !dietary && !givenMoney && !maybeUrgent && !asked && !MAYBE.test(straight(text).replace(EXPLAINED, ' ').replace(/\bcan'?t wait\b/giu, ' '))) {
+    // Only a message of nothing but thanks closes without our team: "I don't think we can use it. Thank you." is news, whatever the AI heard (PC check, 2026-12-30).
+    const more = choice.status === 'thanks' && !onlyThanks(text);
+    return say([choice.status === 'hello' ? HELLO : THANKS], language, more, ...(more ? ['감사 인사에 다른 말이 있음'] : []));
+  }
 
   // Something went wrong (2026-12-29): one text that fits, and nothing about prices or tours under it. The words find it also when the model did not.
   // "The Fair Trade Commission's standard says 20%": the manual does not weigh such a rule. A person answers, and nobody is told that there is none.
