@@ -2,7 +2,7 @@
 // 자주 가는 곳(직원 집·이사님 댁)을 이름→주소로 저장. isDirector=true 는 차량 판별 기준(한 명만).
 // 목록 조회 + 각 항목 삭제(DELETE {id}) + 하단 추가(POST). 주소 geocode 실패 시 서버 400 메시지 표시.
 // 운영자 전용 화면이라 한국어 단일.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { X, MapPin, Loader2, Plus, Trash2, Crown } from 'lucide-react';
 import { authFetch } from '@/lib/authFetch';
 
@@ -14,6 +14,7 @@ interface Props {
 interface Place {
   id: string;
   name: string;
+  aliases: string[];
   address: string;
   lat: number | null;
   lng: number | null;
@@ -27,6 +28,7 @@ async function fetchPlaces(): Promise<Place[]> {
   return (Array.isArray(json.places) ? json.places : []).map((p: Partial<Place>) => ({
     id: String(p.id || ''),
     name: p.name || '',
+    aliases: Array.isArray(p.aliases) ? p.aliases : [],
     address: p.address || '',
     lat: typeof p.lat === 'number' ? p.lat : null,
     lng: typeof p.lng === 'number' ? p.lng : null,
@@ -39,7 +41,10 @@ export function MoodPlacesManager({ open, onClose }: Props) {
   const [loading, setLoading] = useState(open);
   const [loadErr, setLoadErr] = useState<string | null>(null);
 
-  // 추가 폼
+  // 추가와 수정에 같은 입력칸을 쓴다.
+  const nameInput = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState<Place | null>(null);
+  const [aliasText, setAliasText] = useState('');
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [isDirector, setIsDirector] = useState(false);
@@ -50,12 +55,18 @@ export function MoodPlacesManager({ open, onClose }: Props) {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [previousOpen, setPreviousOpen] = useState(open);
 
+  const fillForm = useCallback((place: Place | null) => {
+    setEditing(place);
+    setName(place?.name || '');
+    setAliasText(place?.aliases.join(', ') || '');
+    setAddress(place?.address || '');
+    setIsDirector(Boolean(place?.isDirector));
+  }, []);
+
   if (open !== previousOpen) {
     setPreviousOpen(open);
     if (open) {
-      setName('');
-      setAddress('');
-      setIsDirector(false);
+      fillForm(null);
       setMsg(null);
       setLoadErr(null);
       setLoading(true);
@@ -91,7 +102,8 @@ export function MoodPlacesManager({ open, onClose }: Props) {
     return () => { cancelled = true; };
   }, [open]);
 
-  const submitAdd = useCallback(async () => {
+  const savePlace = useCallback(async () => {
+    if (adding || deletingId) return;
     const trimmedName = name.trim();
     const trimmedAddress = address.trim();
     if (!trimmedName) {
@@ -105,28 +117,30 @@ export function MoodPlacesManager({ open, onClose }: Props) {
     setAdding(true);
     setMsg(null);
     try {
+      // 다른 칸만 고칠 때는 그 사이 저장된 별명도 덮어쓰지 않는다.
+      const aliases = aliasText === (editing?.aliases.join(', ') || '') || (!editing && !aliasText.trim())
+        ? undefined
+        : aliasText.split(',').map((alias) => alias.trim()).filter(Boolean);
       const res = await authFetch('/api/mood-places', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: trimmedName, address: trimmedAddress, isDirector }),
+        body: JSON.stringify({ id: editing?.id, name: trimmedName, aliases, address: trimmedAddress, isDirector }),
       });
       const json = await res.json().catch(() => ({}));
       if (json?.ok) {
         setMsg({ kind: 'ok', text: `${json.data?.updated ? '수정' : '추가'} 완료 — ${trimmedName}` });
-        setName('');
-        setAddress('');
-        setIsDirector(false);
+        fillForm(null);
         await load();
       } else {
         // geocode 실패 = 400 "주소를 좌표로 변환할 수 없습니다 (주소 확인)".
-        setMsg({ kind: 'err', text: json?.error || `추가 실패 (${res.status})` });
+        setMsg({ kind: 'err', text: json?.error || `저장 실패 (${res.status})` });
       }
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : '추가 실패' });
+      setMsg({ kind: 'err', text: e instanceof Error ? e.message : '저장 실패' });
     } finally {
       setAdding(false);
     }
-  }, [name, address, isDirector, load]);
+  }, [name, aliasText, editing, address, isDirector, load, fillForm, adding, deletingId]);
 
   const remove = useCallback(
     async (place: Place) => {
@@ -221,11 +235,19 @@ export function MoodPlacesManager({ open, onClose }: Props) {
                       <p className="truncate text-xs text-slate-400" title={place.address}>
                         {place.address}
                       </p>
+                      {place.aliases.length > 0 && <p className="break-words text-xs text-slate-300">별명 · {place.aliases.join(', ')}</p>}
                     </div>
                     <button
                       type="button"
+                      className="min-h-11 min-w-11 shrink-0 text-xs font-bold text-slate-300"
+                      aria-label={`${place.name} 수정`}
+                      disabled={adding || !!deletingId}
+                      onClick={() => { fillForm(place); setMsg(null); nameInput.current?.focus(); }}
+                    >수정</button>
+                    <button
+                      type="button"
                       onClick={() => void remove(place)}
-                      disabled={!!deletingId}
+                      disabled={!!deletingId || adding || editing?.id === place.id}
                       aria-label={`${place.name} 삭제`}
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-400/10 hover:text-rose-300 disabled:opacity-40"
                     >
@@ -239,8 +261,10 @@ export function MoodPlacesManager({ open, onClose }: Props) {
 
           {/* 추가 폼 */}
           <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-4">
-            <h3 className="text-xs font-bold text-slate-300">주소 추가</h3>
+            <h3 className="text-xs font-bold text-slate-300">{editing ? '주소 수정' : '주소 추가'}</h3>
             <input
+              ref={nameInput}
+              aria-label="이름"
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={100}
@@ -248,12 +272,24 @@ export function MoodPlacesManager({ open, onClose }: Props) {
               disabled={!!loadErr}
               className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#7C5CFC]/50 focus:outline-none disabled:opacity-50"
             />
+            <label className="flex flex-col gap-1 text-xs text-slate-300">
+              별명
+              <input
+                value={aliasText}
+                onChange={(e) => setAliasText(e.target.value)}
+                aria-describedby="mood-alias-hint"
+                disabled={!!loadErr}
+                className="min-h-11 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-white focus:border-[#7C5CFC]/50 focus:outline-none disabled:opacity-50"
+              />
+            </label>
+            <p id="mood-alias-hint" className="text-xs text-slate-400">쉼표로 나눠 주세요. 한 개에 30자씩, 최대 20개까지 쓸 수 있어요.</p>
             <input
+              aria-label="주소"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               maxLength={200}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') void submitAdd();
+                if (e.key === 'Enter') void savePlace();
               }}
               placeholder="주소 (예: 서울시 강남구 …)"
               disabled={!!loadErr}
@@ -274,14 +310,15 @@ export function MoodPlacesManager({ open, onClose }: Props) {
             </label>
             <button
               type="button"
-              onClick={() => void submitAdd()}
-              disabled={!!loadErr || adding || !name.trim() || !address.trim()}
+              onClick={() => void savePlace()}
+              disabled={!!loadErr || adding || !!deletingId || !name.trim() || !address.trim()}
               className="flex w-full items-center justify-center gap-2 rounded-xl min-h-[44px] text-sm font-bold text-white transition-all hover:brightness-110 disabled:opacity-50"
               style={{ background: 'linear-gradient(135deg, #EA537E, #7C5CFC)' }}
             >
-              {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-              {adding ? '추가 중…' : '추가'}
+              {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : !editing && <Plus className="h-4 w-4" />}
+              {adding ? '저장 중…' : editing ? '저장' : '추가'}
             </button>
+            {editing && <button type="button" disabled={adding} onClick={() => { fillForm(null); setMsg(null); }} className="min-h-11 text-sm text-slate-300">수정 취소</button>}
           </div>
 
           {msg && (

@@ -138,6 +138,10 @@ button.mp-plaque{min-height:40px!important;top:128px;text-decoration:underline;t
 .mp-ticket h3{font-size:17px;letter-spacing:-.02em;line-height:1.3;display:flex;justify-content:space-between;gap:8px}
 .mp-ticket h3 span:last-child{white-space:nowrap}
 .mp-ticket p{font-size:13px;color:var(--dim);font-weight:700;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-ticket .mp-ticket-route{white-space:normal;line-height:1.55;overflow:visible}
+.mp-ticket-route span{display:inline-block;max-width:100%;vertical-align:top;word-break:normal;overflow-wrap:anywhere}
+.mp-ticket-route span+span{padding-left:.25em}
+.mp-ticket-route b{color:var(--green);font-variant-numeric:tabular-nums}
 .mp-ticket .mp-flag{display:inline-block;margin-top:5px;padding:2px 7px;font-size:12px;font-weight:800;background:var(--paper2)}
 .mp-ticket .mp-flag.is-hot{background:var(--red);color:#fff}
 .mp-ticket .mp-flag.is-ok{background:var(--green);color:#fff}
@@ -213,6 +217,8 @@ button.mp-plaque{min-height:40px!important;top:128px;text-decoration:underline;t
 .mp-stops li:not(:last-child):after{content:"";position:absolute;left:9px;top:20px;bottom:-2px;width:4px;background:var(--green)}
 .mp-stops li:last-child{padding-bottom:0}
 .mp-stops small{display:block;font-size:13px;font-weight:700;color:var(--green)}
+.mp-stub-route{margin-top:12px}
+.mp-stub-route small{display:inline;font-variant-numeric:tabular-nums}
 .mp-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .mp-act{display:flex;align-items:center;justify-content:center;min-height:60px;padding:6px 4px;background:#fff;font-weight:800;font-size:14px;line-height:1.25;text-align:center}
 .mp-act.is-main{grid-column:1/-1;min-height:54px;background:var(--yel);font-size:18px}
