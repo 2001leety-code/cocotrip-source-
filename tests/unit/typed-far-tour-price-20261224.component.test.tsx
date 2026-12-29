@@ -23,9 +23,9 @@ import { computeCartTotalKrw, resolveLineItemKrw } from '../../api/_shared/resol
 
 const SPEC = JSON.parse(readFileSync('api/_pricing_spec.json', 'utf-8'));
 const FINAL: Record<string, number> = {
-  'danyang-day': 480_000, 'yongpyong-day': 520_000, 'sokcho-day': 560_000, 'high1-day': 610_000, 'gangneung-day': 630_000, 'gyeongju-day': 630_000,
-  'seoul-city': 350_000, 'seoul-suburb': 343_200, 'dmz': 343_200, 'chuncheon-day': 436_800, 'vivaldi-day': 416_000, 'jeonju-day': 600_000,
-  'busan-day': 450_000, 'gyeongju-jeonju': 600_000,
+  'danyang-day': 484_000, 'yongpyong-day': 520_000, 'sokcho-day': 560_000, 'high1-day': 610_000, 'gangneung-day': 630_000, 'gyeongju-day': 633_000,
+  'seoul-city': 350_000, 'seoul-suburb': 403_000, 'dmz': 403_000, 'chuncheon-day': 436_800, 'vivaldi-day': 416_000, 'jeonju-day': 600_000,
+  'busan-day': 457_000, 'gyeongju-jeonju': 600_000,
 };
 const VEHICLES = ['staria', 'staria_9', 'sprinter'] as const;
 const ORIGINS: Record<string, Partial<WizardState>> = {
@@ -208,7 +208,7 @@ describe('주소로 넣은 출발지에서 고르는 카드 (Astra 2026-12-24: �
       const origin = { origin: 'CUSTOM', originLat, originLng } as Partial<WizardState>;
       expect(dayTourOrigin(trip(origin))).toBe('CUSTOM');
       expect(cards(origin)).toEqual(Object.keys(DAILY_TOUR_PRICES).sort());
-      expect(resolveProductType(trip({ destinationKey: 'gyeongju-day', ...origin })).priceKRW).toBe(630_000);
+      expect(resolveProductType(trip({ destinationKey: 'gyeongju-day', ...origin })).priceKRW).toBe(633_000);
     }
   });
 });

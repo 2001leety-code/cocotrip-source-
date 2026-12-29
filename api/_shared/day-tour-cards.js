@@ -36,9 +36,19 @@ export const READD_OLD_TOUR = {
 /**
  * 추정가(charter_custom_estimate)는 화면이 센 금액을 그대로 받는다. 2026-12-24 에 카드가 있는 곳은 카드 값으로, 카드에 없는 곳은
  * 가장 낮은 값(dayTourFloorKrw)으로 바뀌었는데, 그 전에 열어 둔 화면은 김해공항 → 해운대 ₩110,000 같은 옛 값을 그대로 보낸다.
- * 서버는 그 금액이 어느 여정인지 모른다 → 지금 화면만 판 번호를 보내고, 없으면 주문을 만들지 않고 새로고침을 부탁한다.
+ * 서버는 그 금액이 어느 여정인지 모른다 → 지금 화면만 판 번호를 보내고, 다르면 주문을 만들지 않고 새로고침을 부탁한다.
+ * 2 = 2026-12-29 가장 낮은 값이 299달러(부산 쪽 339달러)로 오른 뒤. 근교·부산 카드 값을 바꾸면 최저 값도 바뀌므로 이 번호를 올린다.
  */
-export const ESTIMATE_SET = 1;
+export const ESTIMATE_SET = 2;
+/**
+ * 공항+투어 묶음(combo_airport_*)은 2026-12-29 까지 화면이 본 금액을 보내지 않았다. 그 화면을 열어 둔 채 투어 값이 바뀌면
+ * 316달러를 본 손님에게 356달러가 청구된다 → 본 금액이 없는 묶음 주문은 만들지 않고 새로고침을 부탁한다.
+ * @param {{ productType?: string, expectedUSD?: unknown }} order
+ */
+export function isUnseenComboPrice({ productType, expectedUSD }) {
+  return /^combo[_-]airport[_-]/i.test(String(productType || '')) && !(Number(expectedUSD) > 0);
+}
+
 /** @param {{ productType?: string, estimateSet?: unknown }} order */
 export function isOldEstimateOrder({ productType, estimateSet }) {
   return String(productType || '').toLowerCase().replace(/-/g, '_') === 'charter_custom_estimate' && estimateSet !== ESTIMATE_SET;

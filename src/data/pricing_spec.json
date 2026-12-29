@@ -496,8 +496,8 @@
     "seoul-suburb": {
       "name_ko": "서울 근교 투어 (남이섬·가평·수원)",
       "name_en": "Seoul Suburb Tour (Nami Island, Gapyeong, Suwon)",
-      "priceKRW": 343200,
-      "priceUSD": 254,
+      "priceKRW": 403000,
+      "priceUSD": 299,
       "hours": 8,
       "spots": [
         "남이섬",
@@ -524,8 +524,8 @@
     "dmz": {
       "name_ko": "DMZ 투어",
       "name_en": "DMZ Tour",
-      "priceKRW": 343200,
-      "priceUSD": 254,
+      "priceKRW": 403000,
+      "priceUSD": 299,
       "hours": 9,
       "spots": [
         "임진각",
@@ -545,8 +545,8 @@
     "danyang-day": {
       "name_ko": "단양 당일 투어",
       "name_en": "Danyang Day Tour",
-      "priceKRW": 480000,
-      "priceUSD": 356,
+      "priceKRW": 484000,
+      "priceUSD": 359,
       "hours": 11,
       "spots": ["단양", "도담삼봉", "만천하스카이워크", "고수동굴", "단양강 잔도"],
       "keywords": []
@@ -608,8 +608,8 @@
     "gyeongju-day": {
       "name_ko": "경주 당일 투어 (서울 출발)",
       "name_en": "Gyeongju Day Tour from Seoul",
-      "priceKRW": 630000,
-      "priceUSD": 467,
+      "priceKRW": 633000,
+      "priceUSD": 469,
       "hours": 10,
       "spots": ["경주", "불국사", "석굴암"],
       "keywords": []
@@ -641,8 +641,8 @@
     "busan-day": {
       "name_ko": "부산 당일 투어",
       "name_en": "Busan Day Tour",
-      "priceKRW": 450000,
-      "priceUSD": 333,
+      "priceKRW": 457000,
+      "priceUSD": 339,
       "hours": 10,
       "spots": [
         "부산",
@@ -672,8 +672,8 @@
     "nami-chuncheon": {
       "name_ko": "남이섬·춘천 투어",
       "name_en": "Nami Island & Chuncheon Tour",
-      "priceKRW": 405000,
-      "priceUSD": 300,
+      "priceKRW": 404000,
+      "priceUSD": 299,
       "hours": 10,
       "onsite_overtime_per_hour": 33000,
       "onsite_ferry_per_person": 19000
@@ -681,11 +681,11 @@
   },
   "course_tour_prices": {
     "comment": "투어 상세에서만 파는 코스의 차 1대 값. 설명 = api/_shared/course-season.js",
-    "seoraksan-sokcho": { "product_type": "charter_seoraksan", "tour_id": "tour-seoraksan-sokcho", "start_time": "07:30", "priceKRW": 560000, "priceUSD": 415, "hours": 11.5 },
-    "gyeongju-from-busan": { "product_type": "charter_gyeongju_busan", "tour_id": "tour-gyeongju-busan", "start_time": "09:00", "priceKRW": 486000, "priceUSD": 360, "hours": 10 },
-    "suwon-folk-village": { "product_type": "charter_suwon", "tour_id": "tour-suwon-folk-village", "start_time": "09:00", "priceKRW": 405000, "priceUSD": 300, "hours": 9 },
-    "winter-snow": { "product_type": "charter_winter_snow", "tour_id": "tour-winter-snow", "start_time": "10:00", "priceKRW": 416000, "priceUSD": 308, "hours": 10, "last_date": "2027-02-14" },
-    "majang-lake": { "product_type": "charter_majang", "tour_id": "tour-majang-lake", "start_time": "09:00", "priceKRW": 343200, "priceUSD": 254, "hours": 8 }
+    "seoraksan-sokcho": { "product_type": "charter_seoraksan", "tour_id": "tour-seoraksan-sokcho", "start_time": "07:30", "priceKRW": 565000, "priceUSD": 419, "hours": 11.5 },
+    "gyeongju-from-busan": { "product_type": "charter_gyeongju_busan", "tour_id": "tour-gyeongju-busan", "start_time": "09:00", "priceKRW": 485000, "priceUSD": 359, "hours": 10 },
+    "suwon-folk-village": { "product_type": "charter_suwon", "tour_id": "tour-suwon-folk-village", "start_time": "09:00", "priceKRW": 404000, "priceUSD": 299, "hours": 9 },
+    "winter-snow": { "product_type": "charter_winter_snow", "tour_id": "tour-winter-snow", "start_time": "10:00", "priceKRW": 417000, "priceUSD": 309, "hours": 10, "last_date": "2027-02-14" },
+    "majang-lake": { "product_type": "charter_majang", "tour_id": "tour-majang-lake", "start_time": "09:00", "priceKRW": 403000, "priceUSD": 299, "hours": 8 }
   },
   "kpop_shuttle": {
     "comment": "옛 K-pop 셔틀 — 이제 안 판다(2026-12-20). 위저드 카드가 공연장 이름만 읽는다. 위저드에서 카드를 빼면 이 칸도 지운다.",

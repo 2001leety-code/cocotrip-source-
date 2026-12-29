@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     if (init.method === 'POST') { posts.push({ url, body: JSON.parse(String(init.body)) }); return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }; }
     const body = answers[url.split('?')[0]];
-    return { ok: body !== undefined, status: body === undefined ? 500 : 200, json: async () => body ?? { ok: false, error: '서버가 답하지 않음' } };
+    return { ok: body !== undefined, status: body === undefined ? 500 : 200, json: async () => (body === undefined ? { ok: false, error: '서버가 답하지 않음' } : body) };
   }));
 });
 afterEach(() => { cleanup(); forgetJobs(); vi.unstubAllGlobals(); });
@@ -403,11 +403,12 @@ describe('정산과 복구', () => {
     fireEvent.click(tab(/정산할 것/));
     expect(screen.getByText(/내역서를 먼저/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /상품 S/ }));
-    expect(screen.getByRole('dialog').textContent).toContain('카드에 없는 곳의 하루 투어를 최저 요금(9인승 343,200원, 부산 쪽 출발 450,000원)으로 받았으면 짧게 운행해도 환불하지 않습니다');
+    expect(screen.getByRole('dialog').textContent).toContain('카드에 없는 곳의 하루 투어를 최저 요금(9인승 403,000원, 부산 쪽 출발 457,000원. 값을 올리기 전 예약은 343,200원과 450,000원)으로 받았으면 짧게 운행해도 환불하지 않습니다');
     expect(within(screen.getByRole('dialog')).queryByRole('button', { name: '알림 재전송' })).toBeNull();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
     fireEvent.click(screen.getByRole('button', { name: '10% 넘게 다르면 정산해요' }));
-    expect(screen.getByRole('dialog').textContent).toContain('343,200원');
+    expect(screen.getByRole('dialog').textContent).toContain('403,000원');
+    expect(screen.getByRole('dialog').textContent).toContain('343,200원'); // 값을 올리기 전 예약
   });
 
   it('예전 형식의 답에 없는 갈래는 0 이 아니라 모른다고 한다', async () => {

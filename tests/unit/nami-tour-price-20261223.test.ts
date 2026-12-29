@@ -1,5 +1,5 @@
 /**
- * 남이섬·춘천 투어 값 (운영자 2026-12-23): 차량 1대 10시간 ₩405,000 = US$300, 10시간 뒤 1시간 ₩33,000 현장 결제,
+ * 남이섬·춘천 투어 값 (운영자 2026-12-23): 차량 1대 10시간 ₩404,000 = US$299(2026-12-29 까지 ₩405,000 = US$300), 10시간 뒤 1시간 ₩33,000 현장 결제,
  * 배표(1인 ₩19,000)는 불포함. 이 투어 하나만 바뀌고 다른 투어·차터·콤보 값은 그대로인지 잠근다.
  * 아래 숫자는 일부러 손으로 적었다(바꾸기 전 main 061b937 의 값). 가격표에서 읽으면 같이 틀려도 통과한다.
  */
@@ -63,22 +63,22 @@ beforeEach(() => {
   }));
 });
 
-describe('남이섬 투어: 보이는 값 = 청구하는 값 = ₩405,000 / US$300', () => {
+describe('남이섬 투어: 보이는 값 = 청구하는 값 = ₩404,000 / US$299', () => {
   it('화면 값', () => {
-    expect(getTourPriceKRW(nami.id, nami.priceFrom, nami.priceUnit)).toBe(405_000);
-    expect(nami.priceFrom).toBe(300);
-    expect(charterUsdFromKrw(405_000)).toBe(300);
+    expect(getTourPriceKRW(nami.id, nami.priceFrom, nami.priceUnit)).toBe(404_000);
+    expect(nami.priceFrom).toBe(299);
+    expect(charterUsdFromKrw(404_000)).toBe(299);
     expect(nami.durationHours).toBe(10);
-    expect(read('src/data/tours.ts')).toMatch(/priceFrom: 300, \/\/ fallback only: pricing_spec single_tour_prices/);
+    expect(read('src/data/tours.ts')).toMatch(/priceFrom: 299, \/\/ fallback only: pricing_spec single_tour_prices/);
   });
-  it('주문 서버(createPaypalOrder): 인원과 상관없이 차량 1대 값, PayPal 금액 300.00', async () => {
+  it('주문 서버(createPaypalOrder): 인원과 상관없이 차량 1대 값, PayPal 금액 299.00', async () => {
     expect(getTourProductType(nami.id)).toBe(CODE);
     for (const passengers of [1, 2, 4, 7]) {
-      const res = await order({ productType: getTourProductType(nami.id), passengers, expectedUSD: 300 });
+      const res = await order({ productType: getTourProductType(nami.id), passengers, expectedUSD: 299 });
       expect(res.status, res.body).toBe(200);
-      expect(snapshots.at(-1)).toMatchObject({ expectedKRW: 405_000 });
-      expect(Number(snapshots.at(-1)!.expectedUSD)).toBe(300);
-      expect(paypalOrders.at(-1)!.purchase_units![0].amount!.value).toBe('300.00');
+      expect(snapshots.at(-1)).toMatchObject({ expectedKRW: 404_000 });
+      expect(Number(snapshots.at(-1)!.expectedUSD)).toBe(299);
+      expect(paypalOrders.at(-1)!.purchase_units![0].amount!.value).toBe('299.00');
     }
   });
   it('주문 서버는 브라우저가 보낸 금액을 믿지 않는다', async () => {
@@ -86,15 +86,15 @@ describe('남이섬 투어: 보이는 값 = 청구하는 값 = ₩405,000 / US$3
     expect(res.status).toBe(409);
     expect(paypalOrders).toHaveLength(0);
   });
-  it('장바구니 서버: 손님이 적은 값과 상관없이 ₩405,000', () => {
+  it('장바구니 서버: 손님이 적은 값과 상관없이 ₩404,000', () => {
     const cart = computeCartTotalKrw(spec, [{ priceKRW: 1, priceUSD: 1, booking: {
       productType: CODE, passengers: 4, durationDays: 1, dateStart: '2030-01-05', vehicleType: 'staria', memo: MEMO } }]);
-    expect(cart).toMatchObject({ ok: true, totalKRW: 405_000 });
-    expect(pricingKrw(CODE, 2)).toBe(405_000);
+    expect(cart).toMatchObject({ ok: true, totalKRW: 404_000 });
+    expect(pricingKrw(CODE, 2)).toBe(404_000);
   });
   it('가격표 두 벌이 같다', () => {
     expect(read('api/_pricing_spec.json')).toBe(read('src/data/pricing_spec.json'));
-    expect(spec.single_tour_prices['nami-chuncheon']).toMatchObject({ priceKRW: 405_000, priceUSD: 300, hours: 10 });
+    expect(spec.single_tour_prices['nami-chuncheon']).toMatchObject({ priceKRW: 404_000, priceUSD: 299, hours: 10 });
   });
 });
 
@@ -103,17 +103,17 @@ describe('다른 상품은 그대로', () => {
     const before: Record<string, [number, number, string | null]> = {
       'tour-seoul-city': [350_000, 259, 'charter_seoul_city'],
       'tour-seoul-night': [79_650, 59, 'tour_seoul_night'], // 2026-12-24 운영자가 정한 값
-      'tour-danyang': [480_000, 356, 'charter_danyang'], // 2026-12-24 운영자가 정한 값
-      'tour-ganghwa': [343_200, 254, 'charter_seoul_suburb'],
-      'tour-dmz': [343_200, 254, 'charter_dmz'],
-      'tour-gyeongju': [630_000, 467, 'charter_gyeongju_seoul'],
-      'tour-busan-day': [450_000, 333, 'charter_busan'],
+      'tour-danyang': [484_000, 359, 'charter_danyang'], // 2026-12-24 운영자가 정한 값
+      'tour-ganghwa': [403_000, 299, 'charter_seoul_suburb'],
+      'tour-dmz': [403_000, 299, 'charter_dmz'],
+      'tour-gyeongju': [633_000, 469, 'charter_gyeongju_seoul'],
+      'tour-busan-day': [457_000, 339, 'charter_busan'],
       // 2026-12-23 새 코스 (값은 운영자가 정함)
-      'tour-seoraksan-sokcho': [560_000, 415, 'charter_seoraksan'],
-      'tour-gyeongju-busan': [486_000, 360, 'charter_gyeongju_busan'],
-      'tour-suwon-folk-village': [405_000, 300, 'charter_suwon'], // 2026-12-24 운영자가 정한 값
-      'tour-winter-snow': [416_000, 308, 'charter_winter_snow'],
-      'tour-majang-lake': [343_200, 254, 'charter_majang'], // 2026-12-28 운영자가 정한 값
+      'tour-seoraksan-sokcho': [565_000, 419, 'charter_seoraksan'],
+      'tour-gyeongju-busan': [485_000, 359, 'charter_gyeongju_busan'],
+      'tour-suwon-folk-village': [404_000, 299, 'charter_suwon'], // 2026-12-24 운영자가 정한 값
+      'tour-winter-snow': [417_000, 309, 'charter_winter_snow'],
+      'tour-majang-lake': [403_000, 299, 'charter_majang'], // 2026-12-28 운영자가 정한 값
     };
     expect(TOURS.map((tour) => tour.id).sort()).toEqual([...Object.keys(before), nami.id].sort());
     for (const [id, [krw, usd, product]] of Object.entries(before)) {
@@ -124,11 +124,11 @@ describe('다른 상품은 그대로', () => {
   });
   it('차터 목적지(값·시간)와 서버 청구 — 2026-12-24 에 곳마다 나눈 뒤', () => {
     const before: Record<string, [string, number, number]> = {
-      'seoul-city': ['charter_seoul_city', 350_000, 8], 'seoul-suburb': ['charter_seoul_suburb', 343_200, 8], dmz: ['charter_dmz', 343_200, 9],
-      'danyang-day': ['charter_danyang', 480_000, 11], 'chuncheon-day': ['charter_chuncheon', 436_800, 10], 'sokcho-day': ['charter_sokcho', 560_000, 10],
+      'seoul-city': ['charter_seoul_city', 350_000, 8], 'seoul-suburb': ['charter_seoul_suburb', 403_000, 8], dmz: ['charter_dmz', 403_000, 9],
+      'danyang-day': ['charter_danyang', 484_000, 11], 'chuncheon-day': ['charter_chuncheon', 436_800, 10], 'sokcho-day': ['charter_sokcho', 560_000, 10],
       'gangneung-day': ['charter_gangneung', 630_000, 10], 'yongpyong-day': ['charter_yongpyong', 520_000, 10], 'high1-day': ['charter_high1', 610_000, 10],
-      'vivaldi-day': ['charter_vivaldi', 416_000, 10], 'gyeongju-day': ['charter_gyeongju_seoul', 630_000, 10], 'jeonju-day': ['charter_jeonju', 600_000, 10],
-      'gyeongju-jeonju': ['charter_gyeongju', 600_000, 10], 'busan-day': ['charter_busan', 450_000, 10],
+      'vivaldi-day': ['charter_vivaldi', 416_000, 10], 'gyeongju-day': ['charter_gyeongju_seoul', 633_000, 10], 'jeonju-day': ['charter_jeonju', 600_000, 10],
+      'gyeongju-jeonju': ['charter_gyeongju', 600_000, 10], 'busan-day': ['charter_busan', 457_000, 10],
     };
     expect(Object.keys(DAILY_TOUR_PRICES).sort()).toEqual(Object.keys(before).sort());
     for (const [key, [product, krw, hours]] of Object.entries(before)) {
@@ -143,7 +143,7 @@ describe('다른 상품은 그대로', () => {
       airport_seoul_central: 131_000, airport_seoul_gangnam: 145_600, airport_suwon_yongin: 150_000, airport_gapyeong_nami: 208_000,
       airport_chuncheon: 220_000, airport_pyeongchang_yongpyong: 340_000, airport_sokcho: 380_000, airport_gangneung: 410_000, airport_busan: 660_000,
       airport_busan_metro: 77_000, airport_gimpo_seoul_central: 107_000, airport_gimpo_seoul_gangnam: 117_000, airport_jeju_metro: 72_800,
-      combo_airport_seoul: 432_900, combo_airport_nami: 426_780, combo_airport_dmz: 426_780, combo_airport_gangwon: 511_020, combo_airport_busan: 551_950,
+      combo_airport_seoul: 432_900, combo_airport_nami: 480_600, combo_airport_dmz: 480_600, combo_airport_gangwon: 511_020, combo_airport_busan: 558_600,
     };
     for (const [product, krw] of Object.entries(before)) expect(resolveKrwAmount(spec, product, 2, 1), product).toBe(krw);
   });
@@ -151,7 +151,7 @@ describe('다른 상품은 그대로', () => {
     expect(resolveInquiryQuoteByTourKey('nami-chuncheon', spec)).toEqual({ ok: false, code: 'INVALID_QUOTE_KEY' });
     expect(detectPlanTourKey({ days: [{ stops: [{ name_en: 'Nami Island' }] }] }, spec)).toBe('seoul-suburb');
     const quick = tableFare({ service: 'day_tour', from: '명동', to: '남이섬', date: '2030-01-05', time: '09:00', vehicle: 'staria_9', adultCount: 2, childCount: 0, options: [], notes: '' } as never, spec);
-    expect(quick).toMatchObject({ krw: 343_200 });
+    expect(quick).toMatchObject({ krw: 403_000 });
   });
 });
 
@@ -181,12 +181,12 @@ describe('글: 배표 불포함과 추가 시간', () => {
     const entries = loadDraftEntries(spec) as Array<Record<string, string>>;
     const byId = (id: string) => entries.find((item) => item.id === id)!;
     for (const lang of LANGS) {
-      expect(byId('PRICE-NAMI-CHUNCHEON')[lang]).toMatch(/₩405,000.*US\$300/);
+      expect(byId('PRICE-NAMI-CHUNCHEON')[lang]).toMatch(/₩404,000.*US\$299/);
       for (const amount of ['₩19,000', '₩33,000']) expect(byId('TOUR-11')[lang]).toContain(amount);
       expect(byId('TOUR-2')[lang]).toMatch(/투어 화면|tour page|ツアーのページ|行程页面/); // 금액은 TOUR-11 과 투어 화면에
     }
     expect(byId('PRICE-SEOUL-SUBURB').en).not.toContain('Nami');
-    expect(byId('PRICE-SEOUL-SUBURB').en).toContain('₩343,200');
+    expect(byId('PRICE-SEOUL-SUBURB').en).toContain('₩403,000');
     // 배표 줄은 하나뿐: 배표 포함으로 이미 예약한 손님만 사람에게 넘긴다.
     expect(MANUAL_HANDOFF.filter((line) => line.includes('ferry'))).toHaveLength(1);
     // 홈페이지 채팅은 이 매뉴얼만 읽는다(#1644). 옛 값이나 '배표 포함'을 따로 적은 곳이 없다.
@@ -239,10 +239,11 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
     }
     expect((await order({ ...OLD_PAGE, tourPage: 'tour-nami-chuncheon' })).status).toBe(409);
   });
-  it('새 강화 화면, 차터, 플래너 카드는 전처럼 254달러 주문이 만들어지고, 값이 바뀌기 전 화면(카드 번호 없음)은 거절한다', async () => {
+  it('새 강화 화면, 차터, 플래너 카드는 299달러 주문이 만들어지고, 값이 바뀌기 전 화면(254달러, 또는 카드 번호 없음)은 거절한다', async () => {
     const card = { productType: 'charter_seoul_suburb' }; // 플래너 카드: 시각도 차량도 안 보낸다
     for (const body of [{ ...OLD_PAGE, tourPage: 'tour-ganghwa' }, { ...OLD_PAGE, vehicle: 'staria_9' }, card]) {
-      expect(await order({ ...body, tourCards: 2 }), JSON.stringify(body)).toMatchObject({ status: 200, made: 1 });
+      expect(await order({ ...body, tourCards: 2 }), JSON.stringify(body)).toMatchObject({ status: 409, made: 0, json: { code: 'AMOUNT_MISMATCH' } });
+      expect(await order({ ...body, tourCards: 2, expectedUSD: 299 }), JSON.stringify(body)).toMatchObject({ status: 200, made: 1 });
       expect(await order(body), JSON.stringify(body)).toMatchObject({ status: 409, made: 0, json: { code: 'PRICE_CHANGED' } });
     }
   });
