@@ -9,7 +9,7 @@ type Copy = {
   ai: string; staff: string; write: string; send: string; sending: string;
   alertAsk: string; alertOn: string; alertIsOn: string; alertOff: string; alertDenied: string; alertFailed: string; mailNote: string;
   notSent: string; retry: string; tooMany: string; offline: string;
-  denied: string; closed: string; failed: string; whatsapp: string;
+  denied: string; closed: string; failed: string; reopen: string; whatsapp: string;
 };
 
 export const BOOKING_CHAT_COPY: Record<Language, Copy> = {
@@ -23,7 +23,7 @@ export const BOOKING_CHAT_COPY: Record<Language, Copy> = {
     alertDenied: '폰 설정에서 알림이 막혀 있어요. 답장은 메일로도 알려 드려요.', alertFailed: '알림을 켜지 못했어요. 다시 눌러 주세요.', mailNote: '화면을 닫아도 담당자가 답하면 메일로 알려 드려요.',
     notSent: '보내지 못했어요', retry: '다시 보내기', tooMany: '메시지가 많았어요. 잠시 뒤에 다시 보내 주세요.', offline: '연결이 끊겼어요. 다시 잇는 중이에요.',
     denied: '이 대화를 열 수 없어요. 내 예약이나 메일의 링크에서 다시 열어 주세요.', closed: '여행이 끝나 이 대화는 닫혔어요. 더 궁금한 점은 WhatsApp으로 보내 주세요.',
-    failed: '대화를 불러오지 못했어요.', whatsapp: 'WhatsApp으로 묻기',
+    failed: '대화를 불러오지 못했어요.', reopen: '다시 열기', whatsapp: 'WhatsApp으로 묻기',
   },
   en: {
     title: 'Messages', back: 'Back', opening: 'Opening your conversation',
@@ -35,7 +35,7 @@ export const BOOKING_CHAT_COPY: Record<Language, Copy> = {
     alertDenied: 'Alerts are blocked in your phone settings. We also email you when we reply.', alertFailed: 'Could not turn on alerts. Please try again.', mailNote: 'You can close this page. We email you when our team replies.',
     notSent: 'Not sent', retry: 'Send again', tooMany: 'That was a lot of messages. Please try again in a moment.', offline: 'Connection lost. Reconnecting.',
     denied: 'We cannot open this conversation. Please open it again from your booking or from our email.', closed: 'Your trip is over, so this conversation is closed. Please message us on WhatsApp.',
-    failed: 'We could not load the conversation.', whatsapp: 'Ask on WhatsApp',
+    failed: 'We could not load the conversation.', reopen: 'Try again', whatsapp: 'Ask on WhatsApp',
   },
   ja: {
     title: 'メッセージ', back: '戻る', opening: '会話を開いています',
@@ -47,7 +47,7 @@ export const BOOKING_CHAT_COPY: Record<Language, Copy> = {
     alertDenied: 'スマホの設定で通知がブロックされています。返信はメールでもお知らせします。', alertFailed: '通知をオンにできませんでした。もう一度お試しください。', mailNote: '画面を閉じても、担当者が返信したらメールでお知らせします。',
     notSent: '送信できませんでした', retry: 'もう一度送る', tooMany: 'メッセージが続いています。少し待ってからお送りください。', offline: '接続が切れました。再接続しています。',
     denied: 'この会話を開けません。ご予約の画面、またはメールのリンクからもう一度開いてください。', closed: 'ご旅行が終わったため、この会話は終了しました。WhatsAppでご連絡ください。',
-    failed: '会話を読み込めませんでした。', whatsapp: 'WhatsAppで質問する',
+    failed: '会話を読み込めませんでした。', reopen: 'もう一度開く', whatsapp: 'WhatsAppで質問する',
   },
   zh: {
     title: '消息', back: '返回', opening: '正在打开对话',
@@ -59,7 +59,7 @@ export const BOOKING_CHAT_COPY: Record<Language, Copy> = {
     alertDenied: '手机设置中已禁止通知。我们也会通过邮件通知您。', alertFailed: '未能开启提醒，请重试。', mailNote: '您可以关闭此页面。工作人员回复后，我们会发邮件通知您。',
     notSent: '未发送', retry: '重新发送', tooMany: '消息较多，请稍后再发送。', offline: '连接已断开，正在重新连接。',
     denied: '无法打开此对话。请从您的预订页面或邮件中的链接重新打开。', closed: '行程已结束，此对话已关闭。如有问题，请通过WhatsApp联系我们。',
-    failed: '未能加载对话。', whatsapp: '通过WhatsApp咨询',
+    failed: '未能加载对话。', reopen: '重新打开', whatsapp: '通过WhatsApp咨询',
   },
 };
 

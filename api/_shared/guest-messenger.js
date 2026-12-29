@@ -10,7 +10,9 @@
  *   - 대화 전용 토큰(pur 'chat'): 그 쿠키, 또는 답장 알림 메일의 링크. 이 토큰으로는 취소도 날짜 변경도 못 한다
  *   일행에게 넘기는 보기 링크(/booking/view, pur 'view')로는 열리지 않는다.
  *   대화 토큰은 manageTokenVersion 을 보지 않는다: 날짜를 바꾸거나 취소한 뒤에도 그 일로 이야기를 이어야 한다.
- * 닫히는 때: 여행 마지막 날 + 7일 (보기 링크와 같다). 대화는 여행이 끝나고 한 달 뒤에 지운다(keepFromMs, privacy-retention-sweep.js).
+ *   대화 쿠키는 그것을 받은 로그인에만 맞는다(whoIs): 같은 브라우저에서 다른 회원으로 로그인하면 앞 손님의 대화가 열리지 않는다.
+ * 닫히는 때: 여행 마지막 날 + 7일 (보기 링크와 같다). 담당자를 기다리거나 담당자가 답한 대화는 그때부터 7일 더 열려 있다: 늦은 답장도 손님이 읽고 이어 쓴다.
+ *   대화는 여행이 끝나고 한 달 뒤에 지운다(keepFromMs, privacy-retention-sweep.js).
  *
  * 스위치 둘
  *   guest_messenger_enabled  메신저 전체. 운영에서는 MESSENGER_OPEN_DATE 도 지나야 열린다(처리방침이 이 대화를 말하는 날)
@@ -34,6 +36,7 @@ export const MESSENGER_OPEN_DATE = '';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+const STAY_MS = VIEW_DAYS_AFTER_TOUR * DAY;
 /** 사람이 답한 뒤 AI 가 쉬는 동안. 인스타그램 자동 답장과 같다. */
 export const AI_REST_MS = DAY;
 const SIGN_OPTS = { secretEnv: 'BOOKING_MANAGE_SIGNING_SECRET', label: 'booking chat signing' };
@@ -56,14 +59,21 @@ export async function messengerOpen(db, nowMs = Date.now()) {
 export function chatClosesAtMs(booking) {
   return !booking || isNoRideBooking(booking) ? null : viewClosesAtMs(booking);
 }
+/** 지금 이 대화가 닫히는 때. talk = 대화 문서: 담당자를 부른 때와 담당자가 답한 때부터 7일은 열려 있다. */
+const closesAtMs = (booking, talk) => { const closes = chatClosesAtMs(booking);
+  return closes === null ? null : Math.max(closes, Math.max(talk?.staffReplyAtMs || 0, talk?.staffNeededAtMs || 0) + STAY_MS); };
 /** 여행 마지막 날의 끝. 대화를 지울 날은 여기서부터 센다. */
 export const tripEndMs = (booking) => { const closes = chatClosesAtMs(booking); return closes === null ? null : closes - VIEW_DAYS_AFTER_TOUR * DAY; };
-export const canChat = (booking, nowMs = Date.now()) => { const closes = chatClosesAtMs(booking); return closes !== null && closes > nowMs; };
+export const canChat = (booking, nowMs = Date.now(), talk = null) => { const closes = closesAtMs(booking, talk); return closes !== null && closes > nowMs; };
+/** 토큰과 쿠키가 끝나는 때. 대화가 열려 있는지는 openChat 이 그때의 대화로 정하므로 여기는 바깥 울타리다. */
+const proofEndsAtMs = (booking, nowMs) => Math.max(chatClosesAtMs(booking), nowMs) + STAY_MS;
 
 // ── 대화 전용 토큰과 쿠키 ──
-export function createChatToken({ bookingID, booking, nowMs = Date.now() }) {
+/** 이 로그인의 표시. 로그인하지 않았으면 ''. 회원 번호 자체는 쿠키에 적지 않는다. */
+const whoIs = account => (account?.ok ? sha(`chat-who:${account.uid}`).digest('base64url').slice(0, 22) : '');
+export function createChatToken({ bookingID, booking, nowMs = Date.now(), who = '' }) {
   return createSignedToken({ v: 1, pur: 'chat', oid: bookingID, env: booking.paypalEnvironment === 'sandbox' ? 'sandbox' : 'live',
-    dep: currentDeployment(), iat: nowMs, exp: chatClosesAtMs(booking) }, SIGN_OPTS);
+    dep: currentDeployment(), who, iat: nowMs, exp: proofEndsAtMs(booking, nowMs) }, SIGN_OPTS);
 }
 function readChatToken(token, nowMs) {
   if (typeof token !== 'string' || !TOKEN_RE.test(token)) return null;
@@ -74,10 +84,10 @@ function readChatToken(token, nowMs) {
 }
 /** 대화마다 쿠키 하나: 예약이 둘인 손님의 링크 둘이 서로 덮지 않는다. */
 const cookieName = chatId => `ct_bchat_${chatId.slice(6, 22)}`;
-function giveCookie(res, { bookingID, booking, nowMs }) {
-  const maxAge = Math.floor((chatClosesAtMs(booking) - nowMs) / 1000);
+function giveCookie(res, { bookingID, booking, nowMs, who }) {
+  const maxAge = Math.floor((proofEndsAtMs(booking, nowMs) - nowMs) / 1000);
   const secure = process.env.VERCEL || process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `${cookieName(chatIdFor(bookingID))}=${createChatToken({ bookingID, booking, nowMs })}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`);
+  res.setHeader('Set-Cookie', `${cookieName(chatIdFor(bookingID))}=${createChatToken({ bookingID, booking, nowMs, who })}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`);
 }
 
 /**
@@ -87,13 +97,20 @@ function giveCookie(res, { bookingID, booking, nowMs }) {
  */
 export async function openChat({ db, req, res, body, nowMs = Date.now() }) {
   const load = async (id) => { const snap = await db.collection('bookings').doc(id).get(); return snap.exists ? snap.data() || {} : null; };
-  const opened = (bookingID, booking, member) => (canChat(booking, nowMs)
-    ? { ok: true, chatId: chatIdFor(bookingID), bookingID, booking, member } : { ok: false, status: 410, code: 'CHAT_CLOSED' });
+  const signedIn = Boolean(String(req.headers?.authorization || req.headers?.Authorization || '').trim());
+  let account = null;
+  const login = async () => { account ||= signedIn ? await verifyUserToken(req) : { ok: false }; return account; };
+  const opened = async (bookingID, booking, member) => {
+    const chatId = chatIdFor(bookingID);
+    const open = canChat(booking, nowMs)
+      || (chatClosesAtMs(booking) !== null && canChat(booking, nowMs, (await db.collection('chat_sessions').doc(chatId).get()).data()));
+    return open ? { ok: true, chatId, bookingID, booking, member } : { ok: false, status: 410, code: 'CHAT_CLOSED' };
+  };
   const byLink = async (payload, matches) => {
     const booking = await load(payload.oid);
     if (!matches(booking)) return DENIED;
-    const result = opened(payload.oid, booking, false);
-    if (result.ok) giveCookie(res, { bookingID: payload.oid, booking, nowMs });
+    const result = await opened(payload.oid, booking, false);
+    if (result.ok) giveCookie(res, { bookingID: payload.oid, booking, nowMs, who: whoIs(await login()) });
     return result;
   };
   const chatTokenFits = (booking, payload) => Boolean(booking) && isGuestManagedBooking(booking) && matchGuestEnvironment(booking, payload);
@@ -114,12 +131,12 @@ export async function openChat({ db, req, res, body, nowMs = Date.now() }) {
     const payload = readChatToken(readCookie(req, cookieName(chatId)), nowMs);
     if (payload && chatIdFor(payload.oid) === chatId) {
       const booking = await load(payload.oid);
-      if (chatTokenFits(booking, payload)) return opened(payload.oid, booking, false);
+      // 로그인했으면 그 로그인으로 받은 쿠키거나 결제한 메일의 주인이어야 한다. 로그인하고 받은 쿠키는 로그아웃한 뒤에 쓰지 못한다.
+      const mine = !signedIn ? payload.who === '' : (await login()).ok && (payload.who === whoIs(account) || isMemberBooking(booking, account));
+      if (mine && chatTokenFits(booking, payload)) return opened(payload.oid, booking, false);
     }
   }
-  if (!String(req.headers?.authorization || req.headers?.Authorization || '').trim()) return DENIED;
-  const account = await verifyUserToken(req);
-  if (!account.ok) return DENIED;
+  if (!(await login()).ok) return DENIED;
   if (!bookingID) {
     const talk = await db.collection('chat_sessions').doc(chatId).get();
     bookingID = String((talk.exists && talk.data().bookingID) || '');
@@ -185,10 +202,13 @@ export async function chatDoors(db, rows, nowMs = Date.now()) {
   const doors = new Map();
   try {
     if (!await messengerOpen(db, nowMs)) return doors;
-    const open = rows.filter(row => canChat(row.booking, nowMs));
-    if (!open.length) return doors;
-    const talks = await Promise.all(open.map(row => db.collection('chat_sessions').doc(chatIdFor(row.id)).get()));
-    open.forEach((row, index) => doors.set(row.id, { unread: hasUnseenReply(talks[index].exists ? talks[index].data() : null) }));
+    // 막 닫힌 예약도 대화를 읽는다: 늦은 답장이 온 대화는 아직 열려 있다.
+    const rowsToRead = rows.filter(row => (chatClosesAtMs(row.booking) || 0) + 31 * DAY > nowMs);
+    const talks = await Promise.all(rowsToRead.map(row => db.collection('chat_sessions').doc(chatIdFor(row.id)).get()));
+    rowsToRead.forEach((row, index) => {
+      const talk = talks[index].exists ? talks[index].data() : null;
+      if (canChat(row.booking, nowMs, talk)) doors.set(row.id, { unread: hasUnseenReply(talk) });
+    });
   } catch (error) { console.warn('[guest-messenger] doors skipped:', error?.message); }
   return doors;
 }

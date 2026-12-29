@@ -1,7 +1,8 @@
 /**
  * 예약 손님께 "답장이 왔어요" 알리기 (2026-12-29). 담당자가 답한 때만이다. AI 의 답은 손님이 보고 있을 때 바로 뜬다.
- *   1) tellGuest        답장 10초 뒤에도 안 봤으면 손님이 켠 폰으로 알림
+ *   1) tellGuest        답장 12초 뒤에도 안 봤으면 손님이 켠 폰으로 알림
  *   2) sendReplyMails   그래도 안 보면 메일 한 통 (_crons/guest-reply-mail.js, 5분마다)
+ *   회원인데 메일 칸이 비었으면 그 계정의 확인된 메일로. 대신 결제한 사람에게는 보내지 않는다. 보낼 곳이 없으면 담당자에게 알린다.
  * 어느 쪽에도 이름, 답장의 글, 예약 번호를 넣지 않는다: 잠금 화면과 메일 미리 보기는 다른 사람도 본다.
  */
 import { sendPushToPhones } from '../_send-push.js';
@@ -10,12 +11,14 @@ import { isGuestManagedBooking } from './booking-access.js';
 import { cleanContactEmail } from './booking-contact.js';
 import { escapeHtml } from './escape.js';
 import { MAIL_COLOR as C, MAIL_FONT } from './mail-theme.js';
+import { notify } from './notify.js';
+import { refundMailTo } from './refund-mail-to.js';
 import { publicSiteOrigin } from './internal-base-url.js';
 import { isAmbiguousSendError } from './processor-outcome.js';
 import { captureError } from './sentry.js';
 import { MAIL_AFTER_PUSH_MS, MAIL_GAP_MS, canChat, chatIdFor, createChatToken, hasUnseenReply, isBookingChat, messengerOpen } from './guest-messenger.js';
 
-const LOOKING_MS = 10_000;
+const LOOKING_MS = 12_000; // 화면은 8초마다 묻고, 답장을 받으면 바로 한 번 더 물어 봤다고 적는다
 const MAX_MAILS_PER_RUN = 15;
 const MAX_TRIES = 3;
 
@@ -51,9 +54,9 @@ export async function tellGuest(db, sessionId, { pause = wait, send = sendPushTo
 }
 
 /** 대화를 여는 주소. 로그인 없이 결제한 손님은 대화만 열리는 링크, 회원은 로그인해야 열리는 주소. */
-export function mailTarget(bookingID, booking, nowMs) {
+export async function mailTarget(bookingID, booking, nowMs) {
   const guest = isGuestManagedBooking(booking);
-  const to = cleanContactEmail(guest ? booking.payerEmail : booking.userEmail || booking.payerEmail);
+  const to = cleanContactEmail(guest ? booking.payerEmail : booking.userEmail || await refundMailTo(booking));
   const path = guest ? `/messages#t=${createChatToken({ bookingID, booking, nowMs })}` : `/messages/${chatIdFor(bookingID)}`;
   return { to, guest, url: publicSiteOrigin() + path };
 }
@@ -77,6 +80,9 @@ ${p(note, 14)}
   return { subject: t.subject, html, text: [t.title, '', t.body, '', `${t.button}: ${url}`, '', note, '', 'CocoTrip'].join('\n') };
 }
 
+/** 답장은 대화에 남았지만 손님께 알릴 길이 없다. 담당자가 다른 길로 연락하게 한다. */
+const tellStaffNoAddress = trip => notify('inquiry', `✉️ <b>손님이 답장을 아직 안 봤어요</b>\n메일 주소가 없어 답장이 왔다고 알리지 못했어요. 급한 일이면 예약에 적힌 연락처로 알려 주세요.\n예약: ${escapeHtml([trip?.date, trip?.service].filter(Boolean).join(' · ') || '컨트롤의 웹 채팅에서 확인')}`).catch(() => {});
+
 /**
  * 안 본 답장이 있는 손님께 메일. 먼저 선점하고(표시를 지우고) 보낸다: 겹쳐 돌아도 한 통이다.
  * 확실히 안 간 것만 세 번까지 다시 보낸다. 갔는지 모르면 다시 보내지 않는다.
@@ -91,21 +97,29 @@ export async function sendReplyMails({ db, FieldValue, send = sendEmail, now = D
     const claim = await db.runTransaction(async (tx) => {
       const talk = (await tx.get(ref)).data();
       if (!talk?.guestMailDueAtMs || talk.guestMailDueAtMs > nowMs) return { why: 'later' };
-      const over = why => { tx.update(ref, { guestMailDueAtMs: FieldValue.delete() }); return { why }; };
+      const over = why => { tx.update(ref, { guestMailDueAtMs: FieldValue.delete() }); return { why, trip: talk.trip }; };
       if (!isBookingChat(id) || !hasUnseenReply(talk)) return over('seen');
       const next = (talk.guestMailedAtMs || 0) + MAIL_GAP_MS;
       if (next > nowMs) { tx.update(ref, { guestMailDueAtMs: next }); return { why: 'later' }; }
       const snap = await tx.get(db.collection('bookings').doc(String(talk.bookingID || '-')));
       const booking = snap.exists ? snap.data() : null;
-      if (!booking || chatIdFor(snap.id) !== id || !canChat(booking, nowMs)) return over('noAddress');
-      const target = mailTarget(snap.id, booking, nowMs);
-      if (!target.to) return over('noAddress');
+      if (!booking || chatIdFor(snap.id) !== id || !canChat(booking, nowMs, talk)) return over('noAddress');
       tx.update(ref, { guestMailDueAtMs: FieldValue.delete(), guestMailedAtMs: nowMs });
-      return { why: 'send', target, language: talk.language, before: talk.guestMailedAtMs || 0, tries: talk.guestMailTries || 0 };
+      return { why: 'send', trip: talk.trip, bookingID: snap.id, booking, language: talk.language, before: talk.guestMailedAtMs || 0, tries: talk.guestMailTries || 0 };
     });
+    if (claim.why === 'noAddress') await tellStaffNoAddress(claim.trip);
     if (claim.why !== 'send') { done[claim.why] += 1; continue; }
     try {
-      await send({ to: claim.target.to, ...buildReplyMail({ language: claim.language, ...claim.target }) });
+      let target;
+      // 계정의 메일을 못 읽은 것은 아직 안 보낸 것이다: 아래에서 다시 한다.
+      try { target = await mailTarget(claim.bookingID, claim.booking, nowMs); } catch (error) { throw Object.assign(new Error('guest mail address not read'), { preSend: true, cause: error }); }
+      if (!target.to) {
+        done.noAddress += 1;
+        await ref.update({ guestMailTries: FieldValue.delete() });
+        await tellStaffNoAddress(claim.trip);
+        continue;
+      }
+      await send({ to: target.to, ...buildReplyMail({ language: claim.language, ...target }) });
       await ref.update({ guestMailTries: FieldValue.delete() });
       done.sent += 1;
     } catch (error) {

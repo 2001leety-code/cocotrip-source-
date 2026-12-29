@@ -1,7 +1,7 @@
 /**
  * /messages/:chatId — 예약한 손님의 메신저 (운영자 2026-12-29 "앱에다가 그냥 메신저 만들까"). 서버는 api/booking-chat.js.
  *
- * 여는 길 셋: 내 예약의 단추(location.state.bookingID), 예약 관리 화면의 단추(이미 쿠키를 받고 온다), 답장 알림 메일(#t=, 읽고 바로 지운다).
+ * 여는 길 셋: 내 예약의 단추(location.state.bookingID), 예약 관리 화면의 단추(이미 쿠키를 받고 온다), 답장 알림 메일(#t=, 읽고 바로 이 탭의 history.state 로 옮긴다).
  * 열리면 주소는 /messages/<대화 번호> 로 바뀐다. 이 번호만으로는 아무도 열 수 없다.
  * 화면은 늘 한 장이다: 위에 지금 누가 답하는지, 가운데 대화, 아래 쓰는 칸. 보고 있을 때만 8초마다 새 글을 묻는다.
  */
@@ -24,11 +24,24 @@ import '@/styles/cream-booking-chat.css';
 const POLL_MS = 8000;
 const LOCALE: Record<Language, string> = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN' };
 type Phase = 'opening' | 'ready' | 'denied' | 'closed' | 'failed';
-type Draft = { since: number; text: string; person: boolean; failed: boolean };
+/** 보내는 중이거나 못 보낸 것. texts 를 차례로 보내고, person 이면 그다음에 사람을 부른다. */
+type Draft = { since: number; texts: string[]; person: boolean; failed: boolean };
+const MAX_TEXT = 2000;
+const STATE_KEY = 'bookingChatToken';
 
+/** 메일 링크의 열쇠. 서버에 묻기 전에 주소창에서 지우고 이 탭에만 둔다: 첫 연결이 실패해도 주소에 남지 않고, 새로 고침하면 다시 열린다. */
+function takeToken(): string {
+  const found = /(?:^#|&)t=([^&]+)/.exec(window.location.hash || '');
+  const kept = (window.history.state || {}) as Record<string, unknown>;
+  if (!found) return typeof kept[STATE_KEY] === 'string' ? kept[STATE_KEY] : '';
+  let token = '';
+  try { token = decodeURIComponent(found[1]); } catch { /* 깨진 주소 = 열쇠 없음 */ }
+  window.history.replaceState({ ...kept, [STATE_KEY]: token }, '', window.location.pathname);
+  return token;
+}
 function takeProof(chatId: string | undefined, state: unknown): ChatProof | null {
-  const token = /(?:^#|&)t=([^&]+)/.exec(window.location.hash || '');
-  if (token) { try { return { chatToken: decodeURIComponent(token[1]) }; } catch { return null; } }
+  const token = takeToken();
+  if (token) return { chatToken: token };
   const bookingID = (state as { bookingID?: unknown } | null)?.bookingID;
   if (typeof bookingID === 'string' && bookingID) return { bookingID };
   return chatId ? { chatId } : null;
@@ -44,6 +57,12 @@ export default function BookingChatPage() {
   // 첫 그림에서 한 번만 읽는다: 아래에서 주소를 바꾼 뒤에도 같은 증명을 쓴다.
   const [proof] = useState(() => takeProof(chatId, state));
   const [denied, setDenied] = useState(!proof);
+  useEffect(() => {
+    // 같은 탭에서 메일 링크를 다시 열면 주소의 # 뒤만 바뀐다: 처음부터 다시 연다.
+    const again = () => { if (/(?:^#|&)t=/.test(window.location.hash)) window.location.reload(); };
+    window.addEventListener('hashchange', again);
+    return () => window.removeEventListener('hashchange', again);
+  }, []);
   usePageMeta({ title: copy.title, description: copy.title, robots: 'noindex, nofollow' });
 
   if (denied && proof && !('chatToken' in proof) && !loading && !user) {
@@ -94,8 +113,10 @@ function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; 
     if (!proof) return;
     const result = await ask({ action: 'open' });
     if (!result.ok) { if (!refuse(result)) setPhase('failed'); return; }
-    // 메일 링크의 토큰을 주소창에서 지운다. 내 예약에서 왔으면 그 예약 번호는 이 탭에 남는다: 아직 글이 없는 대화도 새로 고침에 다시 열린다.
-    window.history.replaceState(window.history.state, '', `/messages/${result.view.chatId}`);
+    // 열렸으니 메일 링크의 열쇠는 버린다(이제 쿠키가 연다). 내 예약에서 왔으면 그 예약 번호는 이 탭에 남는다: 아직 글이 없는 대화도 새로 고침에 다시 열린다.
+    const kept = { ...window.history.state };
+    delete kept[STATE_KEY];
+    window.history.replaceState(kept, '', `/messages/${result.view.chatId}`);
     take(result.view); setPhase('ready');
   }, [ask, proof, refuse, take]);
 
@@ -106,20 +127,28 @@ function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; 
     void open();
   }, [open]);
 
+  const poll = useCallback(async () => {
+    if (!looking() || busy.current) return;
+    const result = await ask({ action: 'poll' });
+    if (busy.current) return; // 그 사이 보낸 글의 답이 더 새롭다
+    setOffline(!result.ok && result.status === 0);
+    if (result.ok) take(result.view); else refuse(result);
+  }, [ask, refuse, take]);
+  // 담당자의 답장을 받으면 바로 한 번 더 묻는다: 서버는 이 물음으로 손님이 답장을 받았다고 안다. 못 받았으면 알림과 메일이 간다.
+  const staffAt = view ? Math.max(0, ...view.messages.filter((message) => message.from === 'admin').map((message) => message.ts)) : 0;
+  useEffect(() => {
+    if (phase !== 'ready' || !staffAt) return undefined;
+    const soon = window.setTimeout(() => void poll(), 0);
+    return () => window.clearTimeout(soon);
+  }, [phase, poll, staffAt]);
+
   useEffect(() => {
     if (phase !== 'ready') return undefined;
-    const poll = async () => {
-      if (!looking() || busy.current) return;
-      const result = await ask({ action: 'poll' });
-      if (busy.current) return; // 그 사이 보낸 글의 답이 더 새롭다
-      setOffline(!result.ok && result.status === 0);
-      if (result.ok) take(result.view); else refuse(result);
-    };
     const timer = window.setInterval(() => void poll(), POLL_MS);
     const back = () => void poll();
     document.addEventListener('visibilitychange', back);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', back); };
-  }, [ask, phase, refuse, take]);
+  }, [phase, poll]);
 
   // 폰 자판이 올라오면 남은 높이만 쓴다: 쓰는 칸이 자판 뒤로 숨지 않는다.
   const [height, setHeight] = useState(0);
@@ -131,27 +160,47 @@ function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; 
     return () => seen.removeEventListener('resize', fit);
   }, []);
 
-  const count = view ? view.messages.length : 0;
+  const messages = view ? view.messages : [];
+  const count = messages.length;
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [count, draft, phase, height]);
 
-  // 끊겨서 답을 못 받았을 뿐 저장된 글이면 대화에 이미 들어와 있다: 못 보낸 글로 또 보이지 않는다.
-  const unsent = draft?.failed && view?.messages.some((message) => message.from === 'customer' && message.ts > draft.since && message.text === draft.text) ? null : draft;
+  // 끊겨서 답을 못 받았을 뿐 저장된 것은 대화에 이미 들어와 있다: 못 보낸 것으로 또 보이지 않는다.
+  const left = draft && draft.failed ? {
+    ...draft,
+    texts: draft.texts.filter((words) => !messages.some((message) => message.from === 'customer' && message.ts > draft.since && message.text === words)),
+    person: draft.person && view?.turn === 'ai',
+  } : draft;
+  const unsent = left && (left.texts.length || left.person) ? left : null;
 
   async function submit(value: string, person = false) {
-    // 못 보낸 글이 있는데 새 글을 쓰면 앞의 글도 함께 보낸다: 조용히 사라지지 않는다.
-    const words = [unsent?.failed && !unsent.person && unsent.text !== value ? unsent.text : '', value.trim()].filter(Boolean).join('\n');
-    if ((!value.trim() && !person) || busy.current) return;
+    if (busy.current) return;
+    const words = value.trim();
+    const lost = unsent?.failed ? unsent : null;
+    // 못 보낸 것은 다음에 누른 것과 함께 간다. 새 글을 쓰든 "사람과 이야기하기"를 누르든 앞의 글이 조용히 사라지지 않는다.
+    const all = [...(lost ? lost.texts : []), ...(words ? [words] : [])];
+    const joined = all.join('\n');
+    const now: Draft = { since: last.current, texts: joined.length > MAX_TEXT ? all : [joined].filter(Boolean), person: person || Boolean(lost?.person), failed: false };
+    if (!now.texts.length && !now.person) return;
     busy.current = true;
     setNotice(''); setText('');
     if (field.current) field.current.style.height = '';
-    setDraft({ since: last.current, text: person ? copy.person : words, person, failed: false });
-    const result = await ask(person ? { action: 'person' } : { action: 'send', text: words });
+    let result: ChatResult | null = null;
+    let rest = now;
+    while (rest.texts.length || rest.person) {
+      setDraft(rest);
+      const [first, ...later] = rest.texts;
+      result = await ask(first ? { action: 'send', text: first } : { action: 'person' });
+      if (!result.ok) break;
+      take(result.view);
+      rest = { ...rest, since: last.current, texts: later, person: first ? rest.person : false };
+    }
     busy.current = false;
+    if (!result) return;
     setOffline(!result.ok && result.status === 0);
-    if (result.ok) { take(result.view); setDraft(null); return; }
+    if (result.ok) { setDraft(null); return; }
     if (refuse(result)) return;
     if (result.status === 429) setNotice(copy.tooMany);
-    setDraft((old) => old && { ...old, failed: true });
+    setDraft({ ...rest, failed: true });
   }
   const onSubmit = (event: FormEvent) => { event.preventDefault(); void submit(text); };
   const onKey = (event: KeyboardEvent) => {
@@ -162,7 +211,6 @@ function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; 
 
   const day = (ms: number) => new Date(ms).toLocaleDateString(LOCALE[language], { month: 'long', day: 'numeric', weekday: 'short' });
   const time = (ms: number) => new Date(ms).toLocaleTimeString(LOCALE[language], { hour: '2-digit', minute: '2-digit' });
-  const messages = view ? view.messages : [];
   const leave = () => { if (window.history.length > 1) navigate(-1); else navigate(user ? '/my-plans' : '/'); };
 
   return (
@@ -178,14 +226,14 @@ function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; 
       {phase !== 'ready' || !view ? (
         <main className="booking-chat-state" aria-live="polite">
           <p>{phase === 'denied' ? copy.denied : phase === 'closed' ? copy.closed : phase === 'failed' ? copy.failed : copy.opening}</p>
-          {phase === 'failed' && <button type="button" className="booking-chat-button" onClick={() => { setPhase('opening'); void open(); }}>{copy.retry}</button>}
+          {phase === 'failed' && <button type="button" className="booking-chat-button" onClick={() => { setPhase('opening'); void open(); }}>{copy.reopen}</button>}
           {phase !== 'opening' && <a className="booking-chat-button booking-chat-button--plain" href={whatsappUrl()} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden size={18} />{copy.whatsapp}</a>}
         </main>
       ) : (
         <main className="booking-chat-main">
           <div className="booking-chat-turn" data-turn={view.turn} role="status">
             <p><strong>{view.turn === 'staff' ? copy.staffTurn : view.turn === 'waiting' ? copy.waitTurn : copy.aiTurn}</strong>{view.turn !== 'ai' && <span>{copy.staffHours}</span>}</p>
-            {view.turn === 'ai' && <button type="button" onClick={() => void submit('', true)}>{copy.person}</button>}
+            {view.turn === 'ai' && <button type="button" disabled={Boolean(unsent && !unsent.failed)} onClick={() => void submit('', true)}>{copy.person}</button>}
           </div>
 
           <div ref={log} className="booking-chat-log" role="log" aria-label={copy.title} aria-live="polite" tabIndex={0}>
@@ -203,9 +251,9 @@ function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; 
             ))}
             {unsent && (
               <div className="booking-chat-row" data-from="customer">
-                <p className="booking-chat-bubble">{unsent.text}</p>
+                <p className="booking-chat-bubble">{unsent.texts.join('\n') || copy.person}</p>
                 {unsent.failed
-                  ? <button type="button" className="booking-chat-again" onClick={() => void submit(unsent.text, unsent.person)}>{copy.notSent}. {copy.retry}</button>
+                  ? <button type="button" className="booking-chat-again" onClick={() => void submit('')}>{copy.notSent}. {copy.retry}</button>
                   : <span className="booking-chat-time">{copy.sending}</span>}
               </div>
             )}

@@ -79,8 +79,10 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
   if (staffNeeded === true && urgent === true) payload.urgent = true;
   if (replyStartedAtMs) payload.replyStartedAtMs = replyStartedAtMs;
 
+  // 담당자의 답장은 글을 먼저 남긴다: 대화에 "답장함"이 적힌 때에는 그 글이 반드시 있다(booking-chat.js 가 봤는지 가른다).
+  if (from === 'admin') await msgRef.set(payload);
   await Promise.all([
-    msgRef.set(payload),
+    ...(from === 'admin' ? [] : [msgRef.set(payload)]),
     // 매뉴얼로 답하지 못한 질문: 자리만 적는다. 손님 글은 옮기지 않는다(manual-gaps.js).
     ...(gap ? [db.collection('manual_gaps').doc(msgRef.id).set({ schemaVersion: 1, sessionId, entries: gap.entries, createdAtMs: Date.now() })] : []),
     sessionRef.set({

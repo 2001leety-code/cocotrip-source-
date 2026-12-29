@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore, FieldValue } from '../helpers/fake-firestore.js';
 
-const s = vi.hoisted(() => ({ db: null as any, auth: null as any, generate: vi.fn(), notify: vi.fn(), mail: vi.fn(), push: vi.fn() }));
+const s = vi.hoisted(() => ({ db: null as any, auth: null as any, generate: vi.fn(), notify: vi.fn(), mail: vi.fn(), push: vi.fn(), account: vi.fn() }));
 s.db = createFakeFirestore({}) as any;
 vi.mock('firebase-admin/firestore', async () => ({ FieldValue: (await import('../helpers/fake-firestore.js')).FieldValue }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => s.db }));
@@ -18,6 +18,7 @@ vi.mock('../../api/_shared/apiUsageRecorder.js', () => ({ recordUsageFromRespons
 vi.mock('../../api/_shared/notify.js', () => ({ notify: s.notify }));
 vi.mock('../../api/_shared/translator.js', () => ({ detectAndTranslate: async () => ({ sourceLang: 'en', isOriginal: true }), translate: async (t: string) => t }));
 vi.mock('../../api/_send-email.js', () => ({ sendEmail: s.mail }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ getUser: s.account }) }));
 vi.mock('../../api/_send-push.js', () => ({ sendPushToPhones: s.push }));
 
 const { default: chat } = await import('../../api/booking-chat.js');
@@ -73,7 +74,7 @@ beforeEach(() => {
   for (const path of Object.keys(s.db.__dump())) s.db.__delete(path);
   s.db.__set('bookings/MEM1', booking()); s.db.__set('bookings/GST1', guestBooking()); s.db.__set('bookings/GST2', guestBooking({ payerEmail: 'other@example.invalid' }));
   flags({ guest_messenger_enabled: true });
-  for (const mock of [s.generate, s.notify, s.mail, s.push]) mock.mockReset();
+  for (const mock of [s.generate, s.notify, s.mail, s.push, s.account]) mock.mockReset();
   const text = 'CHECK | status=answer | lang=en | money=no | entries=INFO-1';
   s.generate.mockResolvedValue({ response: { text: () => text, candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] } });
   s.notify.mockResolvedValue({ ok: true, messageId: 7 });
@@ -124,6 +125,20 @@ describe('another person’s conversation never opens', () => {
     expect(texts(M, 'customer')).toEqual(['member secret']);
     expect(texts(G, 'customer')).toEqual(['guest secret']);
   });
+  it('the cookie of a guest link belongs to the login that got it', async () => {
+    const open = (cookie: string, auth?: any) => ask({ action: 'open', chatId: G }, { cookie, auth }).then((r) => r.status);
+    const payer = { ok: true, uid: 'uid-g', email: 'guest@example.invalid', emailVerified: true };
+    const signedOut = cookieOf((await ask({ action: 'open', manageToken: manageToken() })).cookie);
+    expect(await open(signedOut)).toBe(200);
+    expect(await open(signedOut, stranger)).toBe(401); // 같은 브라우저에서 다른 회원이 로그인했다
+    expect(await open(signedOut, { ...payer, emailVerified: false })).toBe(401);
+    expect(await open(signedOut, payer)).toBe(200);
+    const asMember = cookieOf((await ask({ action: 'open', manageToken: manageToken() }, { auth: member })).cookie);
+    expect(await open(asMember, member)).toBe(200);
+    expect(await open(asMember, stranger)).toBe(401);
+    expect(await open(asMember)).toBe(401);
+    expect(Buffer.from(asMember.split('=')[1].split('.')[0], 'base64url').toString()).not.toContain('uid-m');
+  });
   it('the old site-chat poll does not open it either', async () => {
     const { default: poll } = await import('../../api/chat-poll.js');
     s.auth = member;
@@ -170,6 +185,35 @@ describe('closed until it is allowed', () => {
     expect((await ask({ action: 'open', bookingID: 'MEM1' }, { auth: member })).json).toEqual({ ok: false, code: 'CHAT_CLOSED' });
     expect(canChat(booking({ productType: 'ai_planner_full' }), NOW)).toBe(false);
     expect(canChat(booking({ tourDate: '' }), NOW)).toBe(false);
+  });
+  describe('a late answer still reaches the guest', () => {
+    const late = Date.parse('2027-03-17T13:30:00Z'); // 여행 뒤 7일째 밤 10시 반
+    const next = Date.parse('2027-03-18T01:00:00Z');
+    it.each([['member', M, () => ({ bookingID: 'MEM1' }), { auth: member }], ['guest', G, () => ({ manageToken: manageToken() }), undefined]] as const)('%s', async (_who, id, proof, who) => {
+      vi.setSystemTime(late);
+      s.db.__set('bookings/GST1', guestBooking());
+      await ask({ action: 'person', ...proof() }, who as any);
+      vi.setSystemTime(next);
+      expect((await staffReplies(id, 'We have your bag.')).status).toBe(201);
+      vi.setSystemTime(next + 4 * MIN);
+      expect(await sendReplyMails({ db: s.db, FieldValue })).toMatchObject({ sent: 1 });
+      const link = /\/messages(?:#t=([\w.-]+)|\/(\w[\w-]+))/.exec(s.mail.mock.calls[0][0].text)!;
+      const opened = await ask({ action: 'open', ...(link[1] ? { chatToken: link[1] } : { chatId: link[2] }) }, who as any);
+      expect(opened.json.data.messages.at(-1)).toMatchObject({ from: 'admin', text: 'We have your bag.' });
+      expect((await ask({ action: 'send', text: 'Thank you!', ...(link[1] ? { chatToken: link[1] } : { chatId: link[2] }) }, who as any)).status).toBe(200);
+      vi.setSystemTime(next + 8 * 24 * 60 * MIN);
+      expect((await ask({ action: 'open', ...proof() }, who as any)).status).not.toBe(200);
+    });
+    it('the button stays on the booking for it; a conversation nobody waits in closes on the day', async () => {
+      vi.setSystemTime(late);
+      s.db.__set(`chat_sessions/${M}`, { bookingID: 'MEM1', lastMessageAt: late });
+      const { chatDoors } = await import('../../api/_shared/guest-messenger.js');
+      const doors = () => chatDoors(s.db, [{ id: 'MEM1', booking: booking() }]);
+      vi.setSystemTime(next);
+      expect((await doors()).size).toBe(0);
+      s.db.__patch(`chat_sessions/${M}`, { staffReplyAtMs: next });
+      expect((await doors()).get('MEM1')).toEqual({ unread: true });
+    });
   });
   it('a canceled booking can still talk about it', async () => {
     const { cookie } = await ask({ action: 'open', manageToken: manageToken() });
@@ -261,6 +305,35 @@ describe('the guest hears about a reply', () => {
     expect(s.push).not.toHaveBeenCalled();
     vi.setSystemTime(NOW + 60 * MIN);
     expect(await sendReplyMails({ db: s.db, FieldValue })).toMatchObject({ due: 0, sent: 0 });
+  });
+  it('a reply that was sent but never confirmed counts as not seen', async () => {
+    const poll = (after: number) => ask({ action: 'poll', manageToken: manageToken(), looking: true, after });
+    expect((await poll(NOW - 1)).json.data.messages.at(-1).from).toBe('admin'); // 보내다 끊겼을 수 있다
+    await ask({ action: 'open', manageToken: manageToken(), looking: true });
+    expect(session(G).guestMailDueAtMs).toBeGreaterThan(NOW);
+    expect(await tellGuest(s.db, G, { pause } as any)).toEqual({ sent: 1 });
+    await poll(NOW); // 화면이 그 답장까지 갖고 다시 물었다
+    expect(session(G).guestMailDueAtMs).toBeUndefined();
+    s.db.__patch(`chat_sessions/${G}`, { staffReplyAtMs: NOW + 1, guestMailDueAtMs: NOW + 9 });
+    expect(session(G).guestSeenAtMs).toBeLessThan(session(G).staffReplyAtMs); // 뒤에 온 답장은 다시 안 본 것이다
+  });
+  it('a member without a mail on the booking: the account, never the person who paid; staff hears when there is nobody to write to', async () => {
+    s.db.__patch('bookings/MEM1', { userEmail: '', payerEmail: 'friend@example.invalid' });
+    await ask({ action: 'send', bookingID: 'MEM1', text: 'Hi' }, { auth: member });
+    const receipt = 'admin_webchat_reply_receipts/12345678-1234-4123-8123-123456789abc';
+    s.db.__patch(`chat_sessions/${G}`, { guestMailDueAtMs: FieldValue.delete() });
+    s.db.__delete(receipt); await staffReplies(M);
+    s.account.mockRejectedValueOnce(new Error('down'));
+    vi.setSystemTime(NOW + 4 * MIN); expect(await sendReplyMails({ db: s.db, FieldValue })).toMatchObject({ failed: 1 });
+    s.account.mockResolvedValue({ email: 'account@example.invalid', emailVerified: true });
+    vi.setSystemTime(NOW + 15 * MIN); expect(await sendReplyMails({ db: s.db, FieldValue })).toMatchObject({ sent: 1 });
+    expect(s.mail.mock.calls.map(([m]) => m.to)).toEqual(['account@example.invalid']);
+    s.account.mockResolvedValue({ email: 'account@example.invalid', emailVerified: false });
+    s.db.__delete(receipt); await staffReplies(M, 'Again');
+    s.notify.mockClear();
+    vi.setSystemTime(NOW + 60 * MIN); expect(await sendReplyMails({ db: s.db, FieldValue })).toMatchObject({ sent: 0, noAddress: 1 });
+    expect(s.notify.mock.calls).toEqual([['inquiry', expect.stringContaining('메일 주소가 없어')]]);
+    expect(s.notify.mock.calls[0][1]).not.toMatch(/Mia|example|MEM1/);
   });
   it('a dead phone is forgotten; the mail then comes on time', async () => {
     s.push.mockResolvedValue({ sent: 0, gone: [guestPhone(phone())!.id] });

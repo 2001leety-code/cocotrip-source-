@@ -1,7 +1,8 @@
 /**
  * 예약 손님 메신저의 서버 길 (api/booking-chat.js). 여는 증명은 넷 가운데 하나다.
- *   manageToken(예약 관리 화면) · chatToken(메일의 #t=): 로그인 정보를 싣지 않는다. 서버가 이 대화만 여는 쿠키를 준다
- *   bookingID(내 예약) · chatId(다시 열기): 로그인했으면 함께 싣는다
+ *   manageToken(예약 관리 화면) · chatToken(메일의 #t=): 서버가 이 대화만 여는 쿠키를 준다
+ *   bookingID(내 예약) · chatId(다시 열기)
+ * 로그인했으면 언제나 함께 싣는다: 링크로 받은 쿠키도 그 로그인에만 맞는다. 다른 회원으로 바꿔 로그인하면 앞 손님의 대화가 열리지 않는다.
  */
 import type { Language } from '@/i18n';
 import { authFetch } from '@/lib/authFetch';
@@ -36,9 +37,9 @@ export async function bookingChat(
     body: JSON.stringify({ ...request, ...proof }),
   };
   try {
-    const byLink = 'manageToken' in proof || 'chatToken' in proof;
-    if (!byLink) await (await import('@/lib/firebase-auth')).auth.authStateReady();
-    const res = await (byLink ? fetch('/api/booking-chat', init) : authFetch('/api/booking-chat', init));
+    // 로그인이 아직 안 읽혔으면 기다린다: 로그인한 손님을 로그인 안 한 손님으로 보내지 않는다.
+    await (await import('@/lib/firebase-auth')).auth.authStateReady();
+    const res = await authFetch('/api/booking-chat', init);
     const json = await res.json().catch(() => null);
     if (res.ok && json?.ok && json.data) return { ok: true, view: json.data as ChatView };
     return { ok: false, status: res.status, code: String(json?.code || '') };

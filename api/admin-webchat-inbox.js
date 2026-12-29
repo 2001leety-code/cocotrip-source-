@@ -3,7 +3,7 @@ import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './
 import { commitAdminWebchatReply, listAdminWebchatSessions, parseAdminWebchatReply, parseWebchatTurn, readAdminWebchatDetail, setWebchatTurn } from './_shared/adminWebchatInbox.js';
 import { AI_REST_FLAG } from './_shared/guest-messenger.js';
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
-export const maxDuration = 30; // 답장 뒤 10초를 기다렸다가 손님 폰에 알린다(guest-reply-alert.js)
+export const maxDuration = 30; // 답장 뒤 12초를 기다렸다가 손님 폰에 알린다(guest-reply-alert.js)
 export const config = { runtime: 'nodejs' };
 const METHODS = 'GET, POST, OPTIONS';
 const MAX_BODY_BYTES = 20 * 1024;

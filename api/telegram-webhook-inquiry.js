@@ -20,7 +20,7 @@
 import { sendBotMessage, verifyWebhookSecret, refreshWebhookRegistration, parseUpdate } from './_shared/telegram-bot.js';
 import { relayAdminReply, confirmAdminReply, tellGuestLater } from './_shared/chat-relay.js';
 
-export const maxDuration = 30; // 답장 10초 뒤 예약 손님 폰에 알린다(guest-reply-alert.js)
+export const maxDuration = 30; // 답장 12초 뒤 예약 손님 폰에 알린다(guest-reply-alert.js)
 export const config = { runtime: 'nodejs' };
 
 const BOT_TAG = 'inquiry';

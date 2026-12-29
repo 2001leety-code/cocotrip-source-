@@ -10,7 +10,7 @@ const user = vi.hoisted(() => ({ now: null as null | { uid: string } }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: user.now, loading: false }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en' }) }));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: () => {} }));
-vi.mock('@/lib/firebase-auth', () => ({ auth: { currentUser: null, authStateReady: async () => {} } }));
+vi.mock('@/lib/firebase-auth', () => ({ auth: { get currentUser() { return user.now && { getIdToken: async () => `id-${user.now!.uid}` }; }, authStateReady: async () => {} } }));
 vi.mock('@/components/AuthRequired', () => ({ AuthRequired: () => <p>sign in here</p> }));
 
 const { default: BookingChatPage } = await import('@/pages/BookingChatPage');
@@ -48,7 +48,7 @@ describe('BookingChatPage', () => {
     expect(screen.getByText('Every day 9:00 to 21:00, Korea time')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Talk to a person' })).toBeNull();
   });
-  it('takes the token of the mail out of the address and sends no login with it', async () => {
+  it('takes the token of the mail out of the address before it asks, and forgets it once open', async () => {
     window.history.replaceState(null, '', '/messages#t=abc.def');
     page(); await flush();
     expect(requests[0]).toMatchObject({ action: 'open', chatToken: 'abc.def' });
@@ -56,6 +56,56 @@ describe('BookingChatPage', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(8000); }); await flush();
     expect(requests.at(-1)).toMatchObject({ action: 'poll', chatId: ID });
     expect(requests.at(-1)).not.toHaveProperty('chatToken');
+    expect(JSON.stringify(window.history.state || {})).not.toContain('abc.def');
+  });
+  it('a first connection that fails leaves no key in the address; the button and a reload still open it', async () => {
+    window.history.replaceState(null, '', '/messages#t=abc.def');
+    answers = [() => [500, {}]];
+    page(); expect(window.location.href).not.toContain('abc.def'); await flush();
+    expect(window.location.href).not.toContain('abc.def');
+    cleanup(); page(); await flush();
+    expect(requests.at(-1)).toMatchObject({ chatToken: 'abc.def' });
+    answers = [() => [200, { ok: true, data: view() }]];
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await flush();
+    expect(screen.getByText('Our AI answers first')).toBeTruthy();
+  });
+  it('sends the login along with every proof', async () => {
+    user.now = { uid: 'm' }; window.history.replaceState(null, '', '/messages#t=abc.def');
+    page(); await flush();
+    expect(new Headers((vi.mocked(fetch).mock.calls[0][1] as RequestInit).headers).get('Authorization')).toBe('Bearer id-m');
+  });
+  it('"Talk to a person" takes an unsent message along, and an unsent call for a person goes with the next message', async () => {
+    page({ bookingID: 'B1' }); await flush();
+    const write = async (value: string) => { fireEvent.change(screen.getByLabelText('Write a message'), { target: { value } }); fireEvent.click(screen.getByRole('button', { name: 'Send' })); await flush(); };
+    const person = async () => { fireEvent.click(screen.getByRole('button', { name: 'Talk to a person' })); await flush(); };
+    const sent = () => requests.filter((r) => r.action === 'send' || r.action === 'person').map((r) => r.text || r.action);
+    answers = [() => [500, {}]];
+    await write('I left my bag in the van'); await person();
+    expect(sent()).toEqual(['I left my bag in the van', 'I left my bag in the van']); // 글이 먼저다. 못 가면 둘 다 남는다
+    expect(screen.getByText('I left my bag in the van')).toBeTruthy();
+    let n = 0; const got: unknown[] = [];
+    answers = [(body) => {
+      if (body.action === 'send' || body.action === 'person') got.push({ id: String(n), from: 'customer', text: body.text || 'I would like to talk to a person.', ts: T + 60_000 + (n += 1) });
+      return [200, { ok: true, data: view({ turn: body.action === 'person' ? 'waiting' : 'ai', messages: got }) }];
+    }];
+    fireEvent.click(screen.getByRole('button', { name: 'Not sent. Send again' })); await flush(); await flush();
+    expect(sent().slice(2)).toEqual(['I left my bag in the van', 'person']);
+    expect(screen.queryByText(/Not sent/)).toBeNull();
+    expect(screen.getByText('We told our team')).toBeTruthy();
+  });
+  it('an unsent call for a person is not lost when the guest writes instead', async () => {
+    page({ bookingID: 'B1' }); await flush();
+    answers = [() => [500, {}]];
+    fireEvent.click(screen.getByRole('button', { name: 'Talk to a person' })); await flush();
+    answers = [() => [200, { ok: true, data: view() }]];
+    fireEvent.change(screen.getByLabelText('Write a message'), { target: { value: 'Hello' } }); fireEvent.click(screen.getByRole('button', { name: 'Send' })); await flush(); await flush();
+    expect(requests.filter((r) => r.action !== 'poll').map((r) => r.action)).toEqual(['open', 'person', 'send', 'person']);
+  });
+  it('asks once more right after a staff reply arrives: that tells the server it was received', async () => {
+    page({ bookingID: 'B1' }); await flush();
+    answers = [() => [200, { ok: true, data: view({ turn: 'staff', messages: [{ id: 'c', from: 'admin', text: 'Yes', ts: T + 5 }] }) }]];
+    await act(async () => { await vi.advanceTimersByTimeAsync(8000); }); await flush();
+    expect(requests.filter((r) => r.action === 'poll').map((r) => r.after)).toEqual([0, T + 5]);
   });
   it('sends once, shows the reply, and keeps an unsent message with a button to send it again', async () => {
     page({ bookingID: 'B1' }); await flush();
