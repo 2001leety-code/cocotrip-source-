@@ -4,7 +4,7 @@ import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createQuotePay, newPayKey, quotePayUrl, readPayLink } from '../../api/_shared/quote-pay.js';
 import { createAdminQuotesHandler } from '../../api/admin-quotes.js';
 import { createQuotePayHandler } from '../../api/quote-pay.js';
-import { depositView } from '../../api/_shared/owner-alert-view.js';
+import { depositView, openOwnerView, OWNER_VIEW_FIELDS, sealOwnerView } from '../../api/_shared/owner-alert-view.js';
 import { eventFromSource } from '../../api/_shared/owner-notification-policy.js';
 import { readQuote, stepQuote } from '../../api/_shared/deposit-quote.js';
 
@@ -293,12 +293,18 @@ describe('문 (api/quote-pay.js)', () => {
 });
 
 describe('컨트롤 앱 알림', () => {
-  it('누가 얼마 냈는지 말하고, 이름 칸에 메일이 들어 있으면 고정 문구로 간다', () => {
-    const view = depositView('', quoteDoc(), NOW) as Any;
-    expect(view.title).toBe('Mina Test 님 보증금 140,000원 들어왔어요');
-    expect(view.body).toContain('남은 560,000원은 여행 날 현장에서 받아요.');
-    expect(view.path).toBe('/admin/quotes');
-    expect(depositView('', quoteDoc({ guestName: 'mina@example.com' }), NOW)).toBeNull();
+  it('구글을 지나는 글에는 금액과 날짜와 인원만 있고, 이름과 메일과 장소는 없다. 누르면 그 견적이 열린다', async () => {
+    const view = depositView(ID, quoteDoc(), NOW) as Any;
+    expect(view.title).toBe('보증금 140,000원이 들어왔어요');
+    expect(view.body).toContain('4명');
+    expect(view.path).toBe(`/admin/quotes?focus=${ID}`);
+    expect(JSON.stringify(view)).not.toMatch(/Mina|mina@|무주/);
+    expect(OWNER_VIEW_FIELDS.deposit_quotes).not.toContain('guestName');
+    // 장부에는 견적 번호도 잠가서 남는다
+    const secret = 's'.repeat(43);
+    const sealed = sealOwnerView(view, secret) as Any;
+    expect(JSON.stringify(sealed)).not.toContain(ID);
+    expect((openOwnerView(sealed, secret) as Any).path).toBe(view.path);
   });
   it('견적에서 온 예약은 날마다 또 울리지 않는다', () => {
     const row = { status: 'CONFIRMED', bookingRef: 'MANUAL-x-1' };

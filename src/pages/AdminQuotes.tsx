@@ -4,7 +4,7 @@
  * 셈은 api/_shared/deposit-quote.js 한 곳, 저장은 api/admin-quotes.js. 스위치 deposit_quote_enabled 가 꺼져 있으면 아무것도 읽지 않는다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { GoButton } from '@/components/glance/Feel';
@@ -32,7 +32,11 @@ export default function AdminQuotes() {
   const [quotes, setQuotes] = useState<DepositQuote[]>([]);
   const [state, setState] = useState<State>('checking');
   const [tab, setTab] = useState<Tab | null>(null);
-  const [opened, setOpened] = useState<string | null>(null);
+  const focus = useSearchParams()[0].get('focus'); // 보증금 알림에서 온 견적(?focus=번호)은 바로 연다
+  const visit = focus ? location.key : '';
+  const [seenVisit, setSeenVisit] = useState(visit);
+  const [opened, setOpened] = useState<string | null>(focus);
+  if (visit !== seenVisit) { setSeenVisit(visit); if (focus) setOpened(focus); }
   const seed = (location.state as { quote?: QuoteSeed } | null)?.quote;
   const [making, setMaking] = useState(Boolean(seed));
   const turn = useRef(0);
@@ -57,7 +61,7 @@ export default function AdminQuotes() {
     }
   }, [token]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- 처음 열 때 서버에서 읽는다
-  useEffect(() => { if (user) void load(); }, [load, user]);
+  useEffect(() => { if (user) void load(); }, [load, user, visit]);
 
   /** 시킨 뒤 서버가 돌려준 견적으로 그 자리를 바꾼다. 늦게 온 목록이 덮지 않게 먼저 부른 읽기는 버린다. */
   const act = useCallback(async (body: Record<string, unknown>): Promise<Did> => {

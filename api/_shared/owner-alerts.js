@@ -7,8 +7,8 @@
  * 규칙
  *   - 손님 이름·연락처·주소·손님이 쓴 글·결제번호는 저장하지 않는다. note 는 디스코드 사본과 같은 문(discordSafeText)을 지난
  *     우리 문장·상품·날짜·금액뿐이고(예약번호는 잠근 값으로만, owner-alert-ref.js), 기록은 정해 둔 보관 기간(OWNER_NOTIFICATION_RETENTION_DAYS) 뒤에 지운다. 같은 일인지 가리는 값(once)은 해시로만 문서 이름에 쓴다.
- *   - 보증금 입금(deposit_paid)만 손님 이름을 말한다(2026-12-29 운영자: "누구한테 입금되었다"). 여기에는 잠근 견적 번호만 남기고,
- *     이름은 푸시를 보낼 때 견적에서 읽는다(owner-alert-view.js depositView). 푸시 본문은 폰에서만 풀리게 잠겨 간다(Web Push).
+ *   - 보증금 입금(deposit_paid): 잠근 견적 번호만 남긴다. 푸시는 구글(FCM)을 지나므로 금액, 날짜, 인원까지만 싣고,
+ *     누가 냈는지는 알림을 눌러 여는 견적 화면이 보여 준다(owner-alert-view.js depositView).
  *   - 절대 throw 하지 않고 2초를 넘기지 않는다 — 결제·취소·텔레그램 흐름을 막으면 안 된다.
  *   - 운영 배포 + OWNER_EVENT_PUSH_ENABLED=true 일 때만 쓴다.
  *   - 2026-12-26 운영자 "겹치는 것만 끄기": 앱이 새로 울리고 무슨 일인지까지 말할 수 있는 알림은 텔레그램을 보내는 대신 맡겨 둔다(owner-app-first.js).
