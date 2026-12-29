@@ -127,7 +127,7 @@ export default function AdminQuotes() {
         <div className="cs-acts pb-3"><GoButton disabled={state !== 'live'} onClick={() => setMaking(true)}>견적 만들기</GoButton></div>
       </main>
       {making && <MakeQuote today={today} seed={seed} onAct={act} onClose={close} onMade={(id) => { close(); setTab('send'); setOpened(id); }} />}
-      {ride && !making && <RideBalanceSheet key={ride.id} ride={ride} today={today} onAct={act} onRead={load} onClose={() => setOpened(null)} />}
+      {ride && !making && <RideBalanceSheet key={ride.id} ride={ride} today={today} onAct={act} onRead={load} onClose={() => { setOpened(null); setTab(ride.state === 'due' ? 'field' : 'end'); }} />}
       {open && !making && <QuoteSheet key={open.id} quote={open} today={today} onAct={act} onRead={load} onClose={() => { setOpened(null); setTab(TAB_OF[open.status]); }} />}
     </div>
   );
