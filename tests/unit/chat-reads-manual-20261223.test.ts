@@ -399,7 +399,7 @@ describe('one answer for every cancellation, change and refund', () => {
     // One more guest and a corrected name are changes too, and their own answer is what the guest asked for (PC check, 2026-12-29).
     for (const lang of LANGS) for (const id of ['CHG-3', 'CHG-4']) { const one = reply(line('answer', lang, id)); expect(one.reply, id).toContain(entries.find(item => item.id === id)?.[lang]); expect(one.reply, id).not.toContain(byId.get('CXL-1')?.[lang]); expect(one.escalate).toBe(true); }
     // The message names another thing: the team hears of it, and the guest reads no rule that nobody asked for (operator, 2026-12-29).
-    for (const lang of LANGS) expect(reply(line('answer', lang, 'CXL-1'), 'Is there a guide who speaks Thai?')).toMatchObject({ reply: HANDOFF_REPLY[lang], escalate: true, note: expect.stringMatching(/^취소·변경/) });
+    for (const lang of LANGS) expect(reply(line('answer', lang, 'CXL-1').replace('entries=', 'cancel=no | entries='), 'Is there a guide who speaks Thai?')).toMatchObject({ reply: HANDOFF_REPLY[lang], escalate: true, note: expect.stringMatching(/^취소·변경/) });
   });
   it('names the wrong payment before the rule, and says that the rule is not for it', () => {
     const NOT = { en: /twice.*rule below does not apply/, ko: /두 번 결제된.*적용되지 않습니다/, ja: /二重の決済.*適用されません/, zh: /重复扣款.*不适用/ };

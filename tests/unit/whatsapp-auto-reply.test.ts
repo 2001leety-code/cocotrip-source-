@@ -732,7 +732,7 @@ describe('what a person must decide', () => {
   });
   it('a late flight or a tour tomorrow reads nothing about cancelling, unless the guest cannot come; only who waits for the driver reads the other text', async () => {
     for (const text of ['비행기가 연착돼서 내일 투어에 못 갈 것 같아요. 어떻게 하죠?', 'Our flight is delayed by 5 hours, we are at the airport exit. What about the van tomorrow?', '飞机晚点了，明天的车怎么办？', 'We are at the hotel. Is our pickup on Friday confirmed?', '토요일에 기사님이 30분 늦으면 어떻게 하나요?']) {
-      const context = setup({ model: pick('handoff', 'ko', 'none') });
+      const context = setup({ model: pick('handoff', 'ko', 'none').replace('entries=', `cancel=${text.includes('못 갈') ? 'yes' : 'no'} | entries=`) });
       await context.ask(text);
       // Until when a cancellation is free is for the guest who cannot come (operator, 2026-12-29).
       expect(context.sent[0].text.includes(WHILE_WAITING.ko), text).toBe(text.includes('못 갈'));
