@@ -13,8 +13,8 @@ vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn() }));
 vi.mock('@/lib/appReady', () => ({ signalAppReady: vi.fn() }));
 vi.mock('@/components/PwaInstallButton', () => ({ PwaInstallButton: () => null }));
 vi.mock('@/components/charter/AddressAutocomplete', () => ({
-  AddressAutocomplete: ({ label, onChange }: { label: string; onChange: (v: unknown) => void }) => (
-    <button type="button" onClick={() => onChange({ name: `${label}집`, address: `서울 ${label} 1`, lat: 37.5, lng: 127 })}>{label} 고르기</button>
+  AddressAutocomplete: ({ id, label, onChange }: { id: string; label: string; onChange: (v: unknown) => void }) => (
+    <button type="button" id={id} onClick={() => onChange({ name: `${label}집`, address: `서울 ${label} 1`, lat: 37.5, lng: 127 })}>{label} 고르기</button>
   ),
 }));
 
@@ -71,7 +71,7 @@ describe('폰의 뒤로 단추', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '차 부르기' })).toBeTruthy());
     fireEvent.click(button(/^차와 기사님/));
     for (const next of ['다음', '다음', '주소 없이 다음']) { fireEvent.click(button(next)); await wait(); }
-    expect(level()).toBe(4);
+    await waitFor(() => expect(level()).toBe(4));
     const push = vi.spyOn(window.history, 'pushState');
     await back(); expect(screen.getByText('어디로 갈까요?')).toBeInTheDocument();
     await back(); expect(screen.getByText('언제 갈까요?')).toBeInTheDocument();
@@ -80,7 +80,7 @@ describe('폰의 뒤로 단추', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '차 부르기' })).toBeNull());
     await wait();
     expect(push).not.toHaveBeenCalled();
-    expect(level()).toBe(0);
+    await waitFor(() => expect(level()).toBe(0));
     expect(window.location.pathname).toBe('/mood');
     push.mockRestore();
   });
@@ -94,12 +94,12 @@ describe('폰의 뒤로 단추', () => {
     fireEvent.click(button(/^차와 기사님/));
     for (const next of ['다음', '다음', '주소 없이 다음']) { fireEvent.click(button(next)); await wait(); }
     fireEvent.click(button(/^무엇을 고치기/)); await wait();
-    expect(level()).toBe(1);
+    await waitFor(() => expect(level()).toBe(1));
     expect(screen.getByText('무엇이 필요하세요?')).toBeInTheDocument();
     fireEvent.click(button('닫기'));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '차 부르기' })).toBeNull());
     await wait();
-    expect(level()).toBe(0);
+    await waitFor(() => expect(level()).toBe(0));
   });
 
   it('예약 창 위에 영수증을 띄우고 연달아 두 번 눌러도 현황에 남는다', async () => {
@@ -107,14 +107,37 @@ describe('폰의 뒤로 단추', () => {
     render(<MoodPortal />);
     await openTicket(); await wait();
     fireEvent.click(button(/영수증/)); await wait();
-    expect(level()).toBe(2);
+    await waitFor(() => expect(level()).toBe(2));
     const push = vi.spyOn(window.history, 'pushState');
     await back(); expect(screen.getAllByRole('dialog')).toHaveLength(1);
     await back();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await wait();
     expect(push).not.toHaveBeenCalled();
-    expect(level()).toBe(0);
+    await waitFor(() => expect(level()).toBe(0));
     push.mockRestore();
+  });
+
+  it('이미 열린 "타는 곳" 줄을 눌러도 적는 칸으로 간다', async () => {
+    render(<MoodPortal />);
+    await waitFor(() => expect(button('예약하기')).toBeEnabled());
+    fireEvent.click(button('예약하기'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '차 부르기' })).toBeTruthy());
+    fireEvent.click(button(/^차와 기사님/));
+    for (const next of ['다음', '다음']) { fireEvent.click(button(next)); await wait(); }
+    fireEvent.click(button(/^타는 곳/));
+    expect(document.activeElement?.id).toBe('mood-origin');
+  });
+
+  it('예약을 보내다 인터넷이 끊기면 현황을 먼저 확인하라고 한다', async () => {
+    const real = authFetchMock.getMockImplementation() as (u: string, i?: RequestInit) => Promise<unknown>;
+    authFetchMock.mockImplementation(async (url: string, init?: RequestInit) => { if (String(url).includes('/api/mood-book')) throw new TypeError('Failed to fetch'); return real(url, init); });
+    render(<MoodPortal />);
+    await waitFor(() => expect(button('예약하기')).toBeEnabled());
+    fireEvent.click(button('예약하기'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '차 부르기' })).toBeTruthy());
+    fireEvent.click(button(/^차와 기사님/));
+    for (const next of ['다음', '다음', '주소 없이 다음', '90,000원 예약하기']) { fireEvent.click(button(next)); await wait(); }
+    expect(await screen.findByRole('alert')).toHaveTextContent('현황에 예약이 있는지 먼저 확인해 주세요');
   });
 });

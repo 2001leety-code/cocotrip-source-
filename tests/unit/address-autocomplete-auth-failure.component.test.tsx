@@ -115,6 +115,16 @@ describe('결과를 누르면 바로 정하는 주소 칸 (무드)', () => {
     expect(onChange.mock.calls[0][0]).toMatchObject({ name: 'Seoul Station', originalAddress: '서울특별시 용산구 한강대로 405', lat: 37.55, lng: 126.97 });
     expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
   });
+  it('검색어를 고치면 앞 결과를 곧바로 치워, 옛 결과가 정해지지 않는다', async () => {
+    render(<AddressAutocomplete {...props} pickAtOnce />);
+    await search('Seoul');
+    expect(screen.getByRole('button', { name: /Seoul Station/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Seoul Forest' } });
+    expect(screen.queryByRole('button', { name: /Seoul Station/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/No results/)).not.toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(screen.getByRole('button', { name: /Seoul Station/ })).toBeInTheDocument();
+  });
   it('다른 화면에서는 지금처럼 확인을 묻는다', async () => {
     const onChange = vi.fn();
     render(<AddressAutocomplete {...props} onChange={onChange} />);

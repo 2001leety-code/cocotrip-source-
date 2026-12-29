@@ -456,6 +456,12 @@ export function AddressAutocomplete({
                 setResults([]);
                 setShowDropdown(false);
                 setError(null);
+              } else if (pickAtOnce) {
+                // 누르면 바로 정해지는 곳이라, 글자를 고치면 앞 검색 결과를 곧바로 치운다. 새 결과가 올 때까지는 '검색 중'을 보인다.
+                setResults([]);
+                setError(null);
+                setLoading(true);
+                setShowDropdown(true);
               }
             }}
             placeholder={placeholder}

@@ -111,6 +111,7 @@ function BoardRow({ role, text, address, active, onEdit, onRemove }: { role: str
 }
 
 type Spot = 'origin' | 'destination' | number | null;
+const spotInput = (spot: Spot) => document.getElementById(typeof spot === 'number' ? `mood-wp-${spot}` : `mood-${spot}`);
 
 export function MoodBookingFlow({
   form, step, setStep, leaving, today, allowPast, month, moveMonth, restrictionOf, countOf, block, timeLimitedButAllowed, breakdown, balanceKRW,
@@ -157,9 +158,10 @@ export function MoodBookingFlow({
   useEffect(() => {
     if (!wantFocus.current || spot === null) return;
     wantFocus.current = false;
-    document.getElementById(spot === 'origin' ? 'mood-origin' : spot === 'destination' ? 'mood-destination' : `mood-wp-${spot}`)?.focus();
+    spotInput(spot)?.focus();
   }, [spot]);
-  const edit = (to: Spot) => { wantFocus.current = true; setSpot(to); };
+  // 이미 열린 칸이면 바뀌는 것이 없어 위의 일이 돌지 않는다. 그때는 곧바로 적는 칸으로 간다.
+  const edit = (to: Spot) => { if (to === spot) { spotInput(to)?.focus(); return; } wantFocus.current = true; setSpot(to); };
   // 글자판이 화면 아래 절반을 덮는다. 적는 칸을 맨 위로 올려 검색 결과가 글자판 위에 보이게 한다.
   const lift = () => {
     setFinding(true);

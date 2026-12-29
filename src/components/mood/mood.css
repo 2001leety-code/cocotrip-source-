@@ -250,8 +250,8 @@ button.mp-plaque{min-height:40px!important;top:128px;text-decoration:underline;t
 .mp-mile span{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .mp-mile.is-done span{background:var(--green);box-shadow:inset 0 0 0 1.5px #fff;border-radius:4px;padding:2px 8px;font-size:13px;color:#fff;font-weight:800;animation:mp-sign-pop .38s var(--pop) both}
 .mp-step{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:14px 18px 20px}
-/* 주소를 찾는 동안 아래를 비워 두어, 적는 칸이 맨 위까지 올라갈 수 있게 한다. */
-.mp-step.is-finding{padding-bottom:62vh}
+/* 주소를 찾는 동안 아래를 비워 두어, 적는 칸이 맨 위까지 올라갈 수 있게 한다. 굴러가는 안쪽에 둔다. 바깥 칸에 두면 낮은 화면에서 칸이 그만큼 커져 다음 단추를 밀어낸다. */
+.mp-step.is-finding .mp-step-in{padding-bottom:62vh}
 .mp-step.is-finding .mp-ac .max-h-72{max-height:min(18rem,34vh)}
 .mp-step-in{animation:mp-from-right .38s var(--mv) both}
 .mp-step-in.is-back{animation-name:mp-from-left}

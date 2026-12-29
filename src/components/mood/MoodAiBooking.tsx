@@ -14,7 +14,7 @@
  * 남색 판에 노란 단추(MOOD 화면 색). 운영자 전용이라 한국어 단일.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { moodFaultText } from '@/components/mood/moodFault';
+import { MOOD_BOOK_CUT_TEXT, moodFaultText } from '@/components/mood/moodFault';
 import { useTapRest } from '@/components/mood/moodCalm';
 import { moodBookingErrorMessage, moodPriceChangeMessage, readMoodPriceChange } from '@/lib/moodBookingErrors';
 import { authFetch } from '@/lib/authFetch';
@@ -415,7 +415,8 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
     setStops((prev) => [
       ...prev,
       {
-        order: prev.length + 1,
+        // 번호로 어느 장소인지 가린다. 가운데를 뺀 뒤 개수로 매기면 남은 장소와 번호가 겹쳐, 새 장소를 고를 때 그 장소까지 바뀐다.
+        order: Math.max(0, ...prev.map((stop) => stop.order)) + 1,
         label: '새 장소',
         address: '',
         lat: null,
@@ -668,7 +669,7 @@ export function MoodAiBooking({ clientId, bookingAvailability, onBooked, onViewS
         }
       }
     } catch (e) {
-      setBookMsg({ kind: 'err', text: moodFaultText(e, '예약 실패') });
+      setBookMsg({ kind: 'err', text: moodFaultText(e, '예약 실패', MOOD_BOOK_CUT_TEXT) });
     } finally {
       bookingInFlightRef.current = false;
       setBooking(false);

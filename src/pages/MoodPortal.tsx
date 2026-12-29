@@ -17,7 +17,7 @@
  *    Directions 로 km/톨비 계산 → computeMoodTotalKRW 로 예상 금액 분해 표시
  *    (시급×시간 + 거리추가(50km↑) + 톨비). 🔴 실제 청구는 백엔드 재계산(P311).
  */
-import { moodFaultText } from '@/components/mood/moodFault';
+import { MOOD_BOOK_CUT_TEXT, moodFaultText } from '@/components/mood/moodFault';
 import { GuardIfOwner } from '@/components/OwnerGuard';
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { useAuth } from '@/hooks/useAuth';
@@ -807,7 +807,7 @@ function Portal() {
     } catch (e) {
       if (!stillMine()) return;
       setPortalTab('manual');
-      setFormMsg({ kind: 'err', text: moodFaultText(e, '예약 실패') });
+      setFormMsg({ kind: 'err', text: moodFaultText(e, '예약 실패', MOOD_BOOK_CUT_TEXT) });
     } finally {
       bookingInFlightRef.current = false;
       setSubmitting(false);

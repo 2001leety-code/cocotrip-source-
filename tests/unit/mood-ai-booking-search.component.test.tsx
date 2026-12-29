@@ -517,3 +517,21 @@ describe('MoodAiBooking 예약 중복 방지와 최소 동선', () => {
     expect(authFetchMock.mock.calls.filter((call) => String(call[0]).includes('mood-book'))).toHaveLength(1);
   });
 });
+
+it('가운데 장소를 빼고 새로 넣은 뒤 새 장소를 골라도 남은 장소는 그대로다', async () => {
+  const last = { order: 3, label: '성수 스튜디오', address: '서울 성동구 성수로 7', lat: 37.54, lng: 127.05, action: 'dropoff', matchedFromPlacebook: false, geocodeOk: true };
+  const real = authFetchMock.getMockImplementation() as (u: string) => Promise<unknown>;
+  authFetchMock.mockImplementation(async (url: string) => (String(url).includes('mood-parse-schedule')
+    ? { status: 200, json: async () => ({ ...PARSE_RESPONSE, stops: [...PARSE_RESPONSE.stops.slice(0, 2), last] }) } : real(url)));
+  await renderAndParse();
+  fireEvent.click(screen.getByRole('button', { name: '알촌 을지로점 빼기' }));
+  fireEvent.click(screen.getByRole('button', { name: /빠진 장소 추가/ }));
+  const boxes = screen.getAllByRole('textbox').filter((el) => (el as HTMLInputElement).tagName === 'INPUT' && (el as HTMLInputElement).value === '');
+  fireEvent.change(boxes[boxes.length - 1], { target: { value: '인천공항' } });
+  const search = screen.getAllByRole('button', { name: /^검색$/ });
+  expect(search).toHaveLength(1);
+  fireEvent.click(search[0]);
+  fireEvent.click(await screen.findByRole('button', { name: /인천국제공항 제2여객터미널/ }));
+  expect(screen.getAllByText('서울 성동구 성수로 7').length).toBeGreaterThan(0);
+  expect(screen.getAllByRole('button', { name: /빼기$/ }).map((el) => el.getAttribute('aria-label'))).toEqual(['이사님 픽업 빼기', '성수 스튜디오 빼기', '인천국제공항 제2여객터미널 빼기']);
+});
