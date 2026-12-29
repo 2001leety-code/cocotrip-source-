@@ -1672,7 +1672,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
                     })}
                   </pre>
                   {schedulePreview.warnings.map((warning) => (
-                    <p key={warning} className="mt-2 text-xs font-bold leading-relaxed text-amber-200">⚠️ {warning}</p>
+                    <p key={warning} className="mt-2 text-xs font-bold leading-relaxed text-amber-200">{warning}</p>
                   ))}
                   <button
                     type="button"

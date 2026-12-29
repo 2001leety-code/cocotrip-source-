@@ -82,7 +82,7 @@ describe('MoodAiBooking 주소 검색 UI (PR1 실렌더 잠금)', () => {
     await renderAndParse();
 
     // 1) 실패 stop 두 버튼 다 렌더
-    expect(screen.getByRole('button', { name: /🔍 검색/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /검색/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /주소로 확인/ })).toBeTruthy();
     // 안내문이 '검색으로 장소를 찾아 선택' 톤 (그냥 '확인' UX 회귀 방지)
     expect(screen.getByText(/검색으로 장소를 찾아 선택/)).toBeTruthy();
@@ -95,7 +95,7 @@ describe('MoodAiBooking 주소 검색 UI (PR1 실렌더 잠금)', () => {
     await renderAndParse();
 
     // 검색 실행 — 실패 stop 라벨('인천공항 터미널2')로 place-search 호출
-    fireEvent.click(screen.getByRole('button', { name: /🔍 검색/ }));
+    fireEvent.click(screen.getByRole('button', { name: /검색/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const calledUrl = String(fetchMock.mock.calls[0][0]);
     expect(calledUrl).toContain('/api/place-search');
@@ -171,14 +171,14 @@ describe('MoodAiBooking 날짜별 예약 분리 (PR3 실렌더 잠금)', () => {
 
     // 첫 그룹(7/15) 활성 — 동선 2개 + 해당 날짜 항공편만
     expect(screen.getByText(/동선 2개 \(07\/15\)/)).toBeTruthy();
-    expect(screen.getByText(/✈️ KE765 15:10/)).toBeTruthy();
+    expect(screen.getByText(/KE765 15:10/)).toBeTruthy();
     expect(screen.queryByText(/KE764/)).toBeNull();
 
     // 칩 전환 → 7/18 그룹 + 항공편 교체
     fireEvent.click(chip18);
     await waitFor(() => {
       expect(screen.getByText(/동선 2개 \(07\/18\)/)).toBeTruthy();
-      expect(screen.getByText(/✈️ KE764 11:00/)).toBeTruthy();
+      expect(screen.getByText(/KE764 11:00/)).toBeTruthy();
       expect(screen.queryByText(/KE765/)).toBeNull();
     });
   });
@@ -311,8 +311,8 @@ describe('MoodAiBooking 자동 채움 · 동선 편집', () => {
     expect(screen.getByText(/AI가 채움/)).toBeTruthy();
     expect(screen.getByText(/실제 운행 시간이 맞는지 확인/)).toBeTruthy();
     // 각 지점에 시각 배지
-    expect(screen.getByText(/🕘 09:30/)).toBeTruthy();
-    expect(screen.getByText(/🕘 15:00/)).toBeTruthy();
+    expect(screen.getByText(/09:30 · AI 원문/)).toBeTruthy();
+    expect(screen.getByText(/15:00 · AI 원문/)).toBeTruthy();
   });
 
   it('중간 도착·재출발 시각을 고치면 routeSchedule로 저장하고 청구 이용시간은 바꾸지 않는다', async () => {

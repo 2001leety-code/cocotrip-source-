@@ -191,7 +191,7 @@ describe('MoodPortal 임시 저녁 제한 UI', () => {
     await screen.findByRole('button', { name: '한 달 보기' });
     openMonth();
     expect(await screen.findByLabelText('운영 메모 있음, 예약 차단 아님: 차량 점검 예정')).toBeInTheDocument();
-    expect(screen.getByText('📝 2026-08-29 운영 메모 · 예약 차단 아님')).toBeInTheDocument();
+    expect(screen.getByText('2026-08-29 운영 메모 · 예약 차단 아님')).toBeInTheDocument();
     expect(screen.getByRole('status', { name: '선택 날짜 예약 상태' })).toHaveTextContent('예약 가능');
   });
 

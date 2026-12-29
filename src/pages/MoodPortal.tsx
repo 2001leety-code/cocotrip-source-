@@ -1128,7 +1128,7 @@ function Portal() {
   // 운영자 스케줄 메모 — 무드에게도 공개(2026-07-27). 쓰기는 운영자만(서버 mood-notes 가 POST 제한).
   const memo = isAdmin ? (
     <div className="mp-memo">
-      <b>📝 {selectedCalendarDate} 운영 메모</b> <span className="mp-dim">예약 차단 아님 · 무드에게 그대로 보임</span>
+      <b>{selectedCalendarDate} 운영 메모</b> <span className="mp-dim">예약 차단 아님 · 무드에게 그대로 보임</span>
       <textarea value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} placeholder="예: 오후 차량 점검 예정" aria-label="운영 메모" rows={2} maxLength={2000} />
       <div className="mp-row">
         <button type="button" className="mp-act mp-b is-dark" style={{ minHeight: 44, padding: '0 18px' }} onClick={() => { void saveNote(); }} disabled={noteSaving}>{noteSaving ? '저장 중…' : '메모 저장'}</button>
@@ -1138,7 +1138,7 @@ function Portal() {
     </div>
   ) : scheduleNotes[selectedCalendarDate] ? (
     <div className="mp-memo">
-      <b>📝 {selectedCalendarDate} 운영 메모 · 예약 차단 아님</b>
+      <b>{selectedCalendarDate} 운영 메모 · 예약 차단 아님</b>
       <p style={{ whiteSpace: 'pre-wrap' }}>{scheduleNotes[selectedCalendarDate]}</p>
     </div>
   ) : null;

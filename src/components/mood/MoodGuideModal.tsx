@@ -92,7 +92,7 @@ export function MoodGuideModal({ open, onClose }: MoodGuideModalProps) {
           <p className="mt-1.5"><b style={{ color: C.text }}>② 일정 붙여넣기</b>: 카톡으로 받은 일정 글을 그대로 붙여넣고 "일정 분석"을 누르면
             장소·서비스가 자동 인식됩니다. 확인만 하고 예약하세요.</p>
           <ul className="list-disc pl-4 mt-1.5 space-y-1">
-            <li>빨간 칸(주소 못 찾음)은 <b style={{ color: C.text }}>🔍 검색</b>으로 장소를 찾아 선택하면 됩니다.</li>
+            <li>빨간 칸(주소 못 찾음)은 <b style={{ color: C.text }}>검색</b>으로 장소를 찾아 선택하면 됩니다.</li>
             <li>날짜가 2개인 일정은 날짜 칩이 떠요 — <b style={{ color: C.text }}>날짜별로 각각</b> 예약하세요.</li>
             <li>항공편(KE765 등)은 자동으로 예약 메모에 붙습니다.</li>
           </ul>
