@@ -3,7 +3,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAdminQuotesHandler } from '../../api/admin-quotes.js';
 import { forgetQuotesOn } from '@/hooks/useQuotesOn';
 import { seedFromSender } from '@/lib/depositQuotes';
@@ -45,6 +45,8 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => { cleanup(); forgetJobs(); forgetQuotesOn(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+// 창을 닫은 뒤 뒤로 가기 칸을 치우는 일(sheetBack)이 잠깐 뒤에 돈다. 그 전에 시험이 끝나면 없는 화면을 만져 오류로 남는다.
+afterAll(async () => { await new Promise((done) => { setTimeout(done, 1_200); }); });
 
 async function make() {
   await waitFor(() => expect(screen.getByRole('button', { name: '견적 만들기' })).toHaveProperty('disabled', false));
