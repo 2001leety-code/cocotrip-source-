@@ -21,6 +21,12 @@ service cloud.firestore {
       return session.uid == request.auth.uid && session.until > request.time.toMillis();
     }
 
+    // AI 플랜을 보는 기한 (2026-12-29, api/_shared/plan-access.js 와 같은 칸).
+    // 기한이 적히지 않은 플랜(먼저 산 손님)은 언제나 열려 있다.
+    function planOpen(plan) {
+      return plan.get('viewClosesAtMs', null) == null || request.time.toMillis() < plan.viewClosesAtMs;
+    }
+
     // ─────────────────────────────────────────────────────────
     // plans — AI 플래너 결과 (공개/비공개)
     //   read:   소유자(로그인 본인) 전용. 비소유자/공개/게스트는 /api/get-plan 경유.
@@ -38,14 +44,18 @@ service cloud.firestore {
       //   클라이언트 전선에 절대 노출 안 됨.
       //   admin(운영자)은 어드민 퍼널/도구용 전체 read 허용(다른 admin 리소스와 일관) — isAdminEmail
       //   은 운영자 본인 이메일이라 공유 뷰어엔 해당 없음(공유 뷰어는 계속 /api/get-plan 경유).
-      allow read: if (request.auth != null && resource.data.uid == request.auth.uid)
+      //   2026-12-29: 소유자도 보는 기한까지만 읽는다. 지나면 거절되고, 화면은 /api/get-plan 에서 닫힌 까닭을 듣는다.
+      //   여러 건 읽기(list)는 운영자만 — 규칙은 기한이 지난 것만 골라 빼 주지 못한다. 손님 목록은 users/{uid}/plans 를 쓴다.
+      allow get: if (request.auth != null && resource.data.uid == request.auth.uid && planOpen(resource.data))
                || isAdminEmail();
+      allow list: if isAdminEmail();
 
       // PR #420 (audit H20): 이전엔 uid 외 어느 필드든 update 가능 → user 가
       // quality.score / priceKRW / vehicle 등 server-computed 값 조작 가능.
       // 이제 사용자 control 가능한 필드 (isPublic, title 수정, memo) 만 허용.
       allow update: if request.auth != null
                  && resource.data.uid == request.auth.uid
+                 && planOpen(resource.data)
                  && request.resource.data.uid == resource.data.uid
                  && request.resource.data.diff(resource.data).affectedKeys()
                       .hasOnly([
@@ -58,15 +68,16 @@ service cloud.firestore {
       // Owner translations may contain private itinerary details.
       // Public and token-only viewers bypass these raw caches.
       match /translations/{lang} {
-        allow read: if isAdminEmail()
-                 || (request.auth != null
-                     && get(/databases/$(database)/documents/plans/$(planId)).data.uid == request.auth.uid);
+        function ownsOpenPlan() {
+          let plan = get(/databases/$(database)/documents/plans/$(planId)).data;
+          return request.auth != null && plan.uid == request.auth.uid && planOpen(plan);
+        }
+        allow read: if isAdminEmail() || ownsOpenPlan();
         // Owner cache only (useAutoTranslate.ts): the 4 app languages and exactly the
         // 5 top-level fields that hook writes. `itinerary` is only checked to be a map;
         // its inside is not checked (owner's own doc, max 4 per plan, 1 MiB each).
         // Server code never reads this cache (paymentGate.js rejects sub-path revisionOf).
-        allow create, update: if request.auth != null
-                  && get(/databases/$(database)/documents/plans/$(planId)).data.uid == request.auth.uid
+        allow create, update: if ownsOpenPlan()
                   && lang in ['ko', 'en', 'ja', 'zh']
                   && request.resource.data.keys().hasOnly(['itinerary', 'cachedAt', 'sourceLang', 'sourceFingerprint', 'translatorVersion'])
                   && request.resource.data.keys().hasAll(['itinerary', 'cachedAt', 'sourceLang', 'sourceFingerprint', 'translatorVersion'])

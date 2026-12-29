@@ -88,7 +88,7 @@ export function ShortPlans({ asked = '', onFind, onRead, onCredits, onDelete, re
               <div className={`cs-paper ${stamp ? 'is-done' : ''}`}>
                 <p className="cs-big">{plan.revisionCredits}번<small>더 고칠 수 있어요</small></p>
                 <hr />
-                <ShortFacts rows={[['손님', plan.userEmail], ['며칠', plan.days ? `${plan.days}일` : ''], ['결제', paid(plan.paymentStatus)], ['만든 때', kst(plan.createdAt).slice(0, 16).replace('T', ' ')], ['플랜 번호', <a key="plan" href={`/my-plans/${plan.planId}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{plan.planId}</a>]]} />
+                <ShortFacts rows={[['손님', plan.userEmail], ['며칠', plan.days ? `${plan.days}일` : ''], ['결제', paid(plan.paymentStatus)], ['만든 때', kst(plan.createdAt).slice(0, 16).replace('T', ' ')], ['보는 기한', plan.viewUntil ? `${plan.viewUntil}까지` : '없음'], ['고치는 기한', plan.editUntil ? `${plan.editUntil}까지` : '없음'], ['플랜 번호', <a key="plan" href={`/my-plans/${plan.planId}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{plan.planId}</a>]]} />
                 {plan.complaints.length > 0 && <><hr /><p className="cs-tag">손님이 알려 준 문제 {plan.complaints.length}건</p>{plan.complaints.map((item) => <p key={item.id} className="mt-1 break-words text-[15px] leading-6">{reasons[item.reason] || item.reason}{item.detail ? `: ${item.detail}` : ''}</p>)}</>}
                 {stamp && <Stamp text={stamp} tone={stamp === '지움' ? 'back' : 'done'} />}
               </div>

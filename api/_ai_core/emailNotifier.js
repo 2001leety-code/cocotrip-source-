@@ -7,6 +7,7 @@ import { isAutomatedCheckOrderId } from '../_shared/admin-bypass-detector.js';
 import { getFailClosedRuntimeFlag } from '../_shared/runtime-flags.js';
 import { foodMapOrderPassUntil } from '../_shared/food-map.js';
 import { kstMonth } from '../_shared/privacy-retention.js';
+import { readPlanPeriod } from '../_shared/plan-access.js';
 import { sheetsCredentials } from '../_google-sheets.js';
 import { WHATSAPP_DISPLAY } from '../../src/lib/contactInfo.js';
 
@@ -29,6 +30,21 @@ export async function foodMapMailLine({ db, uid, paidOrderId, nowMs = Date.now()
   }
 }
 
+/** 플랜을 언제까지 보고 고칠 수 있는지 한 줄. 기한이 없는 플랜이거나 읽지 못하면 빼고 보낸다. */
+export async function planPeriodMailLine({ db, planId }) {
+  if (!db || !planId) return '';
+  try {
+    const snap = await db.collection('plans').doc(planId).get();
+    const period = snap.exists ? readPlanPeriod(snap.data()) : null;
+    if (!period) return '';
+    const day = ymd => new Intl.DateTimeFormat('en', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(Date.parse(`${ymd}T00:00:00Z`));
+    return `<p style="font-size:14px;color:#555;line-height:1.6;">You can change this plan until ${day(period.editUntilYmd)} and view it until ${day(period.viewUntilYmd)} (Korea time). Save the PDF to keep it after that.</p>`;
+  } catch (e) {
+    console.warn('[ai-planner-full] plan period line skipped:', e.message);
+    return '';
+  }
+}
+
 export async function sendNotificationEmail({ email, guestName, tourTitle, planId, planUrl, orderId, isAdminBypass, db, uid, paidOrderId }) {
   // 자동 검사 주문(ADMIN-BYPASS-REGRESSION- 등)은 받는 사람이 없는 주소라 반송만 쌓인다.
   // 쿠폰·수정 요청은 주문번호를 검사하지 않고 통과하므로(paymentGate) 번호만 보지 않고 우회 통과 여부도 본다.
@@ -39,7 +55,7 @@ export async function sendNotificationEmail({ email, guestName, tourTitle, planI
   if (!gmailUser || !gmailPass || !email) return;
 
   const fullPlanUrl = `https://cocotripkr.com${planUrl}`;
-  const mapLine = await foodMapMailLine({ db, uid, paidOrderId });
+  const [mapLine, periodLine] = await Promise.all([foodMapMailLine({ db, uid, paidOrderId }), planPeriodMailLine({ db, planId })]);
   const html = `<!DOCTYPE html><html><body style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#f8f9fa;">
   <div style="background:linear-gradient(135deg,#1a1a2e,#16213e);padding:32px;border-radius:16px;text-align:center;margin-bottom:24px;">
     <h1 style="color:#fff;margin:0 0 8px;font-size:22px;">Your CocoTrip Plan is Ready</h1>
@@ -50,6 +66,7 @@ export async function sendNotificationEmail({ email, guestName, tourTitle, planI
   <div style="text-align:center;margin:32px 0;">
     <a href="${fullPlanUrl}" style="background:linear-gradient(135deg,#a855f7,#ec4899);color:#fff;padding:16px 48px;border-radius:30px;text-decoration:none;font-weight:700;font-size:16px;display:inline-block;">View Your Full Itinerary</a>
   </div>
+  ${periodLine}
   ${mapLine}
   <div style="border-top:1px solid #e5e7eb;padding-top:16px;margin-top:32px;">
     <p style="font-size:12px;color:#9ca3af;text-align:center;">Plan ID: ${planId}<br>WhatsApp: ${WHATSAPP_DISPLAY} · cocotripkr.com</p>

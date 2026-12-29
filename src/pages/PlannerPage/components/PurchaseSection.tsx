@@ -26,6 +26,7 @@ import type { PlannerDict } from '../types';
 import { buildPlannerOrderInput } from '../lib/plannerIntent';
 import { TriviaLoadingAnimation } from './TriviaLoadingAnimation';
 import { FoodMapNote } from '@/components/FoodMapNote';
+import { PlanPeriodNotice } from './PlanPeriodNotice';
 import { isLanguage } from '@/lib/languageAccess';
 import { useAuth } from '@/hooks/useAuth';
 import { blockCouponForMissingEmail } from '@/lib/connectEmail';
@@ -486,6 +487,8 @@ export function PurchaseSection({
                 </p>
               )}
             </>)}
+            {/* 결제와 무료 쿠폰 모두 누르기 전에 보는 기한을 알린다. */}
+            <PlanPeriodNotice trip={lastValues.current} language={language} />
             {/* 쿠폰함 경유 흐름 (2026-06-28): 큰 "무료 쿠폰으로 받기" 버튼 제거.
                 ?coupon=CODE 가 검증된 AI 무료쿠폰과 일치 → "적용됨 · 0원" 안내 + 진행 버튼.
                 결제(0원) 로직은 기존 onPaymentSuccess('', code) 그대로 (트리거만 이동). */}

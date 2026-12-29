@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { EcEmpty, EcError, EcLoading } from '@/components/ui/states';
 import { HOME_V3 } from '@/lib/homeV3Flag';
 
-export type PlanDocumentStateKind = 'loading' | 'empty' | 'error' | 'not-found' | 'permission' | 'session' | 'partial';
+export type PlanDocumentStateKind = 'loading' | 'empty' | 'error' | 'not-found' | 'closed' | 'permission' | 'session' | 'partial';
 
 interface PlanDocumentStateProps {
   kind: PlanDocumentStateKind;
@@ -60,7 +60,7 @@ export function PlanDocumentState({
     );
   }
 
-  if (kind === 'empty' || kind === 'not-found') {
+  if (kind === 'empty' || kind === 'not-found' || kind === 'closed') {
     return (
       <main data-testid={testId} className="ec-container py-12 md:py-20">
         <EcEmpty
