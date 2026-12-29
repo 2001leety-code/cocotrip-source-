@@ -301,7 +301,7 @@ describe('booking-processor — 픽업·출발 시각', () => {
 
   it('약속하지 않은 투어·이미 시각 없음으로 정한 옛 예약은 그대로 시각 없음', async () => {
     seed();
-    await run({ product: 'charter_seoul_city', memo: TOUR_HEAD });
+    await run({ product: 'charter_dmz', memo: TOUR_HEAD });
     expect(seen.fallback[0].pickupTime).toBe('');
     seed({ pickupTime: '' });
     await run({ product: 'charter_majang', memo: MAJANG });

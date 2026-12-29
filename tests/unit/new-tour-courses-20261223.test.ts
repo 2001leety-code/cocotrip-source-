@@ -201,3 +201,24 @@ it('팔지 않는 입장권 묶음을 있다고 하지 않는다 (가격표에 �
   const ticket = GLOBAL_EXCLUDED.find((item) => item.icon === 'Ticket')!.text;
   expect(ticket).toEqual({ ko: '입장료·액티비티 (현장 결제)', en: 'Attraction entry fees (paid on site)', ja: '入場料・アクティビティ（現地払い）', zh: '景点门票（现场支付）' });
 });
+
+describe('떠나는 시각을 정한 여섯 투어 (운영자 2026-12-29)', () => {
+  it.each([
+    ['tour-seoul-city', '09:00', '9 AM', '7:30 PM'], ['tour-ganghwa', '09:00', '9 AM', '6 PM'], ['tour-busan-day', '09:00', '9 AM', '7 PM'],
+    ['tour-nami-chuncheon', '08:00', '8 AM', '8 PM'], ['tour-danyang', '07:00', '7 AM', '7:30 PM'], ['tour-gyeongju', '06:00', '6 AM', '10 PM'],
+  ])('%s: 화면, 만나는 곳 글, 정류장, 배차 화면이 같은 시각', (id, startTime, leave, back) => {
+    const tour = TOURS.find((t) => t.id === id)!;
+    expect(tour.startTime).toBe(startTime);
+    const text = tour.meeting_point!.instructions!;
+    for (const l of LANGS) expect(text[l].trim()).not.toBe('');
+    expect(text.en).toContain(`leave at ${leave}`);
+    expect(text.en).toContain(`at about ${back}`);
+    const range = bookingRange({ productType: getTourProductType(id)! })!;
+    expect(range.start).toBe(minutes(startTime) / 60);
+    const stops = tour.stops!;
+    const last = stops[stops.length - 1];
+    expect(minutes(stops[0].time)).toBeGreaterThanOrEqual(minutes(startTime));
+    expect((minutes(last.time) + last.stay_min) / 60, '마지막 정류장 뒤에 돌아올 시간이 남는다').toBeLessThan(range.end);
+    if (id !== 'tour-nami-chuncheon') expect(range.end - range.start).toBe(tour.durationHours); // 남이섬은 춘천 닭갈비가 선택이라 10시간 또는 12시간
+  });
+});

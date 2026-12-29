@@ -23,7 +23,7 @@ const LANGUAGES: Language[] = ['ko', 'en', 'ja', 'zh'];
 const EXPECTED = {
   'tour-seoul-city': {
     slug: 'seoul-city-full-day',
-    durationHours: 9,
+    durationHours: 10.5,
     stopCount: 7,
     localSchedule: '09:30–18:00',
     hrefs: ['/region/seoul', '/guide/how-to-rent-hanbok-explore-seoul'],
@@ -37,7 +37,7 @@ const EXPECTED = {
   },
   'tour-gyeongju': {
     slug: 'gyeongju-day-tour',
-    durationHours: 11,
+    durationHours: 16,
     stopCount: 5,
     localSchedule: '10:00–17:00',
     hrefs: ['/region/gyeongju', '/guide/gyeongju-koreas-open-air-museum-guide'],
