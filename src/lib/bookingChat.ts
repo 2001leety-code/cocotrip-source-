@@ -26,7 +26,7 @@ export type ChatResult = { ok: true; view: ChatView } | { ok: false; status: num
 
 export async function bookingChat(
   proof: ChatProof,
-  request: ChatAction & { language: Language; after?: number; looking?: boolean },
+  request: ChatAction & { language: Language; after?: number; seen?: number; looking?: boolean },
 ): Promise<ChatResult> {
   const init: RequestInit = {
     method: 'POST',

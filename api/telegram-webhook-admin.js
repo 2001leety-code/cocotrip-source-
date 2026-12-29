@@ -26,7 +26,7 @@ import { aggregateAdminSales } from './_shared/adminSalesAggregate.js';
 import { sweepExpiredDispatches } from './_shared/dispatch-sweep.js';
 import { registeredPhone } from './_shared/driver-offer.js';
 import { productDisplayLabel } from './_shared/pricing.js';
-import { relayAdminReply, tellGuestLater } from './_shared/chat-relay.js';
+import { relayAdminReply, tellGuestLater, GUEST_CANNOT_READ_TEXT } from './_shared/chat-relay.js';
 import { sendEmail } from './_send-email.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { sendDispatchToDriver, broadcastDispatchToDrivers } from './_shared/dispatch-helpers.js';
@@ -280,6 +280,11 @@ export default async function handler(req, res) {
             : '';
         await sendBotMessage(botToken, parsed.chatId,
           `✓ 고객에게 전달 완료${langTag}\n세션: <code>${result.sessionId}</code>${transTag}`);
+        res.status(200).json({ ok: true });
+        return;
+      }
+      if (result.guestCannotRead) {
+        await sendBotMessage(botToken, parsed.chatId, GUEST_CANNOT_READ_TEXT);
         res.status(200).json({ ok: true });
         return;
       }

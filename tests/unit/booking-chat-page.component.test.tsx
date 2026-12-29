@@ -58,16 +58,31 @@ describe('BookingChatPage', () => {
     expect(requests.at(-1)).not.toHaveProperty('chatToken');
     expect(JSON.stringify(window.history.state || {})).not.toContain('abc.def');
   });
-  it('a first connection that fails leaves no key in the address; the button and a reload still open it', async () => {
+  it('a first connection that fails leaves no key in the address or the tab; the button still opens it, a reload does not', async () => {
     window.history.replaceState(null, '', '/messages#t=abc.def');
     answers = [() => [500, {}]];
     page(); expect(window.location.href).not.toContain('abc.def'); await flush();
     expect(window.location.href).not.toContain('abc.def');
-    cleanup(); page(); await flush();
-    expect(requests.at(-1)).toMatchObject({ chatToken: 'abc.def' });
+    expect(JSON.stringify(window.history.state || {})).not.toContain('abc.def');
     answers = [() => [200, { ok: true, data: view() }]];
     fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await flush();
+    expect(requests.at(-1)).toMatchObject({ chatToken: 'abc.def' });
     expect(screen.getByText('Our AI answers first')).toBeTruthy();
+    cleanup(); requests.length = 0; page(); await flush();
+    expect(requests).toEqual([]);
+    expect(screen.getByText(/cannot open this conversation/)).toBeTruthy();
+  });
+  it.each([['after it opened', 200], ['before it opened', 500]])('another account in this browser, %s: the key of the mail is not used for it', async (_when, status) => {
+    window.history.replaceState(null, '', '/messages#t=abc.def');
+    answers = [() => [status as number, { ok: status === 200, data: view({ messages: [{ id: 'a', from: 'customer', text: 'my secret', ts: T }] }) }]];
+    const tree = () => <MemoryRouter initialEntries={['/messages']}><Routes><Route path="/messages/:chatId?" element={<BookingChatPage />} /></Routes></MemoryRouter>;
+    const { rerender } = render(tree()); await flush();
+    requests.length = 0; user.now = { uid: 'other' };
+    answers = [(body) => (body.chatToken ? [200, { ok: true, data: view({ messages: [{ id: 'a', from: 'customer', text: 'my secret', ts: T }] }) }] : [401, { ok: false, code: 'AUTH_REQUIRED' }])];
+    rerender(tree()); await flush();
+    expect(requests.every((body) => !('chatToken' in body))).toBe(true);
+    expect(screen.queryByText('my secret')).toBeNull();
+    expect(screen.getByText(/cannot open this conversation/)).toBeTruthy();
   });
   it('sends the login along with every proof', async () => {
     user.now = { uid: 'm' }; window.history.replaceState(null, '', '/messages#t=abc.def');
@@ -105,7 +120,7 @@ describe('BookingChatPage', () => {
     page({ bookingID: 'B1' }); await flush();
     answers = [() => [200, { ok: true, data: view({ turn: 'staff', messages: [{ id: 'c', from: 'admin', text: 'Yes', ts: T + 5 }] }) }]];
     await act(async () => { await vi.advanceTimersByTimeAsync(8000); }); await flush();
-    expect(requests.filter((r) => r.action === 'poll').map((r) => r.after)).toEqual([0, T + 5]);
+    expect(requests.filter((r) => r.action === 'poll').map((r) => [r.after, r.seen])).toEqual([[0, 0], [T + 5, T + 5]]);
   });
   it('sends once, shows the reply, and keeps an unsent message with a button to send it again', async () => {
     page({ bookingID: 'B1' }); await flush();

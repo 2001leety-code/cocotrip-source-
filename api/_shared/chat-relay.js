@@ -23,7 +23,7 @@ import { initAdminDb } from './firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { translate } from './translator.js';
 import { telegramReplyIdentity, readTelegramReplyReceipt, commitTelegramReply, sendTelegramReplyConfirmation } from './telegram-reply-delivery.js';
-import { isBookingChat, staffReplyFields } from './guest-messenger.js';
+import { guestCanRead, isBookingChat, staffReplyFields } from './guest-messenger.js';
 import { handToWaitUntil } from './after-response.js';
 
 /**
@@ -120,6 +120,7 @@ export async function saveChatMessageKorean({ sessionId, messageId, textKo }) {
  *
  * @returns {Promise<{
  *   relayed: boolean,
+ *   guestCannotRead?: boolean, 메신저가 꺼졌거나 예약이 없어 저장하지 않았다
  *   sessionId?: string,
  *   targetLang?: string,
  *   translated?: boolean,
@@ -150,6 +151,8 @@ export async function relayAdminReply({ replyToMessageId, text, adminName, botNa
 
   const { sessionId, language } = mapDoc.data();
   const targetLang = ['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en';
+
+  if (!await guestCanRead(db, sessionId)) return { relayed: false, guestCannotRead: true };
 
   // 운영자는 한국어로 답장 → 고객 언어가 한국어가 아니면 번역해서 보여줌
   let displayText = text;
@@ -190,6 +193,9 @@ export async function relayAdminReply({ replyToMessageId, text, adminName, botNa
   });
   return { relayed: saved === true, sessionId, targetLang, translated, translationFailed };
 }
+
+/** 텔레그램에서 답했는데 손님이 읽을 수 없을 때 담당자에게 보내는 글. */
+export const GUEST_CANNOT_READ_TEXT = '⚠️ <b>이 답장은 손님께 가지 않았어요.</b>\n지금은 손님이 이 대화를 열 수 없어요. 예약에 적힌 연락처로 답해 주세요.';
 
 /** 담당자의 답장을 저장한 뒤 부른다. 예약 손님 메신저면 손님께 알리고, 첫 화면 채팅이면 아무것도 하지 않는다. 기다리지 않는다. */
 export function tellGuestLater(sessionId) {

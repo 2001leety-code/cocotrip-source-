@@ -301,21 +301,53 @@ describe('the guest hears about a reply', () => {
     expect(payload).toEqual({ title: 'CocoTrip', body: 'You have a new message.', url: `/messages/${G}`, tag: 'guest-messenger' });
   });
   it('nothing at all when the guest is looking', async () => {
-    await tellGuest(s.db, G, { pause: async () => { await ask({ action: 'poll', manageToken: manageToken(), looking: true, after: NOW }); } } as any);
+    await tellGuest(s.db, G, { pause: async () => { await ask({ action: 'poll', manageToken: manageToken(), looking: true, after: NOW, seen: NOW }); } } as any);
     expect(s.push).not.toHaveBeenCalled();
     vi.setSystemTime(NOW + 60 * MIN);
     expect(await sendReplyMails({ db: s.db, FieldValue })).toMatchObject({ due: 0, sent: 0 });
   });
   it('a reply that was sent but never confirmed counts as not seen', async () => {
-    const poll = (after: number) => ask({ action: 'poll', manageToken: manageToken(), looking: true, after });
+    const poll = (after: number, seen = after) => ask({ action: 'poll', manageToken: manageToken(), looking: true, after, seen });
     expect((await poll(NOW - 1)).json.data.messages.at(-1).from).toBe('admin'); // 보내다 끊겼을 수 있다
     await ask({ action: 'open', manageToken: manageToken(), looking: true });
     expect(session(G).guestMailDueAtMs).toBeGreaterThan(NOW);
     expect(await tellGuest(s.db, G, { pause } as any)).toEqual({ sent: 1 });
+    await poll(NOW, 0); // 다른 글만 갖고 있다
+    expect(session(G).guestMailDueAtMs).toBeGreaterThan(NOW);
     await poll(NOW); // 화면이 그 답장까지 갖고 다시 물었다
     expect(session(G).guestMailDueAtMs).toBeUndefined();
     s.db.__patch(`chat_sessions/${G}`, { staffReplyAtMs: NOW + 1, guestMailDueAtMs: NOW + 9 });
     expect(session(G).guestSeenAtMs).toBeLessThan(session(G).staffReplyAtMs); // 뒤에 온 답장은 다시 안 본 것이다
+  });
+  it('more than a page of new messages: a reply that is not on the screen yet is not seen', async () => {
+    const at = (n: number) => ({ from: 'customer', text: `m${n}`, ts: new Date(NOW + 1000 + n) });
+    for (let n = 0; n < 130; n += 1) s.db.__set(`chat_sessions/${G}/messages/more${String(n).padStart(3, '0')}`, at(n));
+    s.db.__set(`chat_sessions/${G}/messages/late`, { from: 'admin', text: 'late reply', ts: new Date(NOW + 5000) });
+    s.db.__patch(`chat_sessions/${G}`, { staffReplyAtMs: NOW + 5000 });
+    let after = NOW; let seen = NOW; const steps: boolean[] = [];
+    for (let n = 0; n < 3; n += 1) {
+      const { messages } = (await ask({ action: 'poll', manageToken: manageToken(), looking: true, after, seen })).json.data;
+      steps.push(session(G).guestSeenAtMs === NOW + 5000);
+      after = Math.max(after, ...messages.map((m: any) => m.ts)); seen = Math.max(seen, ...messages.filter((m: any) => m.from === 'admin').map((m: any) => m.ts));
+    }
+    expect(steps).toEqual([false, false, true]);
+  });
+  it('a reply nobody could read is refused, in Control and in Telegram, and nothing is saved', async () => {
+    const { relayAdminReply } = await import('../../api/_shared/chat-relay.js');
+    s.db.__delete('admin_webchat_reply_receipts/12345678-1234-4123-8123-123456789abc');
+    s.db.__set('inquiry_messages/99', { sessionId: G, language: 'en' });
+    const before = () => JSON.stringify([session(G), texts(G, 'admin')]);
+    const was = before();
+    const refused = async () => {
+      expect((await staffReplies(G, 'Lost words')).json).toEqual({ ok: false, code: 'GUEST_CANNOT_READ' });
+      expect(await relayAdminReply({ replyToMessageId: 99, text: 'Lost words' } as any)).toEqual({ relayed: false, guestCannotRead: true });
+      expect(before()).toBe(was);
+    };
+    flags({}); await refused();
+    flags({ guest_messenger_enabled: true }); s.db.__delete('bookings/GST1'); await refused();
+    s.db.__set('bookings/GST1', guestBooking());
+    expect((await staffReplies(G, 'Now it works')).status).toBe(201);
+    expect((await relayAdminReply({ replyToMessageId: 99, text: 'This too' } as any)).relayed).toBe(true);
   });
   it('a member without a mail on the booking: the account, never the person who paid; staff hears when there is nobody to write to', async () => {
     s.db.__patch('bookings/MEM1', { userEmail: '', payerEmail: 'friend@example.invalid' });

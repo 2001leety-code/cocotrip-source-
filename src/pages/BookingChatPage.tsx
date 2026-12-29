@@ -1,11 +1,11 @@
 /**
  * /messages/:chatId — 예약한 손님의 메신저 (운영자 2026-12-29 "앱에다가 그냥 메신저 만들까"). 서버는 api/booking-chat.js.
  *
- * 여는 길 셋: 내 예약의 단추(location.state.bookingID), 예약 관리 화면의 단추(이미 쿠키를 받고 온다), 답장 알림 메일(#t=, 읽고 바로 이 탭의 history.state 로 옮긴다).
+ * 여는 길 셋: 내 예약의 단추(location.state.bookingID), 예약 관리 화면의 단추(이미 쿠키를 받고 온다), 답장 알림 메일(#t=, 읽고 바로 주소에서 지운다).
  * 열리면 주소는 /messages/<대화 번호> 로 바뀐다. 이 번호만으로는 아무도 열 수 없다.
  * 화면은 늘 한 장이다: 위에 지금 누가 답하는지, 가운데 대화, 아래 쓰는 칸. 보고 있을 때만 8초마다 새 글을 묻는다.
  */
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Bell, MessageCircle, Send } from 'lucide-react';
 import { AuthRequired } from '@/components/AuthRequired';
@@ -27,20 +27,14 @@ type Phase = 'opening' | 'ready' | 'denied' | 'closed' | 'failed';
 /** 보내는 중이거나 못 보낸 것. texts 를 차례로 보내고, person 이면 그다음에 사람을 부른다. */
 type Draft = { since: number; texts: string[]; person: boolean; failed: boolean };
 const MAX_TEXT = 2000;
-const STATE_KEY = 'bookingChatToken';
 
-/** 메일 링크의 열쇠. 서버에 묻기 전에 주소창에서 지우고 이 탭에만 둔다: 첫 연결이 실패해도 주소에 남지 않고, 새로 고침하면 다시 열린다. */
-function takeToken(): string {
+/** 메일 링크의 열쇠. 주소에 들어 있는 동안만 읽는다. */
+function readToken(): string {
   const found = /(?:^#|&)t=([^&]+)/.exec(window.location.hash || '');
-  const kept = (window.history.state || {}) as Record<string, unknown>;
-  if (!found) return typeof kept[STATE_KEY] === 'string' ? kept[STATE_KEY] : '';
-  let token = '';
-  try { token = decodeURIComponent(found[1]); } catch { /* 깨진 주소 = 열쇠 없음 */ }
-  window.history.replaceState({ ...kept, [STATE_KEY]: token }, '', window.location.pathname);
-  return token;
+  try { return found ? decodeURIComponent(found[1]) : ''; } catch { return ''; } // 깨진 주소 = 열쇠 없음
 }
 function takeProof(chatId: string | undefined, state: unknown): ChatProof | null {
-  const token = takeToken();
+  const token = readToken();
   if (token) return { chatToken: token };
   const bookingID = (state as { bookingID?: unknown } | null)?.bookingID;
   if (typeof bookingID === 'string' && bookingID) return { bookingID };
@@ -55,8 +49,18 @@ export default function BookingChatPage() {
   const { user, loading } = useAuth();
   const copy = BOOKING_CHAT_COPY[language];
   // 첫 그림에서 한 번만 읽는다: 아래에서 주소를 바꾼 뒤에도 같은 증명을 쓴다.
-  const [proof] = useState(() => takeProof(chatId, state));
+  const [proof, setProof] = useState(() => takeProof(chatId, state));
   const [denied, setDenied] = useState(!proof);
+  // 메일 링크의 열쇠는 이 화면만 갖는다. 서버에 묻기 전에 주소에서 지우고, 탭의 기록에도 남기지 않는다: 새로 고친 다른 사람이 이어 쓰지 못한다.
+  useLayoutEffect(() => { if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname); }, []);
+  // 열렸거나 로그인한 사람이 바뀌면 열쇠를 버린다. 그 뒤에는 서버가 쿠키와 지금 로그인으로 정한다: 다른 탭에서 계정을 바꾼 사람에게 앞 손님의 대화가 열리지 않는다.
+  const dropKey = useCallback((opened = '') => setProof((old) => (old && 'chatToken' in old ? opened || chatId ? { chatId: opened || chatId! } : null : old)), [chatId]);
+  const who = loading ? null : user?.uid || '';
+  const [seenWho, setSeenWho] = useState(who);
+  if (who !== null && who !== seenWho) {
+    setSeenWho(who);
+    if (seenWho !== null) { dropKey(); setDenied(false); }
+  }
   useEffect(() => {
     // 같은 탭에서 메일 링크를 다시 열면 주소의 # 뒤만 바뀐다: 처음부터 다시 연다.
     const again = () => { if (/(?:^#|&)t=/.test(window.location.hash)) window.location.reload(); };
@@ -67,12 +71,14 @@ export default function BookingChatPage() {
 
   if (denied && proof && !('chatToken' in proof) && !loading && !user) {
     // 회원의 대화인데 로그인이 풀렸다. 로그인하면 아래 화면이 다시 연다.
-    return <AuthRequired><Conversation key="signed-in" proof={proof} language={language} onDenied={() => setDenied(true)} /></AuthRequired>;
+    return <AuthRequired><Conversation key="signed-in" proof={proof} language={language} onDenied={() => setDenied(true)} onOpened={dropKey} /></AuthRequired>;
   }
-  return <Conversation key={user?.uid || 'guest'} proof={proof} language={language} onDenied={() => setDenied(true)} />;
+  // 누가 로그인했는지 알기 전에는 열지 않는다. 사람이 바뀌면 앞 사람의 화면을 버리고 처음부터 다시 연다.
+  if (who === null) return <div className="ec-root booking-chat"><main className="booking-chat-state" aria-live="polite"><p>{copy.opening}</p></main></div>;
+  return <Conversation key={who || 'guest'} proof={proof} language={language} onDenied={() => setDenied(true)} onOpened={dropKey} />;
 }
 
-function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; language: Language; onDenied: () => void }) {
+function Conversation({ proof, language, onDenied, onOpened }: { proof: ChatProof | null; language: Language; onDenied: () => void; onOpened: (chatId: string) => void }) {
   const copy = BOOKING_CHAT_COPY[language];
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -84,6 +90,7 @@ function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; 
   const [notice, setNotice] = useState('');
   const chatId = useRef('');
   const last = useRef(0);
+  const seen = useRef(0);
   const busy = useRef(false);
   const log = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -91,6 +98,7 @@ function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; 
   const take = useCallback((next: ChatView) => {
     chatId.current = next.chatId;
     last.current = Math.max(last.current, ...next.messages.map((message) => message.ts));
+    seen.current = Math.max(seen.current, ...next.messages.filter((message) => message.from === 'admin').map((message) => message.ts));
     setView((old) => {
       const known = new Map((old ? old.messages : []).map((message) => [message.id, message]));
       next.messages.forEach((message) => known.set(message.id, message));
@@ -100,7 +108,7 @@ function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; 
 
   // 회원은 늘 예약 번호로 묻는다: 아직 글이 없는 대화는 대화 번호만으로 어느 예약인지 알 수 없다. 링크로 온 손님은 받은 쿠키와 대화 번호로 묻는다.
   const ask = useCallback((request: ChatAction) => bookingChat(chatId.current && !('bookingID' in proof!) ? { chatId: chatId.current } : proof!, {
-    ...request, language, looking: looking(), ...(request.action === 'open' ? {} : { after: last.current }),
+    ...request, language, looking: looking(), ...(request.action === 'open' ? {} : { after: last.current, seen: seen.current }),
   }), [language, proof]);
 
   const refuse = useCallback((result: Extract<ChatResult, { ok: false }>) => {
@@ -113,12 +121,10 @@ function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; 
     if (!proof) return;
     const result = await ask({ action: 'open' });
     if (!result.ok) { if (!refuse(result)) setPhase('failed'); return; }
-    // 열렸으니 메일 링크의 열쇠는 버린다(이제 쿠키가 연다). 내 예약에서 왔으면 그 예약 번호는 이 탭에 남는다: 아직 글이 없는 대화도 새로 고침에 다시 열린다.
-    const kept = { ...window.history.state };
-    delete kept[STATE_KEY];
-    window.history.replaceState(kept, '', `/messages/${result.view.chatId}`);
-    take(result.view); setPhase('ready');
-  }, [ask, proof, refuse, take]);
+    // 내 예약에서 왔으면 그 예약 번호는 이 탭에 남는다: 아직 글이 없는 대화도 새로 고침에 다시 열린다.
+    window.history.replaceState(window.history.state, '', `/messages/${result.view.chatId}`);
+    take(result.view); setPhase('ready'); onOpened(result.view.chatId);
+  }, [ask, onOpened, proof, refuse, take]);
 
   const opened = useRef(false);
   useEffect(() => {
@@ -134,7 +140,7 @@ function Conversation({ proof, language, onDenied }: { proof: ChatProof | null; 
     setOffline(!result.ok && result.status === 0);
     if (result.ok) take(result.view); else refuse(result);
   }, [ask, refuse, take]);
-  // 담당자의 답장을 받으면 바로 한 번 더 묻는다: 서버는 이 물음으로 손님이 답장을 받았다고 안다. 못 받았으면 알림과 메일이 간다.
+  // 담당자의 답장을 받으면 바로 한 번 더 묻는다: 서버는 이 물음의 seen 으로 손님이 답장을 받았다고 안다. 못 받았으면 알림과 메일이 간다.
   const staffAt = view ? Math.max(0, ...view.messages.filter((message) => message.from === 'admin').map((message) => message.ts)) : 0;
   useEffect(() => {
     if (phase !== 'ready' || !staffAt) return undefined;

@@ -1,7 +1,7 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
 import { commitAdminWebchatReply, listAdminWebchatSessions, parseAdminWebchatReply, parseWebchatTurn, readAdminWebchatDetail, setWebchatTurn } from './_shared/adminWebchatInbox.js';
-import { AI_REST_FLAG } from './_shared/guest-messenger.js';
+import { AI_REST_FLAG, guestCanRead } from './_shared/guest-messenger.js';
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 export const maxDuration = 30; // 답장 뒤 12초를 기다렸다가 손님 폰에 알린다(guest-reply-alert.js)
 export const config = { runtime: 'nodejs' };
@@ -70,6 +70,7 @@ export function createAdminWebchatInboxHandler({ authenticate = verifyAdminToken
           : request.sessionId ? await readAdminWebchatDetail(db, request.sessionId, nowMs, aiRests) : { ok: true, data: await listAdminWebchatSessions(db, nowMs, aiRests) };
         return result.ok ? send(req, res, 200, result) : send(req, res, 404, { ok: false, code: result.code });
       }
+      if (!await guestCanRead(db, request.sessionId, nowMs)) return send(req, res, 409, { ok: false, code: 'GUEST_CANNOT_READ' });
       const result = await commitAdminWebchatReply({ db, actorUid: auth.uid, input: request, nowMs });
       if (result.ok) {
         if (!result.replay) await tellGuest(request.sessionId).catch(() => {}); // 답장은 이미 저장됐다: 알림이 실패해도 결과는 그대로다

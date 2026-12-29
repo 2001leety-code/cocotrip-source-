@@ -5,7 +5,7 @@
  *   open   대화를 연다(최근 100개)            poll    after(ms) 뒤의 새 글
  *   send   { text } 글을 보낸다               person  "사람과 이야기하기"
  *   alerts { on, phone } 답장 알림을 이 폰에서 켜고 끈다
- * 답장을 봤다는 표시는 화면이 그 답장을 받은 뒤 다시 물을 때(after) 적는다: 보내다 끊긴 답장은 안 본 것이라 알림과 메일이 간다.
+ * 답장을 봤다는 표시는 화면이 갖고 있는 마지막 답장의 때(seen)를 적어 다시 물을 때 적는다: 보내다 끊긴 답장은 안 본 것이라 알림과 메일이 간다.
  * 답은 언제나 { chatId, trip, turn, messages, phones } 한 꼴이다. phones = 알림을 켠 기기의 이름(주소는 내보내지 않는다).
  *
  * 누구의 대화인지는 openChat(_shared/guest-messenger.js) 하나가 정한다. 다른 예약, 틀린 링크, 없는 대화는 모두 같은 401 이다.
@@ -106,7 +106,9 @@ export default async function handler(req, res) {
     const snap = await ref.get();
     const messages = await readMessages(ref, after);
     const talk = snap.exists ? snap.data() : {};
-    if (body.looking === true && after > 0 && hasUnseenReply(talk) && !messages.some(row => row.from === 'admin' && row.ts > after)) {
+    // 화면이 마지막 답장을 정말 갖고 있는가: 가진 답장이 그때의 것이고, 아직 못 받은 글이 더 없다. 글의 때와 대화에 적은 때는 조금 다를 수 있다.
+    const holds = (Number(body.seen) || 0) > (talk.staffReplyAtMs || 0) - 60_000 && messages.length < PAGE && !messages.some(row => row.from === 'admin' && row.ts > after);
+    if (body.looking === true && after > 0 && hasUnseenReply(talk) && holds) {
       // 화면을 보고 있고 답장도 이미 받았다: 폰 알림도 메일도 필요 없다. 그 사이 새 답장이 왔으면 적지 않는다.
       await db.runTransaction(async (tx) => {
         const fresh = (await tx.get(ref)).data();

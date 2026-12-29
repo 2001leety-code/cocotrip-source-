@@ -174,6 +174,19 @@ export const staffReplyFields = (sessionId, nowMs = Date.now()) => ({ staffTurnA
   ...(isBookingChat(sessionId) ? { guestMailDueAtMs: nowMs + MAIL_AFTER_MS } : {}) });
 
 // ── 손님께 "답장이 왔어요" ──
+/**
+ * 담당자의 답장을 손님이 읽을 수 있는가. 메신저를 껐거나 예약이 없어진 대화에 답하면 "보냄"으로 보이지만 아무도 못 읽는다.
+ * 컨트롤과 텔레그램은 저장하기 전에 묻는다. 첫 화면 채팅은 언제나 그렇다.
+ */
+export async function guestCanRead(db, sessionId, nowMs = Date.now()) {
+  if (!isBookingChat(sessionId)) return true;
+  if (!await messengerOpen(db, nowMs)) return false;
+  const bookingID = String((await db.collection('chat_sessions').doc(sessionId).get()).data()?.bookingID || '');
+  if (!bookingID || bookingID.includes('/')) return false;
+  const booking = await db.collection('bookings').doc(bookingID).get();
+  return booking.exists && chatClosesAtMs(booking.data()) !== null;
+}
+
 /** 손님이 답장을 안 본 채로 이만큼 지나면 메일. 폰 알림이 갔으면 그 메일을 더 늦춘다. */
 export const MAIL_AFTER_MS = 3 * 60_000;
 export const MAIL_AFTER_PUSH_MS = 30 * 60_000;

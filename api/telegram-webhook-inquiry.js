@@ -18,7 +18,7 @@
  *   - TELEGRAM_CHAT_ID 일치 검증 (외부 chat_id 무시)
  */
 import { sendBotMessage, verifyWebhookSecret, refreshWebhookRegistration, parseUpdate } from './_shared/telegram-bot.js';
-import { relayAdminReply, confirmAdminReply, tellGuestLater } from './_shared/chat-relay.js';
+import { relayAdminReply, confirmAdminReply, tellGuestLater, GUEST_CANNOT_READ_TEXT } from './_shared/chat-relay.js';
 
 export const maxDuration = 30; // 답장 12초 뒤 예약 손님 폰에 알린다(guest-reply-alert.js)
 export const config = { runtime: 'nodejs' };
@@ -134,6 +134,8 @@ export default async function handler(req, res) {
         }
         res.status(200).json({ ok: true, confirmation: confirmation.status });
         return;
+      } else if (result.guestCannotRead) {
+        await sendBotMessage(botToken, parsed.chatId, GUEST_CANNOT_READ_TEXT);
       } else {
         await sendBotMessage(botToken, parsed.chatId,
           `매핑된 채팅 세션을 찾을 수 없습니다.\n` +

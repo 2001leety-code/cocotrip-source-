@@ -87,6 +87,15 @@ describe('owner webchat inbox', () => {
     expect(screen.getByRole('button', { name: copy.review })).toBeDisabled();
     expect(network.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1);
   });
+  it('says plainly when the guest cannot open the conversation, and keeps the words', async () => {
+    network.mockImplementation(async (url: string, options: RequestInit) => options.method === 'POST' ? failure('GUEST_CANNOT_READ', 409) : ok(url.includes('?') ? fixture : overview));
+    render(<AdminWebchatInbox language="ko" />);
+    await openReply();
+    fireEvent.click(screen.getByRole('button', { name: copy.confirmSend }));
+    expect(await screen.findByText(copy.cannotRead)).toHaveAttribute('role', 'alert');
+    expect(screen.queryByText(copy.saved)).toBeNull();
+    expect(screen.getByLabelText(copy.replyLabel)).toHaveValue('SYNTHETIC OWNER REPLY');
+  });
   it('does not accept a receipt for another request as success', async () => {
     network.mockImplementation(async (url: string, options: RequestInit) => options.method === 'POST'
       ? ok({ ...saved(JSON.parse(String(options.body))), requestId: '11111111-1111-4111-8111-111111111111' }) : ok(url.includes('?') ? fixture : overview));

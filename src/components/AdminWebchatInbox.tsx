@@ -38,7 +38,7 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
   /** 한국어로 쓰는 중. draft 는 아직 옛 글이라 이 동안은 확인도 발송도 할 수 없다. */
   const [writing, setWriting] = useState(false);
   const [sending, setSending] = useState(false);
-  const [delivery, setDelivery] = useState<'idle' | 'saved' | 'uncertain' | 'stale' | 'conflict' | 'unavailable'>('idle');
+  const [delivery, setDelivery] = useState<'idle' | 'saved' | 'uncertain' | 'stale' | 'conflict' | 'unavailable' | 'cannotRead'>('idle');
   const [page, setPage] = useState(0);
   const [turnState, setTurnState] = useState<'idle' | 'saving' | 'failed'>('idle');
   const pending = useRef<ReplyRequest | null>(null);
@@ -185,7 +185,7 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
         setLoaded(previous => previous ? { ...previous, sessions: previous.sessions.map(item => item.sessionId === attempt.sessionId ? afterReply(item, saved.session) : item) } : null);
       } else if (!response.ok && payload.ok === false && [400, 401, 403, 404, 409].includes(response.status)) {
         pending.current = null; setReview(false);
-        setDelivery(payload.code === 'STALE_THREAD' ? 'stale' : payload.code === 'REQUEST_CONFLICT' ? 'conflict' : 'unavailable');
+        setDelivery(payload.code === 'STALE_THREAD' ? 'stale' : payload.code === 'REQUEST_CONFLICT' ? 'conflict' : payload.code === 'GUEST_CANNOT_READ' ? 'cannotRead' : 'unavailable');
       } else { setDelivery('uncertain'); }
     } catch {
       if (mounted.current) {
