@@ -51,7 +51,7 @@ All routes defined in `src/App.tsx` `<AnimatedRoutes/>` (lines 169-364). 23 acti
 | `/admin/ops` | `AdminOpsHub` | `src/pages/AdminOpsHub.tsx` | **admin** |
 | `/dev/transit-test` | `DevTransitTest` | `src/pages/DevTransitTest.tsx` | DEV only (`import.meta.env.DEV`) |
 
-All page modules are `lazy()`-imported with `<Suspense fallback={<PlannerSkeleton/>}>` (charter uses `<CharterSkeleton/>`). `PlanDetailPage` uses `lazyRetry()` with one-shot reload to recover from stale chunks after deploy.
+All page modules are `lazy()`-imported with `<Suspense fallback={<PlannerSkeleton/>}>` (charter uses `<CharterSkeleton/>`). A page file that did not arrive (replaced by a new release, or a dropped connection): `ErrorBoundary` reloads the same address once, for every page (`src/lib/staleRelease.ts`: only if the live site answers, once per live release, never with a payment open).
 
 ---
 

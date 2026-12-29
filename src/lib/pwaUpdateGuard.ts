@@ -11,9 +11,7 @@ export function hasFocusedEditable(doc: Document): boolean {
   if (!element) return false;
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName) || (element as HTMLElement).isContentEditable === true;
 }
-export function isPaymentLikelyInProgress(doc: Document): boolean {
-  return doc.activeElement?.tagName === 'IFRAME' || !!doc.querySelector('iframe[src*="paypal"], iframe[name*="paypal"]');
-}
+export { isPaymentLikelyInProgress } from '@/lib/paymentOpen';
 type UpdateFunction = (reloadPage?: boolean) => Promise<void>;
 type Options = {
   now: () => number; editable: () => boolean; payment: () => boolean; visible: () => boolean;
