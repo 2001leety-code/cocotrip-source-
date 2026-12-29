@@ -96,7 +96,8 @@ describe('묻지 않은 취소 안내는 0번', () => {
   it('목록이 모르는 말투는, 다른 물음이 보이지 않고 AI 가 취소로만 들었으면 AI 를 믿는다', () => {
     const heard = (customerText: string, ids: string) => composeChatReply({ raw: `CHECK | status=answer | lang=en | money=yes | urgent=no | entries=${ids}`, entries, customerText, brief: true }).korean;
     expect(heard('The tour will not work for us after all.', 'CXL-1')).toContain('24시간');
-    for (const [text, ids] of [['The tour is nothing for us after all.', 'CXL-1,CAR-1'], ['Why is the tunnel not open?', 'CXL-1'], ['It may rain tomorrow.', 'CXL-1'], ['Our driver is not here yet', 'CXL-1']]) expect(heard(text, ids), text).not.toMatch(CANCEL);
+    expect(heard('The tour is nothing for us after all.', 'CXL-1,CAR-1')).toContain('24시간'); // 다른 번호를 함께 골라도 AI 를 믿는다 (PC 의 다섯 번째 검사)
+    for (const [text, ids] of [['Why is the tunnel not open?', 'CXL-1'], ['It may rain tomorrow.', 'CXL-1'], ['Our driver is not here yet', 'CXL-1']]) expect(heard(text, ids), text).not.toMatch(CANCEL);
   });
   it('굽은 따옴표와 다른 나라 말도 알아듣는다', () => {
     const texts = ['We can’t make it tomorrow', 'I don’t want the tour anymore', 'Ich möchte meine Buchung stornieren', 'Quiero cancelar mi reserva', 'Je voudrais annuler', '내일 투어 못 가는데 어떡하죠?', '여권이 만료돼서 투어비 돌려받을 수 있나요?', 'May 13에서 15로 옮길 수 있나요?', '투어비를 쿠폰으로 돌려받을 수 있나요?', '예약 날짜를 내일로 옮겨 주세요.', "We can't travel with you tomorrow.", 'Can we do Friday instead? If not, please call it off.', '明日のツアーに行けないのですが、どうすればいいですか？', '明天不能参加怎么办？'];
@@ -202,6 +203,41 @@ describe('묻지 않은 취소 안내는 0번', () => {
     expect(picked('예약금만 먼저 내도 되나요?', 'ko', 'none', ['어제 12인승 차량 하루 80만 원이라고 안내받았어요.'], 'handoff').escalate).toBe(true);
     expect(picked('아이가 없어졌어요. 카드에서 두 번 결제됐어요.', 'ko', 'HELP-7')).toMatchObject({ urgent: true, reply: expect.stringMatching(/^[^\n]*112/) });
     expect(picked('만약 사고가 나면 어떻게 되나요?', 'ko', 'INFO-6', ['땅콩 알레르기가 있어요.', '방금 땅콩을 먹었어요.'], 'answer', 'no')).toMatchObject({ urgent: true, reply: expect.stringMatching(/119/) });
+  });
+  // PC 의 다섯 번째 검사 (2026-12-29): 취소로 들은 AI 를 낱말로 막지 않는다. 손님 글에 비용, 기사, 결제가 섞여도 기한은 나간다.
+  it('AI 가 취소나 날짜 변경을 들었으면 낯선 말투에서도 기한이 나가고, 아무것도 못 들었어도 여행이 흔들리는 말이면 나간다', () => {
+    const DOUBT: Array<[string, Lang, string[]]> = [
+      ['공항 픽업을 카드로 결제했는데 이용 못 할 것 같아요. 수수료는 얼마죠?', 'ko', ['CXL-1', 'none']], ['공항 픽업비를 부가세까지 포함해서 돌려받으려면 언제까지 신청해야 하나요?', 'ko', ['CXL-1']], ['기사님 배정 전인데 지금 그만두면 얼마 떼나요?', 'ko', ['CXL-1', 'none']],
+      ['투어를 일주일 뒤로 옮길 수 있나요?', 'ko', ['CHG-1', 'none']], ['다음 주로 옮기고 두 명 더 갈게요', 'ko', ['CHG-1,CHG-3', 'none']], ['아이가 입원해서 내일 투어는 어렵겠어요. 비용은 어떻게 되죠?', 'ko', ['CXL-1', 'none']],
+      ['I paid for the tour. Can I get the full price back because my passport expired?', 'en', ['CXL-1']], ['Can we do the tour a week later?', 'en', ['CHG-1', 'none']], ['Could we do Thursday rather than Wednesday, with the same driver and 5 seats?', 'en', ['CHG-1', 'none']], ['Can we move our booking to next week and add two more people?', 'en', ['CHG-1,CHG-3']],
+      ['Can we move our airport pickup to May 15 with the same driver?', 'en', ['CHG-1']], ['We found another ride. How do the fees work for our pickup?', 'en', ['CXL-1']], ["Something urgent at work, need to pull out of Saturday's DMZ thing. Is there a penalty?", 'en', ['CXL-1', 'none']], ['내일 말고 모레로 될까요?', 'ko', ['CHG-1', 'none']], ['飛行機が遅れて送迎に間に合いません。支払った料金は戻りますか？', 'ja', ['CXL-1', 'none']], ['やっぱり今回は行かないことにしました。いくらかかりますか？', 'ja', ['CXL-1', 'none']],
+      ['后天的行程我不参加了，要扣多少钱？', 'zh', ['CXL-1']], ['我不想参加这周六的团了，要扣多少钱？', 'zh', ['CXL-1']], ['临时要回国，后天的包车用不上了，怎么办？', 'zh', ['CXL-1', 'none']],
+    ];
+    for (const [text, lang, all] of DOUBT) for (const ids of all) for (const money of ['yes', 'no']) {
+      const one = picked(text, lang, ids, [], ids === 'none' ? 'handoff' : 'answer', money);
+      expect(one.korean, `${text} | ${ids}`).toMatch(/24시간/);
+      expect(one.escalate, text).toBe(true);
+    }
+    // 번호는 못 골랐지만 취소나 결제라고 표시했고(money=yes), 손님이 무언가를 알렸다. 물음만 있거나 표시가 없으면 나가지 않는다.
+    for (const [text, lang] of [['We picked a different company for the airport ride, sorry', 'en'], ['죄송한데 다른 업체로 하기로 했어요', 'ko'], ['別の会社にお願いすることにしました', 'ja'], ['我们已经找了别的车，接机就算了', 'zh']]) {
+      expect(picked(text, lang, 'none', [], 'handoff', 'yes').korean, text).toMatch(/24시간/);
+      expect(picked(text, lang, 'none', [], 'handoff', 'no').korean, text).not.toMatch(/24시간[^.]*취소/);
+    }
+    expect(picked('Can we bring our dog in the van?', 'en', 'none', [], 'handoff', 'yes').korean).not.toMatch(/24시간[^.]*취소/);
+    expect(picked('이용 못 할 것 같아요. 감사합니다.', 'ko', 'none', ['모레 공항 픽업 예약했어요.'], 'thanks', 'no')).toMatchObject({ escalate: true, korean: expect.stringMatching(/24시간/) });
+    expect(picked('예약 변경이 안 되면 투어는 안 할게요.', 'ko', 'CHG-1,CXL-1').korean).toMatch(/취소하시면 전액/);
+  });
+  it('다른 것을 못 하거나 바꾸는 글에는 AI 가 잘못 골라도 나가지 않는다', () => {
+    const ELSE: Array<[string, Lang]> = [["My mother can't walk far, is the DMZ tour ok for her?", 'en'], ["We can't find our guide's phone number", 'en'], ['Can I pay with cash instead of PayPal?', 'en'], ['Can I pay later?', 'en'], ['기사님이 영어를 못 하시나요?', 'ko'], ['점심 메뉴를 바꿀 수 있나요?', 'ko'], ['비밀번호를 잊어서 로그인을 못 하겠어요', 'ko'], ['엄마가 오래 못 걸으시는데 괜찮을까요?', 'ko'],
+      ['昼食の場所は変更できますか？', 'ja'], ['母は長く歩けませんが大丈夫ですか？', 'ja'], ['可以换一家餐厅吃午饭吗？', 'zh'], ['可以改接车时间吗？', 'zh'], ['妈妈走不了太远，可以参加吗？', 'zh']];
+    for (const [text, lang] of ELSE) for (const ids of ['none', 'CXL-1', 'CHG-1,CXL-1']) expect(picked(text, lang, ids, [], ids === 'none' ? 'handoff' : 'answer').korean, `${text} | ${ids}`).not.toMatch(/24시간|취소|환불/);
+    for (const [text, lang, ids] of [["Can we change tomorrow's pickup to 10:30?", 'en', 'none'], ['Can we change our booking to 3 people instead of 2?', 'en', 'CHG-3'], ['투어 중에 산 물건의 세금은 공항에서 돌려받나요?', 'ko', 'INFO-12'], ['ツアー終了時の見送りは空港までお願いできますか？', 'ja', 'none'], ['我们不去这个景点，可以换一个吗？', 'zh', 'none'], ['Can I get my bag back, and is there a shipping fee?', 'en', 'CAR-12'], ['투어일정표를 보내 주실 수 있나요?', 'ko', 'none'], ['예약한 차량에서 와이파이를 이용할 수 없어요.', 'ko', 'CAR-8']] as Array<[string, Lang, string]>) {
+      expect(picked(text, lang, ids, [], ids === 'none' ? 'handoff' : 'answer', 'no').korean, text).not.toMatch(/24시간[^.]*취소|날짜를 무료로/);
+    }
+  });
+  it('값을 들은 뒤의 예약금과 수리비 물음은 담당자에게 간다', () => {
+    for (const [text, lang, before] of [['Can I pay only a deposit first?', 'en', 'You said KRW 800,000 for the van yesterday.'], ['예약금만 먼저 내도 되나요?', 'ko', '어제 12인승 하루 80만이라고 하셨죠?']] as Array<[string, Lang, string]>) expect(picked(text, lang, 'PAY-8', [before], 'answer', 'no').escalate, before).toBe(true);
+    for (const text of ['차 보험으로 수리비 전액 처리되나요?', '사고 나면 수리비는 누가 부담하나요? 보험 돼요?']) expect(picked(text, 'ko', 'CAR-9', [], 'answer', 'no'), text).toMatchObject({ escalate: true, reply: expect.stringMatching(/^네, 저희 차량은 보험에 들어 있습니다/) });
   });
   it('네 언어가 아닌 글은 AI 가 고른 것을 믿는다', () => {
     expect(composeChatReply({ raw: 'CHECK | status=answer | lang=de | money=yes | urgent=no | entries=CXL-1', entries, customerText: 'Ich möchte stornieren', brief: true }).korean).toContain('24시간');
