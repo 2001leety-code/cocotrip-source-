@@ -81,7 +81,7 @@ export function createAdminBotTryoutHandler({ authenticate = verifyAdminToken, c
           } catch (error) { failed = codeOf(error); throw error; }
         },
       });
-      if (!failed && answer.note === 'AI 오류로 답하지 못함') failed = 'AI_FAILED'; // for example the manual could not be read
+      if (!failed && /AI 오류로 답하지 못함/.test(answer.note)) failed = 'AI_FAILED'; // for example the manual could not be read
       if (failed) return send(503, { ok: false, code: failed });
       return send(200, { ok: true, data: { raw: ai.raw, cut: ai.cut, model: ai.model, askedAi: ai.asked, reply: answer.reply, korean: answer.korean, entries: answer.entries, escalate: answer.escalate, reason: answer.reason } });
     } catch { return send(503, { ok: false, code: 'UNAVAILABLE' }); }

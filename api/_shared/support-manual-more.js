@@ -7,6 +7,8 @@
  * - 아직 정하지 않은 일(다른 곳에 내리기, 아이의 나이트투어 등)은 약속하지 않는다.
  */
 import { MANUAL_WIDE } from './support-manual-wide.js';
+import { MANUAL_HELP } from './support-manual-help.js';
+import { MANUAL_NEW } from './support-manual-short.js';
 
 const DAY = '2026-12-25';
 const more = (id, topic, q, ko, en, ja, zh, src, dates = {}) => ({ id, topic, q, ko, en, ja, zh, src, checked: DAY, ...dates });
@@ -56,10 +58,10 @@ export const MANUAL_MORE = [
     '首尔全天游是傍晚较早结束的日间行程，不安排观看盘浦大桥彩虹喷泉或夜景。想看首尔夜景，首尔夜游更合适。',
     ['src/data/tours.ts']),
   more('TOUR-26', 'tour', '단양 투어에서 쉬는 곳이 있나요?',
-    '단양의 만천하스카이워크는 시설 점검 때문에 매주 화요일에 쉽니다. 스카이워크까지 보시려면 화요일이 아닌 날을 골라 주세요. 비나 눈이 많이 오거나 안개가 짙은 날에는 관람이 제한될 수 있습니다.',
-    'In Danyang, Mancheonha Skywalk is closed every Tuesday for safety checks. To include the skywalk, please pick a day other than Tuesday. In heavy rain, heavy snow or thick fog, access can be limited.',
-    '丹陽の満天下スカイウォークは、施設点検のため毎週火曜日が休みです。スカイウォークもご覧になる場合は、火曜日以外の日をお選びください。大雨、大雪、濃い霧の日は見学が制限されることがあります。',
-    '丹阳的满天下天空步道每周二因设施检查关闭。想参观天空步道，请选择周二以外的日期。大雨、大雪或浓雾天气时，参观可能受限。',
+    '단양의 만천하스카이워크는 시설 점검 때문에 화요일에 쉽니다(공휴일이면 엽니다). 스카이워크까지 보시려면 다른 날을 골라 주세요. 비나 눈이 많이 오거나 안개가 짙은 날에는 관람이 제한될 수 있습니다.',
+    'In Danyang, Mancheonha Skywalk is closed on Tuesdays for safety checks, except public holidays. To include the skywalk, please pick another day. In heavy rain, heavy snow or thick fog, access can be limited.',
+    '丹陽の満天下スカイウォークは、施設点検のため火曜日が休みです（祝日は開きます）。スカイウォークもご覧になる場合は、別の日をお選びください。大雨、大雪、濃い霧の日は見学が制限されることがあります。',
+    '丹阳的满天下天空步道因设施检查周二关闭（公众假日开放）。想参观天空步道，请选择其他日期。大雨、大雪或浓雾天气时，参观可能受限。',
     ['dytc.or.kr'], { recheck: '2027-03-25' }),
   more('TOUR-27', 'tour', '단양 투어는 많이 걷나요?',
     '단양 투어는 다른 투어보다 많이 걷습니다. 단양강 잔도는 절벽을 따라 놓인 1.2km 길이고, 만천하스카이워크는 높이 80m의 유리 바닥 전망대이며, 고수동굴은 일 년 내내 15°C쯤이고 바닥이 미끄럽습니다. 운동화를 신어 주세요. 높은 곳이 무서우신 분께는 잔도와 스카이워크가 힘들 수 있습니다.',
@@ -330,6 +332,10 @@ export const MANUAL_MORE = [
     ['src/data/tours.ts', 'nseoultower.co.kr'], { until: '2027-03-31' }),
   // 2026-12-26 에 더한 답
   ...MANUAL_WIDE,
+  // 2026-12-29: 사고와 문제가 났을 때의 첫 말
+  ...MANUAL_HELP,
+  // 2026-12-29: 한 답에 묶여 있던 투어를 나누고, 없던 답을 더한 것
+  ...MANUAL_NEW,
 ];
 
 /** 근거를 다시 읽을 날이 지난 답. 관리 화면과 주간 점검이 쓴다. @param {string} day YYYY-MM-DD (한국 날짜) */
