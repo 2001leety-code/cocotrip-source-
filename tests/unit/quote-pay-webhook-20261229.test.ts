@@ -100,6 +100,14 @@ describe('웹훅: 견적 보증금', () => {
     expect((await send(refund('R1', '50.00', 'CAPOTHER'))).json.status).toBe('unmatched');
     expect(db.__get(`deposit_quotes/${ID}`).status).toBe('paid');
   });
+  it('다른 상품 번호가 있는 환불은 견적 장부가 고장 나도 읽지 않고 200으로 답한다', async () => {
+    const real = db.collection.bind(db);
+    const where = vi.fn(() => { throw new Error('UNAVAILABLE'); });
+    db.collection = (name: string) => name === 'deposit_quotes' ? { where } : real(name);
+    const event = refund('R1', '50.00', 'CAPOTHER');
+    expect(await send({ ...event, resource: { ...event.resource, custom_id: 'CT-1' } })).toMatchObject({ status: 200, json: { status: 'unmatched' } });
+    expect(where).not.toHaveBeenCalled();
+  });
   it('견적 번호가 없는 결제는 견적을 읽지 않는다: 견적을 못 읽어도 다른 결제가 막히지 않는다', async () => {
     const real = db.collection.bind(db);
     const asked: string[] = [];

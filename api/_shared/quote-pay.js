@@ -329,9 +329,9 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
    * customID = 소식에 적힌 견적 번호. 있는데 견적 번호가 아니면 우리 견적의 돈이 아니니 묻지 않는다. 결제가 있었던 견적이 하나도 없어도 묻지 않는다.
    */
   async function ofCapture(captureID, customID) {
+    if (customID && !isQuoteId(customID)) return null;
     const snap = await quotes.where('pay.captureIDs', 'array-contains', captureID).limit(1).get();
     if (snap.docs.length) return snap.docs[0].data().env === env ? { id: snap.docs[0].id } : null;
-    if (customID && !isQuoteId(customID)) return null;
     if (!(await quotes.where('pay.n', '>=', 1).limit(1).get()).docs.length) return null;
     const money = await paypal.captured(captureID);
     return money && isQuoteId(money.quoteID) && money.orderID ? { id: money.quoteID, orderID: money.orderID, cents: centsOf(money.value) } : null;
