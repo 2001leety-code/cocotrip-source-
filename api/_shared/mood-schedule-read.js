@@ -75,6 +75,14 @@ const PLAN_WORD = /일정|스케줄|스케쥴|촬영|행사|이동|운행|동일
 const MOVE_WORD = /픽업|드랍|드롭|샌딩|출발|도착/;
 const TALK_WORD = /공유|전달|보내|드립|드려|기준|까지|이후|이전|정산|입금/;
 
+// 날짜를 언급한 문장까지 제목이 되지 않도록 앞뒤를 한 줄 단위로 제한한다.
+function isDispatchTitle(before, after) {
+  if (!before.trim()) return /^\s*(?:_[가-힣a-zA-Z]+|차량\s*요청)\s*$/.test(after) && !TALK_WORD.test(after);
+  return !after.trim() && /^\s*[가-힣]{2,4}\s+$/.test(before)
+    && !/(?:[은는이가]|부터|예정|변경|취소|오늘|내일|지난)$/.test(before.trim())
+    && !TALK_WORD.test(before) && !MOVE_WORD.test(before);
+}
+
 /**
  * 원문에 적힌 날짜들을 나온 자리와 함께. head: 그 아래가 그날 일정인 날짜.
  * "5-6명", "2-3시간", "9.5km", "1/2 인원", "3일 뒤", "1/10 귀국" 같은 말도 모양은 날짜라서,
@@ -117,7 +125,8 @@ export function dateMarks(text, todayIso) {
       const soon = dayTitle && date && date > previous && date <= addIsoDays(previous, parseInt(m[0], 10) > 5 ? 20 : 7);
       // "2026년 12월 29일 오후 2:15, 매니저 : …"는 카톡을 복사할 때 붙는 보낸 시각이다.
       const stamp = kind === 'full' && /^\s*(?:오전|오후)\s*\d{1,2}:\d{2}\s*,/.test(tail);
-      const head = clean && Boolean(titled || soon) && !stamp;
+      const dispatch = kind === 'month' && m[0].endsWith('일') && isDispatchTitle(body.slice(0, m.index), tail);
+      const head = dispatch || (clean && Boolean(titled || soon) && !stamp);
       if (!clean && !sure) continue;
       if (!head && !dayTitle && !sure && kind !== 'pair' && kind !== 'dot') continue;
       if (!date) { clean = false; continue; }
@@ -232,6 +241,10 @@ const HALF = '반(?!포|장|찬|납|환|송|월|여|석|지|려|차)';
 const SHORT_RANGE = new RegExp(`(${PART})?(\\s*)(?<![\\d:/.-])(\\d{1,2})\\s*[~∼～–-]\\s*(\\d{1,2})\\s*${HOUR}`, 'g');
 /** 시각을 읽기 좋게 고른다: "두시 반" → "2시 반", "9~18시" → "9시~18시", "오후 2~6시" → "오후 2시~오후 6시". */
 const digitHours = (text) => String(text || '')
+  // 끝에 분만 적은 범위. 줄을 넘거나 뒤의 온전한 시각을 분으로 바꾸지 않는다.
+  .replace(/(?<![\d:])(0?[1-9]|1[0-2]):([0-5]\d)[ \t]*[~∼～–-][ \t]*([0-5]\d)[ \t]*([ap]m)(?![a-z\d])/gi,
+    (whole, h, a, b, part) => Number(b) > Number(a) ? `${h}:${a}${part}~${h}:${b}${part}` : whole)
+  .replace(/(?<!\d)([01]?\d|2[0-3])시[ \t]*[~∼～–-][ \t]*([0-5]?\d)분/g, '$1시~$1시 $2분')
   .replace(/(?<=^|[^가-힣]|오전|오후|아침|새벽|낮|점심|저녁|밤)(열한|열두|다섯|여섯|일곱|여덟|아홉|열|한|두|세|네)\s*시(?!\s*간|적|절|작|각|름)/g, (_, w) => `${HOUR_WORDS[w]}시`)
   .replace(SHORT_RANGE, (whole, part, gap, a, b) => (Number(a) > 24 || Number(b) > 24 ? whole
     : `${part || ''}${gap}${a}시~${part && Number(b) >= Number(a) ? `${part} ` : ''}${b}시`));
@@ -241,10 +254,16 @@ export function splitTimeRange(hint) {
   const s = digitHours(hint).trim();
   const m = s.match(/^(.*?\d.*?)\s*(?:[~∼～–]|-(?!>)|부터)\s*(.*\d.*|자정|정오)$/);
   if (!m || !readScheduleTime(m[1]) || !readScheduleTime(m[2])) return [s, ''];
-  const part = (m[1].match(new RegExp(PART)) || [''])[0];
+  if (hasDayPart(m[2])) return [m[1], m[2]];
   const hour = (t) => Number((t.match(/\d{1,2}/) || [0])[0]);
   // "오후 2시~6시"의 6시도 오후다. 거꾸로 작아지면("오후 9시~2시") 앞뒤를 맞춰 읽을 때 정한다.
-  return [m[1], part && !hasDayPart(m[2]) && hour(m[2]) >= hour(m[1]) && hour(m[2]) < 12 ? `${part} ${m[2]}` : m[2]];
+  const ampm = m[1].match(/[ap]m$/i);
+  const start = ampm && hour(m[1]) === 12 ? 0 : hour(m[1]);
+  if (hour(m[2]) < start || hour(m[2]) >= 12) return [m[1], m[2]];
+  // "02:00", "0200"은 24시간 표기다.
+  if (ampm && /^[1-9]\d?(?:\s*[:시]|$)/.test(m[2]) && !NEXT_DAY_WORD.test(m[2])) return [m[1], m[2] + ampm[0]];
+  const part = (m[1].match(new RegExp(PART)) || [''])[0];
+  return [m[1], part ? `${part} ${m[2]}` : m[2]];
 }
 
 /** 오전, 저녁, 새벽처럼 하루 중 언제인지 알려 주는 말이 있는가. */

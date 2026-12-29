@@ -42,7 +42,8 @@ vi.mock('axios', () => ({ default: { get: async (url: string, { params }: { para
   return { status: 200, data: { code: 0, route: { traoptimal: [{ summary: { distance: km * 1000, duration: 600000, tollFare: 0 }, path: [] }] } } };
 } } }));
 
-import handler from '../../api/mood-parse-schedule.js';
+import handler, { readRawStops } from '../../api/mood-parse-schedule.js';
+import { dateMarks, readScheduleTime, splitTimeRange, timeTokens } from '../../api/_shared/mood-schedule-read.js';
 import { computeRoute } from '../../api/_shared/mood-route.js';
 import { computeMoodTotalKRW } from '../../api/_shared/mood-pricing.js';
 import { guessDayService, nextIsoDate, readPasteTiming, reviewPaste, sortStopsByTime, stopsOfDay, type PasteDay, type PasteSignal, type PasteStop } from '../../src/lib/moodPasteReview';
@@ -247,6 +248,44 @@ describe('MOOD 일정 붙여넣기 — 정답과 견주기', () => {
 const row = (rawText: string, personOrPlace: string, addressHint: string, action: string, timeHint: string, dateHint = '1/8', extra = {}) => (
   { rawText, personOrPlace, addressHint, kind: 'place', action, timeHint, dateHint, cancelled: false, ...extra });
 const read = (text: string, stops: Array<ReturnType<typeof row>>) => parse(text, { stops: stops.map((s, i) => ({ order: i + 1, ...s })), flights: [] });
+
+describe('MOOD 일정 붙여넣기 — 줄여 쓴 시각과 날짜 제목', () => {
+  const today = '2026-12-30';
+  it.each([
+    ['11:20~30am', '11:20am', '11:30am', '11:30'],
+    ['12:40-50pm', '12:40pm', '12:50pm', '12:50'],
+    ['23시~30분', '23시', '23시 30분', '23:30'],
+  ])('%s의 끝 분을 원문과 AI 답에서 똑같이 읽는다', (hint, start, end, leave) => {
+    const line = `하늘샵 ${hint} 내외 종료`;
+    expect(timeTokens(line)).toEqual([start, end]);
+    expect(splitTimeRange(hint)).toEqual([start, end]);
+    const { rows, leftovers } = readRawStops([row(line, '하늘샵', '', 'stop', hint, '')], line, today);
+    expect(rows[0]).toMatchObject({ time: readScheduleTime(start), leave });
+    expect(leftovers.times).toEqual([]);
+  });
+
+  it.each([
+    ['1:40pm ~ 2:00', '2:00pm', '14:00'], ['1:40am ~ 2:00', '2:00am', '02:00'],
+    ['12:40pm ~ 1:00', '1:00pm', '13:00'], ['1:40pm ~ 2:00am', '2:00am', '02:00'],
+    ['11:40pm ~ 1:00', '1:00', '01:00'], ['1:40pm ~ 0200', '0200', '02:00'],
+  ])('%s에서 같은 오전·오후가 이어질 때만 보충한다', (hint, end, time) => {
+    expect(splitTimeRange(hint)[1]).toBe(end);
+    expect(readScheduleTime(end)).toBe(time);
+  });
+  it.each(['11:20~60am', '12:40-500pm', '23시~60분', '11:20~30분 대기'])('%s에서 끝 시각을 만들지 않는다', (hint) => {
+    expect(timeTokens(hint)).toHaveLength(1);
+    expect(splitTimeRange(hint)[1]).toBe('');
+  });
+
+  it.each([
+    ['김하나 2월6일', '2027-02-06'], ['8월13일_하나커플', '2027-08-13'], ['5월 1일 차량 요청', '2027-05-01'],
+  ])('%s은 그날의 제목이다', (line, iso) => {
+    expect(dateMarks(line, today)).toMatchObject([{ iso, head: true }]);
+  });
+  it.each(['김하나 2월6일에 만나요', '마감은 2월6일', '8월13일_하나커플 관련 문의', '5월 1일 차량 요청 드려요'])('%s은 날짜만 언급한다', (line) => {
+    expect(dateMarks(line, today)).toMatchObject([{ head: false }]);
+  });
+});
 
 describe('MOOD 일정 붙여넣기 — PC 검사에서 나온 글', () => {
   it('저녁에 끝난 운행과 다음 날 새벽의 다른 운행은 합치지 않는다', async () => {
