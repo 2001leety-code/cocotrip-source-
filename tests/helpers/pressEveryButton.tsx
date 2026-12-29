@@ -51,6 +51,7 @@ const SCREENS: [name: string, path: string, load: () => Promise<React.ComponentT
   ['커뮤니티', '/admin/community', async () => (await import('@/pages/CommunityPage')).CommunityModerationPage],
   ['플랜 찾기', '/admin/plans', async () => (await import('@/pages/AdminPlans')).default],
   ['번역', '/admin/translations', async () => (await import('@/pages/AdminTranslations')).default],
+  ['봇 가르치기', '/admin/teach', async () => (await import('@/pages/AdminTeach')).default],
   ['AI 플랜 품질', '/admin/quality', async () => (await import('@/pages/AdminQualityDashboard')).default],
   ['쿠폰 통계', '/admin/promo-stats', async () => (await import('@/pages/AdminPromoStats')).default],
   ['예약 달력', '/admin/calendar', async () => (await import('@/pages/AdminCalendar')).default],
