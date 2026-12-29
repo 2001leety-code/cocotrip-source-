@@ -118,6 +118,7 @@ describe('투어 예약창에서 폰의 뒤로', () => {
     await back();
     await back();
     expect(screen.getByRole('button', { name: '결제' })).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Back' }) as HTMLButtonElement).disabled, '화면의 뒤로 단추도 같다').toBe(true);
     expect(depth()).toBe(2);
     const close = vi.fn(() => pay.tell!(null));
     act(() => pay.tell!(close));

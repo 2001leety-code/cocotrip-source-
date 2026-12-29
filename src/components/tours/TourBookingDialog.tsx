@@ -1167,6 +1167,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
               <button
                 type="button"
                 onClick={() => setStep(1)}
+                disabled={payWindow === 'busy'}
                 className="cocotrip-tour-booking-back w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-[12px] font-semibold text-white/55 hover:text-white/80 hover:bg-white/[0.03] transition-colors"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />

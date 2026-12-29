@@ -183,7 +183,7 @@ interface Props {
   concertVan?: { concertId: string; showDate: string; showTime: string; venueKey: string; hotelName: string; hotelAddress: string; phone: string; pickupTime?: string };
   /** Concert van: what the section around the button must know. `open` = the PayPal window of an order is open, `locked` = an order is being made, charged or checked (its answers and the clock must stand still). */
   onVanState?: (state: ConcertVanPayState) => void;
-  /** 이 단추가 띄운 결과 창을 닫는 함수, 돈을 처리하는 중이면 'busy', 아니면 null. 부르는 창이 폰의 뒤로 단추를 맞게 받게 한다. */
+  /** 이 단추가 띄운 결과 창을 닫는 함수, 돈을 처리하거나 그 결제를 다시 확인하는 중이면 'busy', 아니면 null. 부르는 창이 폰의 뒤로 단추를 맞게 받게 한다. */
   onWindowChange?: (shown: PayWindow) => void;
   /** Concert van: this order as [name, value] rows, for the notice of an unfinished payment and the confirmation (the form may show another concert by then). */
   vanFacts?: [string, string][];
@@ -713,7 +713,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const closeReview = () => { setPaymentReview(null); setShowPaypal(false); setError(null); };
   const closeSuccess = () => { setShowSuccess(false); setSuccessData(null); setRateInfo(null); };
   // Same order as the screens below: the review window first, then the confirmation.
-  const shownWindow = paymentReview ? 'review' : showSuccess && successData ? 'success' : capturing ? 'busy' : null;
+  const shownWindow = paymentReview ? 'review' : showSuccess && successData ? 'success' : capturing || reconciling ? 'busy' : null;
   useEffect(() => {
     if (!onWindowChange) return;
     onWindowChange(shownWindow === 'review' ? closeReview : shownWindow === 'success' ? closeSuccess : shownWindow);
