@@ -25,7 +25,7 @@ import { captureError } from './_shared/sentry.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
 import { getMoodAllowlist, isAllowedEmail, isAdminEmail, isSettlementApproverEmail } from './_shared/mood-allowlist.js';
 import { getMoodBookingAvailability } from './_shared/mood-booking-availability.js';
-import { decodeRouteSnapshot } from './_shared/mood-route-snapshot.js';
+import { decodeRouteSnapshotForList } from './_shared/mood-route-snapshot.js';
 import { normalizeMoodRouteSchedule } from './_shared/mood-route-schedule.js';
 
 export const maxDuration = 15;
@@ -33,6 +33,7 @@ export const config = { runtime: 'nodejs' };
 
 const CORS_METHODS = 'GET, OPTIONS';
 const COURSE_SHARE_SCHEMA_VERSION = 2;
+const BOOKING_LIST_LIMIT = 200;
 
 function hasOwn(value, key) {
   return Object.prototype.hasOwnProperty.call(value, key);
@@ -346,7 +347,7 @@ function normalizedBookingChangeApproval(booking) {
     changedFields: value.changedFields.slice(),
     proposedBooking: value.proposedBooking,
     breakdown: value.breakdown,
-    routeSnapshot: decodeRouteSnapshot(value.routeSnapshot),
+    routeSnapshot: decodeRouteSnapshotForList(value.routeSnapshot),
     approvedByEmail: typeof value.approvedByEmail === 'string' && value.approvedByEmail ? value.approvedByEmail : null,
     approvedAt: Number.isSafeInteger(value.approvedAt) ? value.approvedAt : null,
     withdrawnByEmail: typeof value.withdrawnByEmail === 'string' && value.withdrawnByEmail ? value.withdrawnByEmail : null,
@@ -453,7 +454,7 @@ export default async function handler(req, res) {
     const bookingsSnap = await db.collection('mood_bookings')
       .where('clientId', '==', clientId)
       .orderBy('createdAt', 'desc')
-      .limit(200)
+      .limit(BOOKING_LIST_LIMIT)
       .get();
 
     // running 잔액(예약 직후 잔액):
@@ -490,8 +491,8 @@ export default async function handler(req, res) {
         finalBreakdown: b.finalBreakdown || null,
         // 저장형 path = [{lng,lat}] (Firestore 는 중첩 배열 불가) → 공개 계약 [[lng,lat],...]
         // 으로 되돌린다. 프론트 지도/공유 카드 계약 불변. (api/_shared/mood-route-snapshot.js)
-        routeSnapshot: decodeRouteSnapshot(b.routeSnapshot),
-        finalRouteSnapshot: decodeRouteSnapshot(b.finalRouteSnapshot),
+        routeSnapshot: decodeRouteSnapshotForList(b.routeSnapshot),
+        finalRouteSnapshot: decodeRouteSnapshotForList(b.finalRouteSnapshot),
         revision: Number.isInteger(b.revision) && b.revision >= 0 ? b.revision : 0,
         influencerName: typeof b.influencerName === 'string' && b.influencerName ? b.influencerName : null,
         courseMoodPercentages: courseShare.percentages,
@@ -527,6 +528,8 @@ export default async function handler(req, res) {
         client: healthCheckOnly
           ? { name: '', balanceKRW: null }
           : { name: clientData.name || clientId, balanceKRW: currentBalanceKRW },
+        // 가장 최근에 만든 것부터 한도까지만 준다. 오래된 것이 빠졌으면 화면이 그렇다고 말하게 알린다.
+        truncated: !healthCheckOnly && bookingsSnap.docs.length >= BOOKING_LIST_LIMIT,
         bookings: healthCheckOnly ? bookings.map(() => ({})) : bookings,
         bookingAvailability,
         isAdmin: admin,

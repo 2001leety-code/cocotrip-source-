@@ -119,6 +119,19 @@ export function decodeRoutePath(stored) {
   return decoded;
 }
 
+/** 예약 목록에 실어 보낼 때의 선 점 수. 목록은 200건까지 한꺼번에 가므로 저장한 점(600개)을 다 싣지 않는다. */
+const ROUTE_LIST_PATH_LIMIT = 200;
+
+/** 목록용 읽기. 점을 고르게 솎고 소수점 다섯 자리(약 1m)까지만 둔다. 마커, 거리, 톨비는 그대로다. */
+export function decodeRouteSnapshotForList(stored) {
+  const snapshot = decodeRouteSnapshot(stored);
+  if (!snapshot || !Array.isArray(snapshot.path)) return snapshot;
+  return {
+    ...snapshot,
+    path: compact(snapshot.path, ROUTE_LIST_PATH_LIMIT).map((pair) => pair.map((n) => Math.round(n * 1e5) / 1e5)),
+  };
+}
+
 /**
  * 세 쓰기 경로(mood-book / mood-change / mood-settle) 공통 스냅샷 빌더.
  * 호출 전에 각 핸들러가 이미 route 를 검증하므로 clamp 는 방어용(값 변화 없음).

@@ -35,6 +35,7 @@ import { openDaumPostcode } from '@/lib/daumPostcode';
 import { formatKRW, type MoodAirportCode, type MoodServiceType } from '@/lib/moodPricing';
 import { MoodRouteMap } from '@/components/MoodRouteMap';
 import { MoodCourseShareEditor } from '@/components/mood/MoodCourseShareEditor';
+import { movesMoodBookingToPast } from '@/lib/moodBookingDates';
 import { normalizeMoodCoursePercentages } from '@/lib/moodBookingShare';
 import {
   createMoodRouteSchedule,
@@ -196,9 +197,9 @@ function SortableRouteStop({
       style={style}
       data-testid="mood-route-stop"
       data-route-stop-id={stop.id}
-      className={`relative ${isDragging ? 'z-30 rounded-2xl ring-2 ring-violet-300 shadow-xl shadow-violet-950/40' : ''}`}
+      className={`relative ${isDragging ? 'z-30 rounded-2xl ring-2 ring-amber-300 shadow-xl shadow-black/20' : ''}`}
     >
-      <div className={`rounded-2xl border bg-white/[0.025] p-2.5 ${isRecentlyMoved ? 'mood-route-drop-highlight border-violet-300/70' : 'border-white/10'}`}>
+      <div className={`rounded-2xl border bg-white/[0.025] p-2.5 ${isRecentlyMoved ? 'mood-route-drop-highlight border-white/20' : 'border-white/10'}`}>
         <div className="flex items-center gap-2">
           <button
             id={`${stop.id}-reorder`}
@@ -209,7 +210,7 @@ function SortableRouteStop({
             aria-label={`${index + 1}번 ${label} 순서 이동`}
             aria-describedby={describedBy}
             title="끌어서 순서 변경"
-            className="flex h-11 w-11 shrink-0 touch-none cursor-grab items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 outline-none transition active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-violet-300"
+            className="flex h-11 w-11 shrink-0 touch-none cursor-grab items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 outline-none transition active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-amber-300"
           >
             <GripVertical className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -226,14 +227,14 @@ function SortableRouteStop({
                 maxLength={300}
                 onChange={(event) => onAddressChange(stop.id, event.target.value)}
                 placeholder={`${label}를 입력하세요`}
-                className="min-h-11 w-full min-w-0 rounded-xl border border-white/15 bg-black/20 py-2 pl-3 pr-12 text-sm text-white outline-none placeholder:text-slate-500 focus:border-violet-300 focus:ring-1 focus:ring-violet-300"
+                className="min-h-11 w-full min-w-0 rounded-xl border border-white/15 bg-black/20 py-2 pl-3 pr-12 text-sm text-white outline-none placeholder:text-slate-500 focus:border-amber-300 focus:ring-1 focus:ring-amber-300"
               />
               <button
                 type="button"
                 onClick={() => onSelectAddress(stop.id)}
                 aria-label={`${index + 1}번 ${label} 주소 검색`}
                 title="주소 검색"
-                className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-xl text-slate-200 outline-none transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-violet-300"
+                className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-xl text-slate-200 outline-none transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-300"
               >
                 <Search className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -258,12 +259,12 @@ function SortableRouteStop({
           aria-expanded={isExpanded}
           aria-controls={`${stop.id}-schedule-panel`}
           aria-label={`${index + 1}번 ${label} 시간 ${isExpanded ? '접기' : '편집'}`}
-          className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-violet-300/20 bg-violet-400/[0.08] px-3 text-left text-xs font-bold text-slate-200 outline-none transition hover:bg-violet-400/[0.14] focus-visible:ring-2 focus-visible:ring-violet-300"
+          className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/20 bg-white/10 px-3 text-left text-xs font-bold text-slate-200 outline-none transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-300"
         >
           <span className="min-w-0 flex-1 leading-relaxed">{scheduleSummary}</span>
           {isExpanded
-            ? <ChevronUp className="h-4 w-4 shrink-0 text-violet-200" aria-hidden="true" />
-            : <ChevronDown className="h-4 w-4 shrink-0 text-violet-200" aria-hidden="true" />}
+            ? <ChevronUp className="h-4 w-4 shrink-0 text-amber-200" aria-hidden="true" />
+            : <ChevronDown className="h-4 w-4 shrink-0 text-amber-200" aria-hidden="true" />}
         </button>
 
         {isExpanded && (
@@ -276,7 +277,7 @@ function SortableRouteStop({
                     type="time"
                     value={stop.arrivalTime || ''}
                     onChange={(event) => onTimeChange(stop.id, 'arrivalTime', event.target.value)}
-                    className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-[#181b25] px-3 text-sm text-white outline-none focus:border-violet-300 focus:ring-1 focus:ring-violet-300"
+                    className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-[#181b25] px-3 text-sm text-white outline-none focus:border-amber-300 focus:ring-1 focus:ring-amber-300"
                   />
                 </label>
               )}
@@ -287,7 +288,7 @@ function SortableRouteStop({
                     type="time"
                     value={stop.pickupTime || ''}
                     onChange={(event) => onTimeChange(stop.id, 'pickupTime', event.target.value)}
-                    className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-[#181b25] px-3 text-sm text-white outline-none focus:border-violet-300 focus:ring-1 focus:ring-violet-300"
+                    className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-[#181b25] px-3 text-sm text-white outline-none focus:border-amber-300 focus:ring-1 focus:ring-amber-300"
                   />
                 </label>
               )}
@@ -297,7 +298,7 @@ function SortableRouteStop({
               <div className="mt-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-black text-white">대기시간 빠른 입력</p>
-                  <p className="text-xs font-bold text-violet-200" aria-live="polite">
+                  <p className="text-xs font-bold text-amber-200" aria-live="polite">
                     {waitMinutes === null ? '도착 시각을 먼저 입력하세요' : `대기 ${formatMoodRouteWait(waitMinutes)}`}
                   </p>
                 </div>
@@ -308,7 +309,7 @@ function SortableRouteStop({
                       type="button"
                       onClick={() => onSetWait(stop.id, minutes)}
                       disabled={!stop.arrivalTime}
-                      className="min-h-11 rounded-xl border border-white/10 bg-white/5 px-2 text-xs font-black text-slate-200 outline-none transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="min-h-11 rounded-xl border border-white/10 bg-white/5 px-2 text-xs font-black text-slate-200 outline-none transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {minutes === 30 ? '30분' : `${minutes / 60}시간`}
                     </button>
@@ -322,7 +323,7 @@ function SortableRouteStop({
                 type="button"
                 onClick={() => onMove(stop.id, -1)}
                 disabled={index === 0}
-                className="min-h-11 rounded-xl border border-white/10 bg-white/5 text-xs font-black text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-35"
+                className="min-h-11 rounded-xl border border-white/10 bg-white/5 text-xs font-black text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-35"
               >
                 위로 이동
               </button>
@@ -330,7 +331,7 @@ function SortableRouteStop({
                 type="button"
                 onClick={() => onMove(stop.id, 1)}
                 disabled={index === count - 1}
-                className="min-h-11 rounded-xl border border-white/10 bg-white/5 text-xs font-black text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-35"
+                className="min-h-11 rounded-xl border border-white/10 bg-white/5 text-xs font-black text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-35"
               >
                 아래로 이동
               </button>
@@ -345,7 +346,7 @@ function SortableRouteStop({
             type="button"
             onClick={() => onInsertAfter(index)}
             aria-label={`${index + 1}번 ${label} 다음에 경유지 추가`}
-            className="flex min-h-11 items-center gap-1 rounded-full border border-dashed border-violet-300/35 bg-[#11131a] px-4 text-[11px] font-black text-violet-200 outline-none transition hover:bg-violet-400/10 focus-visible:ring-2 focus-visible:ring-violet-300"
+            className="flex min-h-11 items-center gap-1 rounded-full border border-dashed border-white/20 bg-[#0C2534] px-4 text-[11px] font-black text-amber-200 outline-none transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-300"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" /> 이 사이에 경유지 추가
           </button>
@@ -495,6 +496,7 @@ function approvalCourseShareText(addresses: string[], percentages: number[] | nu
 
 function BookingChangeApprovalModal({
   booking,
+  balanceKRW,
   isAdmin = false,
   canApprove = false,
   onClose,
@@ -664,34 +666,34 @@ function BookingChangeApprovalModal({
         aria-modal="true"
         aria-labelledby="mood-change-approval-title"
         aria-busy={Boolean(submitting)}
-        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-white/10 bg-[#11131a] p-3 text-white shadow-2xl sm:p-7"
+        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-white/10 bg-[#0C2534] p-3 text-white shadow-2xl sm:p-7"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-black text-violet-300">운영자 제안 · MOOD 확인 대기</p>
+            <p className="text-xs font-black text-amber-200">운영자 제안 · MOOD 확인 대기</p>
             <h2 id="mood-change-approval-title" className="mt-1 text-xl font-black">예약 변경 금액 확인</h2>
             <p className="mt-1 text-xs text-slate-300">확인 전에는 예약 내용·금액·잔액이 바뀌지 않습니다.</p>
           </div>
           <button ref={closeButtonRef} type="button" onClick={onClose} disabled={Boolean(submitting)} aria-label="예약 변경 금액 확인 닫기" className="mood-icon-button rounded-full bg-white/5 text-slate-200 disabled:opacity-40"><X className="mx-auto h-5 w-5" /></button>
         </div>
 
-        <section aria-labelledby="mood-change-price-title" className="mt-5 rounded-2xl border border-violet-300/20 bg-violet-400/10 p-4">
+        <section aria-labelledby="mood-change-price-title" className="mt-5 rounded-2xl border border-white/20 bg-white/10 p-4">
           <h3 id="mood-change-price-title" className="text-sm font-black">금액 영향</h3>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
             <div><dt className="text-slate-400">기존 금액</dt><dd className="mt-1 text-sm font-black">{formatKRW(approval.oldAmountKRW)}</dd></div>
-            <div><dt className="text-slate-400">제안 금액</dt><dd className="mt-1 text-base font-black text-violet-200">{formatKRW(approval.amountKRW)}</dd></div>
+            <div><dt className="text-slate-400">제안 금액</dt><dd className="mt-1 text-base font-black text-amber-200">{formatKRW(approval.amountKRW)}</dd></div>
             <div><dt className="text-slate-400">차액</dt><dd className="mt-1 font-black">{pendingDeltaText(approval.adjustmentKRW)}</dd></div>
-            <div><dt className="text-slate-400">확정 뒤 잔액</dt><dd className="mt-1 font-black">{formatKRW(approval.balanceAfterKRW)}</dd></div>
+            <div><dt className="text-slate-400">확정 뒤 잔액</dt><dd className="mt-1 font-black">{formatKRW(balanceKRW - approval.adjustmentKRW)}</dd></div>
           </dl>
           {breakdownRows.length > 0 && (
-            <div className="mt-4 border-t border-violet-200/15 pt-3">
+            <div className="mt-4 border-t border-white/20 pt-3">
               <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-2 text-xs">
-                <span className="font-black text-slate-300">요금 산식</span><span className="text-right text-slate-400">기존</span><span className="text-right text-violet-200">제안</span>
+                <span className="font-black text-slate-300">요금 산식</span><span className="text-right text-slate-400">기존</span><span className="text-right text-amber-200">제안</span>
                 {breakdownRows.map((row) => (
                   <div key={row.key} className="contents">
                     <span className="text-slate-300">{row.label}</span>
                     <span className="text-right font-bold">{row.before === null ? '—' : formatKRW(row.before)}</span>
-                    <span className="text-right font-black text-violet-100">{row.after === null ? '—' : formatKRW(row.after)}</span>
+                    <span className="text-right font-black text-amber-200">{row.after === null ? '—' : formatKRW(row.after)}</span>
                   </div>
                 ))}
               </div>
@@ -707,10 +709,10 @@ function BookingChangeApprovalModal({
           <div className="mt-3 space-y-3">
             {fieldKeys.map((field) => (
               <div key={field} className="rounded-xl bg-black/20 p-3">
-                <p className="text-xs font-black text-violet-200">{fieldLabels[field] || field}</p>
+                <p className="text-xs font-black text-amber-200">{fieldLabels[field] || field}</p>
                 <div className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
                   <div><p className="text-slate-500">기존</p><p className="mt-1 whitespace-pre-wrap break-words font-semibold text-slate-300">{fieldValue(field, false)}</p></div>
-                  <div><p className="text-violet-300">제안</p><p className="mt-1 whitespace-pre-wrap break-words font-bold text-white">{fieldValue(field, true)}</p></div>
+                  <div><p className="text-amber-200">제안</p><p className="mt-1 whitespace-pre-wrap break-words font-bold text-white">{fieldValue(field, true)}</p></div>
                 </div>
               </div>
             ))}
@@ -736,7 +738,7 @@ function BookingChangeApprovalModal({
                     ].filter(Boolean).join(' · ');
                 return (
                   <li key={`${address}-${index}`} className="rounded-xl bg-black/20 px-3 py-2.5">
-                    <p className="text-xs font-black text-violet-200">{index === 0 ? '출발지' : index === addresses.length - 1 ? '도착지' : `경유지 ${index}`}</p>
+                    <p className="text-xs font-black text-amber-200">{index === 0 ? '출발지' : index === addresses.length - 1 ? '도착지' : `경유지 ${index}`}</p>
                     <p className="mt-1 break-words text-sm font-bold">{address}</p>
                     <p className="mt-1 text-xs text-slate-300">{timing}</p>
                   </li>
@@ -758,15 +760,15 @@ function BookingChangeApprovalModal({
             </div>
           ) : canApprove ? (
             confirming ? (
-              <div className="rounded-2xl border border-violet-300/25 bg-violet-400/10 p-4">
+              <div className="rounded-2xl border border-white/20 bg-white/10 p-4">
                 <p id="mood-change-final-impact" className="text-sm font-bold">{formatKRW(approval.oldAmountKRW)}에서 {formatKRW(approval.amountKRW)}으로 바뀌며, {pendingDeltaText(approval.adjustmentKRW)}이 잔액에 반영됩니다.</p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button ref={finalApproveButtonRef} type="button" onClick={() => { void respond('approve'); }} disabled={Boolean(submitting)} aria-describedby="mood-change-final-impact" className="mood-primary-action min-h-12 rounded-2xl bg-violet-500 px-3 text-sm font-black disabled:opacity-40">{submitting === 'approve' ? '확정 중…' : `${formatKRW(approval.amountKRW)} 최종 확인`}</button>
+                  <button ref={finalApproveButtonRef} type="button" onClick={() => { void respond('approve'); }} disabled={Boolean(submitting)} aria-describedby="mood-change-final-impact" className="mood-primary-action min-h-12 rounded-2xl bg-[#0B5D3B] px-3 text-sm font-black disabled:opacity-40">{submitting === 'approve' ? '확정 중…' : `${formatKRW(approval.amountKRW)} 최종 확인`}</button>
                   <button type="button" onClick={() => setConfirming(false)} disabled={Boolean(submitting)} className="min-h-12 rounded-2xl border border-white/15 bg-white/5 px-3 text-sm font-bold disabled:opacity-40">다시 보기</button>
                 </div>
               </div>
             ) : (
-              <button type="button" onClick={() => setConfirming(true)} className="mood-primary-action min-h-14 w-full rounded-2xl bg-violet-500 px-4 text-base font-black">{formatKRW(approval.amountKRW)} 변경 내용 확인</button>
+              <button type="button" onClick={() => setConfirming(true)} className="mood-primary-action min-h-14 w-full rounded-2xl bg-[#0B5D3B] px-4 text-base font-black">{formatKRW(approval.amountKRW)} 변경 내용 확인</button>
             )
           ) : (
             <p className="rounded-xl bg-white/5 px-3 py-3 text-xs font-bold text-slate-300">읽기 전용 · 지정된 MOOD 담당자의 확인을 기다리고 있습니다.</p>
@@ -1496,28 +1498,28 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
         aria-modal="true"
         aria-labelledby="mood-change-title"
         aria-describedby="mood-change-description"
-        className="max-h-[94vh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-3xl border border-white/10 bg-[#11131a] p-3 text-white shadow-2xl sm:p-7"
+        className="max-h-[94vh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-3xl border border-white/10 bg-[#0C2534] p-3 text-white shadow-2xl sm:p-7"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-bold tracking-[0.2em] text-violet-300">RESERVATION CHANGE</p>
+            <p className="text-xs font-bold tracking-[0.2em] text-amber-200">RESERVATION CHANGE</p>
             <h2 id="mood-change-title" className="mt-1 text-2xl font-black">예약 내용 변경</h2>
             <p id="mood-change-description" className="mt-1 text-sm leading-relaxed text-slate-300">
               금액에 영향이 있는 변경은 운영자가 서버 계산 금액을 제안하고, MOOD 담당자가 확인해야 반영됩니다.
             </p>
           </div>
-          <button ref={closeButtonRef} type="button" onClick={attemptClose} className="mood-icon-button min-h-11 shrink-0 whitespace-nowrap rounded-full bg-white/10 px-4 text-sm outline-none hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-violet-300">닫기</button>
+          <button ref={closeButtonRef} type="button" onClick={attemptClose} className="mood-icon-button min-h-11 shrink-0 whitespace-nowrap rounded-full bg-white/10 px-4 text-sm outline-none hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-amber-300">닫기</button>
         </div>
 
         <details open className="group rounded-2xl border border-white/10 bg-white/[0.035]">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-3 text-sm font-black outline-none focus-visible:ring-2 focus-visible:ring-violet-300 sm:px-4">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-3 text-sm font-black outline-none focus-visible:ring-2 focus-visible:ring-amber-300 sm:px-4">
             <span>1. 기본 정보</span>
-            <ChevronDown className="h-4 w-4 text-violet-200 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+            <ChevronDown className="h-4 w-4 text-amber-200 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
           </summary>
           <div className="grid gap-4 border-t border-white/10 p-3 sm:grid-cols-2 sm:p-4">
           <label className="text-sm font-bold">날짜<input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="mt-1 w-full rounded-xl border border-white/15 bg-white/5 px-3 py-3" /></label>
-          <label className="text-sm font-bold">시작 시각<input type="time" value={startTime} onChange={(event) => handleStartTimeChange(event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-white/5 px-3 py-3 outline-none focus:border-violet-300 focus:ring-1 focus:ring-violet-300" /></label>
+          <label className="text-sm font-bold">시작 시각<input type="time" value={startTime} onChange={(event) => handleStartTimeChange(event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-white/5 px-3 py-3 outline-none focus:border-amber-300 focus:ring-1 focus:ring-amber-300" /></label>
           <label className="text-sm font-bold">서비스
             <select value={serviceType} onChange={(event) => setServiceType(event.target.value as MoodServiceType)} className="mt-1 w-full rounded-xl border border-white/15 bg-[#181b25] px-3 py-3">
               <option value="vehicle">차량</option><option value="manager">매니저</option><option value="airport">공항</option>
@@ -1560,6 +1562,11 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
               : MOOD_BOOKING_AVAILABILITY_UNAVAILABLE_MESSAGE}
           </p>
         )}
+        {movesMoodBookingToPast({ date: booking.date, startTime: booking.startTime }, { date, startTime }) && (
+          <p className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm font-bold text-amber-200" role="alert">
+            이미 지난 시각이에요. 이대로 바꾸면 시작한 운행이 되어 {isAdmin ? 'MOOD 직원은 ' : ''}여기서 취소할 수 없어요. 날짜와 시각을 다시 확인해 주세요.
+          </p>
+        )}
         {keepsGrandfatheredTime && (
           <p className="mt-3 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-4 py-3 text-xs font-bold text-emerald-200" role="status">
             기존 확정 예약의 날짜·시각을 유지해 주소·메모 등 다른 내용은 변경할 수 있습니다. 날짜나 시각을 바꾸면 새 제한 규칙이 적용됩니다.
@@ -1568,9 +1575,9 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
         </details>
 
         <details open className="group mt-4 rounded-2xl border border-white/10 bg-white/[0.035]">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-3 text-sm font-black outline-none focus-visible:ring-2 focus-visible:ring-violet-300 sm:px-4">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-3 text-sm font-black outline-none focus-visible:ring-2 focus-visible:ring-amber-300 sm:px-4">
             <span>2. 동선·일정</span>
-            <ChevronDown className="h-4 w-4 text-violet-200 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+            <ChevronDown className="h-4 w-4 text-amber-200 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
           </summary>
         <section className="border-t border-white/10 px-2 pb-3 pt-3 sm:p-4" aria-labelledby="mood-route-title">
           <div className="mb-3 flex items-start justify-between gap-3">
@@ -1593,7 +1600,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
               }}
               aria-expanded={showSchedulePaste}
               aria-controls="mood-schedule-paste-panel"
-              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-violet-300/25 bg-violet-400/10 px-2 text-xs font-black text-violet-100 outline-none transition hover:bg-violet-400/15 focus-visible:ring-2 focus-visible:ring-violet-300"
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-2 text-xs font-black text-amber-200 outline-none transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-300"
             >
               <ClipboardPaste className="h-4 w-4" aria-hidden="true" /> 전체 일정 붙여넣기
             </button>
@@ -1601,14 +1608,14 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
               type="button"
               onClick={copyScheduleText}
               disabled={!routeComplete}
-              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-2 text-xs font-black text-slate-100 outline-none transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-2 text-xs font-black text-slate-100 outline-none transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Clipboard className="h-4 w-4" aria-hidden="true" /> 전체 일정 복사
             </button>
           </div>
 
           {showSchedulePaste && (
-            <div id="mood-schedule-paste-panel" className="mb-3 rounded-2xl border border-violet-300/20 bg-black/20 p-3">
+            <div id="mood-schedule-paste-panel" className="mb-3 rounded-2xl border border-white/20 bg-black/20 p-3">
               <label htmlFor="mood-schedule-paste-text" className="text-xs font-black text-white">
                 카카오톡 전체 일정
               </label>
@@ -1625,14 +1632,14 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
                 rows={7}
                 maxLength={8000}
                 placeholder={'[차량 전체 일정]\n\n1. 출발 주소 → 도착 주소\n출발 09:00 / 도착 10:00'}
-                className="mt-2 w-full resize-y rounded-xl border border-white/15 bg-[#181b25] px-3 py-3 text-sm leading-relaxed text-white outline-none placeholder:text-slate-500 focus:border-violet-300 focus:ring-1 focus:ring-violet-300"
+                className="mt-2 w-full resize-y rounded-xl border border-white/15 bg-[#181b25] px-3 py-3 text-sm leading-relaxed text-white outline-none placeholder:text-slate-500 focus:border-amber-300 focus:ring-1 focus:ring-amber-300"
               />
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={analyzeSchedulePaste}
                   disabled={scheduleParsing || !schedulePasteText.trim()}
-                  className="min-h-11 rounded-xl bg-violet-500 px-3 text-xs font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-40"
+                  className="min-h-11 rounded-xl bg-[#0B5D3B] px-3 text-xs font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-40"
                 >
                   {scheduleParsing ? '일정 읽는 중…' : '미리보기 만들기'}
                 </button>
@@ -1642,7 +1649,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
                     setShowSchedulePaste(false);
                     setSchedulePreview(null);
                   }}
-                  className="min-h-11 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-black text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                  className="min-h-11 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-black text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                 >
                   닫기
                 </button>
@@ -1734,7 +1741,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
               <button
                 type="button"
                 onClick={undoRemoveRouteStop}
-                className="flex min-h-11 shrink-0 items-center gap-1 px-2 text-xs font-black text-violet-200 outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                className="flex min-h-11 shrink-0 items-center gap-1 px-2 text-xs font-black text-amber-200 outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> 되돌리기
               </button>
@@ -1747,7 +1754,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
           )}
           {submittingAction === 'preview' && <p className="mt-3 text-xs text-slate-300" role="status">서버에서 새 동선과 금액을 계산하는 중…</p>}
           {quoteRequired && !activeQuote && !routeBlocked && submittingAction !== 'preview' && (
-            <p className="mt-3 rounded-xl bg-violet-400/10 px-3 py-2 text-xs font-bold text-violet-100" role="status">
+            <p className="mt-3 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-amber-200" role="status">
               입력을 마치고 금액 미리보기를 누르면 새 동선을 한 번 계산합니다.
             </p>
           )}
@@ -1757,7 +1764,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
             </p>
           )}
           <div className="mood-route-map-touch mt-3">
-            <MoodRouteMap origin={origin} destination={destination} waypoints={waypoints.filter(Boolean)} route={route} accent="#a78bfa" inputBg="#171923" inputBorder="1px solid rgba(255,255,255,.12)" textDim="#94a3b8" />
+            <MoodRouteMap origin={origin} destination={destination} waypoints={waypoints.filter(Boolean)} route={route} accent="#FFC915" inputBg="#171923" inputBorder="1px solid rgba(255,255,255,.12)" textDim="#94a3b8" />
           </div>
           {courseItems.length >= 2 && (
             <div className="-mx-2 mt-3 sm:mx-0">
@@ -1777,13 +1784,13 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
         </details>
 
         <details open className="group mt-4 rounded-2xl border border-white/10 bg-white/[0.035]">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-3 text-sm font-black outline-none focus-visible:ring-2 focus-visible:ring-violet-300 sm:px-4">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-3 text-sm font-black outline-none focus-visible:ring-2 focus-visible:ring-amber-300 sm:px-4">
             <span>3. 금액 확인</span>
-            <ChevronDown className="h-4 w-4 text-violet-200 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+            <ChevronDown className="h-4 w-4 text-amber-200 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
           </summary>
-        <div className="grid grid-cols-3 gap-2 border-t border-violet-400/20 bg-violet-400/10 p-3 text-center sm:p-4">
+        <div className="grid grid-cols-3 gap-2 border-t border-white/20 bg-white/10 p-3 text-center sm:p-4">
           <div><p className="text-xs text-slate-400">변경 전</p><p className="mt-1 font-black">{formatKRW(booking.amountKRW)}</p></div>
-          <div><p className="text-xs text-slate-400">변경 후</p><p className="mt-1 font-black text-violet-200" translate="no">{estimateReady ? formatKRW(estimatedAmountKRW) : '미리보기 필요'}</p></div>
+          <div><p className="text-xs text-slate-400">변경 후</p><p className="mt-1 font-black text-amber-200" translate="no">{estimateReady ? formatKRW(estimatedAmountKRW) : '미리보기 필요'}</p></div>
           <div><p className="text-xs text-slate-400">잔액 변화</p><p className={`mt-1 font-black ${!estimateReady ? 'text-slate-300' : adjustment > 0 ? 'text-rose-300' : adjustment < 0 ? 'text-emerald-300' : ''}`}>{!estimateReady ? '확인 전' : adjustment === 0 ? '변동 없음' : `${adjustment > 0 ? '-' : '+'}${formatKRW(Math.abs(adjustment))}`}</p></div>
           <p className="col-span-3 mt-2 border-t border-white/10 pt-2 text-xs text-slate-300">
             {estimateReady ? `변경 뒤 잔액 ${formatKRW(nextBalance)}` : '서버 미리보기와 같은 견적으로만 최종 확정됩니다.'}
@@ -1795,7 +1802,7 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
           {hasChanges ? (
             <div className="mt-2 flex flex-wrap gap-1.5" aria-live="polite">
               {changedFieldKeys.map((key) => (
-                <span key={key} className="rounded-full border border-violet-300/25 bg-violet-400/10 px-2.5 py-1 text-xs font-bold text-violet-100">
+                <span key={key} className="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-bold text-amber-200">
                   {changedFieldLabels[key] || key}
                 </span>
               ))}
@@ -1826,16 +1833,16 @@ function MoodBookingChangeEditor({ booking, balanceKRW, isAdmin = false, booking
         </div>
         </details>
 
-        <div className="sticky -bottom-3 z-20 -mx-3 mt-4 border-t border-white/10 bg-[#11131a]/95 px-3 pb-3 pt-3 shadow-[0_-14px_30px_rgba(0,0,0,0.35)] backdrop-blur sm:-bottom-7 sm:-mx-7 sm:px-7 sm:pb-7">
+        <div className="sticky -bottom-3 z-20 -mx-3 mt-4 border-t border-white/10 bg-[#0C2534]/95 px-3 pb-3 pt-3 shadow-[0_-14px_30px_rgba(0,0,0,0.35)] backdrop-blur sm:-bottom-7 sm:-mx-7 sm:px-7 sm:pb-7">
           <div className="mb-2 flex items-center justify-between gap-3 text-xs">
             <span className="font-bold text-slate-300">{hasChanges ? `${changedFieldKeys.length}개 항목 변경` : '변경 없음'}</span>
-            <span className="font-black text-violet-100" translate="no">{estimateReady ? formatKRW(estimatedAmountKRW) : '금액 확인 전'}</span>
+            <span className="font-black text-amber-200" translate="no">{estimateReady ? formatKRW(estimatedAmountKRW) : '금액 확인 전'}</span>
           </div>
           <button
             type="button"
             onClick={submit}
             disabled={!!submittingAction || routeBlocked || bookingChangeBlocked || !hasChanges || !reason.trim() || (quoteRequired && !isAdmin)}
-            className="mood-primary-action min-h-14 w-full rounded-2xl bg-violet-500 px-4 text-base font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:opacity-45"
+            className="mood-primary-action min-h-14 w-full rounded-2xl bg-[#0B5D3B] px-4 text-base font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {submittingAction === 'preview'
               ? '서버 금액 확인 중…'
