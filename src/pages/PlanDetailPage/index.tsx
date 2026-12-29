@@ -67,6 +67,11 @@ import type { PlanDocument } from './types';
 import { getPlanDetailUI, getPlanDetailDict } from './types';
 import { MustVisitPanel } from './components/MustVisitPanel';
 import { planForGuest, tripTitleForGuest } from '../../../api/_shared/diet-dishes.js';
+import { isPlanClosed, PLAN_CLOSED } from '../../../api/_shared/plan-access.js';
+import { editEndedLine, operatorLine, periodCopy, periodDate, planPeriodLine } from '@/lib/planPeriodCopy';
+import { WHATSAPP_URL } from '@/lib/contact';
+import { isAdminEmail } from '@/lib/admin';
+import { useClosesOnTime } from './useClosesOnTime';
 import type { WizardDict } from '@/components/WizardForm/types';
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -86,12 +91,17 @@ export default function PlanDetailPage() {
   // 화면은 모두 거른 일정(plan)만 본다. 저장된 원본(storedPlan)은 편집과 번역만 쓴다 — 칸 수와 순서는 같다.
   const plan = useMemo(() => (storedPlan ? planForGuest(storedPlan, language) : null), [storedPlan, language]);
   // P235: 'notfound' = 문서 없음 / 'unauthorized' = 접근 거부 / 'autherror' = 인증 만료·JS 캐시 불일치
-  const [error, setError] = useState<'notfound' | 'unauthorized' | 'autherror' | null>(() => planId ? null : 'notfound');
+  // 'closed' = 보는 기한이 끝남(여행 끝 + 한 달). 화면과 서버가 같은 규칙(plan-access.js)으로 닫는다.
+  const [error, setError] = useState<'notfound' | 'unauthorized' | 'autherror' | 'closed' | null>(() => planId ? null : 'notfound');
+  const [closedYmd, setClosedYmd] = useState('');
   const [loading, setLoading] = useState(() => !!planId);
   const [editMode, setEditMode] = useState(false);
   const [editFailureIdentity, setEditFailureIdentity] = useState<string | null>(null);
   const [addStopDay, setAddStopDay] = useState<number | null>(null);
   const [isOwner, setIsOwner] = useState(false);
+  // 운영자 보기: 손님의 플랜을 기한과 상관없이 읽기만 한다(분쟁과 문의 때). 읽어도 되는지는 보안 규칙이 정한다.
+  const [operatorView, setOperatorView] = useState(false);
+  const isOperator = isAdminEmail(user?.email);
   const [reportOpen, setReportOpen] = useState(false);
   const guideOn = useGuideSwitch(user, isOwner) === true;
   const [fullPlan, setFullPlan] = useState(false);
@@ -103,6 +113,12 @@ export default function PlanDetailPage() {
 
   const [editSource, setEditSource] = useState<{ identity: string; context: EditCtx } | null>(null);
   // Canonical read binding, never a click-time version lookup.
+  const showClosed = useCallback((viewUntil: unknown) => {
+    setPlan(null); setEditSource(null);
+    setClosedYmd(typeof viewUntil === 'string' ? viewUntil : '');
+    setError('closed'); setLoading(false);
+  }, []);
+  useClosesOnTime(plan, isOperator, showClosed);
 
   const editUncertain = getPlanDetailDict(t).editor?.saveUncertain || 'The save result is not yet confirmed. Check the same request in this tab.';
   const editSaveFailed = getPlanDetailDict(t).editor?.saveFailed || 'Failed to save changes. Please try again.';
@@ -198,11 +214,13 @@ export default function PlanDetailPage() {
     // API 경로 plan 은 이미 서버 마스킹됨 → 아래 마스킹은 멱등(방어심층). isOwner 도 set.
     const handleSnap = (data: PlanDocument, viewerUid: string | null | undefined) => {
       const ownerCheck = !!(viewerUid && data.uid === viewerUid);
+      setOperatorView(false);
       const hasToken = !!(data.accessToken && data.accessToken === token);
       const isPublicShared = data.isPublic === true;
       if (!ownerCheck && !hasToken && !isPublicShared) {
         setError('unauthorized'); setLoading(false); return;
       }
+      if (isPlanClosed(data, Date.now())) { showClosed(data.viewUntilYmd); return; }
       // The API, fallback snapshot, and translation path share one nested allowlist.
       // Owner and valid-token access keep the original document unchanged.
       const visiblePlan = ownerCheck || hasToken
@@ -239,9 +257,13 @@ export default function PlanDetailPage() {
         const url = token
           ? `/api/get-plan?planId=${encodeURIComponent(planId)}&token=${encodeURIComponent(token)}`
           : `/api/get-plan?planId=${encodeURIComponent(planId)}`;
-        const resp = await fetch(url);
+        // 로그인한 주인은 기한이 지나면 직접 읽기가 막혀 여기로 온다 — 누구인지 함께 보내야 닫힌 까닭을 들을 수 있다.
+        let idToken: string | undefined;
+        try { idToken = viewerUid ? await firebaseAuth.currentUser?.getIdToken() : undefined; } catch { /* 표가 없으면 예전처럼 그냥 묻는다 */ }
+        const resp = idToken ? await fetch(url, { headers: { Authorization: `Bearer ${idToken}` } }) : await fetch(url);
         const json = await resp.json().catch(() => ({}));
         if (cancelled) return;
+        if (resp.status === 410 && json && json.code === PLAN_CLOSED) { showClosed(json.viewUntil); return; }
         if (resp.ok && json && json.ok && json.plan) {
           handleSnap(json.plan as PlanDocument, viewerUid);
           return;
@@ -274,6 +296,9 @@ export default function PlanDetailPage() {
       const raw = snap.data() as PlanDocument;
       const generation = ++editReadGeneration;
       setEditSource(null);
+      if (isOperator && (raw.uid !== uid || isPlanClosed(raw, Date.now()))) {
+        setOperatorView(true); setIsOwner(false); setPlan(raw); setLoading(false); return;
+      }
       handleSnap(raw, uid);
       if (raw.uid !== uid || raw.planId !== planId || raw.status !== 'ready' ||
           raw._streaming_in_progress === true || raw._p231_stub === true) return;
@@ -324,7 +349,7 @@ export default function PlanDetailPage() {
       try { unsub(); } catch { /* ignore */ }
       try { unsubCompletion?.(); } catch { /* ignore */ }
     };
-  }, [planId, token, uid, authLoading, localScenario, dataIdentity]);
+  }, [planId, token, uid, authLoading, localScenario, dataIdentity, isOperator, showClosed]);
 
   // share_visit tracking
   useEffect(() => {
@@ -340,7 +365,7 @@ export default function PlanDetailPage() {
   // refire on translation updates, snapshot patches, or component remount
   // within the same browser session.
   useEffect(() => {
-    if (!planId || !plan) return;
+    if (!planId || !plan || operatorView) return;
     const sessionKey = `posthog:plan_generated:${planId}`;
     try {
       if (window.sessionStorage.getItem(sessionKey)) return;
@@ -354,7 +379,7 @@ export default function PlanDetailPage() {
       pax: plan.input?.adults || plan.input?.pax,
       language: plan.input?.language,
     });
-  }, [planId, plan]);
+  }, [planId, plan, operatorView]);
 
   // Dynamic OG meta tags
   const days = useMemo(() => (plan?.itinerary?.days) || [], [plan]);
@@ -366,12 +391,12 @@ export default function PlanDetailPage() {
   });
 
   // Auto-translate (locked hook - see useAutoTranslate.ts for invariants)
-  const hasFullPlanAccess = isOwner || !!(token && plan?.accessToken === token);
+  const hasFullPlanAccess = isOwner || operatorView || !!(token && plan?.accessToken === token);
   const { isTranslating, translationError } = useAutoTranslate(loading ? null : storedPlan, setPlan, language, {
     planId: planId || '',
     publicView: !hasFullPlanAccess,
     allowCache: isOwner,
-    accessKey: `${planId || ''}:${isOwner ? `owner:${uid || ''}` : hasFullPlanAccess ? 'token' : 'public'}`,
+    accessKey: `${planId || ''}:${isOwner ? `owner:${uid || ''}` : operatorView ? 'operator' : hasFullPlanAccess ? 'token' : 'public'}`,
   });
 
   // PDF download (locked module - see pdfGenerator.ts for invariants)
@@ -493,6 +518,29 @@ export default function PlanDetailPage() {
     );
   }
 
+  if (error === 'closed') {
+    const words = periodCopy(language);
+    return (
+      <div className="ec-root plan-result-night min-h-screen" data-testid="plan-document">
+        <Header language={language} t={t} onLanguageChange={changeLanguage} />
+        <PlanDocumentState
+          kind="closed"
+          ui={ui}
+          title={words.closedTitle}
+          body={`${words.closedBody(periodDate(closedYmd, language))} ${words.closedPdf}`}
+          action={(
+            <>
+              <Link to="/planner" className="ec-btn ec-btn-primary">{words.newPlan}</Link>
+              <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="ec-btn ec-btn-secondary">{words.askUs}</a>
+              {uid && <Link to="/my-plans" className="ec-btn ec-btn-secondary">{ui.backToPlans}</Link>}
+            </>
+          )}
+        />
+        <Footer t={t} />
+      </div>
+    );
+  }
+
   if (error === 'unauthorized') {
     return (
       <div className="ec-root plan-result-night min-h-screen" data-testid="plan-document">
@@ -561,6 +609,11 @@ export default function PlanDetailPage() {
     return <PlanGuide plan={plan} planId={planId || ''} language={language} who={guideOwner} onFullPlan={() => { setFullPlan(true); window.scrollTo(0, 0); }} />;
   }
 
+  // 보는 기한과 고치는 기한. 기한이 적히지 않은 플랜(먼저 산 손님)에는 아무것도 나오지 않는다.
+  const period = operatorView ? null : planPeriodLine(plan, language);
+  const editEnded = isOwner ? editEndedLine(plan, language) : null;
+  const canEditNow = editor.canEdit && !editEnded;
+
   // days already defined above via useMemo
 
   // Render each slide based on type
@@ -588,7 +641,7 @@ export default function PlanDetailPage() {
             {/* Edit toggle — 소유자만 (공유 링크 고객에겐 미노출). */}
             {isOwner && (
               <div className="flex justify-end mb-3">
-                {editor.canEdit ? <EditModeToggle editMode={editMode} onToggle={() => setEditMode(!editMode)} /> : <span role="status" className="text-sm">{getPlanDetailDict(t).editor?.savePreparing || 'Checking edit availability.'}</span>}
+                {editEnded ? <p className="text-[14px] text-ec-ink-2" data-testid="plan-edit-ended">{editEnded}</p> : editor.canEdit ? <EditModeToggle editMode={editMode} onToggle={() => setEditMode(!editMode)} /> : <span role="status" className="text-sm">{getPlanDetailDict(t).editor?.savePreparing || 'Checking edit availability.'}</span>}
               </div>
             )}
             <DndContext
@@ -608,7 +661,7 @@ export default function PlanDetailPage() {
                 day={dayData}
                 dayIndex={dayIdx}
                 routeScopeKey={`${planId || ''}:day:${dayIdx}`}
-                editMode={editMode && editor.canEdit}
+                editMode={editMode && canEditNow}
                 isRecalculating={editor.isRecalculating}
                 onDeleteStop={(di, si) => { void runEdit(() => editor.deleteStop(di, si, token)).catch(() => {}); }}
                 onAddStop={(di) => { setEditFailureIdentity(null); setAddStopDay(di); }}
@@ -634,6 +687,7 @@ export default function PlanDetailPage() {
             isPdfGenerating={isPdfGenerating}
             isTranslating={isTranslating}
             isOwner={isOwner}
+            readOnly={operatorView}
             isStreamingInProgress={!!isStreamingInProgress}
             onDownloadPDF={handleDownloadPDF}
           />
@@ -656,6 +710,21 @@ export default function PlanDetailPage() {
         {guideOpen && !isStreamingInProgress && (
           <button type="button" className="ec-btn ec-btn-primary mb-6" onClick={() => setFullPlan(false)}>{GUIDE_OPEN_LABEL[language] || GUIDE_OPEN_LABEL.en}</button>
         )}
+        {operatorView && (
+          <p role="note" data-testid="plan-operator-view" className="mb-6 border-l-2 border-ec-line pl-3 text-[14px] text-ec-ink-2">
+            {operatorLine(plan)}
+          </p>
+        )}
+        {period && (
+          <aside data-testid="plan-period" className={`mb-6 border-l-2 pl-3 ${period.soon ? 'border-ec-critical' : 'border-ec-line'}`}>
+            <p className={period.soon ? 'text-[15px] font-semibold text-ec-ink' : 'ec-body-sm text-ec-ink-2'}>{period.text}</p>
+            {period.soon && (
+              <button type="button" onClick={handleDownloadPDF} disabled={isPdfGenerating || isTranslating || !!isStreamingInProgress} className="ec-btn ec-btn-secondary mt-2 min-h-[44px]">
+                {getPlanDetailDict(t).swipe?.outroPdfCta || 'Download PDF itinerary'}
+              </button>
+            )}
+          </aside>
+        )}
         {isOwner && addStopDay === null && editor.editState !== 'idle' && (
           <div role="status" className="mb-4 rounded-xl border border-ec-border bg-ec-surface p-4 text-[14px]">
             <p>{editor.editState === 'uncertain'
@@ -668,7 +737,7 @@ export default function PlanDetailPage() {
             )}
           </div>
         )}
-        {editFailureIdentity === dataIdentity && editor.editState === 'idle' && <p role="alert" className="mb-4 text-[14px] text-ec-critical">{editSaveFailed}</p>}
+        {editFailureIdentity === dataIdentity && editor.editState === 'idle' && !editEnded && <p role="alert" className="mb-4 text-[14px] text-ec-critical">{editSaveFailed}</p>}
         {/* P169: Streaming 진행 중 인디케이터 배너 (onSnapshot 자동 감지) */}
         {/* P225: streamingTimedOut 시 오류 배너 + 새로고침 버튼 */}
         {isStreamingInProgress && (
@@ -700,7 +769,7 @@ export default function PlanDetailPage() {
         <SwipeContainer
           current={current}
           onSlideChange={goToSlide}
-          editMode={editMode && editor.canEdit}
+          editMode={editMode && canEditNow}
         >
           {slideElements}
         </SwipeContainer>

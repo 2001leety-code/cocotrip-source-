@@ -119,5 +119,7 @@ export interface GuideDay {
 export interface GuidePlan {
   planId: string;
   lang: GuideLang;
+  /** 보는 기한의 짧은 글("2월 10일까지 보기"). 기한이 없는 플랜에는 없다. */
+  until?: string;
   days: GuideDay[];
 }

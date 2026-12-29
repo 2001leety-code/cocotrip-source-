@@ -23,6 +23,7 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
 import { verifyUserToken } from './_shared/user-auth.js';
+import { isPlanClosed, PLAN_CLOSED } from './_shared/plan-access.js';
 import axios from 'axios';
 import { formatTransitSummary } from './_odsay_helper.js';
 // P330 (2026-05-31): provider 스위치 — 기본 ODsay, TRANSIT_PROVIDER=tmap 시 TMAP.
@@ -94,6 +95,11 @@ export default async function handler(req, res) {
     const unprotectedGuestPlan = !plan.uid && !plan.accessToken;
     if (!isOwner && !hasToken && !unprotectedGuestPlan) {
       return res.status(403).json({ error: 'Unauthorized' });
+    }
+    // 보는 기한이 지난 플랜은 다시 계산하지 않는다. 고치는 기한만 지난 때는 허용한다
+    //   (마지막 날 자정 직전에 저장한 수정의 이동 시간을 마저 맞출 수 있게).
+    if (isPlanClosed(plan, Date.now())) {
+      return res.status(410).json({ error: 'Plan viewing period has ended', code: PLAN_CLOSED });
     }
 
     // 2. Get the specific day

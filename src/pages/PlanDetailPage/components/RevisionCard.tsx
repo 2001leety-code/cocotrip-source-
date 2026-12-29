@@ -19,6 +19,7 @@ import { RevisionReasonModal, type RevisionReasonPayload } from './RevisionReaso
 import { writePlannerRevisionSnapshot } from '@/pages/PlannerPage/lib/plannerRevisionSnapshot';
 import { extractPlannerValuesFromPlan, savedDietPrefsForRevision } from '../lib/revisionPrefill';
 import { WHATSAPP_URL } from '@/lib/contact';
+import { editEndedLine } from '@/lib/planPeriodCopy';
 
 interface RevisionCardProps {
   plan: PlanDocument;
@@ -91,6 +92,17 @@ export function RevisionCard({ plan, planId, token }: RevisionCardProps) {
   }, [modalOpen, credits]);
 
   if (!plan) return null;
+
+  // 고치는 기한(여행 마지막 날)이 지나면 다시 만들기 단추 대신 까닭을 알린다. 서버도 같은 때에 막는다.
+  const ended = editEndedLine(plan, language);
+  if (ended) {
+    return (
+      <div className="mt-8 rounded-2xl border border-white/10 px-5 py-4 text-center plan-part" data-testid="plan-revision-ended"
+        style={{ background: 'var(--plan-part-card, rgba(255,255,255,0.03))' }}>
+        <p className="text-white/60 text-[14px]">{ended}</p>
+      </div>
+    );
+  }
 
   // Exhausted state — revisionCredits is exactly 0 (not undefined/null which would also be 0 via ??)
   // Only show exhausted card if plan.revisionCredits was explicitly set (i.e. plan paid & used up)

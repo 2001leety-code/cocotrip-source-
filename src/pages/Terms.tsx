@@ -44,6 +44,10 @@ const CONTENT = {
         title: 'Article 5 (Seoul Food Map Pass)',
         body: '1. While the Seoul food map is open, one AI Trip Planner payment includes the full map for 60 days, counted from the time the purchase is registered to the customer\'s account. It is a one-time payment and does not renew.\n\n2. The full map opens only on the account that paid. It is not included in plans received with a free coupon.\n\n3. Refunds follow the notice shown at checkout. If the planner payment is refunded, the map pass ends with it.\n\n4. The \'Company\' may add, correct or remove places to keep the map accurate. Prices, opening hours and closed days are set by each shop and may change after the check date shown on the map.',
       },
+      {
+        title: 'Article 6 (AI Plan Viewing Period)',
+        body: '1. An AI plan can be changed or regenerated until the last day of the trip, and viewed until one month after the trip ends. If the plan is bought after the trip dates, both periods count from the day of purchase. Dates follow Korea time.\n\n2. These periods apply only to plans whose dates were shown on the checkout screen before purchase. Plans bought before that have no viewing limit under this Article.\n\n3. If the trip dates change when a plan is regenerated, the periods follow the new dates.\n\n4. A PDF saved during the viewing period stays with the customer. After the period ends, the plan page and its shared links no longer open.',
+      },
     ],
   },
   ko: {
@@ -73,6 +77,10 @@ const CONTENT = {
       {
         title: '제5조 (서울 맛집 지도 이용권)',
         body: '1. 서울 맛집 지도가 열려 있는 동안, AI 여행 플래너를 한 번 결제하면 전체 지도를 60일 동안 볼 수 있습니다. 60일은 구매가 고객 계정에 등록된 때부터 셉니다. 한 번만 결제되며 자동으로 연장되지 않습니다.\n\n2. 전체 지도는 결제한 계정에서만 열립니다. 무료 쿠폰으로 받은 플랜에는 포함되지 않습니다.\n\n3. 환불은 결제 화면의 안내를 따릅니다. 플래너 결제가 환불되면 지도 이용권도 함께 끝납니다.\n\n4. \'회사\'는 지도를 정확하게 유지하기 위해 가게를 더하거나 고치거나 뺄 수 있습니다. 가격, 영업시간, 휴무일은 각 가게가 정하며 지도에 적힌 확인 날짜 뒤에 바뀔 수 있습니다.',
+      },
+      {
+        title: '제6조 (AI 플랜 이용 기간)',
+        body: '1. AI 플랜은 여행 마지막 날까지 고치거나 다시 만들 수 있고, 여행이 끝난 뒤 한 달까지 볼 수 있습니다. 여행 날짜가 지난 뒤에 산 플랜은 산 날부터 셉니다. 날짜는 한국 시간을 따릅니다.\n\n2. 이 기간은 결제 화면에서 구매 전에 기간을 안내받은 플랜에만 적용됩니다. 그 전에 산 플랜에는 이 조의 보기 기한이 없습니다.\n\n3. 다시 만들면서 여행 날짜가 바뀌면 기간도 새 날짜를 따릅니다.\n\n4. 보는 기간에 저장한 PDF는 고객이 계속 가지고 있을 수 있습니다. 기간이 끝나면 플랜 화면과 공유 링크는 열리지 않습니다.',
       },
     ],
   },
@@ -104,6 +112,10 @@ const CONTENT = {
         title: '第5条（ソウル グルメマップ利用権）',
         body: '1. ソウル グルメマップの公開中は、AI旅行プランナーを1回お支払いいただくと、全店のマップを60日間ご覧いただけます。60日間は、ご購入がお客様のアカウントに登録された時点から数えます。一回払いで、自動更新はありません。\n\n2. 全店のマップは、お支払いいただいたアカウントでのみ開きます。無料クーポンで受け取ったプランには含まれません。\n\n3. 返金はお支払い画面の案内に従います。プランナーのお支払いが返金された場合、マップの利用権も終了します。\n\n4. 当社は、マップを正確に保つため、店舗を追加、修正、削除することがあります。価格、営業時間、定休日は各店舗が決めるもので、マップに記載の確認日以降に変わることがあります。',
       },
+      {
+        title: '第6条（AIプランの利用期間）',
+        body: '1. AIプランは、旅行の最終日まで編集・再生成ができ、旅行終了後1か月まで閲覧できます。旅行日を過ぎてから購入したプランは、購入日から数えます。日付は韓国時間に従います。\n\n2. この期間は、購入前にお支払い画面で期間をご案内したプランにのみ適用されます。それ以前に購入したプランには、本条による閲覧期限はありません。\n\n3. 再生成の際に旅行日が変わった場合、期間も新しい日付に従います。\n\n4. 閲覧期間中に保存したPDFは、その後もお客様がお持ちいただけます。期間が終わると、プランのページと共有リンクは開かなくなります。',
+      },
     ],
   },
   zh: {
@@ -133,6 +145,10 @@ const CONTENT = {
       {
         title: '第五条（首尔美食地图使用权）',
         body: '1. 在首尔美食地图开放期间，支付一次AI行程规划即可查看完整地图60天。60天从购买记录登记到客户账号时开始计算。一次付清，不会自动续费。\n\n2. 完整地图仅在付款账号中打开。使用免费优惠券获得的行程不包含地图。\n\n3. 退款按付款页面的说明处理。行程规划的付款退款后，地图使用权同时结束。\n\n4. 为保持地图准确，公司可能增加、修改或删除店铺。价格、营业时间和休息日由各店铺决定，在地图标注的确认日期之后可能发生变化。',
+      },
+      {
+        title: '第六条（AI行程的使用期限）',
+        body: '1. AI行程可在旅行最后一天之前（含当天）修改或重新生成，并可在旅行结束后一个月内查看。若在旅行日期之后购买，则从购买日起计算。日期以韩国时间为准。\n\n2. 上述期限仅适用于购买前已在付款页面显示期限的行程。此前购买的行程不受本条查看期限限制。\n\n3. 重新生成时如果更改了旅行日期，期限也随新日期变更。\n\n4. 在查看期限内保存的PDF可由客户继续保留。期限结束后，行程页面和分享链接将无法打开。',
       },
     ],
   },

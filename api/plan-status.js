@@ -6,6 +6,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { tripTitleForGuest } from './_shared/diet-dishes.js';
+import { isPlanClosed } from './_shared/plan-access.js';
 
 // 2026-10-26: 런타임 Node 버전 확인용 — 모듈 최상위(콜드스타트당 1회), 요청마다 찍지 않는다.
 console.log(`[runtime] node=${process.version} region=${process.env.VERCEL_REGION || '-'}`);
@@ -66,6 +67,7 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err('Plan not found', 'NOT_FOUND')));
     }
     const data = doc.data();
+    const closed = isPlanClosed(data, Date.now()); // 보는 기한이 지나면 여행 제목과 지역도 내보내지 않는다
     res.writeHead(200, JSON_CORS);
     res.end(JSON.stringify(_ok({
       planId,
@@ -74,8 +76,8 @@ export default async function handler(req, res) {
       days: (data.itinerary?.days || []).length,
       _streaming_in_progress: data._streaming_in_progress !== undefined ? data._streaming_in_progress : null,
       createdAt: data.createdAt || null,
-      tourTitle: tripTitleForGuest(data, data.input?.language) || null,
-      area: data.input?.area || null,
+      tourTitle: closed ? null : tripTitleForGuest(data, data.input?.language) || null,
+      area: closed ? null : data.input?.area || null,
     })));
   } catch (err) {
     res.writeHead(500, JSON_CORS);

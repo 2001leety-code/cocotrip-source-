@@ -25,6 +25,7 @@ import { isAutomatedCheckOrderId, isAdminBypassOrderId } from '../_shared/admin-
 import { claimHealthCheckQuota, quotaRejection } from '../_shared/health-check-quota.js';
 import { enforceDietaryCoverage, hasSafetyDiet } from './dietaryCoverageGate.js';
 import { CHARTER_PLAN_PERK_SOURCE, charterPlanPerkBookingState } from '../_shared/charter-plan-perk-policy.js';
+import { isPlanEditClosed, PLAN_EDIT_CLOSED } from '../_shared/plan-access.js';
 import { normalizePrepayInput, prepayFingerprint, prepayInputSummary, loadPrepayFoodIndex } from '../_shared/prepay-coverage.js';
 
 // Audit P0-#2 (2026-05-04): TEST_ACCOUNTS hardcoded admin email 제거.
@@ -330,6 +331,10 @@ export async function enforcePaymentAndRevision(body, adminDb, authenticatedEmai
     const isProtectedPlan = hasValidOwnerUid || hasAccessToken;
     if (!isOwner && !hasToken && isProtectedPlan) {
       return reject(403, 'FORBIDDEN', 'Unauthorized revision');
+    }
+    // 다시 만들기는 여행 마지막 날까지. 횟수를 차감하기 전에 막는다. 기한이 적히지 않은 플랜은 예전과 같다.
+    if (isPlanEditClosed(origData, Date.now())) {
+      return reject(409, PLAN_EDIT_CLOSED, 'Plan editing period has ended', 'This plan could be changed until the last day of the trip.');
     }
     const credits = origData.revisionCredits ?? 0;
     if (credits <= 0) {

@@ -13,6 +13,8 @@ import { track as posthogTrack } from '@/lib/posthog';
 import { buildQuickPreviewPayload } from '../lib/quickPreviewIntent';
 import { parseQuickPreviewResponse } from '../lib/quickPreviewContract';
 import { buildFullPlannerIntentPayload } from '../lib/plannerIntent';
+import { PLAN_ACCESS_NOTICE_VERSION } from '../../../../api/_shared/plan-access.js';
+import { periodCopy } from '@/lib/planPeriodCopy';
 
 // The quick endpoint has a 60-second runtime limit; allow 15 seconds for delivery.
 const QUICK_PREVIEW_TIMEOUT_MS = 75_000;
@@ -98,6 +100,7 @@ export type PlannerErrorCode =
   | 'PLAN_ISSUANCE_NEEDS_REVIEW'
   | 'DUPLICATE_ORDER'
   | 'REVISION_EXHAUSTED'
+  | 'PLAN_EDIT_CLOSED' // 고치는 기한(여행 마지막 날)이 지난 플랜. 글 = planPeriodCopy
   | 'FORBIDDEN'
   | 'INTERNAL_ERROR'
   | 'NETWORK_ERROR'
@@ -402,6 +405,7 @@ export function usePlannerHandlers({ language, userEmail, setUserEmail }: UsePla
           arrival_city: values.arrival_city || undefined,
           departure_city: values.departure_city || undefined,
           ...flat,
+          planAccessNotice: PLAN_ACCESS_NOTICE_VERSION, // 결제 화면이 보는 기한을 알린 구매 → 서버가 플랜에 기한을 적는다
         }),
       });
 
@@ -593,7 +597,7 @@ export function usePlannerHandlers({ language, userEmail, setUserEmail }: UsePla
         (err as { details?: string }).details || (err as Error).message,
       );
       setPlanErrorCode(payload.code);
-      setPlanError(payload.details || (err instanceof Error ? err.message : 'Revision failed. Please contact us via WhatsApp.'));
+      setPlanError(payload.code === 'PLAN_EDIT_CLOSED' ? periodCopy(language).editRefused : payload.details || (err instanceof Error ? err.message : 'Revision failed. Please contact us via WhatsApp.'));
       setIsGeneratingPlan(false);
     }
   }

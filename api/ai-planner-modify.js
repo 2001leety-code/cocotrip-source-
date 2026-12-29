@@ -38,6 +38,7 @@ import { backfillStopEndTimes, applyArrivalRestNote, applyDepartureMealNote } fr
 import { stripDepartureMealExemptionIfMealAdded } from '../src/lib/departureMealNote.js';
 import { validatePatternStructure, arrivalRestDayCityKey, mealWindowsFromRequest } from './_ai_core/responseValidator.js';
 import { arrivalRestDayInfo, resolveTourEndTime } from './_ai_core/constants.js';
+import { isPlanEditClosed, PLAN_EDIT_CLOSED } from './_shared/plan-access.js';
 import { savedPlanDiets } from './_shared/diet-dishes.js';
 import { normalizeRevisits, applyRevisitNotes, clearReplacedLegs, applyFoodRowToStop, safetyDiets, keepCheckedFoodText, foodStopKeepsDiets, cityKeyOf } from './_ai_core/revisitPolicy.js';
 import { runDuplicateStopGate } from './_ai_core/finalItineraryGate.js';
@@ -617,6 +618,10 @@ export default async function handler(req, res) {
     if (!isOwner) {
       res.writeHead(403, JSON_CORS);
       return res.end(JSON.stringify(_err('You do not own this plan', 'FORBIDDEN')));
+    }
+    if (isPlanEditClosed(planData, Date.now())) { // 고치기는 여행 마지막 날까지 — AI 를 부르기 전에 막는다
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err('Plan editing period has ended', PLAN_EDIT_CLOSED)));
     }
 
     const itinerary = planData.itinerary;
