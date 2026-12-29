@@ -29,7 +29,8 @@ export function useBackDepth(depth: number, onBack: (to: number) => void) {
       goingTo = want;
       window.history.go(-extra);
       // 그 순간 다른 화면으로 옮겨 가면 되돌아가기가 취소되고 알림도 오지 않는다. 멈춘 채로 두지 않는다.
-      giveUp = window.setTimeout(() => { goingTo = -1; settle(); }, 1000);
+      // 느린 폰에서 늦게 온 알림을 손님의 뒤로로 읽지 않게 넉넉히 기다린다.
+      giveUp = window.setTimeout(() => { goingTo = -1; settle(); }, 3000);
     };
     const settleSoon = () => { window.clearTimeout(soon); soon = window.setTimeout(settle, 0); };
     const onPop = () => {

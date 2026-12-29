@@ -228,8 +228,11 @@ beforeEach(() => {
   }));
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // The window's own history.go may still be on its way: let it land here, not in the next test, then leave no mark behind.
+  await new Promise((done) => { setTimeout(done, 50); });
+  window.history.replaceState(null, '');
   localStorage.clear();
   vi.unstubAllGlobals();
   delete (window as Window & { paypal?: unknown }).paypal;
