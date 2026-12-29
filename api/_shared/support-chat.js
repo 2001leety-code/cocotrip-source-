@@ -12,7 +12,7 @@
 import { DIETARY, FOOD_ENTRY, cleanEntryIds, customerLanguage, loadDraftEntries } from './support-manual-draft.js';
 import { MANUAL_HANDOFF } from './support-manual.js';
 import { allergyNow, helpBlock, helpByWords, IN_DANGER, isHelp, KEEP_RECEIPT } from './support-manual-help.js';
-import { driverArrived, driverMissing, driverOnlyIf, inThePast, lostSomething, maybeUrgentWords, onlyRealTrouble, realTrouble, surelyUrgent, TOOK_TAXI, waitsLong } from './support-urgent.js';
+import { driverArrived, driverMissing, driverOnlyIf, inThePast, lostSomething, maybeUrgentWords, onlyRealTrouble, realTrouble, surelyUrgent, tookTaxiThen, waitsLong } from './support-urgent.js';
 import { FOUND_AGAIN, sureQuestion } from './support-sure.js';
 import { CHAT_PRICE_TOURS } from './support-manual-prices.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
@@ -469,7 +469,7 @@ function findHelp({ text, ids, danger, unwell, waiting, calm, back, lost, recent
   // Something was lost and somebody is followed or threatened: 119, 112 and our team come first, the entry about lost things under them.
   const picked = ids.find(id => isHelp(id) && id !== EMERGENCY_ENTRY && !(id === LOST_ENTRY && (back || realTrouble(text) || urgent === 'yes')));
   if (danger) return '';
-  if (picked === 'MEET-5' && urgent === 'yes') return inThePast(text) && TOOK_TAXI.test(text) && ids.includes('HELP-11') ? 'HELP-11' : picked; // the AI named the driver first; "yesterday we took a taxi" waits for nobody
+  if (picked === 'MEET-5' && urgent === 'yes') return ids.includes('HELP-11') && tookTaxiThen(text) ? 'HELP-11' : picked; // the AI named the driver first; "yesterday we took a taxi" waits for nobody
   const found = words && !(words === LOST_ENTRY && urgent === 'yes') ? words : picked;
   // "The driver is late. This is unacceptable": whoever still waits needs the driver first, and staff rings at night too (PC check, 2026-12-29).
   if (COMPLAINT_OR_TAXI.has(found)) {
@@ -612,12 +612,19 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
   return answerFrom(blocks, language, staff, staff ? `${why}${shown.length ? `: ${shown.join(', ')}` : ''}` : '', known ? ids : [], gap, deadline, brief && NOT_THEIR_FAULT.test(text));
 }
 
-/** The whole message is one plain question of support-sure.js: its answer, whatever the AI picked. Not while something is still going on for this guest. */
+/** Two or more were gone: one who is found is not the end of it. */
+const MORE_THAN_ONE = /\b(?:and|two|both|three|kids|children|sons|daughters|friends|they|them)\b|&|아이들|애들|(?:이랑|하고|[와과랑]) |둘|두 ?(?:명|사람|아이)|세 ?명|たち|二人|2人|三人|と.{1,4}(?:が|と)|[们們]|[两兩二三]个|[两兩]個|[和跟]/iu;
+/**
+ * The whole message is one plain question of support-sure.js: its answer, whatever the AI picked. Not while something may still be going on for this guest:
+ * after former messages only when the AI said a clear "no" to urgent, so nothing that is still open is covered by it (PC check, 2026-12-29).
+ */
 function sureAnswer({ raw, entries = [], customerText, earlier = [], onTheSpot = false, language: given = '' }) {
   const sure = sureQuestion(customerText);
   if (!sure) return null;
-  const before = said(earlier).slice(-3);
-  if (before.some(one => maybeUnwell(one, [])) || (sure.pick !== FOUND_AGAIN && (onTheSpot || before.some(one => surelyUrgent(one) || driverMissing(one))))) return null;
+  const before = said(earlier);
+  if (before.length && parseChatChoice(raw)?.urgent !== 'no') return null;
+  if (before.some(one => maybeUnwell(one, []))) return null;
+  if (sure.pick === FOUND_AGAIN ? before.some(one => (surelyUrgent(one) || realTrouble(one)) && MORE_THAN_ONE.test(one)) : onTheSpot || before.some(one => surelyUrgent(one) || realTrouble(one) || driverMissing(one))) return null;
   const block = typeof sure.pick === 'string' ? (entries.length ? entries : loadChatEntries()).find(item => item.id === sure.pick) : sure.pick;
   if (!block) return null;
   const heard = parseChatChoice(raw)?.lang;

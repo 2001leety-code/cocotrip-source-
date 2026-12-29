@@ -63,5 +63,6 @@ export function sureQuestion(text) {
   const own = plain(text).replace(/\s+/g, ' ').trim().replace(HELLO, '').replace(END, '');
   if (!own || own.length > 160) return null;
   const hit = SURE.find(([, , words]) => words.test(own));
+  if (hit?.[0] === FOUND_AGAIN && /[?？]/.test(plain(text))) return null; // "아이 찾았어요?"는 아직 찾는 부모가 묻는 말이다
   return hit ? { pick: hit[0], supposed: hit[1] } : null;
 }

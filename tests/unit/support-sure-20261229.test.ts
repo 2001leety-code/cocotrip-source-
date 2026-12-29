@@ -42,11 +42,36 @@ describe('뻔한 한 가지 물음에는 정해진 답', () => {
     expect(answer.urgent).toBe(true);
     expect(answer.korean).not.toContain(IF_ACCIDENT.ko);
     expect(wrong('We found him, thank you!', 'en', ['He is bleeding']).korean).not.toContain(FOUND_AGAIN.ko);
-    expect(wrong('We found him, thank you!', 'en', ['I lost my son']).korean).toBe(FOUND_AGAIN.ko);
+  });
+  const after = (customerText: string, lang: string, earlier: string[], urgent: string, ids: string) => composeChatReply({
+    raw: `CHECK | status=answer | lang=${lang} | money=no | urgent=${urgent} | entries=${ids}`, entries, customerText, earlier, brief: true });
+  it('아직 찾는 부모의 물음과, 한 명만 찾은 글에는 다행이라고 하지 않는다', () => {
+    for (const [text, lang, before] of [['아이 찾았어요?', 'ko', '아이가 안 보여요'], ['孩子找到了？', 'zh', '孩子不见了'], ['we found him?', 'en', 'I lost my son'], ['We found our son.', 'en', 'I lost my son and daughter.'],
+      ['아들 찾았어요', 'ko', '아들이랑 딸이 안 보여요'], ['息子が見つかりました', 'ja', '息子と娘がいなくなりました'], ['儿子找到了', 'zh', '儿子和女儿都不见了']]) {
+      const answer = after(text, lang, [before], 'yes', 'HELP-4');
+      expect(answer.korean, text).toContain('112');
+      expect(answer.urgent, text).toBe(true);
+      expect(after(text, lang, [before], 'no', 'none').korean, text).not.toContain(FOUND_AGAIN.ko);
+    }
+    expect(sureQuestion('아이 찾았어요?')).toBeNull();
+    expect(after('We found him, thank you!', 'en', ['I lost my son'], 'no', 'none').korean).toBe(FOUND_AGAIN.ko);
+    expect(after('아이 찾았어요. 감사합니다', 'ko', ['아이가 안 보여요'], 'no', 'none').korean).toBe(FOUND_AGAIN.ko);
+  });
+  it('앞 글의 급한 일이 끝나지 않았으면 정해진 답이 덮지 않는다', () => {
+    for (const [text, lang, before, ids] of [['I typed the wrong flight number', 'en', "I can't find our driver at the airport.", 'MEET-5'], ['현금으로 내도 되나요?', 'ko', '기사가 현금을 내야 차 문을 열어 준대요', 'HELP-9']]) {
+      expect([after(text, lang, [before], 'yes', ids).urgent, after(text, lang, [before], 'yes', ids).escalate], text).toEqual([true, true]);
+      const noLine = composeChatReply({ raw: '', entries, customerText: text, earlier: [before], brief: true });
+      expect([noLine.urgent, noLine.escalate], text).toEqual([true, true]);
+    }
+    expect(after('현금으로 내도 되나요?', 'ko', ['DMZ 투어 얼마예요?'], 'no', 'none').korean).toBe(byId.get('PAY-11')!.ko);
   });
   it('어제 택시를 탄 손님께는 기다리라고 하지 않는다', () => {
     const answer = composeChatReply({ raw: 'CHECK | status=handoff | lang=en | money=yes | urgent=yes | entries=MEET-5,HELP-11', entries, customerText: 'We took a taxi yesterday because your driver never came. How do I get that money back?', brief: true });
     expect(answer.reply).toContain('Please keep the taxi receipt');
     expect(answer.reply).not.toContain('stay at the meeting place');
+    const now = composeChatReply({ raw: 'CHECK | status=answer | lang=en | money=no | urgent=yes | entries=MEET-5,HELP-11', entries, brief: true,
+      customerText: "I booked our airport pickup through your website yesterday. Our driver isn't here. I called a taxi. Should I wait?" });
+    expect(now.reply).toContain('stay at the meeting place');
+    expect(now.urgent).toBe(true);
   });
 });
