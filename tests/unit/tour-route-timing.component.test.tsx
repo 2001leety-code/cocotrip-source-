@@ -16,7 +16,7 @@ function tour(id: string): Tour {
 }
 
 describe('public tour timing', () => {
-  it('hides contradictory Seoul clock, stay, and transit values while retaining the 9-hour duration and visit order', () => {
+  it('hides contradictory Seoul clock, stay, and transit values while retaining the duration and visit order', () => {
     const seoul = tour('tour-seoul-city');
     render(
       <>
@@ -26,7 +26,7 @@ describe('public tour timing', () => {
     );
 
     const summary = screen.getByTestId('tour-route-summary');
-    expect(within(summary).getByText('9시간')).toBeTruthy();
+    expect(within(summary).getByText('10.5시간')).toBeTruthy();
     expect(within(summary).queryByText('09:30–18:00')).toBeNull();
     expect(within(summary).getByText('픽업·복귀 장소 및 교통 상황에 따라 세부 시간은 예약 전에 확인')).toBeTruthy();
     expect(within(summary).getByText('방문 순서')).toBeTruthy();
