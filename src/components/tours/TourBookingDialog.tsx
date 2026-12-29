@@ -4,11 +4,11 @@
 // UX 라 ResumeWizardModal 중첩 대신 자연스러운 prefill + 24h TTL 자동 expire.
 //
 // PR-F (2026-06-01): 투어 예약 결제 마찰 축소 — 기능 플래그.
-// VITE_FEATURE_TOUR_BOOKING_MINIMAL=true 시 Step 2 에서 전화번호 1개만 필수,
-// 나머지 4개(픽업주소·WhatsApp·LINE·메모) 는 선택 입력.
-// 미설정(OFF/기본) = 기존 5개 필수 동작 byte-identical.
+// VITE_FEATURE_TOUR_BOOKING_MINIMAL=true 시 Step 2 의
+// 메신저·메모는 선택 입력. * 표가 붙은 이름·전화·이메일·타는 곳은 늘 필수(2026-12-29).
+// 미설정(OFF/기본) = 메신저·메모도 필수.
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useProfileContactSync } from '@/hooks/useProfileContactSync';
@@ -16,6 +16,9 @@ import { normalizeProfilePhone, isEmptyVal } from '@/lib/profilePrefill';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar as CalendarPicker } from '@/components/ui/calendar';
+import { ja as calendarJa } from 'react-day-picker/locale/ja';
+import { ko as calendarKo } from 'react-day-picker/locale/ko';
+import { zhCN as calendarZh } from 'react-day-picker/locale/zh-CN';
 import { Calendar, Users, Languages, Plus, Minus, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import pricingSpec from '@/data/pricing_spec.json';
 import { getTourProductType, getTourPriceKRW } from '@/data/tours';
@@ -25,10 +28,11 @@ import { isSharedTour, isSharedTourNearDate, pick, sharedTourNearDateText, share
 import { trackDateSelect, trackTourBookingStart, trackTourStep } from '@/lib/analytics';
 import { checkAvailability, REASON_LABELS } from '@/data/tour-availability';
 import { TOUR_CARD_SET } from '../../../api/_shared/day-tour-cards.js';
-import { accessNote } from '../../../api/_shared/closed-days.js';
+import { accessNote, courseSwap } from '../../../api/_shared/closed-days.js';
+import { CourseSwapCard } from '@/components/tours/CourseSwapCard';
 import { fetchMonthAvailability, type AvailabilityEntry } from '@/lib/tour-availability-store';
 import { rangeHasBlockedDay, useBlockedDays } from '@/lib/dayBlocks';
-import { PayPalBookingButton } from '@/components/PayPalBookingButton';
+import { PayPalBookingButton, type PayWindow } from '@/components/PayPalBookingButton';
 import { CartAddButton } from '@/components/CartButton';
 import { BookingInfoForm } from '@/components/booking/BookingInfoForm';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
@@ -38,6 +42,7 @@ import { STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from '@/components/charter/cha
 import { SlotPicker } from '@/components/tours/SlotPicker';
 import { resolveSlotCapacity, tourSlotBody } from '@/lib/tourSlotBooking';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackDepth } from '@/hooks/useBackDepth';
 import type { Tour, DriverLanguage } from '@/data/tours';
 import { translations, type Language } from '@/i18n';
 import { loadWizardSnapshot, useWizardPersistence } from '@/hooks/useWizardPersistence';
@@ -71,6 +76,8 @@ type TourBookingSnapshot = {
   selectedSlotId?: string | null;
   /** 2026-06-30: 한복 대여 인원 카운터(0~pax). 가격 미반영(애드온=무료) — 운영자 준비 수량용. */
   hanbokCount?: number;
+  /** 연락처를 적은 계정(uid). 빈 글 = 로그인하지 않은 손님. 다른 계정이 열면 연락처를 돌려주지 않는다. */
+  accountUid?: string;
 };
 
 function isoFromDate(d: Date | undefined): string {
@@ -130,7 +137,7 @@ const I18N: Record<Language, {
   whatsapp: string; whatsappPh: string;
   line: string; linePh: string;
   memo: string; memoPh: string;
-  required: string; missingFields: string; phoneWrong: string; messenger: string;
+  required: string; missingFields: string; phoneWrong: string; emailWrong: string; messenger: string;
   /** PR-F: 선택 필드 표기 — 플래그 ON 시에만 사용 */
   optional: string;
   /** 2026-06-30 운영자 확정: 투어 애드온=무료/현장결제. 총액 미포함 인지용 라벨. */
@@ -154,7 +161,7 @@ const I18N: Record<Language, {
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: '특별 요청 / 메모', memoPh: '카시트, 접근성, 시간 변경, 픽업 위치 등',
         required: '필수', missingFields: '필수 항목을 모두 입력해주세요',
-        phoneWrong: '휴대폰 번호 (번호를 다시 확인해 주세요)', messenger: '메신저 연락처',
+        phoneWrong: '휴대폰 번호 (번호를 다시 확인해 주세요)', emailWrong: '이메일 주소 (주소를 다시 확인해 주세요)', messenger: '메신저 연락처',
         optional: '선택',
         addonOnsite: '선택 옵션 · 현장 결제 (총액 미포함)',
         hanbokCount: '한복 대여 2시간 (인원)',
@@ -172,7 +179,7 @@ const I18N: Record<Language, {
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: 'Special requests / notes', memoPh: 'Kids, accessibility, pickup details, etc.',
         required: 'required', missingFields: 'Please fill in all required fields',
-        phoneWrong: 'Mobile number (please check the digits)', messenger: 'Messenger contact',
+        phoneWrong: 'Mobile number (please check the digits)', emailWrong: 'Email address (please check it)', messenger: 'Messenger contact',
         optional: 'optional',
         addonOnsite: 'Optional · pay on-site (not included in total)',
         hanbokCount: 'Hanbok rental, 2 hours (count)',
@@ -190,7 +197,7 @@ const I18N: Record<Language, {
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: '特別なリクエスト / メモ', memoPh: 'チャイルドシート、バリアフリー、時間変更、ピックアップ場所など',
         required: '必須', missingFields: '必須項目をすべて入力してください',
-        phoneWrong: '携帯番号（番号をご確認ください）', messenger: 'メッセンジャー連絡先',
+        phoneWrong: '携帯番号（番号をご確認ください）', emailWrong: 'メールアドレス（ご確認ください）', messenger: 'メッセンジャー連絡先',
         optional: '任意',
         addonOnsite: '任意オプション · 現地払い（合計に含まれません）',
         hanbokCount: '韓服レンタル 2時間（人数）',
@@ -208,7 +215,7 @@ const I18N: Record<Language, {
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: '特别要求 / 备注', memoPh: '儿童座椅、无障碍需求、时间调整、接送地点等',
         required: '必填', missingFields: '请填写所有必填项',
-        phoneWrong: '手机号码（请检查号码）', messenger: '即时通讯联系方式',
+        phoneWrong: '手机号码（请检查号码）', emailWrong: '电子邮箱（请检查地址）', messenger: '即时通讯联系方式',
         optional: '选填',
         addonOnsite: '可选项 · 现场支付（不含在总额内）',
         hanbokCount: '韩服租赁 2小时（人数）',
@@ -222,6 +229,9 @@ const DRIVER_LANG_LABELS: Record<DriverLanguage, Record<Language, string>> = {
   zh: { ko: '중국어', en: 'Chinese',  ja: '中国語', zh: '中文' },
 };
 
+/** 달력의 달·요일 이름과 읽어 주는 말. 영어는 달력 기본값. */
+const CALENDAR_LOCALE = { ko: calendarKo, en: undefined, ja: calendarJa, zh: calendarZh };
+
 interface Props {
   tour: Tour;
   language: Language;
@@ -234,6 +244,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   const step1LabelId = useId();
   const auth = useAuth();
   const userEmail = auth?.user?.email || '';
+  const uid = auth?.user?.uid || '';
   const availableLangs: DriverLanguage[] = (tour.driverLanguages && tour.driverLanguages.length > 0)
     ? tour.driverLanguages
     : (['en'] as DriverLanguage[]);
@@ -274,11 +285,12 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
     return '';
   });
   const [memoText, setMemoText] = useState<string>(initialSnap?.memoText ?? '');
-  // 2026-12-11 ①: booker (passport name + email) from BookingInfoForm → capture body. Not snapshotted and the
-  //   form gets no initial values here, so these mirror the form exactly (an emptied field sends nothing).
+  // 2026-12-11 ①: booker (passport name + email) from BookingInfoForm → capture body. Not snapshotted.
+  // 2026-12-29: 폼은 1단계로 갔다 오거나 창을 닫았다 열면 다시 만들어진다 → 여기 값을 처음 값으로 돌려준다(적은 글이 사라지던 것).
+  //   폼이 늘 이 값과 같으므로 지운 칸은 지운 대로 간다. bookerEmail null = 아직 안 적음(로그인한 손님은 계정 메일로 시작).
   const [bookerLastName, setBookerLastName] = useState('');
   const [bookerFirstName, setBookerFirstName] = useState('');
-  const [bookerEmail, setBookerEmail] = useState('');
+  const [bookerEmail, setBookerEmail] = useState<string | null>(null);
 
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자 결정): 결제 직전 약관 동의.
   //   termsAgreed 는 매 결제마다 명시 동의 받도록 비저장 (재진입 시 다시 체크).
@@ -304,8 +316,13 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
     }
   }
 
+  // 이 연락처를 적은 계정. 아래(결제 창 상태 다음)에서 지금 계정과 견줘, 다르면 앞사람의 글을 비운다.
+  const [contactUid, setContactUid] = useState(initialSnap?.accountUid ?? '');
+  const [contactForm, setContactForm] = useState(0); // 비울 때마다 폼을 새로 만든다(폼은 처음 값만 읽는다)
+
   // 2026-07-26: 위 prefill 이 읽는 값을 쓰는 코드가 없어 매 예약마다 재입력이었다 → 저장 배선.
-  useProfileContactSync(phone);
+  //   2026-12-29: 앞사람의 번호가 새 계정에 저장되지 않게, 이 계정의 글일 때만.
+  useProfileContactSync(contactUid === uid ? phone : '');
 
   // Phase 1 (2026-05-19): 시간 슬롯 선택 (tour.slots 가 정의된 어드민 투어용)
   const activeSlots = useMemo(
@@ -340,12 +357,13 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
     pax, date, driverLang,
     selectedAddons: Array.from(selectedAddons),
     step, phone, pickupAddress, messenger, memoText,
-    selectedSlotId, hanbokCount,
-  }), [pax, date, driverLang, selectedAddons, step, phone, pickupAddress, messenger, memoText, selectedSlotId, hanbokCount]);
+    selectedSlotId, hanbokCount, accountUid: contactUid,
+  }), [pax, date, driverLang, selectedAddons, step, phone, pickupAddress, messenger, memoText, selectedSlotId, hanbokCount, contactUid]);
   useWizardPersistence(persistKey, persistValues, step);
 
   // Firestore tour_availability cache (월별). 비어있으면 mock fallback.
-  const [calendarMonth, setCalendarMonth] = useState<Date>(new Date());
+  // 기억해 둔 날짜가 있으면 그 달부터 — 달력도, 그 달의 마감 자료도.
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => dateFromIso(initialSnap?.date ?? '') ?? new Date());
   const [firestoreCache, setFirestoreCache] = useState<Map<string, AvailabilityEntry>>(new Map());
 
   useEffect(() => {
@@ -459,6 +477,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   const isShared = isSharedTour(tour);
   const [openNearDates, setOpenNearDates] = useState<string[]>([]);
   const [calendarOpened, setCalendarOpened] = useState(0);
+  const [calendarShown, setCalendarShown] = useState(false);
   const sharedTourClosed = (iso: string) => isSharedTourNearDate(productType, iso) && pax < (tour.minPax ?? 1) && !openNearDates.includes(iso);
   const sharedDateBlocked = sharedTourClosed(date);
   const availability = useMemo(() => {
@@ -469,7 +488,15 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
     }
     return checkAvailability(tour.id, date);
   }, [tour.id, date, firestoreCache]);
+  // 오두산만 쉬는 날: 막지 않고 다른 길로 가도 되는지 묻는다. 날짜를 바꾸면 다시 묻는다.
+  const swap = courseSwap(productType, date);
+  const [swapAgreedDate, setSwapAgreedDate] = useState('');
+  const swapAgreed = !!swap && swapAgreedDate === date;
+  // 창을 새로 열면 날짜와 단계는 기억하지만 동의는 (약관처럼) 기억하지 않는다. 동의 없이 결제·장바구니 단추를 보이지 않고 1단계 물음으로 돌려보낸다.
+  if (step === 2 && swap && !swapAgreed) setStep(1);
   const langKey = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
+  /** 손님이 지금 예약하는 것의 이름. 다른 길에 동의했으면 그 길까지. */
+  const bookedName = `${tour.title[language] || tour.title.en}${swap && swapAgreed ? ` · ${swap.label[langKey]}` : ''}`;
   const availabilityMsg = availability.reason ? REASON_LABELS[availability.reason][langKey] : '';
 
   // Step 1 → 2 gate: must have a date + availability before showing contact form.
@@ -477,11 +504,11 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   //   activeSlots.length === 1 이면 SlotPicker 가 자동 선택 → 항상 truthy.
   //   activeSlots.length > 1 이면 사용자가 직접 선택 필요.
   const slotRequirementMet = activeSlots.length === 0 || !!selectedSlotId;
-  const canAdvanceStep1 = productType !== null && totalKRW > 0 && !!date && availability.available && !sharedDateBlocked && slotRequirementMet;
+  const canAdvanceStep1 = productType !== null && totalKRW > 0 && !!date && availability.available && !sharedDateBlocked && slotRequirementMet && (!swap || swapAgreed);
   // Step 2 → checkout gate. tourStep2Missing 헬퍼에 위임 (테스트 가능).
-  // PR-F: minimal=true = 전화 1개만 필수. minimal=false = 5개 전부 필수 (기본).
+  // * 표가 붙은 칸(이름·전화·이메일·타는 곳)과 약관이 필수. minimal=false 면 메신저·메모도.
   const step2Missing = tourStep2Missing(
-    { phone, pickupAddress, messenger, memoText, termsAgreed },
+    { lastName: bookerLastName, firstName: bookerFirstName, phone, email: bookerEmail || '', pickupAddress, addressOptional: meetsAtPoint, messenger, memoText, termsAgreed },
     FEATURE_TOUR_BOOKING_MINIMAL,
   );
   const step2Complete = step2Missing.length === 0;
@@ -507,6 +534,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
       // 2026-11-22 처리방침: 만 14세 미만 동반·보호자 동의(여부·시각·문구 판만, 새 개인정보 없음).
       guardianMemoLine(guardian) || 'Child under 14: no',
     ];
+    if (swap && swapAgreed) lines.push(`Course on ${date}: ${swap.memo}`);
     if (selectedSlot) {
       const mod = selectedSlot.price_modifier_krw ?? 0;
       const modStr = mod === 0 ? '' : mod > 0 ? ` (+₩${mod.toLocaleString()})` : ` (-₩${Math.abs(mod).toLocaleString()})`;
@@ -514,7 +542,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
       lines.push(`Slot: ${selectedSlot.id} @ ${selectedSlot.start_time}${labelStr ? ` "${labelStr}"` : ''}${modStr}`);
     }
     return lines.join(' | ');
-  }, [tour.title.en, pax, driverLang, phone, pickupAddress, messenger, effectiveAddons, hanbokCount, memoText, selectedSlot, termsAgreed, marketingConsent, guardian]);
+  }, [tour.title.en, pax, driverLang, phone, pickupAddress, messenger, effectiveAddons, hanbokCount, memoText, selectedSlot, termsAgreed, marketingConsent, guardian, swap, swapAgreed, date]);
 
   // 투어 적용 가능 addon만 (driver lang 옵션은 lang select에서 자동 처리)
   // batch 9 fix (B9-5): attraction_pass 는 tour.stops 합계가 0 이면 노출 안 함
@@ -594,11 +622,38 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
     stepTitleRef.current?.focus({ preventScroll: true });
   }, [step]);
 
+  // 폰의 뒤로 단추: 결제 결과 창 → 연락처 단계 → 첫 단계(달력이 떠 있으면 달력) → 창 닫기 순서로 하나씩 물러난다. 투어 화면은 그대로다.
+  const [shown, setShown] = useState(false);
+  const [payWindow, setPayWindow] = useState<PayWindow>(null);
+  const showPayWindow = useCallback((next: PayWindow) => setPayWindow(() => next), []);
+  // 계정이 바뀌거나 로그아웃하면 앞사람이 적은 것과 동의를 비운다. 로그인하지 않고 적다가 로그인하면 그대로 둔다.
+  //   결제 결과 창이 떠 있거나 돈을 처리하는 동안에는 기다린다 — 비우면 결제 단추가 사라져 결과를 잃는다.
+  if (!auth?.loading && contactUid !== uid && payWindow === null) {
+    setContactUid(uid);
+    if (contactUid) {
+      setPhone(''); setPickupAddress(''); setMessenger(''); setMemoText('');
+      setBookerLastName(''); setBookerFirstName(''); setBookerEmail(null);
+      setTermsAgreed(false); setMarketingConsent(false); setGuardian(null);
+      setPhonePrefilled(false); // 새 계정의 번호는 다시 채운다
+      setContactForm((n) => n + 1);
+    }
+  }
+  const closeDialog = () => { setCalendarShown(false); setShown(false); };
+  const closePayWindow = typeof payWindow === 'function' ? payWindow : null;
+  const depth = !shown ? 0 : step === 2 ? (closePayWindow ? 3 : 2) : calendarShown ? 2 : 1;
+  useBackDepth(depth, (to) => {
+    if (payWindow === 'busy') return; // 돈을 처리하는 중에는 화면을 지키고 있는다
+    if (to === 0) closeDialog();
+    else if (step === 2 && to === 1) setStep(1);
+    else if (closePayWindow) closePayWindow();
+    else setCalendarShown(false);
+  });
+
   return (
-    <Dialog onOpenChange={(open) => { if (open) setDialogEverOpened(true); }}>
+    <Dialog open={shown} onOpenChange={(open) => { if (!open) { closeDialog(); return; } setShown(true); setDialogEverOpened(true); }}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
-        className={`cocotrip-mobile-booking-dialog max-w-md mx-auto max-h-[85vh] overflow-y-auto${creamScope()}`}
+        className={`cocotrip-mobile-booking-dialog grid-cols-[minmax(0,1fr)] max-w-md mx-auto max-h-[85vh] overflow-y-auto${creamScope()}`}
         data-tour-step={step}
         style={{ background: 'linear-gradient(180deg, #0f0820 0%, #0a0512 100%)', border: '1px solid rgba(182,104,252,0.20)', color: 'white' }}
       >
@@ -649,7 +704,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
               >
                 <Plus className="w-4 h-4 text-white/70" />
               </button>
-              <span className="text-[10px] text-white/55">max {paxCap}</span>
+              <span className="text-[10px] text-white/55">{(translations[language].a11y?.paxMax || 'max {n}').replace('{n}', String(paxCap))}</span>
             </div>
           </div>
 
@@ -658,7 +713,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             <p id={`${step1LabelId}-date`} className="flex items-center gap-1.5 text-[11px] text-white/55 uppercase tracking-wider mb-1.5">
               <Calendar className="w-3.5 h-3.5" />{labels.date}
             </p>
-            <Popover onOpenChange={(open) => { if (open) setCalendarOpened((n) => n + 1); }}>
+            <Popover open={calendarShown} onOpenChange={(open) => { setCalendarShown(open); if (open) setCalendarOpened((n) => n + 1); }}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
@@ -684,8 +739,15 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                 <CalendarPicker
                   mode="single"
                   selected={dateFromIso(date)}
-                  onSelect={(d) => { setDate(isoFromDate(d)); if (d) trackDateSelect('tour'); }}
+                  onSelect={(d) => {
+                    // 고르면 닫는다(달력이 바로 아래 물음을 가린다). 고른 날을 다시 누르면 그대로 두고 닫는다.
+                    setCalendarShown(false);
+                    if (!d) return;
+                    setDate(isoFromDate(d)); setSwapAgreedDate(''); trackDateSelect('tour');
+                  }}
+                  month={calendarMonth}
                   onMonthChange={setCalendarMonth}
+                  locale={CALENDAR_LOCALE[langKey]}
                   disabled={(d) => {
                     const iso = isoFromDate(d);
                     // 마감(lib/bookingCutoff: 투어 8h · 전세차량 1h) 이내 날짜는 선택 불가 — 서버와 동일 판정.
@@ -719,6 +781,10 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
               <p role="alert" className="text-[12px] mt-1.5" style={{ color: '#FCA5A5' }}>
                 {availability.available ? pick(sharedTourNearDateText(tour.minPax!), language) : availabilityMsg}
               </p>
+            )}
+            {swap && availability.available && (
+              <CourseSwapCard swap={swap} language={language} agreed={swapAgreed} labelId={`${step1LabelId}-swap`}
+                onYes={() => setSwapAgreedDate(date)} onNo={() => { setSwapAgreedDate(''); setDate(''); }} />
             )}
             {tour.startTime && (
               <p className="text-[12px] leading-5 mt-1.5 text-white/65" data-testid="tour-start-time">
@@ -898,14 +964,18 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
           </p>
         )}
         {step === 2 && (
+        // 돈을 처리하거나 확인하는 동안에는 잠근다 — 메일을 지우거나 동의를 풀면 결제 단추가 사라져 확정 안내를 놓쳤다.
+        <fieldset disabled={payWindow === 'busy'} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
         <BookingInfoForm
+          key={contactForm}
           eyebrow={labels.step2Title}
-          title={tour.title[language] || tour.title.en}
+          title={bookedName}
           dateText={dateText}
           paxText={paxText}
           thumbnailUrl={tour.thumbnail}
           isAirport={false}
           hideFlightWait={meetsAtPoint}
+          meetingOptional={meetsAtPoint}
           meetingLabel={meetsAtPoint ? labels.pickupNight : labels.pickup}
           baseStr={baseDisplayStr}
           meetingStr=""
@@ -920,16 +990,23 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
           externalAgreeAll={termsAgreed}
           onAgreeAllChange={setTermsAgreed}
           onMarketingChange={setMarketingConsent}
+          initialMarketing={marketingConsent}
+          initialLastName={bookerLastName}
+          initialFirstName={bookerFirstName}
+          initialEmail={bookerEmail ?? userEmail}
+          initialMessenger={messenger}
+          initialMeetingPlace={pickupAddress}
+          initialNotes={memoText}
           initialGuardian={guardian}
           onGuardianChange={setGuardian}
           onFieldsChange={(d) => {
             // CRITICAL-1: 미팅장소→픽업, 요청사항→메모, 메신저(드롭다운+id)→단일 messenger
             //   (차터 패턴 "WhatsApp: id" — KakaoTalk/WeChat 까지 커버, fullMemo·게이트 반영).
-            // HIGH fix: BookingInfoForm 마운트 시 빈 f 로 1회 emit → snapshot 복원값을 빈값으로
-            //   덮어 지우는 회귀 방지. 값 있을 때만 set (비파괴 — 차터 handleFieldsChange 패턴).
-            if (d.meetingPlace) setPickupAddress(d.meetingPlace);
-            if (d.notes) setMemoText(d.notes);
-            if (d.messengerId) setMessenger(`${d.messenger}: ${d.messengerId}`);
+            // 폼이 위 initial* 로 시작하므로 처음 emit 도 같은 값이다 → 그대로 받는다. 전에는 값이 있을 때만 받아서,
+            //   손님이 지운 글(또는 화면에 안 보이는 저장된 옛 글)이 예약에 그대로 실렸다.
+            setPickupAddress(d.meetingPlace);
+            setMemoText(d.notes);
+            setMessenger(d.messengerId ? `${d.messenger}: ${d.messengerId}` : '');
             setBookerLastName(d.lastName);
             setBookerFirstName(d.firstName);
             setBookerEmail(d.email);
@@ -947,6 +1024,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             </div>
           }
         />
+        </fieldset>
         )}
 
         {/* 모바일(<768px) 전용: footer 를 모달 스크롤 하단 sticky 로 — 가격/CTA 항상 노출.
@@ -1029,7 +1107,8 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                     userEmail={userEmail}
                     bookerLastName={bookerLastName}
                     bookerFirstName={bookerFirstName}
-                    bookerEmail={bookerEmail}
+                    bookerEmail={bookerEmail || ''}
+                    onWindowChange={showPayWindow}
                     // 2026-06-30 트립닷컴식 예약정보 — 결제 게이트(step2Complete)가 약관 동의를 보장.
                     //   백엔드 booking 레코드에 동의 증거를 남기도록 capture body 로 전달 (SMS 인증 제거).
                     termsAgreed={termsAgreed}
@@ -1041,6 +1120,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                     pickupTime={startTime}
                     durationDays={days}
                     tourPage={tour.id}
+                    courseSwap={swap && swapAgreed ? swap.id : undefined}
                     // 🔴 슬롯 정원 강제 — 슬롯을 실제로 고른 예약만 4필드를 넘긴다.
                     //   슬롯 없는 투어는 미전달 = 백엔드가 잠금을 건너뛰어 기존 동작 그대로.
                     {...(selectedSlot && slotCapacityForOrder !== undefined
@@ -1069,11 +1149,12 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                       pickupLocation: pickupAddress,
                       vehicleType: tour.vehicleType.toLowerCase(),
                       memo: fullMemo,
+                      ...(swap && swapAgreed ? { courseSwap: swap.id } : {}),
                       ...(tour.startTime ? { pickupTime: tour.startTime } : {}),
                       // 🔴 슬롯 정원 — 4필드 전부이거나 전무(tourSlotBody). 백엔드가 이 값들로 잠근다.
                       ...cartSlotFields,
                     }}
-                    displayName={`${tour.title[language] || tour.title.en} (${date})`}
+                    displayName={`${bookedName} (${date})`}
                     thumbnailUrl={tour.thumbnail}
                     priceKRW={totalKRW}
                     priceUSD={expectedUSD}
@@ -1086,6 +1167,9 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                   <b>{STEP5_MISSING_TITLE[langKey]}</b>
                   {': '}
                   {step2Missing.map((field) => ({
+                    name: STEP5_FIELD_LABEL.name[langKey],
+                    email: STEP5_FIELD_LABEL.email[langKey],
+                    emailWrong: labels.emailWrong,
                     phone: labels.phone,
                     phoneWrong: labels.phoneWrong,
                     messenger: labels.messenger,
@@ -1107,6 +1191,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
               <button
                 type="button"
                 onClick={() => setStep(1)}
+                disabled={payWindow === 'busy'}
                 className="cocotrip-tour-booking-back w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-[12px] font-semibold text-white/55 hover:text-white/80 hover:bg-white/[0.03] transition-colors"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />

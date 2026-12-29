@@ -50,7 +50,8 @@ export interface BookingItem {
   bookingRef: string;
   label: string;
   date: string;
-  amountKRW: number;
+  /** null = 원화 금액이 안 적혔다 */
+  amountKRW: number | null;
   priceUSD: number | string | null;
   status: string;
   detail: string;
@@ -120,9 +121,17 @@ function formatKRW(n: number): string {
   return `₩${(Number(n) || 0).toLocaleString('ko-KR')}`;
 }
 
-/** 서버는 원화 금액이 없는 PayPal·무드 예약도 0 으로 준다. 그것을 ₩0 이라고 말하지 않는다 (무료쿠폰 ₩0 은 pending 에만 있다). */
-function bookingKRW(b: { kind: string; amountKRW: number }): string {
-  return Number(b.amountKRW) || b.kind === 'pending' ? formatKRW(b.amountKRW) : '원화 금액 없음';
+/** 서버는 원화 금액이 없는 PayPal·무드 예약은 0, 계좌이체 예약은 null 로 준다. 그것을 ₩0 이라고 말하지 않는다 (무료쿠폰 ₩0 은 pending 에만 있다). */
+function bookingKRW(b: { kind: string; amountKRW: number | null }): string {
+  return b.amountKRW !== null && (Number(b.amountKRW) || b.kind === 'pending') ? formatKRW(b.amountKRW) : '원화 금액 없음';
+}
+
+/** 직접 돌려줄 금액을 말하는 한 문장. 금액을 모르면 얼마인지 먼저 찾으라고 한다. */
+function sendBack(b: BookingItem): string {
+  const usd = formatUSD(b.priceUSD);
+  if (b.kind === 'pending' && b.amountKRW === 0) return '받은 금액이 ₩0으로 적혀 있어요. 돌려드릴 돈이 있는지 결제 기록을 먼저 확인해 주세요.';
+  const amount = Number(b.amountKRW) ? bookingKRW(b) + (usd ? ` (${usd})` : '') : usd;
+  return amount ? `${amount}을 PayPal이나 은행에서 직접 돌려주세요.` : '받은 금액이 안 적혀 있어요. 통장이나 PayPal 기록에서 금액을 먼저 확인하고 직접 돌려주세요.';
 }
 
 /** 큰 글씨로 보일 금액과 곁들일 금액. PayPal 은 달러로 받는다. */
@@ -365,7 +374,7 @@ export default function AdminAllBookings() {
 
   return (
     <div className={`min-h-screen bg-[#111318] text-slate-100 ${short ? 'cs' : ''}`}>
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
       <AdminPageHeader title="모든 예약" detail="코코트립과 MOOD" onRefresh={reload} refreshing={loading} />
 
       {short && (
@@ -429,6 +438,13 @@ export default function AdminAllBookings() {
         {partialErrors && (
           <div className="bg-amber-500/[0.08] border border-amber-500/25 rounded-xl px-3 py-2.5 text-[12px] text-amber-100/80">
             일부 자료를 불러오지 못했습니다: {Object.keys(partialErrors).join(', ')}
+          </div>
+        )}
+
+        {/* 알림이나 결정할 일에서 누른 예약이 목록(출처마다 최근 200건)에 없다. 말하지 않으면 맨 위의 다른 예약을 그것으로 안다. */}
+        {focusId && items && !error && !filtered.some(isFocused) && (
+          <div role="alert" className="rounded-xl border border-amber-500/25 bg-amber-500/[0.08] px-3 py-2.5 text-[13px] leading-5 text-amber-100">
+            누르신 예약 {focusId}을 목록에서 못 찾았습니다. 아래는 다른 예약입니다.
           </div>
         )}
 
@@ -654,7 +670,7 @@ function DispatchCancelModal({
   const submitShort = async () => {
     if (!reason.trim()) return;
     let byHand = false;
-    const did = await act.run(async () => { const result = await ask(); byHand = result.ok && (result.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual-pending'; return byHand ? { ...result, keep: booking.amountKRW } : result; });
+    const did = await act.run(async () => { const result = await ask(); byHand = result.ok && (result.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual-pending'; return byHand ? { ...result, keep: booking.amountKRW === null ? undefined : booking.amountKRW } : result; });
     if (!did || !did.ok) return;
     setStamped(byHand ? 'byHand' : 'done');
     onDone(byHand ? 'byHand' : 'back');
@@ -682,7 +698,7 @@ function DispatchCancelModal({
       onDone(byHand ? 'byHand' : 'back');
       onClose();
       // 이어지는 목록 읽기가 실패해도 놓치지 않게, 닫아야 사라지는 창으로 말한다.
-      if (byHand) alert(`취소와 손님 메일만 됐습니다. 돈은 아직 나가지 않았습니다.\n\n${booking.bookingRef}, ${bookingKRW(booking)}을 PayPal이나 은행에서 직접 돌려주세요. 보낸 뒤 결제 화면에서 "직접 송금했어요"를 눌러 주세요.`);
+      if (byHand) alert(`취소와 손님 메일만 됐습니다. 돈은 아직 나가지 않았습니다.\n\n${booking.bookingRef}: ${sendBack(booking)} 보낸 뒤 결제 화면에서 "직접 송금했어요"를 눌러 주세요.`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : '오류');
     } finally {
@@ -700,7 +716,7 @@ function DispatchCancelModal({
           <p className="cs-tag">{booking.bookingRef}</p>
           {stamped && <Stamp text={stamped === 'byHand' ? '취소만 함' : '취소, 전액 환불'} tone="back" />}
         </div>
-        {stamped === 'byHand' && <div role="alert" className="cs-warns"><p>돈은 아직 안 나갔어요. 취소와 손님 메일만 됐어요.</p><p>{bookingKRW(booking)}을 PayPal이나 은행에서 직접 돌려주세요. 이미 보내셨으면 결제 화면의 취소 갈래에서 "직접 송금했어요"를 눌러 주세요.</p></div>}
+        {stamped === 'byHand' && <div role="alert" className="cs-warns"><p>돈은 아직 안 나갔어요. 취소와 손님 메일만 됐어요.</p><p>{sendBack(booking)} 이미 보내셨으면 결제 화면의 취소 갈래에서 "직접 송금했어요"를 눌러 주세요.</p></div>}
         <div className="cs-warns">
           {isPaypal ? <p>PayPal로 전액이 돌아가요. 아래 이유는 손님께 전달돼요.</p>
             : <p>우리 쪽 사정으로 취소하는 것이라 취소 정책과 상관없이 전액 환불돼요. 아래 이유는 손님 메일에 그대로 실려요. 결제 번호가 없는 예약은 취소와 메일만 되고, 돈은 직접 돌려주셔야 해요.</p>}

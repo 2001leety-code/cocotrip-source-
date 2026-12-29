@@ -44,12 +44,16 @@ export const PLACE_FACTS = Object.freeze({
     rule: { nth: [{ weekday: 1, n: [1], months: [3, 6, 9, 12] }], periods: [['2027-01-18', '2027-01-20']], hours: [{ open: '09:00', last: '17:30', close: '18:00' }] },
   },
   '오두산 통일전망대': {
-    also: ['오두산통일전망대'], feeKRW: 0, closed: '월요일. 1월 1일·설·추석은 확인 못 함', hours: '11~2월 09:00~16:30, 3~10월 09:00~17:00',
+    also: ['오두산통일전망대'], feeKRW: 0, closed: '월요일(월요일이 공휴일이면 다음 날). 1월 1일·설·추석은 확인 못 함', hours: '11~2월 09:00~16:30, 3~10월 09:00~17:00',
     limits: '2024-01-01부터 무료. 위 주차장이 좁아 주말이나 붐비는 날은 차가 못 올라갈 수 있음', source: '국립평화통일민주교육원, 한국관광공사 VisitKorea', checkedOn: C,
     // 월요일이 공휴일이면 다음 날 쉼·늦게 여는 시각은 경기관광공사 ggtour.or.kr 안내(2026-12-25). 두 안내의 시각이 달라 좁은 쪽을 쓴다.
     rule: { weekly: [1], holiday: 'shift', hours: [{ months: [11, 12, 1, 2], open: '10:00', last: '16:00', close: '16:30' }, { open: '09:30', last: '16:30', close: '17:00' }] },
   },
   '점심 — 통일동산': unchecked,
+  '마장호수 출렁다리': {
+    also: ['마장호수'], feeKRW: 0, closed: '없음', hours: '11~2월 09:00~17:00, 3~4월 09:00~18:00, 5~10월 09:00~20:00',
+    limits: '길이 220m. 5~10월 닫는 시각은 안내마다 다름(파주시 20시, 경기관광공사 18시). 바람이 세거나 얼면 다리를 닫을 수 있음. 둑 공사로 호수를 한 바퀴 돌 수 없음. 주차 소형 2,000원', source: '파주시 tour.paju.go.kr, 경기관광공사 ggtour.or.kr', checkedOn: '2026-12-28',
+  },
   '파주 프리미엄 아울렛': { feeKRW: 0, closed: '설날과 추석 당일', hours: '겨울 월~목 10:30~20:30, 금~일·공휴일 10:30~21:00, 식당 11:00부터', limits: '', source: '신세계사이먼 premiumoutlets.co.kr, 한국관광공사', checkedOn: C },
   '남이섬': { feeKRW: 19000, closed: '없음', hours: '첫 배 08:00, 마지막 배 21:00', limits: '왕복 배 포함', source: '남이섬 namisum.com', checkedOn: C },
   '아침고요수목원': { also: ['아침고요수목원 별빛정원'], feeKRW: 11000, closed: '없음', hours: '08:30~19:00, 오색별빛정원전 기간 10:00~21:00(토요일 23:00)', limits: '마지막 입장은 닫기 1시간 전', source: '아침고요수목원 morningcalm.co.kr', checkedOn: C },

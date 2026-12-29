@@ -20,6 +20,7 @@ const COPY = {
     title: 'Your booking date has been changed',
     ref: 'Booking ref', product: 'Product', date: 'Date', koreaTime: ' (Korea time)', pickup: 'Pickup', pax: 'Guests',
     attached: 'Your updated voucher is attached.',
+    view: 'View my booking', viewNote: 'This page always shows your latest booking. Show it to your driver on the day. To share it with your group or your hotel, use “Send this page” there. It closes 7 days after your trip ends.',
     noVoucher: 'We could not attach the updated voucher this time — you can find it in My Page, or reply to this email and we will send it.',
     policy: 'Free cancellation now follows the new date: up to 24 hours before the new tour start (KST).',
     manage: 'Manage booking (cancel or change date)',
@@ -32,6 +33,7 @@ const COPY = {
     title: '예약 날짜가 변경되었습니다',
     ref: '예약번호', product: '상품', date: '일정', koreaTime: ' (한국 시간)', pickup: '픽업', pax: '인원',
     attached: '변경된 바우처를 첨부했습니다.',
+    view: '내 예약 보기', viewNote: '이 화면은 늘 지금 예약을 보여 줍니다. 당일 기사에게 보여주세요. 일행이나 호텔에 보내실 때는 그 화면의 “이 화면 보내기”를 눌러 주세요. 여행이 끝나고 7일 뒤에 닫힙니다.',
     noVoucher: '이번에는 새 바우처를 첨부하지 못했습니다 — 마이페이지에서 확인하시거나 이 메일로 회신해 주시면 보내 드리겠습니다.',
     policy: '무료 취소 기한은 이제 새 날짜 기준입니다: 새 투어 시작(한국 시간) 24시간 전까지.',
     manage: '예약 관리(취소·날짜 변경)',
@@ -44,6 +46,7 @@ const COPY = {
     title: 'ご予約日が変更されました',
     ref: '予約番号', product: '商品', date: '日程', koreaTime: '（韓国時間）', pickup: 'お迎え', pax: '人数',
     attached: '変更後のバウチャーを添付しました。',
+    view: '予約を見る', viewNote: 'このページには常に最新のご予約が表示されます。当日ドライバーにお見せください。同行の方やホテルに送るときは、その画面の「この画面を送る」をご利用ください。ご旅行終了の7日後に閉じます。',
     noVoucher: '今回は新しいバウチャーを添付できませんでした。マイページでご確認いただくか、このメールにご返信いただければお送りします。',
     policy: '無料キャンセルの期限は新しい日程が基準になります：新しいツアー開始（韓国時間）の24時間前まで。',
     manage: '予約管理（キャンセル・日程変更）',
@@ -56,6 +59,7 @@ const COPY = {
     title: '您的预订日期已更改',
     ref: '预订编号', product: '产品', date: '日期', koreaTime: '（韩国时间）', pickup: '接送', pax: '人数',
     attached: '已附上更新后的凭证。',
+    view: '查看我的预订', viewNote: '该页面始终显示最新的预订内容。出行当天请出示给司机。如需发给同行的人或酒店，请使用该页面上的“发送此页面”。行程结束7天后关闭。',
     noVoucher: '本次未能附上新的凭证——您可以在"我的页面"查看，或回复此邮件，我们会发送给您。',
     policy: '免费取消期限现以新日期为准：新行程开始（韩国时间）前24小时。',
     manage: '管理预订（取消·更改日期）',
@@ -72,11 +76,11 @@ function pickLang(language) {
 
 /**
  * @param {{ language?: string, bookingRef: string, label: string, oldDate: string, newDate: string, tourTime?: string,
- *   pickupLocation?: string, meetAt?: boolean, paxCount?: number, manageUrl?: string|null, myPageUrl?: string|null, voucherAttached?: boolean }} args
+ *   pickupLocation?: string, meetAt?: boolean, paxCount?: number, manageUrl?: string|null, myPageUrl?: string|null, voucherAttached?: boolean, viewUrl?: string|null }} args
  * @returns {{ subject: string, html: string, text: string }}
  */
 export function buildBookingChangeEmail({
-  language, bookingRef, label, oldDate, newDate, tourTime, pickupLocation, meetAt = false, paxCount, manageUrl, myPageUrl, voucherAttached = true,
+  language, bookingRef, label, oldDate, newDate, tourTime, pickupLocation, meetAt = false, paxCount, manageUrl, myPageUrl, voucherAttached = true, viewUrl = null,
 }) {
   const lang = pickLang(language);
   const c = COPY[lang];
@@ -90,7 +94,8 @@ export function buildBookingChangeEmail({
     meetAt ? [MEETING_POINT[lang].label, MEETING_POINT[lang].place] : [c.pickup, customerPickupLabel(pickupLocation, lang)],
     [c.pax, paxCount ? String(paxCount) : ''],
   ].filter(([, v]) => Boolean(v));
-  const voucherLine = voucherAttached ? c.attached : c.noVoucher;
+  // 2026-12-29: 보기 전용 링크(booking-view-link.js)가 있으면 바우처 이야기 대신 그 링크.
+  const voucherLine = viewUrl ? c.viewNote : voucherAttached ? c.attached : c.noVoucher;
   // 집합 장소 상품: 확인 메일과 같은 안내 문장(시각 포함) — 운영 예약은 시각이 저장되지 않아 날짜 줄에 시각이 없다.
   const meetNote = meetAt ? MEETING_POINT[lang].note : '';
   const link = manageUrl
@@ -104,9 +109,10 @@ export function buildBookingChangeEmail({
 ${rows.map(([k, v]) => `<p style="margin:4px 0;font-size:14px;color:#444;"><strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}</p>`).join('\n')}
 </div>
 ${meetNote ? `<p style="font-size:14px;line-height:1.6;color:#444;">${escapeHtml(meetNote)}</p>
+` : ''}${viewUrl ? `<div style="margin:16px 0;"><a href="${escapeAttr(viewUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#1a1a2e;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:12px 24px;border-radius:10px;">${escapeHtml(c.view)}</a></div>
 ` : ''}<p style="font-size:14px;line-height:1.6;color:#444;">${escapeHtml(voucherLine)}</p>
 <p style="font-size:14px;line-height:1.6;color:#444;">${escapeHtml(c.policy)}</p>
-${link ? `<div style="text-align:center;margin:24px 0;"><a href="${escapeAttr(link.href)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#1a1a2e;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 24px;border-radius:10px;">${escapeHtml(link.label)}</a>${link.note ? `<p style="color:#888;font-size:12px;margin-top:8px;">${escapeHtml(link.note)}</p>` : ''}</div>` : ''}
+${link ? `<div style="text-align:center;margin:24px 0;"><a href="${escapeAttr(link.href)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;${viewUrl ? 'background:#ffffff;color:#1a1a2e;border:1px solid #1a1a2e' : 'background:#1a1a2e;color:#ffffff'};text-decoration:none;font-weight:bold;font-size:14px;padding:12px 24px;border-radius:10px;">${escapeHtml(link.label)}</a>${link.note ? `<p style="color:#888;font-size:12px;margin-top:8px;">${escapeHtml(link.note)}</p>` : ''}</div>` : ''}
 <p style="font-size:12px;color:#888;margin-top:24px;padding-top:16px;border-top:1px solid #eee;">${escapeHtml(c.footer)}</p>
 </div></body></html>`;
 
@@ -116,6 +122,7 @@ ${link ? `<div style="text-align:center;margin:24px 0;"><a href="${escapeAttr(li
     ...rows.map(([k, v]) => `${k}: ${v}`),
     '',
     ...(meetNote ? [meetNote] : []),
+    ...(viewUrl ? [`${c.view}: ${viewUrl}`] : []),
     voucherLine,
     c.policy,
     ...(link ? ['', `${link.label}: ${link.href}`, ...(link.note ? [link.note] : [])] : []),
@@ -148,14 +155,14 @@ export function buildChangeVoucherInput(booking, bookingID, newDate) {
  * @returns {Promise<{ sent: boolean, voucherAttached: boolean, error?: string }>} — throw 하지 않는다.
  */
 export async function sendBookingChangeEmail({
-  booking, bookingID, label, oldDate, newDate, manageUrl = null, myPageUrl = null, language,
+  booking, bookingID, label, oldDate, newDate, manageUrl = null, myPageUrl = null, viewUrl = null, language,
 }) {
   const b = booking || {};
   const to = b.userEmail || b.payerEmail;
   if (!to) return { sent: false, voucherAttached: false, error: 'NO_RECIPIENT' };
 
   let pdf = null;
-  try {
+  if (!viewUrl) try { // 링크가 나가면 PDF 를 만들지 않는다
     // 동적 import — 메모·공항 변경처럼 메일을 안 보내는 호출이 Chromium 모듈을 싣지 않게.
     const { generateVoucherPDF } = await import('../_generate-voucher.js');
     // 바우처도 아래 메일과 같은 언어.
@@ -179,6 +186,7 @@ export async function sendBookingChangeEmail({
     manageUrl,
     myPageUrl,
     voucherAttached,
+    viewUrl,
   });
   try {
     const receipt = await sendEmail({

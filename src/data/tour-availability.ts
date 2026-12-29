@@ -57,7 +57,8 @@ export function checkAvailability(tourId: string, dateISO: string): Availability
   }
 
   // 4. 핵심 코스가 쉬는 날 — 서버(createPaypalOrder·modifyBooking)와 같은 표
-  if (isClosedDay(getTourProductType(tourId), dateISO)) {
+  //    오두산만 쉬는 날은 고를 수 있다: 예약창이 다른 길로 가도 되는지 묻고, 동의해야 다음으로 간다.
+  if (isClosedDay(getTourProductType(tourId), dateISO, { swapAgreed: true })) {
     return { available: false, reason: 'closed' };
   }
 

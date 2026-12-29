@@ -48,6 +48,8 @@ export const TOUR_SEASONS: Record<string, SeasonInfo> = {
   'tour-suwon-folk-village': { best: ['spring', 'autumn'], summerCaution: true },
   // 눈썰매·별빛정원 — 겨울에만 운영.
   'tour-winter-snow': { best: ['winter'] },
+  // 호수 산책·전망대 야외 — 봄·가을. 겨울은 바람과 얼음으로 다리가 닫히는 날이 있어 추천 안 함.
+  'tour-majang-lake': { best: ['spring', 'autumn'] },
 };
 
 const SEASON_EMOJI: Record<Season, string> = { spring: '🌸', summer: '☀️', autumn: '🍁', winter: '❄️' };

@@ -17,12 +17,13 @@ const nameOf = (plan: PlanSummary) => plan.title || (plan.days ? `${plan.days}�
 const MOST = 100;
 
 /** AI 플랜 찾기: 칸 하나에 이메일이든 플랜 번호든 적는다. 수정 횟수와 지우기는 그 플랜의 창에서만. */
-export function ShortPlans({ onFind, onRead, onCredits, onDelete, reasons }: {
+export function ShortPlans({ asked = '', onFind, onRead, onCredits, onDelete, reasons }: {
+  /** 다른 화면(결정할 일)에서 찾아 달라고 한 번호나 이메일. 열자마자 찾는다 */ asked?: string;
   /** 이메일이면 목록, 번호면 그 플랜 하나 */ onFind: (words: string) => Promise<{ plans?: PlanSummary[]; plan?: PlanDetail; error?: string }>;
   onRead: (planId: string) => Promise<{ plan?: PlanDetail; error?: string }>;
   onCredits: (planId: string, change: number) => Promise<Did>; onDelete: (planId: string, noCopy: boolean) => Promise<Did & { note?: string }>; reasons: Record<string, string>;
 }) {
-  const [words, setWords] = useState('');
+  const [words, setWords] = useState(asked);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [found, setFound] = useState<PlanSummary[] | null>(null);
@@ -47,13 +48,15 @@ export function ShortPlans({ onFind, onRead, onCredits, onDelete, reasons }: {
   const put = (now: PlanDetail) => setFound((list) => (list ? list.map((item) => (item.planId === now.planId ? { ...item, ...now } : item)) : list));
   const find = async () => {
     if (busy || !words.trim()) return;
-    setBusy(true); setProblem(''); setAfter('');
+    setBusy(true); setProblem(''); setAfter(''); setFound(null); // 찾는 동안 앞 손님의 목록을 누르게 두지 않는다
     const got = await onFind(words.trim());
     setBusy(false);
     setById(!words.includes('@'));
     if (got.error) { setProblem(got.error); setFound(null); return; }
     if (got.plan) { setFound([got.plan]); open(got.plan); } else setFound(got.plans || []);
   };
+  const first = useRef(find);
+  useEffect(() => { if (asked) void first.current(); }, [asked]);
   const read = async (planId: string) => {
     const mine = turn.current += 1;
     setBusy(true); setProblem('');
@@ -85,7 +88,7 @@ export function ShortPlans({ onFind, onRead, onCredits, onDelete, reasons }: {
               <div className={`cs-paper ${stamp ? 'is-done' : ''}`}>
                 <p className="cs-big">{plan.revisionCredits}번<small>더 고칠 수 있어요</small></p>
                 <hr />
-                <ShortFacts rows={[['손님', plan.userEmail], ['며칠', plan.days ? `${plan.days}일` : ''], ['결제', paid(plan.paymentStatus)], ['만든 때', kst(plan.createdAt).slice(0, 16).replace('T', ' ')], ['플랜 번호', <a key="plan" href={`/my-plans/${plan.planId}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{plan.planId}</a>]]} />
+                <ShortFacts rows={[['손님', plan.userEmail], ['며칠', plan.days ? `${plan.days}일` : ''], ['결제', paid(plan.paymentStatus)], ['만든 때', kst(plan.createdAt).slice(0, 16).replace('T', ' ')], ['보는 기한', plan.viewUntil ? `${plan.viewUntil}까지` : '없음'], ['고치는 기한', plan.editUntil ? `${plan.editUntil}까지` : '없음'], ['플랜 번호', <a key="plan" href={`/my-plans/${plan.planId}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{plan.planId}</a>]]} />
                 {plan.complaints.length > 0 && <><hr /><p className="cs-tag">손님이 알려 준 문제 {plan.complaints.length}건</p>{plan.complaints.map((item) => <p key={item.id} className="mt-1 break-words text-[15px] leading-6">{reasons[item.reason] || item.reason}{item.detail ? `: ${item.detail}` : ''}</p>)}</>}
                 {stamp && <Stamp text={stamp} tone={stamp === '지움' ? 'back' : 'done'} />}
               </div>

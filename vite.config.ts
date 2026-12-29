@@ -16,10 +16,16 @@ import { injectBuildIdentifierIntoHtml, resolveBuildIdentifier } from "./src/lib
 import { devApiProxyBypass } from "./scripts/lib/dev-api-proxy-bypass.mjs"
 import { stripPrerenderOnlyTags, stampHeroMarks, stampPrerenderRoute } from "./scripts/lib/prerender-strip.mjs"
 import { criticalCssPlugin } from "./scripts/lib/critical-css.mjs"
+import { liveAuthDomain } from "./scripts/lib/auth-domain.mjs"
 
 // The Vercel preview of the design branch is built with the new look on, static pages included, so it can
 // be tried on a phone without ?homeV3=1. No other branch matches. Goes when the switch is turned on.
 if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'feat/home-v3-design') process.env.VITE_FEATURE_HOME_V3 = 'true';
+
+// Whose name Google's sign-in window shows. Only the live build can move to our own domain, see the file above.
+const USE_OWN_HOST = true;
+const AUTH_DOMAIN = liveAuthDomain(process.env, USE_OWN_HOST);
+if (AUTH_DOMAIN) process.env.VITE_FIREBASE_AUTH_DOMAIN = AUTH_DOMAIN;
 
 // PRERENDER=1 빌드에서만 사용.
 const PRERENDER_ROUTES = [...INDEXABLE_ROUTES];
@@ -176,7 +182,8 @@ export default defineConfig({
         start_url: '/',
         display: 'standalone',
         background_color: '#f8f3e9',
-        theme_color: '#f8f3e9',
+        // 설치한 앱의 아래쪽 폰 단추 줄은 이 색으로 칠해진다. index.html 의 theme-color 와 같은 값.
+        theme_color: '#2b2a28',
         orientation: 'portrait',
         scope: '/',
         icons: [
@@ -216,6 +223,9 @@ export default defineConfig({
           //   4개(32KB)를 precache 로 끌고 들어갔다 — 전 손님이 설치 때 받는 죽은 무게.
           //   외부에서 URL 로 가져가는 자산이라 오프라인 대상이 아니다.
           'brand/**',
+          // Control·배차 앱 아이콘은 설치할 때만 쓴다. 손님 폰에 미리 받지 않는다.
+          'icons/control-*.png',
+          'icons/driver-*.png',
           // 2026-11-24: 하위 폴더 HTML(굽기 라우트 planner/index.html 등 46개 + 디자인 시안 1개)은 서비스워커가 내주지 않는다.
           //   precacheAndRoute 는 '/' 만 '/index.html' 과 짝짓는다. '/planner' 는 짝이 없어 늘 망으로 간다
           //   (끝에 / 를 붙인 '/planner/' 만 맞는데 정식 주소가 아니다).
@@ -273,6 +283,11 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 600,
     rollupOptions: {
+      // 두 조각이 서로를 부르면 먼저 열린 쪽이 아직 없는 것을 불러 화면이 멈춘다(2026-12-28 관리 화면). 경고로 흘리지 않고 여기서 세운다.
+      onwarn(warning, warn) {
+        if (warning.code === 'CIRCULAR_CHUNK') throw new Error(warning.message);
+        warn(warning);
+      },
       output: {
         // 2026-06-02: eager 엔트리 청크만 entry-* 로 리네임. size-limit "Main bundle" glob(dist/assets/index-*.js)
         //   이 lazy index-* 청크(PlanDetailPage/index.tsx · PlannerPage/index.tsx · WizardForm/index.tsx — 전부
@@ -306,7 +321,8 @@ export default defineConfig({
           if (id.includes('node_modules/maplibre-gl')) return 'maplibre';
           // 관리 화면만 쓰는 작은 도구들. 조각마다 이름이 첫 묶음의 목록에 올라 손님 첫 화면이 무거워지므로 한 조각으로 묶는다.
           //   여기에 다른 lib 을 부르는 파일을 넣지 않는다. 그 lib 까지 끌려와 손님 화면이 이 조각을 받게 된다.
-          if (/src\/lib\/(adminErrorText|booksRate|controlHome|didIt|jobs|openedRow|plainTrouble|pressFeel|sheetBack)\.ts$/.test(id) || /src\/hooks\/(useBackCloses|useNow)\.ts$/.test(id) || /admin\/LoadFailed\.tsx$/.test(id)) return 'control-lib';
+          //   control-ui 에 든 것도 부르지 않는다. 두 조각이 서로를 부르면 관리 화면이 열리다 멈춘다(tests/unit/control-chunks-20261228.test.ts).
+          if (/src\/lib\/(adminErrorText|booksRate|controlHome|didIt|jobs|openedRow|plainTrouble|pressFeel|readAgain|sheetBack)\.ts$/.test(id) || /src\/hooks\/(useBackCloses|useNow)\.ts$/.test(id) || /admin\/(AgainButton|LoadFailed)\.tsx$/.test(id)) return 'control-lib';
           // 손님 화면도 쓰는 것은 제 조각에 둔다. 위 묶음에 끌려가면 손님이 관리 조각을 받는다.
           if (id.endsWith('src/lib/haptic.ts')) return 'haptic';
           if (/components\/(glance\/(Feel|Sheet)|short\/ShortParts)\.tsx$/.test(id) || /styles\/control-(glance|short)\.css$/.test(id)) return 'control-ui';

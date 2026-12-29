@@ -12,7 +12,7 @@
  *   - 정산 완료(finalAmountKRW) 시: 실제 시간 · 최종 금액 · 조정액
  *
  * booking 이 null 이면 아무것도 렌더하지 않음(모달 닫힘 상태).
- * 다크 톤(#0a0412 / #181b22, 포인트 #EA537E · #7C5CFC). 운영자 한국어 단일.
+ * 남색 판에 노란 단추(MOOD 화면 색). 운영자 한국어 단일.
  */
 import { useEffect, useState } from 'react';
 
@@ -28,17 +28,17 @@ import {
 
 const C = {
   overlay: 'rgba(5,2,12,0.72)',
-  card: '#181b22',
-  cardBorder: '1px solid rgba(124,92,252,0.22)',
-  accent: 'linear-gradient(135deg, #7C5CFC, #EA537E)',
-  accentSolid: '#B668FC',
+  card: '#0C2534',
+  cardBorder: '1px solid rgba(255,255,255,0.22)',
+  accent: '#FFC915',
+  accentSolid: '#FFC915',
   text: '#ffffff',
-  textDim: 'rgba(255,255,255,0.55)',
+  textDim: 'rgba(255,255,255,0.75)',
   danger: '#f87171',
   ok: '#6ee7b7',
-  line: 'rgba(124,92,252,0.16)',
-  chip: 'rgba(124,92,252,0.08)',
-  chipBorder: '1px solid rgba(124,92,252,0.16)',
+  line: 'rgba(255,255,255,0.16)',
+  chip: 'rgba(255,255,255,0.08)',
+  chipBorder: '1px solid rgba(255,255,255,0.16)',
 };
 
 const SERVICE_LABEL: Record<string, string> = { vehicle: '차량', airport: '공항', manager: '매니저' };
@@ -50,6 +50,8 @@ interface MoodBreakdownLike {
   tollKRW?: number | null;
   estimatedTollKRW?: number | null;
   km?: number | null;
+  /** 전체 주행거리. 공항은 km 이 요금 붙는 우회 거리라 따로 있다. 없는 옛 예약은 표시하지 않는다. */
+  routeKm?: number | null;
   distanceSource?: 'manual' | 'route' | 'booked' | null;
   actualTotalKm?: number | null;
   excludedKm?: number | null;
@@ -73,6 +75,8 @@ export interface MoodBookingLike {
   finalBreakdown?: MoodBreakdownLike | null;
   revision?: number | null;
   runningBalanceKRW?: number | null;
+  /** true 면 runningBalanceKRW 는 예약 직후가 아니라 마지막 금액 변경 직후 잔액. */
+  balanceAfterChange?: boolean;
   finalAmountKRW?: number | null;
   actualHours?: number | null;
   adjustmentKRW?: number | null;
@@ -187,7 +191,10 @@ export function MoodReceiptModal({ booking, onClose }: MoodReceiptModalProps) {
   const distanceSurchargeKRW = Number(bd.distanceSurchargeKRW || 0);
   const tollKRW = Number(bd.tollKRW || 0);
   const hasBreakdown = bd.baseKRW != null || bd.km != null; // 레거시(상세 미기록) 구분
-  const km = Number(bd.km || 0);
+  // 공항 변경분은 예전에 km 자리에 전체 거리가 들어갔다. 요금이 붙은 우회 거리가 따로 있으면 그것을 쓴다.
+  const detourKm = (bd as { airportDetourKm?: number }).airportDetourKm;
+  const km = Number((booking.serviceType === 'airport' && typeof detourKm === 'number' ? detourKm : bd.km) || 0);
+  const totalKm = booking.serviceType === 'airport' ? Number(bd.routeKm || 0) : km;
   const bookedAmountKRW = Number(booking.amountKRW || 0);
   const amountKRW = settled && typeof booking.finalAmountKRW === 'number'
     ? booking.finalAmountKRW
@@ -251,7 +258,7 @@ export function MoodReceiptModal({ booking, onClose }: MoodReceiptModalProps) {
                 <span
                   className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
                   style={{
-                    background: i === 0 ? '#22c55e' : i === stops.length - 1 ? '#ef4444' : C.accentSolid,
+                    background: i === 0 ? '#17191d' : i === stops.length - 1 ? '#c23b2a' : '#0B5D3B',
                     color: '#fff',
                   }}
                 >
@@ -267,9 +274,9 @@ export function MoodReceiptModal({ booking, onClose }: MoodReceiptModalProps) {
                 </div>
               </div>
             ))}
-            {km > 0 && (
+            {totalKm > 0 && (
               <p className="pt-1 text-xs" style={{ color: C.textDim }}>
-                총 {km.toLocaleString('ko-KR')}km{tollKRW > 0 ? ` · 톨비 ${formatKRW(tollKRW)}` : ''}
+                총 {totalKm.toLocaleString('ko-KR')}km{tollKRW > 0 ? ` · 톨비 ${formatKRW(tollKRW)}` : ''}
               </p>
             )}
           </div>
@@ -413,7 +420,7 @@ export function MoodReceiptModal({ booking, onClose }: MoodReceiptModalProps) {
 
         {/* 잔액 (차감 후) */}
         <div className="rounded-xl p-3 flex items-center justify-between" style={{ background: C.chip, border: C.chipBorder }}>
-          <span className="text-xs" style={{ color: C.textDim }}>{settled ? '정산 후 잔액' : '예약 직후 잔액'}</span>
+          <span className="text-xs" style={{ color: C.textDim }}>{settled ? '정산 후 잔액' : booking.balanceAfterChange ? '변경 직후 잔액' : '예약 직후 잔액'}</span>
           {hasRunningBalance ? (
             <span className="text-sm font-bold" style={{ color: runningBalance < 0 ? C.danger : C.text }}>
               {fmtBalance(runningBalance)}
@@ -473,7 +480,7 @@ export function MoodReceiptModal({ booking, onClose }: MoodReceiptModalProps) {
           type="button"
           onClick={onClose}
           className="mood-primary-action min-h-11 w-full rounded-xl px-4 font-bold"
-          style={{ background: C.accent, color: '#fff' }}
+          style={{ background: C.accent, color: '#17191d' }}
         >
           닫기
         </button>

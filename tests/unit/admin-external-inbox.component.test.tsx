@@ -87,6 +87,14 @@ afterEach(() => {
 });
 
 describe("company inbox read-only interaction", () => {
+  it("shows our line about a mail beside its subject, and refuses a line that is not a short text", async () => {
+    const about = "가짜 서비스 · 청구 안내";
+    network.mockResolvedValue(ok({ ...fixture, messages: [{ ...message, about }, messageTwo] }));
+    render(<AdminExternalInbox language="ko" />);
+    await screen.findByText(about);
+    expect(isExternalInboxOverview({ ...fixture, messages: [{ ...message, about: 1 }] })).toBe(false);
+    expect(isExternalInboxOverview({ ...fixture, messages: [{ ...message, about: "가".repeat(61) }] })).toBe(false);
+  });
   it("runs synthetic retention transitions with confirmation and keeps late results isolated", async () => {
     const retentionAction = vi
       .fn()

@@ -5,7 +5,7 @@ import type { Photo } from './photos';
 /** Big section title. The art stays English in every language, so it is marked as English. */
 export function DecoTitle({ lines, className }: { lines: string[]; className?: string }) {
   return (
-    <h2 className={`v3-deco${className ? ` ${className}` : ''}`} lang="en">
+    <h2 className={`v3-deco${className ? ` ${className}` : ''}`} lang="en" translate="no">
       {lines.map((line) => <span key={line}>{line} </span>)}
     </h2>
   );

@@ -37,6 +37,7 @@ const PLAN_DETAIL_DAILY_CHARTER_PRODUCTS = new Set([
   'charter_gyeongju_busan',
   'charter_suwon',
   'charter_winter_snow',
+  'charter_majang',
 ]);
 
 /** PlanDetail 일일 투어 결제 경로만 할인 후 예상 USD 대조를 갱신한다. */

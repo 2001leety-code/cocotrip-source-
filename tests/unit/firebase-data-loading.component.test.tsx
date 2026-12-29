@@ -86,7 +86,7 @@ it('keeps guest operations local and cancels stale DB work while the SDK loads',
   changeUser('current-user');
   await act(async () => { await vi.dynamicImportSettled(); });
   expect(boundary.snapshot).toHaveBeenCalledTimes(5); // cart, wishlist, membership/coupons/history
-  expect(boundary.read).toHaveBeenCalledTimes(2); // profile and next trip
+  expect(boundary.read).toHaveBeenCalledTimes(3); // profile, next trip, and (the short list is empty here) the one look for older plans
   expect(boundary.write).toHaveBeenCalledWith('users/current-user', { phoneNumber: '+12025550123' }, { merge: true });
   await act(async () => { await hook.result.current.cart.remove('cart-item'); });
   expect(boundary.remove).toHaveBeenCalledWith('users/current-user/cart/cart-item');

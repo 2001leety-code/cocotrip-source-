@@ -12,11 +12,9 @@
     "charter": "チャーター車両",
     "planner": "旅行プランナー",
     "tours": "ツアー",
-    "planShort": "プラン",
-    "mapShort": "マップ",
-    "assistantShort": "チャット",
-    "bookShort": "予約",
-    "meShort": "マイ",
+    "planShort": "プラン作り",
+    "tripsShort": "マイ旅行",
+    "routeMap": "ルートマップ",
     "login": "ログイン",
     "signIn": "ログイン",
     "signInSub": "ログインして旅行を管理",
@@ -96,7 +94,7 @@
     },
     "slide5": {
       "tag": "自然ツアー",
-      "title": "丹陽求仁寺での\n平和な時間",
+      "title": "丹陽救仁寺での\n平和な時間",
       "subtitle": "雄大な山の中のお寺でのヒーリング"
     },
     "cta": "今すぐ始める"
@@ -248,15 +246,15 @@
           "desc": "南漢江の絶景、三つの峰"
         },
         {
-          "name": "求仁寺",
+          "name": "救仁寺",
           "desc": "雄大な山の中のお寺"
         },
         {
-          "name": "丹陽江栈道",
+          "name": "丹陽江桟道",
           "desc": "川沿いの美しい遊歩道"
         },
         {
-          "name": "万天河スカイウォーク",
+          "name": "満天下スカイウォーク",
           "desc": "圧倒的な絶景を見られる展望台"
         },
         {
@@ -463,68 +461,6 @@
     "title": "CocoTripの旅行ヒント",
     "subtitle": "実際のルート・料金・ローカル情報 — 韓国旅行ブログ",
     "viewAll": "すべての記事を見る"
-  },
-  "booking": {
-    "error": {
-      "googleLoginFailed": "Googleログインに失敗しました。",
-      "checkingAuthState": "ログイン状態を確認中です。しばらくお待ちください。",
-      "requireGoogleLogin": "Googleでログインしてから予約してください。",
-      "selectTour": "ツアーを選択してください。",
-      "reservationFailed": "予約処理に失敗しました。",
-      "noToursAvailable": "登録されたツアーがありません。"
-    },
-    "validation": {
-      "nameRequired": "お名前を入力してください。",
-      "emailRequired": "メールアドレスを入力してください。",
-      "phoneRequired": "連絡先を入力してください。",
-      "locationRequired": "位置情報を入力してください。",
-      "date": "ツアーの日付を選択してください。",
-      "failed": "予約リクエストの送信に失敗しました。もう一度お試しください。"
-    },
-    "auth": {
-      "heading": "ログイン後に予約する",
-      "subtitle": "ソーシャルログイン後に予約を進めることができます。",
-      "signingIn": "ログイン中...",
-      "startGoogle": "Googleで始める"
-    },
-    "loading": {
-      "tours": "ロード中...",
-      "toursDetail": "ツアーを読み込み中..."
-    },
-    "tour": {
-      "priceLabel": "価格:",
-      "seatsLabel": "残り席:"
-    },
-    "successAutoClosing": "自動で閉じます...",
-    "title": "旅行の計画",
-    "subtitle": "予約をリクエストするには、フォームにご記入ください。確認と詳細をご連絡します。",
-    "tourType": "ツアータイプ",
-    "tourTypes": {
-      "private": "プライベートツアー",
-      "group": "グループツアー",
-      "pickup": "空港ピックアップ"
-    },
-    "people": "人数",
-    "date": "日付を選択",
-    "pickDate": "日付を選択",
-    "location": "ロケーション",
-    "locationPlaceholder": "例: ソウル、仁川空港",
-    "form": {
-      "name": "フルネーム",
-      "phone": "連絡先",
-      "email": "メールアドレス",
-      "notes": "追加の要望",
-      "notesPlaceholder": "荷物の数 / 便名（空港ピックアップの場合）"
-    },
-    "buttons": {
-      "submit": "予約をリクエスト",
-      "submitting": "リクエストを送信中..."
-    },
-    "success": {
-      "title": "ありがとうございます！",
-      "message": "ご予約のリクエストを受け付けました。後ほどご連絡いたします。",
-      "newBooking": "別の予約をする"
-    }
   },
   "planner": {
     "aiIssuanceTitle": "旅程の完了確認が必要です",
@@ -2019,6 +1955,7 @@
       "charter_seoraksan": "雪岳山・束草 ツアー（1日）",
       "charter_gyeongju_busan": "釜山発 慶州ツアー（1日）",
       "charter_suwon": "水原華城・韓国民俗村 ツアー（1日）",
+      "charter_majang": "馬場湖吊り橋・烏頭山 ツアー（1日）",
       "charter_winter_snow": "冬の雪遊び・星明かり庭園ツアー（1日）",
       "kpop_shuttle_oneway": "K-popシャトル(片道)",
       "kpop_shuttle_roundtrip": "K-popシャトル(往復)",
@@ -2224,6 +2161,7 @@
     "wishlist": "ウィッシュリスト",
     "decreasePax": "人数を減らす",
     "increasePax": "人数を増やす",
+    "paxMax": "最大{n}名",
     "share": "共有",
     "loading": "読み込み中",
     "loadingPage": "ページを読み込んでいます",
@@ -2593,9 +2531,9 @@
     "bdcErrChanged": "その間にご予約内容が変わりました。再読み込みして最新の状態をご確認ください。",
     "bdcReload": "再読み込み",
     "bdcErrGeneric": "問題が発生しました。再度お試しいただくか、お問い合わせください。",
-    "bdcSavedGuestMailSent": "日程を{date}に変更しました。新しい管理リンクとバウチャーをメールでもお送りしました。",
+    "bdcSavedGuestMailSent": "日程を{date}に変更しました。新しい管理リンクとご予約内容をメールでもお送りしました。",
     "bdcSavedGuestMailFailed": "日程を{date}に変更しました。メールの送信に失敗しました — この画面で引き続き管理でき、担当者がリンクを再送します。",
-    "bdcSavedMemberMailSent": "日程を{date}に変更しました。変更後のバウチャー付きの確認メールをお送りしました。",
+    "bdcSavedMemberMailSent": "日程を{date}に変更しました。変更後のご予約内容を記載した確認メールをお送りしました。",
     "bdcSavedMemberMailFailed": "日程を{date}に変更しました。確認メールを送信できませんでした — ご予約内容はこの画面でご確認ください。",
     "bdcIgnored": "反映されなかった項目: {fields}",
     "bdcSavedRecovered": "{date}への日程変更を確認しました。この画面で引き続きご予約を管理できます。"

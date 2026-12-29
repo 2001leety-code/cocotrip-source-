@@ -51,7 +51,7 @@ export default function CookieSettingsDialog({ labels, onClose }: { labels: Labe
     >
       <div
         data-testid="cookie-settings-dialog"
-        className="w-full max-w-md rounded-2xl border border-white/10 bg-[#1a1b2e] p-4 shadow-2xl sm:p-5"
+        className="w-full max-w-md rounded-2xl border border-white/10 bg-[#2b2a28] p-4 shadow-2xl sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-2 flex items-start justify-between gap-3">
@@ -80,14 +80,14 @@ export default function CookieSettingsDialog({ labels, onClose }: { labels: Labe
                 onClick={() => choose(o.value)}
                 className={`w-full rounded-xl border px-3.5 py-3 text-left transition-colors ${
                   active
-                    ? 'border-[#B668FC]/60 bg-[#B668FC]/12'
+                    ? 'border-[#a9c2ba]/70 bg-[#6f8f86]/25'
                     : 'border-white/10 bg-white/[0.04] hover:bg-white/[0.07]'
                 }`}
               >
                 <span className="flex items-center justify-between gap-2">
                   <span className="text-[13px] font-semibold text-white">{labels[o.labelKey]}</span>
                   {active && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#B668FC]">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#a9c2ba]">
                       {labels.settingsCurrent}
                     </span>
                   )}

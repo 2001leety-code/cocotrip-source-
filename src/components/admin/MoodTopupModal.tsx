@@ -2,7 +2,7 @@
 // 잔액 조회 = /api/mood-data, 충전 = /api/mood-topup (기존 API 재사용, 돈 로직 무변경).
 // 충전 대상 = 단일 선불 광고사(MOOD). clientId는 서버가 allowlist.clientId로 자동 결정 →
 // 운영자는 금액만 입력. 보안 4중벽(토큰·emailVerified·admins·트랜잭션)은 mood-topup에 그대로.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { X, WalletCards, Loader2, Check, AlertCircle } from 'lucide-react';
 import { authFetch } from '@/lib/authFetch';
 
@@ -36,6 +36,21 @@ async function fetchMoodBalance(): Promise<MoodBalanceResult> {
   };
 }
 
+// 결과를 모르는 충전(응답 끊김, 서버 오류)은 같은 번호로 다시 보낸다. 서버가 이미 더했으면 또 더하지 않는다.
+// 창을 닫거나 새로고침해도 남아 있어야 하므로 탭 저장소에 두고, 성공하거나 분명히 거절됐을 때만 비운다.
+const REQUEST_KEY_STORAGE = 'mood_topup_request_key';
+
+function readRequestKey(): string {
+  try { return sessionStorage.getItem(REQUEST_KEY_STORAGE) || ''; } catch { return ''; }
+}
+
+function writeRequestKey(key: string) {
+  try {
+    if (key) sessionStorage.setItem(REQUEST_KEY_STORAGE, key);
+    else sessionStorage.removeItem(REQUEST_KEY_STORAGE);
+  } catch { /* 저장소가 막힌 브라우저는 창이 떠 있는 동안만 기억한다 */ }
+}
+
 function fmtKRW(n: number): string {
   return `₩${Math.round(n).toLocaleString('ko-KR')}`;
 }
@@ -48,6 +63,8 @@ export function MoodTopupModal({ open, onClose }: Props) {
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const requestKeyRef = useRef('');
+  const setRequestKey = useCallback((key: string) => { requestKeyRef.current = key; writeRequestKey(key); }, []);
   const [previousOpen, setPreviousOpen] = useState(open);
 
   if (open !== previousOpen) {
@@ -112,6 +129,11 @@ export function MoodTopupModal({ open, onClose }: Props) {
     }
     setSubmitting(true);
     setMsg(null);
+    if (!requestKeyRef.current) {
+      setRequestKey(readRequestKey() || (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `mood-topup-${Date.now()}-${Math.random().toString(36).slice(2)}`));
+    }
     try {
       const trimmedNote = note.trim().slice(0, 200);
       const res = await authFetch('/api/mood-topup', {
@@ -120,24 +142,39 @@ export function MoodTopupModal({ open, onClose }: Props) {
         body: JSON.stringify({
           clientId: info.clientId,
           amountKRW: amt,
+          idempotencyKey: requestKeyRef.current,
           ...(trimmedNote ? { note: trimmedNote } : {}),
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (json?.ok) {
-        setMsg({ kind: 'ok', text: `충전 완료 — 잔액 ${fmtKRW(json.data.balanceKRW)}` });
+        setRequestKey('');
+        setMsg({
+          kind: 'ok',
+          text: json.data.replayed
+            ? '응답이 끊겼던 앞 충전이 이미 들어가 있어서 이번에는 더하지 않았어요. 새로 들어온 돈이면 금액을 적고 한 번 더 눌러 주세요.'
+            : `충전 완료 — 잔액 ${fmtKRW(json.data.balanceKRW)}`,
+        });
         setAmount('');
         setNote('');
         await loadBalance();
+      } else if (json?.error === 'IDEMPOTENCY_CONFLICT') {
+        setRequestKey('');
+        setMsg({ kind: 'err', text: '앞서 보낸 다른 금액의 충전이 이미 들어갔어요. 위 잔액을 확인한 뒤 더 넣을 때만 다시 눌러 주세요.' });
+        await loadBalance();
+      } else if (res.status >= 500 || !json?.error) {
+        setMsg({ kind: 'err', text: '충전됐는지 확인하지 못했어요. 같은 금액으로 다시 눌러도 두 번 더해지지 않아요.' });
+        await loadBalance();
       } else {
-        setMsg({ kind: 'err', text: json?.error || `충전 실패 (${res.status})` });
+        setRequestKey('');
+        setMsg({ kind: 'err', text: json.error });
       }
-    } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : '충전 실패' });
+    } catch {
+      setMsg({ kind: 'err', text: '연결이 끊겨 충전됐는지 확인하지 못했어요. 같은 금액으로 다시 눌러도 두 번 더해지지 않아요.' });
     } finally {
       setSubmitting(false);
     }
-  }, [info, amount, note, loadBalance]);
+  }, [info, amount, note, loadBalance, setRequestKey]);
 
   if (!open) return null;
 

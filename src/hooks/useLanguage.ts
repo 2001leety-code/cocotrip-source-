@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { translations, loadLocale, getLocaleSync, type Language, type Translations } from '@/i18n';
 import {
   CUSTOMER_LANGUAGE_KEY, customerLanguage, hasAdminMark, isKoreanAllowed, isLanguage, mayRememberKorean,
-  menuLanguages, savedLanguage, subscribeAdminMark,
+  menuLanguages, savedLanguage, speaksPhoneLanguage, subscribeAdminMark,
 } from '@/lib/languageAccess';
 import { track } from '@/lib/posthog';
 
@@ -121,7 +121,14 @@ export function LanguageProvider({
   // Keep <html lang> in sync for SEO / accessibility / system font fallbacks
   useEffect(() => {
     if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.lang = language;
+      const root = document.documentElement;
+      root.lang = language;
+      const keep = speaksPhoneLanguage(language);
+      root.classList.toggle('notranslate', keep);
+      if (keep) root.setAttribute('translate', 'no');
+      else root.removeAttribute('translate');
+      // The two marks above do not stop Chrome's automatic translation; this tag (index.html) does.
+      document.querySelector('meta[name=google]')?.setAttribute('content', keep ? 'notranslate' : '');
     }
   }, [language]);
 

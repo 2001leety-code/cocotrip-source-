@@ -7,6 +7,8 @@
  * - 아직 정하지 않은 일(다른 곳에 내리기, 아이의 나이트투어 등)은 약속하지 않는다.
  */
 import { MANUAL_WIDE } from './support-manual-wide.js';
+import { MANUAL_HELP } from './support-manual-help.js';
+import { MANUAL_NEW } from './support-manual-short.js';
 
 const DAY = '2026-12-25';
 const more = (id, topic, q, ko, en, ja, zh, src, dates = {}) => ({ id, topic, q, ko, en, ja, zh, src, checked: DAY, ...dates });
@@ -56,16 +58,16 @@ export const MANUAL_MORE = [
     '首尔全天游是傍晚较早结束的日间行程，不安排观看盘浦大桥彩虹喷泉或夜景。想看首尔夜景，首尔夜游更合适。',
     ['src/data/tours.ts']),
   more('TOUR-26', 'tour', '단양 투어에서 쉬는 곳이 있나요?',
-    '단양의 만천하스카이워크는 시설 점검 때문에 매주 화요일에 쉽니다. 스카이워크까지 보시려면 화요일이 아닌 날을 골라 주세요. 비나 눈이 많이 오거나 안개가 짙은 날에는 관람이 제한될 수 있습니다.',
-    'In Danyang, Mancheonha Skywalk is closed every Tuesday for safety checks. To include the skywalk, please pick a day other than Tuesday. In heavy rain, heavy snow or thick fog, access can be limited.',
-    '丹陽のマンチョンハスカイウォークは、施設点検のため毎週火曜日が休みです。スカイウォークもご覧になる場合は、火曜日以外の日をお選びください。大雨、大雪、濃い霧の日は見学が制限されることがあります。',
-    '丹阳的万天下天空步道每周二因设施检查关闭。想参观天空步道，请选择周二以外的日期。大雨、大雪或浓雾天气时，参观可能受限。',
+    '단양의 만천하스카이워크는 시설 점검 때문에 화요일에 쉽니다(공휴일이면 엽니다). 스카이워크까지 보시려면 다른 날을 골라 주세요. 비나 눈이 많이 오거나 안개가 짙은 날에는 관람이 제한될 수 있습니다.',
+    'In Danyang, Mancheonha Skywalk is closed on Tuesdays for safety checks, except public holidays. To include the skywalk, please pick another day. In heavy rain, heavy snow or thick fog, access can be limited.',
+    '丹陽の満天下スカイウォークは、施設点検のため火曜日が休みです（祝日は開きます）。スカイウォークもご覧になる場合は、別の日をお選びください。大雨、大雪、濃い霧の日は見学が制限されることがあります。',
+    '丹阳的满天下天空步道因设施检查周二关闭（公众假日开放）。想参观天空步道，请选择其他日期。大雨、大雪或浓雾天气时，参观可能受限。',
     ['dytc.or.kr'], { recheck: '2027-03-25' }),
   more('TOUR-27', 'tour', '단양 투어는 많이 걷나요?',
     '단양 투어는 다른 투어보다 많이 걷습니다. 단양강 잔도는 절벽을 따라 놓인 1.2km 길이고, 만천하스카이워크는 높이 80m의 유리 바닥 전망대이며, 고수동굴은 일 년 내내 15°C쯤이고 바닥이 미끄럽습니다. 운동화를 신어 주세요. 높은 곳이 무서우신 분께는 잔도와 스카이워크가 힘들 수 있습니다.',
     'The Danyang tour has more walking than most. The Danyang River cliff trail is a 1.2 km path along the cliff, Mancheonha Skywalk is a glass-floor deck 80 m high, and Gosu Cave stays at about 15°C all year with a slippery floor. Please wear sneakers. The cliff trail and the skywalk can be hard for anyone afraid of heights.',
-    '丹陽ツアーはほかのツアーより歩く時間が長めです。丹陽江桟道は崖沿いの1.2kmの道、マンチョンハスカイウォークは高さ80mのガラス床の展望台、古藪洞窟は一年中15°Cほどで足元が滑りやすいです。運動靴でお越しください。高い所が苦手な方には、桟道とスカイウォークがつらいことがあります。',
-    '丹阳行程步行比其他行程多。丹阳江栈道是沿悬崖的1.2km步道，万天下天空步道是80m高的玻璃地面观景台，古薮洞窟全年约15°C，地面湿滑。请穿运动鞋。恐高的客人可能会觉得栈道和天空步道比较困难。',
+    '丹陽ツアーはほかのツアーより歩く時間が長めです。丹陽江桟道は崖沿いの1.2kmの道、満天下スカイウォークは高さ80mのガラス床の展望台、古藪洞窟は一年中15°Cほどで足元が滑りやすいです。運動靴でお越しください。高い所が苦手な方には、桟道とスカイウォークがつらいことがあります。',
+    '丹阳行程步行比其他行程多。丹阳江栈道是沿悬崖的1.2km步道，满天下天空步道是80m高的玻璃地面观景台，古薮洞窟全年约15°C，地面湿滑。请穿运动鞋。恐高的客人可能会觉得栈道和天空步道比较困难。',
     ['src/data/tours.ts']),
   more('TOUR-28', 'tour', '강화 투어는 어떤 하루인가요?',
     '강화 투어는 천천히 걷는 하루입니다. 산성 안의 오래된 절 전등사와 바닷가 요새 광성보를 둘러보고, 서해 갯벌이 펼쳐진 동막해변에 들릅니다. 편한 신발을 신어 주세요. 갯벌은 물때에 따라 모습이 달라집니다.',
@@ -133,6 +135,12 @@ export const MANUAL_MORE = [
     '冬の雪遊び・星明かり庭園ツアーは2027年2月14日までです。ソウルのホテルを午前10時に出発し、午後8時ごろ戻ります。交通状況により多少前後します。',
     '冬季玩雪星光庭园行程运行至2027年2月14日。上午10点从首尔酒店出发，晚上8点左右返回，会因交通略有变化。',
     ['src/data/tours.ts'], { until: '2027-02-14' }),
+  more('TOUR-52', 'tour', '마장호수 출렁다리 투어는 어디를 가나요?',
+    '마장호수 출렁다리·오두산 투어는 서울 호텔에서 오전 9시에 떠나 마장호수 출렁다리, 오두산 통일전망대, 점심, 파주 프리미엄 아울렛을 돌고 오후 5시쯤 돌아오는 8시간 투어입니다. DMZ 안에는 들어가지 않고, 북한은 오두산에서 강 건너로 봅니다. 출렁다리와 전망대는 무료이고 점심은 따로 내십니다. 월요일과 월요일이 낀 공휴일이나 연휴의 다음 날, 1월 1일, 설과 추석 연휴에는 쉽니다. 바람이 세거나 길이 얼면 출렁다리가 닫힐 수 있습니다.',
+    'The Majang Lake Bridge & North Korea View Tour is an 8-hour tour. It leaves your Seoul hotel at 9 AM, visits the Majang Lake Suspension Bridge, Odusan Unification Observatory, lunch and Paju Premium Outlets, and is back at about 5 PM. It does not enter the DMZ; you see North Korea across the river from Odusan. The bridge and the observatory are free, and lunch is paid separately. It does not run on Mondays, the day after a holiday period that includes a Monday, January 1, or over the Seollal and Chuseok holidays. The bridge can close in strong wind or ice.',
+    '馬場湖吊り橋・烏頭山ツアーは8時間です。ソウルのホテルを午前9時に出発し、馬場湖吊り橋、烏頭山統一展望台、昼食、坡州プレミアムアウトレットを巡り、午後5時ごろ戻ります。DMZの中には入らず、北朝鮮は烏頭山から川越しに見ます。吊り橋と展望台は無料で、昼食代は別途です。月曜日、月曜日を含む祝日・連休の翌日、1月1日、ソルラルと秋夕の連休は休みです。強風や凍結で吊り橋が閉まることがあります。',
+    '马场湖吊桥·乌头山一日游为8小时行程。上午9点从首尔酒店出发，游览马场湖吊桥、乌头山统一展望台，午餐后前往坡州名牌折扣购物中心，下午5点左右返回。行程不进入DMZ，在乌头山隔江眺望朝鲜。吊桥和展望台免费，午餐另付。周一、含周一的假日或连休的次日、1月1日、春节和中秋假期休息。遇强风或结冰，吊桥可能关闭。',
+    ['src/data/tours.ts', 'api/_shared/closed-days.js']),
   more('TOUR-38', 'tour', '무엇을 입고 무엇을 챙기나요?',
     '투어 날에는 걷기 편한 신발을 신어 주세요. 여름에는 모자와 물, 작은 우산을, 겨울에는 두꺼운 외투와 장갑, 모자를 챙기시면 좋습니다. DMZ·파주 투어에는 여권(한국 국적이신 분은 신분증)이 꼭 필요합니다.',
     'On a tour day, wear comfortable walking shoes. In summer bring a hat, water and a small umbrella; in winter a warm coat, gloves and a hat. For the DMZ & Paju tour you must bring your passport (Korean nationals: their ID card).',
@@ -226,10 +234,10 @@ export const MANUAL_MORE = [
     '根据韩国法律，未满6岁的儿童乘车必须使用儿童座椅。您可以自带，也可以向我们申请。请告诉我们孩子的年龄和体重，以便确认合适的类型。',
     ['easylaw.go.kr'], { recheck: '2027-06-25' }),
   more('CAR-12', 'vehicle', '차에 물건을 두고 내렸어요',
-    '저희 차에 물건을 두고 내리셨으면 이용하신 날짜, 예약하신 이름, 물건의 모양을 바로 알려 주세요. 담당자가 기사에게 확인하겠습니다. 택시, 지하철, 식당처럼 다른 곳에서 잃어버리셨다면 관광통역안내 1330(24시간)에서 찾는 방법을 안내받으실 수 있습니다.',
-    'If you left something in our vehicle, tell us right away the date of the ride, the name on the booking and what the item looks like, and our team will check with the driver. If you lost it somewhere else, such as a taxi, the subway or a restaurant, the 1330 travel helpline (24 hours) can tell you how to look for it.',
-    '当社の車にお忘れ物をされた場合は、ご利用日、ご予約のお名前、品物の特徴をすぐにお知らせください。担当者がドライバーに確認します。タクシー、地下鉄、食堂など別の場所でなくされた場合は、観光通訳案内1330（24時間）で探し方を案内してもらえます。',
-    '如果把物品落在我们的车上，请立即告诉我们乘车日期、预订姓名和物品特征，工作人员会向司机确认。如果遗失在出租车、地铁或餐厅等其他地方，可以拨打旅游咨询热线1330（24小时）询问寻找方法。',
+    '저희 차에 물건을 두고 내리셨으면 이용하신 날짜, 예약하신 이름, 물건의 모양을 바로 알려 주세요. 담당자가 기사에게 확인하겠습니다. 택시, 지하철, 식당처럼 다른 곳에서 잃어버리셨다면 관광통역안내 1330(오전 7시~자정)에서 찾는 방법을 안내받으실 수 있습니다.',
+    'If you left something in our vehicle, tell us right away the date of the ride, the name on the booking and what the item looks like, and our team will check with the driver. If you lost it somewhere else, such as a taxi, the subway or a restaurant, the 1330 travel helpline (7 AM to midnight) can tell you how to look for it.',
+    '当社の車にお忘れ物をされた場合は、ご利用日、ご予約のお名前、品物の特徴をすぐにお知らせください。担当者がドライバーに確認します。タクシー、地下鉄、食堂など別の場所でなくされた場合は、観光通訳案内1330（午前7時～深夜0時）で探し方を案内してもらえます。',
+    '如果把物品落在我们的车上，请立即告诉我们乘车日期、预订姓名和物品特征，工作人员会向司机确认。如果遗失在出租车、地铁或餐厅等其他地方，可以拨打旅游咨询热线1330（早上7点至午夜）询问寻找方法。',
     ['visitkorea.or.kr'], { recheck: '2027-06-25' }),
   more('PLAN-4', 'planner', 'AI 여행 플랜은 구독인가요?',
     'AI 여행 플랜은 구독이 아닙니다. 플랜 하나에 한 번만 결제하며 자동으로 다시 결제되지 않습니다. 결제하기 전에 짧은 무료 미리보기로 어떤 플랜이 나오는지 보실 수 있습니다.',
@@ -251,10 +259,10 @@ export const MANUAL_MORE = [
     '韩国政府对指定国家和地区的国民免除K-ETA，截至2027年12月31日。您的国家是否在内，请在官方网站 www.k-eta.go.kr 确认。免除对象也可以自愿申请，需要签证的国家的国民必须办理签证。',
     ['k-eta.go.kr'], { until: '2027-12-31', recheck: '2027-06-25' }),
   more('INFO-11', 'travel', '여행 중에 통역이나 관광 안내를 받을 수 있나요?',
-    '한국 어디서나 1330에 전화하시면 관광통역안내를 24시간 받으실 수 있습니다. 한국어, 영어, 일본어, 중국어로 길, 교통, 관광지, 통역을 도와줍니다. 급한 사고나 질병은 119, 범죄는 112입니다.',
-    'Call 1330 anywhere in Korea for the travel helpline, open 24 hours in Korean, English, Japanese and Chinese. It helps with directions, transport, sights and interpreting. For an accident or a sudden illness call 119, for a crime call 112.',
-    '韓国内のどこからでも1330に電話すると、観光通訳案内を24時間利用できます。韓国語、英語、日本語、中国語で、道案内、交通、観光地、通訳を手伝ってくれます。急な事故や病気は119、犯罪は112です。',
-    '在韩国任何地方拨打1330，都可以24小时使用旅游咨询热线，提供韩语、英语、日语和中文服务，帮助解答路线、交通、景点并提供翻译。突发事故或疾病请拨119，遇到犯罪请拨112。',
+    '한국 어디서나 1330에 전화하시면 관광통역안내를 받으실 수 있습니다. 매일 오전 7시부터 자정까지 합니다. 한국어, 영어, 일본어, 중국어로 길, 교통, 관광지, 통역을 도와줍니다. 급한 사고나 질병은 119, 범죄는 112입니다.',
+    'Call 1330 anywhere in Korea for the travel helpline, open every day from 7 AM to midnight in Korean, English, Japanese and Chinese. It helps with directions, transport, sights and interpreting. For an accident or a sudden illness call 119, for a crime call 112.',
+    '韓国内のどこからでも1330に電話すると、観光通訳案内を利用できます。毎日午前7時から深夜0時までです。韓国語、英語、日本語、中国語で、道案内、交通、観光地、通訳を手伝ってくれます。急な事故や病気は119、犯罪は112です。',
+    '在韩国任何地方拨打1330，都可以使用旅游咨询热线，每天早上7点至午夜，提供韩语、英语、日语和中文服务，帮助解答路线、交通、景点并提供翻译。突发事故或疾病请拨119，遇到犯罪请拨112。',
     ['visitkorea.or.kr'], { recheck: '2027-06-25' }),
   more('INFO-12', 'travel', '세금 환급은 어떻게 받나요?',
     '세금 환급(택스리펀드)은 한국에 6개월 미만 머무는 외국인이 환급 표시가 있는 가게에서 한 번에 15,000원 이상 사면 받을 수 있습니다. 계산할 때 여권을 보여 주세요. 바로 깎아 주는 가게도 있고, 영수증을 받아 공항이나 시내 환급 창구에서 받기도 합니다. 산 물건은 3개월 안에 가지고 나가셔야 합니다.',
@@ -324,6 +332,10 @@ export const MANUAL_MORE = [
     ['src/data/tours.ts', 'nseoultower.co.kr'], { until: '2027-03-31' }),
   // 2026-12-26 에 더한 답
   ...MANUAL_WIDE,
+  // 2026-12-29: 사고와 문제가 났을 때의 첫 말
+  ...MANUAL_HELP,
+  // 2026-12-29: 한 답에 묶여 있던 투어를 나누고, 없던 답을 더한 것
+  ...MANUAL_NEW,
 ];
 
 /** 근거를 다시 읽을 날이 지난 답. 관리 화면과 주간 점검이 쓴다. @param {string} day YYYY-MM-DD (한국 날짜) */

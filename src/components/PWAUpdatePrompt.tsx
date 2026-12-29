@@ -35,7 +35,7 @@ export function PWAUpdatePromptView({ needRefresh, state, standalone, onUpdate }
   const message = (t.pwa as { updateAvailable?: string })?.updateAvailable || '새 버전이 있습니다';
   const refreshLabel = (t.pwa as { refresh?: string })?.refresh || '새 버전 업데이트';
   return (
-    <div className="fixed left-1/2 -translate-x-1/2 z-[10000] w-[calc(100%-32px)] max-w-md border border-purple-400/40 bg-slate-900 px-4 py-3 rounded-2xl shadow-2xl flex items-start gap-3"
+    <div className="fixed left-1/2 -translate-x-1/2 z-[10000] w-[calc(100%-32px)] max-w-md border border-white/20 bg-[#2b2a28] px-4 py-3 rounded-2xl shadow-2xl flex items-start gap-3"
       style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 80px)' }}
       role="status" aria-live="polite">
       <RefreshCw className="mt-1 w-4 h-4 text-white shrink-0" aria-hidden="true" />

@@ -366,7 +366,7 @@ export default function AdminPayments() {
       )}
       {b.status === 'REFUNDED' && (
         <div className="text-sm sm:text-xs text-rose-300/80 mb-3 bg-rose-500/[0.04] border border-rose-500/20 rounded-lg px-3 py-2 break-words">
-          환불완료: {formatTs(b.refundedAt)} · ₩{(b.refundedKRW || 0).toLocaleString('ko-KR')}
+          환불완료: {formatTs(b.refundedAt)} · {typeof b.refundedKRW === 'number' ? `₩${b.refundedKRW.toLocaleString('ko-KR')}` : '금액 확인 필요'}
           {b.refundReason ? ` · 사유: ${b.refundReason}` : ''}
         </div>
       )}

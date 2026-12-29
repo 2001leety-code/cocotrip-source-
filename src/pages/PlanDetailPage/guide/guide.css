@@ -74,6 +74,8 @@ body.pg-open [role='region'][class*='z-[10001]'] .mt-3 { margin-top: 6px; }
 /* transform 으로 가운데에 두지 않는다: index.css 가 누르는 동안 button 의 transform 을 scale 로 바꿔서, 단추가 손가락 밑에서 옆으로 비켜난다. */
 .pg-full { position: absolute; left: 0; right: 0; bottom: 106px; width: fit-content; margin-inline: auto; min-height: 44px; padding: 0 16px; color: var(--pg-ink); font-weight: 700; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .pg-stage .pg-full { padding: 0 16px; color: var(--pg-ink); }
+/* 보는 기한: 같은 단추 안의 둘째 줄이라 자리를 더 쓰지 않는다. */
+.pg-until { display: block; font-weight: 400; font-size: 13px; line-height: 1.2; text-align: center; }
 
 /* 빨간 단추: 모든 화면에서 늘 같은 자리 */
 .pg-stage .pg-go { position: absolute; left: 16px; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom, 0px) / 2); height: 84px; border-radius: 7px; background: var(--pg-red); color: #fff; box-shadow: 0 1px 0 #ffffff38 inset, 0 -3px 0 #0003 inset, 0 10px 22px #0006; }

@@ -20,12 +20,15 @@ import { REFUND_DAYS } from '../../src/lib/refundDays.js';
 import { MANUAL_JA_ZH } from './support-manual-ja-zh.js';
 import { MANUAL_MORE } from './support-manual-more.js';
 import { MANUAL_NEXT } from './support-manual-next.js';
+import { HELP_TEXT } from './support-manual-help.js';
+import { placeFeeKrw } from './place-facts.js';
+import { MANUAL_SHORT } from './support-manual-short.js';
 import { AI_PLANNER_FULL_USD } from './pricing.js';
 import { WHATSAPP_NUMBER } from '../../src/lib/contactInfo.js';
 
 export const MANUAL_TOPICS = {
   tour: '투어', charter: '차터', airport: '공항 픽업', concert: '공연 밴', vehicle: '차와 짐', payment: '결제',
-  cancel: '취소와 환불', change: '예약 변경', meeting: '만나는 곳', food: '음식', planner: 'AI 플래너', contact: '연락과 회사', travel: '한국 여행',
+  cancel: '취소와 환불', change: '예약 변경', meeting: '만나는 곳', food: '음식', planner: 'AI 플래너', contact: '연락과 회사', travel: '한국 여행', help: '사고와 문제',
 };
 
 const entry = (id, topic, q, ko, en, src) => ({ id, topic, q, ko, en, src });
@@ -46,10 +49,10 @@ export const SUPPORT_MANUAL = [
     'Seoul City Full-Day Tour: Gyeongbokgung Palace, Bukchon Hanok Village, Insadong and Ikseondong, Myeongdong, N Seoul Tower, Gwangjang Market and Banpo Hangang Park, about 9 hours. Gyeongbokgung Palace is closed on Tuesdays; if a Tuesday is a public holiday, it opens and closes on the first day after the holiday instead. The van cannot drive up to N Seoul Tower, so you change to the cable car or shuttle bus, which you pay separately. The N Seoul Tower observatory is closed for renovation from January to March 2027.', ['src/data/tours.ts', 'PR #1627', 'english.visitkorea.or.kr (2026-12-23)']),
   entry('TOUR-7', 'tour', '서울 투어는 어디서 태워 주나요?', '서울 시티 종일 투어는 서울 시내 호텔(명동, 강남, 홍대, 종로)로 모시러 갑니다. 시외에서 타시는 경우는 따로 견적해 드립니다.',
     'For the Seoul City Full-Day Tour we pick you up at hotels in Seoul (Myeongdong, Gangnam, Hongdae, Jongno). Pickup outside the city is quoted separately.', ['src/data/tours.ts']),
-  entry('TOUR-8', 'tour', 'DMZ 투어는 어디를 가나요?', 'DMZ·파주 투어는 임진각 평화공원, 평화곤돌라, 오두산 통일전망대, 점심, 파주 프리미엄 아울렛을 돌며 약 9시간 걸립니다. 제3땅굴, 도라전망대, 도라산역은 가지 않습니다. 그곳은 개인 차량이 들어갈 수 없고 임진각에서 파주시 셔틀버스로만 갈 수 있습니다. 곤돌라 표와 점심은 투어 요금에 들어 있지 않아 따로 내십니다(곤돌라 요금은 투어 페이지에 있습니다). 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일에는 쉬니 다른 날을 골라 주세요.',
-    'DMZ & Paju Day Tour: Imjingak Peace Park, the Peace Gondola, Odusan Unification Observatory, lunch and Paju Premium Outlets, about 9 hours. It does not visit the 3rd Tunnel, Dora Observatory or Dorasan Station: private vehicles cannot enter, and they are reached only on the Paju City shuttle bus from Imjingak. Gondola tickets and lunch are not in the tour price and are paid separately (the tour page shows the gondola price). On Mondays, weekday public holidays, January 1, over the Seollal and Chuseok holidays and on gondola inspection days the tour does not run, so please pick another day.', ['src/data/tours.ts', 'dmzgondola.com']),
-  entry('TOUR-9', 'tour', 'DMZ 는 쉬는 날이 있나요?', 'DMZ·파주 투어는 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일(2027년 1월 18~20일)에 쉬니 다른 날을 골라 주세요. 강한 바람 같은 날씨에는 곤돌라가 갑자기 멈출 수도 있습니다.',
-    'The DMZ & Paju tour does not run on Mondays, weekday public holidays, January 1, over the Seollal and Chuseok holidays, or on the gondola inspection days (January 18 to 20, 2027), so please pick another day. The gondola can also stop at short notice in bad weather such as strong wind.', ['api/_shared/closed-days.js', 'dmzgondola.com']),
+  entry('TOUR-8', 'tour', 'DMZ 투어는 어디를 가나요?', 'DMZ·파주 투어는 임진각 평화공원, 평화곤돌라, 오두산 통일전망대, 점심, 파주 프리미엄 아울렛을 돌며 약 9시간 걸립니다. 제3땅굴, 도라전망대, 도라산역은 가지 않습니다. 그곳은 개인 차량이 들어갈 수 없고 임진각에서 파주시 셔틀버스로만 갈 수 있습니다. 곤돌라 표와 점심은 투어 요금에 들어 있지 않아 따로 내십니다(곤돌라 요금은 투어 페이지에 있습니다). 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일, 3·6·9·12월 월요일에는 쉽니다. 다른 월요일과, 월요일이 낀 공휴일이나 연휴의 다음 날에는 오두산이 쉬어서, 예약할 때 손님이 동의하시면 대신 마장호수로 갑니다.',
+    'DMZ & Paju Day Tour: Imjingak Peace Park, the Peace Gondola, Odusan Unification Observatory, lunch and Paju Premium Outlets, about 9 hours. It does not visit the 3rd Tunnel, Dora Observatory or Dorasan Station: only the Paju City shuttle bus from Imjingak can enter. Gondola tickets and lunch are paid separately (gondola price: tour page). It does not run on weekday public holidays, January 1, Seollal, Chuseok, gondola inspection days, or Mondays in March, June, September and December. On other Mondays and the day after holidays that include a Monday, Odusan is closed, so we go to Majang Lake if you agree.', ['src/data/tours.ts', 'dmzgondola.com']),
+  entry('TOUR-9', 'tour', 'DMZ 는 쉬는 날이 있나요?', 'DMZ·파주 투어는 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일(2027년 1월 18~20일)과 3·6·9·12월 월요일에 쉽니다. 다른 월요일과, 월요일이 낀 공휴일이나 연휴의 다음 날에는 오두산이 쉬어서, 같은 값으로 오두산 대신 마장호수 출렁다리에 가는 길을 예약 화면에서 여쭤봅니다. 이 길에는 오두산의 북한 전망이 없습니다. 강한 바람 같은 날씨에는 곤돌라가 갑자기 멈출 수도 있습니다.',
+    'The DMZ & Paju tour does not run on weekday public holidays, January 1, over the Seollal and Chuseok holidays, on the gondola inspection days (January 18 to 20, 2027), or on Mondays in March, June, September and December. On other Mondays, and on the day after a holiday period that includes a Monday, Odusan is closed, so the booking page offers a route to Majang Lake Suspension Bridge instead, at the same price. That route does not include the view into North Korea from Odusan. The gondola can also stop at short notice in bad weather such as strong wind.', ['api/_shared/closed-days.js', 'dmzgondola.com']),
   entry('TOUR-10', 'tour', 'DMZ 에 여권이 필요한가요?', '외국인은 여권을, 한국 국적이신 분은 신분증을 가져와 주세요. 사본이나 사진 말고 실물이 필요합니다. 평화곤돌라로 민통선 안에 들어갈 때 보안서약서를 쓰고 신분증이나 여권을 보여야 합니다. 곤돌라 공식 안내에는 국적 제한이 나와 있지 않으며, 들어갈 때 군에서 신분을 확인합니다.',
     'Foreign visitors need their passport, and Korean nationals need their ID card. Please bring the original, not a copy or a photo. You sign a security pledge and show it to ride the Peace Gondola into the Civilian Control Zone. The official visitor guide of the gondola names no limit by nationality, and the military checks each ID at the entry.', ['dmzgondola.com', 'VisitKorea']),
   entry('TOUR-11', 'tour', '남이섬 투어는 어디를 가나요?', '남이섬·춘천 투어는 남이섬, 쁘띠프랑스, 춘천(닭갈비)을 도는 10시간 투어입니다. 배표(왕복 1인 {krw:single_tour_prices.nami-chuncheon.onsite_ferry_per_person})는 포함되지 않으며 현장에서 내시면 됩니다. 가격이 바뀌기 전에 \'배표 포함\'으로 예약하신 분은 그대로 포함입니다. 10시간이 지난 추가 시간은 차량 1대당 1시간에 {krw:single_tour_prices.nami-chuncheon.onsite_overtime_per_hour}이고 역시 현장에서 내십니다.',
@@ -131,8 +134,8 @@ export const SUPPORT_MANUAL = [
     'Water and drinks with a lid are fine in the vehicle. Please eat food at the stops. Smoking is not allowed in the vehicle.', ['운영자 결정 2026-12-23']),
   entry('CAR-8', 'vehicle', '차 안에 WiFi와 충전기가 있나요?', '저희 차량에 휴대폰 충전기는 있고, WiFi는 없습니다.',
     'Our vehicles have phone chargers but no WiFi.', ['운영자 결정 2026-12-23']),
-  entry('CAR-9', 'vehicle', '사고가 나면 보험이 되나요?', '손님을 태우는 저희 차량은 모두, 사고가 나면 타고 계신 손님까지 보상되는 보험에 가입되어 있습니다. 보상 금액이나 조건은 담당자가 확인해 드리겠습니다. 개인 여행자 보험은 포함되지 않습니다.',
-    'Every vehicle that carries our guests has insurance that also covers the passengers in an accident. For the amounts and conditions, our team will check for you. Personal travel insurance is not included.', ['운영자 결정 2026-12-23']),
+  entry('CAR-9', 'vehicle', '사고가 나면 보험이 되나요?', '차량 보험이 어디까지 보상되는지는 담당자가 확인한 뒤 여기로 알려 드리겠습니다. 예약하신 이름과 날짜를 적어 주세요. 개인 여행자 보험은 포함되지 않습니다.',
+    'For what the vehicle insurance covers, our team will check and let you know here. Please write the name on the booking and the date. Personal travel insurance is not included.', ['운영자 결정 2026-12-29']),
 
   // ── 결제 ──
   entry('PAY-1', 'payment', '어떻게 결제하나요?', '저희 사이트에서 PayPal로 결제하시며, PayPal 화면에서 카드도 쓰실 수 있습니다. 카드 정보는 저희 서버에 저장되지 않습니다.',
@@ -141,8 +144,8 @@ export const SUPPORT_MANUAL = [
     'You pay in US dollars. Prices set in Korean won use a fixed rate of 1 USD = {num:charter_usd_fix_rate} KRW, and the dollar total on the payment page is what you pay when booking. Only if the payment page says that your price is an estimate (a charter or some airport transfers) can it be settled after the trip, and you agree to that on the payment page first.', ['api/_pricing_spec.json', 'src/components/charter/CharterSeoInfo.tsx']),
   entry('PAY-3', 'payment', '팁을 줘야 하나요?', '한국에는 팁 문화가 없어 기사에게 팁을 주지 않으셔도 됩니다.',
     'Tipping is not customary in Korea and is not expected for your driver.', ['src/components/booking/BookingInfoForm.tsx']),
-  entry('PAY-4', 'payment', '결제하면 무엇을 받나요?', '투어나 차량 예약을 결제하시면 예약 확인 메일과 PDF 바우처를 받으십니다. 당일 기사에게 보여 주세요. 메일이 오지 않았다면 알려 주세요. 담당자가 확인하겠습니다.',
-    'After you pay for a tour or a vehicle, you receive a confirmation email with a PDF voucher. Show it to your driver on the day. If the email has not arrived, please tell us and our team will check.', ['api/_send-email.js']),
+  entry('PAY-4', 'payment', '결제하면 무엇을 받나요?', '투어나 차량 예약을 결제하시면 예약 내용이 담긴 확인 메일을 받으십니다. 당일 그 메일을 기사에게 보여 주세요. 메일이 오지 않았다면 알려 주세요. 담당자가 확인하겠습니다.',
+    'After you pay for a tour or a vehicle, you receive a confirmation email with your booking details. Show it to your driver on the day. If the email has not arrived, please tell us and our team will check.', ['api/_send-email.js']),
   entry('PAY-5', 'payment', '쿠폰이 있나요?', '회원은 아직 쓰지 않은 5% 할인 쿠폰 코드를 마이페이지의 쿠폰에서 보실 수 있습니다. 당일 투어에는 차터용 쿠폰을 쓰시면 됩니다.',
     'Members can see their unused 5% discount coupon codes in My Page under Coupons. For a day tour, use the charter coupon.', ['src/components/booking/BookingInfoForm.tsx']),
   entry('PAY-6', 'payment', '부가세가 따로 붙나요?', '투어와 차량의 예약 요금과 저희가 드리는 차량 견적은 부가세가 포함된 금액입니다.',
@@ -220,13 +223,13 @@ const HANDOFF_TODAY = [
   'whether the trip planner is free or cheaper with a tour or charter booking',
   'the deposit or the balance of a personal quote (PAY-8 is only about bookings on the website), paying in cash or on the day, bank transfer (hanbok is the only thing TOUR-17 says is paid on site)',
   'issuing a receipt or a tax invoice for a booking (use status=partial and pick PAY-7), when it will be ready, and other company documents',
-  'accidents, illness, emergencies (use status=partial and pick INFO-6 when someone is hurt, ill or in danger), complaints, legal claims',
+  'what we pay or give back after an accident, a late driver or a problem on our side, who was at fault, and legal claims (use status=partial and pick the HELP entry that fits, INFO-6 when someone is hurt or ill)',
   'which child seat type is ready for a date, or a seat for a tour or the Concert Private Van',
   'whether any food is halal, vegan or safe for an allergy',
   'an airport exit number or meeting spot that AIR-2 does not name',
   'whether a wheelchair, a pet, medical equipment or very large luggage is possible',
   'which plug or cable types the phone chargers in the vehicle have',
-  'the amounts and conditions of the vehicle insurance, and personal travel insurance',
+  'what the vehicle insurance covers, and personal travel insurance',
   'hanbok sizes and styles, or a hanbok rental longer than 2 hours',
   'whether the Nami Island ferry ticket is included (do not use TOUR-2 for it)',
   'how the ferry is paid on the day for a guest who booked the Nami Island tour while the ferry was still listed as included (never tell them to pay for it themselves)',
@@ -262,7 +265,13 @@ function readValue(path, spec) {
 /** 칸을 가격표 값으로 채운다. 값이 없으면 null: 그 항목은 통째로 빠지고, AI 는 모르는 일로 넘긴다. */
 export function fillManualText(text, spec) {
   let missing = false;
-  const filled = text.replace(/\{(krw|usd|num|time):([a-z0-9_.-]+)\}/g, (_match, kind, path) => {
+  // {place:경복궁} = 투어 화면과 같은 표의 어른 1인 입장료. 표에 없거나 무료면 그 답은 빠진다.
+  const withFees = text.replace(/\{place:([^}]+)\}/g, (_match, name) => {
+    const fee = placeFeeKrw(name);
+    if (!fee) { missing = true; return ''; }
+    return `₩${fee.toLocaleString('en-US')}`;
+  });
+  const filled = withFees.replace(/\{(krw|usd|num|time):([a-z0-9_.-]+)\}/g, (_match, kind, path) => {
     if (kind === 'time') {
       const time = path.split('.').reduce((node, key) => (node ? node[key] : undefined), spec);
       if (typeof time !== 'string' || !/^\d\d:\d\d$/.test(time)) { missing = true; return ''; }
@@ -278,6 +287,9 @@ export function fillManualText(text, spec) {
 export const koreanDay = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 
 /** @returns {Array<{id: string, topic: string, q: string, en: string, ko: string, ja: string, zh: string, src: string[]}>} */
+/** 투어 넷을 한 답에 묶던 번호는 이제 투어 하나만 말한다. 나머지는 support-manual-short.js 의 새 번호가 맡는다. */
+const SPLIT = { 'TOUR-12': '단양 투어는 어디를 가나요?', 'TOUR-18': '설악산·속초 투어는 어디를 가나요?', 'PASS-1': '올인원 패스는 어떤 일정이고 얼마인가요?' };
+
 export function loadSupportManual(spec = loadInquiryPricingSpec(), next = MANUAL_NEXT, day = koreanDay()) {
   // until 이 지난 답은 저절로 빠지고, 그 질문은 사람에게 넘어간다.
   const items = new Map(SUPPORT_MANUAL.filter(item => !(item.until && item.until < day)).map(item => {
@@ -285,6 +297,11 @@ export function loadSupportManual(spec = loadInquiryPricingSpec(), next = MANUAL
     return [item.id, { ...item, ja, zh }];
   }));
   for (const change of next) if (change.live) for (const item of change.entries) items.set(item.id, item);
+  // 같은 번호의 새 글(2026-12-29): 사고가 났을 때의 첫 말과, 군말을 뺀 짧은 답. 사실의 근거와 날짜는 앞의 항목 것을 이어받는다.
+  for (const [id, text] of Object.entries({ ...MANUAL_SHORT, ...HELP_TEXT })) {
+    const item = items.get(id);
+    if (item) items.set(id, { ...item, ...(SPLIT[id] ? { q: SPLIT[id] } : {}), ko: text.ko, en: text.en, ja: text.ja, zh: text.zh });
+  }
   return [...items.values()].flatMap(item => {
     const [ko, en, ja, zh] = [item.ko, item.en, item.ja, item.zh].map(text => fillManualText(text, spec));
     return en && ko && ja && zh ? [{ ...item, en, ko, ja, zh }] : [];

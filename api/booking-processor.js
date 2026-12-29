@@ -29,6 +29,7 @@ import { escapeTelegram } from './_shared/escape.js';
 import { notify } from './_shared/notify.js';
 import { safeParseAmountUSD } from './_shared/amount-guard.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
+import { promisedStart } from './_shared/refund-start-time.js';
 
 // ── 어드민 bypass 감지 ───────────────────────────────────────────────────
 // capturePaypalOrder → booking-processor 호출 시 orderID 에 ADMIN-BYPASS- prefix 가
@@ -52,6 +53,7 @@ import {
 import { internalMoneyApiBase, vercelBypassHeaders, publicSiteOrigin } from './_shared/internal-base-url.js';
 import { isGuestManagedBooking } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
+import { bookingViewUrl } from './_shared/booking-view-link.js';
 import {
   STEP, overallOutcome, stepFromClaimReason, stepFromFinalize,
   stepFromLedgerReason, stepFromLoyaltyHttp, isAmbiguousSendError,
@@ -290,7 +292,7 @@ async function sendManageLinkSeparately({ orderID, bookingRef, storedBooking, la
     const mail = buildManageLinkEmail({
       language,
       bookingRef,
-      label: customerServiceLabel({ productType: storedBooking.productType, memo: storedBooking.memo }, language),
+      label: customerServiceLabel({ productType: storedBooking.productType, memo: storedBooking.memo, tourDate: storedBooking.tourDate, courseSwapAgreed: storedBooking.courseSwapAgreed }, language),
       tourDate: storedBooking.tourDate,
       manageUrl,
       firstSend: true,
@@ -503,13 +505,14 @@ const originalHandler = async (event) => {
   const enhancedMemo = [airportMemoLine, memo].filter(Boolean).join(' | ');
 
   // 픽업·출발 시각(HH:MM, 한국 시간, 2026-12-10) — 문서에 남긴 값 > 수동 결제 tourTime > /charter 위저드 > memo 꼴.
+  // 그래도 없으면 투어 예약창이 약속한 출발 시각(promisedStart — 결제 뒤 화면과 같은 값).
   // PDF·기본 메일·지갑·AI·기사 알림이 모두 이 값을 쓴다. 없으면 '' → 시각 줄을 만들지 않는다(지어내지 않음).
   const pickupTime = bookingPickupTime({
     pickupTime: storedBooking && storedBooking.pickupTime,
     tourTime: storedBooking && storedBooking.tourTime,
     itineraryData,
     memo,
-  }) || '';
+  }) || (storedBooking && typeof storedBooking.pickupTime === 'string' ? '' : promisedStart({ product, memo })); // 이미 '' 로 정한 옛 예약은 그대로
   // 문서로 다시 만드는 길(어드민 재처리·일괄 재처리·PDF 다시 받기·날짜 변경 PDF·배차 글)에는 itineraryData 가 없다
   // → 정한 값을 빈 값('' = 시각 없음)까지 문서 pickupTime 한 칸에 한 번 남긴다(도우미는 이 칸이 글자면 거기서 끝).
   // 이미 글자로 있으면 위에서 그 값이 골라지므로 다시 쓰지 않는다.
@@ -550,6 +553,7 @@ const originalHandler = async (event) => {
     exchangeRate,
     couponApplied: couponApplied || '없음',
     memo: enhancedMemo,
+    courseSwapAgreed: (storedBooking && storedBooking.courseSwapAgreed) || null, // 손님이 동의한 다른 길 — 메일·바우처·배차 글이 읽는다
     airport: airport || null,
     concertVan,
     // 2026-12-14 (web-10-12): 추정가 상품이면 글에 표식이 없어도 참 — 결제 첫 메일·바우처·지갑·옛 재시도 문서 모두 한 곳에서.
@@ -723,9 +727,13 @@ const originalHandler = async (event) => {
   }
   // @@STEP35_DISPATCH_END
 
-  // ── Step 4: PDF 바우처 생성 ─────────────────────────────────────────
+  // ── Step 4: 보기 전용 예약 링크, 없으면 PDF 바우처 ─────────────────────
+  // 2026-12-29 (운영자): 스위치 booking_link_enabled 가 켜져 있고 예약 문서로 링크를 만들 수 있으면 PDF 를 만들지 않는다.
+  //   꺼짐·못 읽음·문서 없음·날짜 모름 = 전과 같이 PDF.
+  const viewUrl = await bookingViewUrl(stepDb(), storedBooking, orderID);
   let pdfBuffer = null;
-  try {
+  if (viewUrl) results.steps.pdf = 'skip: booking link';
+  else try {
     pdfBuffer = await generateVoucherPDF({ ...booking, language }); // 메일과 같은 언어
     results.steps.pdf = 'ok';
     console.log('[booking-processor] PDF 바우처 생성 완료, 크기:', pdfBuffer.length, 'bytes');
@@ -784,7 +792,7 @@ const originalHandler = async (event) => {
     try {
       // 2026-12-13 (운영자: 안 C v2 "그대로 코드에 넣기"): 확인 메일은 모든 예약이 정해진 틀 하나(AI 가 쓴 메일·바우처 글 없음).
       //   받는 곳이 PayPal 주소든 폼 이메일이든 같은 메일. PDF 가 없으면 .txt 바우처도 없다(본문에 사실이 다 있음).
-      const emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language, !!pdfBuffer);
+      const emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language, !!pdfBuffer, viewUrl);
       const voucherText = '';
 
       // 게스트 예약 관리(취소) 링크 (2026-10-23, ②a) — Firestore 원본(storedBooking)으로만 판정·발급.

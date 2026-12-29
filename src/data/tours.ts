@@ -29,6 +29,7 @@ const TOUR_TO_CHARTER_KEY: Record<string, string | null> = {
   'tour-gyeongju-busan':     'gyeongju-from-busan',
   'tour-suwon-folk-village': 'suwon-folk-village',
   'tour-winter-snow':        'winter-snow',
+  'tour-majang-lake':        'majang-lake',
 };
 
 /** Server charge SKU per public tour. The price-spec key above is intentionally independent. */
@@ -45,6 +46,7 @@ const TOUR_TO_PRODUCT_TYPE: Record<string, string | null> = {
   'tour-gyeongju-busan': 'charter_gyeongju_busan',
   'tour-suwon-folk-village': 'charter_suwon',
   'tour-winter-snow': 'charter_winter_snow',
+  'tour-majang-lake': 'charter_majang',
 };
 
 /** Tour 가격(KRW) — pricing_spec.json SSOT 우선, 없으면 priceFrom × fixed checkout rate.
@@ -404,7 +406,8 @@ const TOURS_RAW: Tour[] = [
     priceFrom: 259, // fallback only — spec daily_tour_prices.seoul-city (₩350,000) overrides
     currency: 'USD',
     durationDays: 1,
-    durationHours: 9,
+    durationHours: 10.5,
+    startTime: '09:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/JnR5Ie_경복궁(1).webp',
@@ -436,6 +439,15 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Sunset', text: { ko: '저녁 무렵 한강공원 산책', en: 'Early evening at a Han River park', ja: '夕方の漢江公園散歩', zh: '傍晚漫步汉江公园' } },
       { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 9시에 서울 시내 호텔 로비에서 만나 출발합니다. 저녁 7시 30분쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 9 AM. We bring you back to the same place at about 7:30 PM, depending on traffic.',
+        ja: '朝9時にソウル市内のホテルのロビーでお会いして出発します。19時30分ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午9:00在首尔市内酒店大堂会合出发，约19:30送您回到同一地点。到达时间视路况而定。',
+      },
+    },
     driverLanguages: ['en', 'ja', 'zh'],
     defaultPickup: {
       ko: '서울 시내 호텔 (명동·강남·홍대·종로 권역)',
@@ -674,19 +686,20 @@ const TOURS_RAW: Tour[] = [
     summary: {
       ko: '도담삼봉·만천하스카이워크·고수동굴·단양강 잔도 — 서울 당일치기',
       en: 'Dodamsambong · Mancheonha Skywalk · Gosu Cave · Danyang River Trail — day trip from Seoul',
-      ja: '島潭三峯・万川下スカイウォーク・高首洞窟・丹陽江桟道 — ソウルから日帰り',
-      zh: '岛潭三峰·万天河天空走廊·高首洞窟·丹阳江栈道 — 首尔当天往返',
+      ja: '島潭三峯・満天下スカイウォーク・古藪洞窟・丹陽江桟道 — ソウルから日帰り',
+      zh: '岛潭三峰·满天下天空步道·古薮洞窟·丹阳江栈道 — 首尔当天往返',
     },
     description: {
       ko: '남한강의 절경 속 단양의 대표 명소를 하루에 모두 담습니다. 삼봉이 우뚝 솟은 도담삼봉, 스릴 만점 만천하스카이워크, 신비로운 고수동굴, 남한강을 따라 걷는 단양강 잔도까지. 서울에서 왕복 전용 차량으로 당일 코스.',
       en: "Take in all of Danyang's highlights in one day. The iconic Dodamsambong rock formation, thrilling Mancheonha Skywalk, mystical Gosu Cave, and the scenic Danyang River cliff trail. Round trip from Seoul in a private vehicle.",
-      ja: '南漢江の絶景の中、丹陽の代表スポットを1日で巡ります。島潭三峯の雄大な岩山、スリル満点の万天下スカイウォーク、神秘的な高首洞窟、南漢江に沿って歩く丹陽江桟道まで。ソウルから専用車で日帰りコース。',
-      zh: '一天游览丹阳所有代表性景点。标志性的岛潭三峰、刺激的万天河天空走廊、神秘的高首洞窟，以及沿南汉江步行的丹阳江栈道。乘坐专属车辆从首尔当天往返。',
+      ja: '南漢江の絶景の中、丹陽の代表スポットを1日で巡ります。島潭三峯の雄大な岩山、スリル満点の満天下スカイウォーク、神秘的な古藪洞窟、南漢江に沿って歩く丹陽江桟道まで。ソウルから専用車で日帰りコース。',
+      zh: '一天游览丹阳所有代表性景点。标志性的岛潭三峰、刺激的满天下天空步道、神秘的古薮洞窟，以及沿南汉江步行的丹阳江栈道。乘坐专属车辆从首尔当天往返。',
     },
     priceFrom: 250,
     currency: 'USD',
     durationDays: 1,
-    durationHours: 11,
+    durationHours: 12.5,
+    startTime: '07:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/Type1_도담삼봉_한국관광공사 김지호_m9M3Ka(2).jpg',
@@ -705,13 +718,22 @@ const TOURS_RAW: Tour[] = [
       { icon: 'CalendarX', text: {
         ko: '만천하스카이워크는 화요일에 쉽니다(공휴일이면 엽니다). 스카이워크를 보시려면 여는 날을 골라 주세요',
         en: 'Mancheonha Skywalk is closed on Tuesdays, except public holidays. To visit it, please pick a day when it is open',
-        ja: '万天下スカイウォークは火曜日が休みです（祝日は営業）。ご覧になりたい方は開いている日をお選びください',
-        zh: '万天河天空走廊周二休息（公众假日除外）。想参观请选择开放的日子' } },
+        ja: '満天下スカイウォークは火曜日が休みです（祝日は営業）。ご覧になりたい方は開いている日をお選びください',
+        zh: '满天下天空步道周二休息（公众假日除外）。想参观请选择开放的日子' } },
       { icon: 'Mountain', text: { ko: '도담삼봉 — 단양 8경 1위', en: 'Dodamsambong — Danyang No.1 Scenic Spot', ja: '島潭三峯 — 丹陽八景1位', zh: '岛潭三峰 — 丹阳八景第一' } },
-      { icon: 'Wind', text: { ko: '만천하스카이워크 (스릴 보장)', en: 'Mancheonha Skywalk (vertigo guaranteed)', ja: '万天下スカイウォーク（スリル保証）', zh: '万天河天空走廊（刺激保证）' } },
-      { icon: 'Layers', text: { ko: '고수동굴 탐험', en: 'Gosu Cave exploration', ja: '高首洞窟探検', zh: '高首洞窟探险' } },
+      { icon: 'Wind', text: { ko: '만천하스카이워크 (스릴 보장)', en: 'Mancheonha Skywalk (vertigo guaranteed)', ja: '満天下スカイウォーク（スリル保証）', zh: '满天下天空步道（刺激保证）' } },
+      { icon: 'Layers', text: { ko: '고수동굴 탐험', en: 'Gosu Cave exploration', ja: '古藪洞窟探検', zh: '古薮洞窟探险' } },
       { icon: 'Shield', text: { ko: '서울↔단양 왕복 · 톨비 포함', en: 'Seoul↔Danyang round trip · Tolls incl.', ja: 'ソウル↔丹陽往復 · 通行料込み', zh: '首尔↔丹阳往返 · 含过路费' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 7시에 서울 시내 호텔 로비에서 만나 출발합니다. 저녁 7시 30분쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 7 AM. We bring you back to the same place at about 7:30 PM, depending on traffic.',
+        ja: '朝7時にソウル市内のホテルのロビーでお会いして出発します。19時30分ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午7:00在首尔市内酒店大堂会合出发，约19:30送您回到同一地点。到达时间视路况而定。',
+      },
+    },
   },
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -743,6 +765,7 @@ const TOURS_RAW: Tour[] = [
     currency: 'USD',
     durationDays: 1,
     durationHours: 9,
+    startTime: '09:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/region-ganghwa.webp',
@@ -759,6 +782,15 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Waves', text: { ko: '동막해변 바다 산책', en: 'Dongmak Beach coastal walk', ja: '東幕海辺の海沿い散策', zh: '东幕海边海岸漫步' } },
       { icon: 'Shield', text: { ko: '서울↔강화도 왕복 · 톨비 포함', en: 'Seoul↔Ganghwa round trip · Tolls incl.', ja: 'ソウル↔江華島往復 · 通行料込み', zh: '首尔↔江华岛往返 · 含过路费' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 9시에 서울 시내 호텔 로비에서 만나 출발합니다. 저녁 6시쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 9 AM. We bring you back to the same place at about 6 PM, depending on traffic.',
+        ja: '朝9時にソウル市内のホテルのロビーでお会いして出発します。18時ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午9:00在首尔市内酒店大堂会合出发，约18:00送您回到同一地点。到达时间视路况而定。',
+      },
+    },
   },
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -841,6 +873,7 @@ const TOURS_RAW: Tour[] = [
     currency: 'USD',
     durationDays: 1,
     durationHours: 10,
+    startTime: '08:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/Type1_남이섬_라이브스튜디오 김학리_nAXeHa(2).jpg',
@@ -857,6 +890,15 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Utensils', text: { ko: '춘천 정통 닭갈비 맛집 (선택)', en: 'Authentic Chuncheon Dakgalbi (optional)', ja: '本場春川タッカルビ（任意）', zh: '正宗春川辣炒鸡（可选）' } },
       { icon: 'Shield', text: { ko: '서울↔춘천 왕복 · 톨비 포함', en: 'Seoul↔Chuncheon round trip · Tolls incl.', ja: 'ソウル↔春川往復 · 通行料込み', zh: '首尔↔春川往返 · 含过路费' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 8시에 서울 시내 호텔 로비에서 만나 출발합니다. 저녁 6시쯤, 춘천 닭갈비까지 드시면 저녁 8시쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 8 AM. We bring you back to the same place at about 6 PM, or at about 8 PM if you go on to Chuncheon for dakgalbi, depending on traffic.',
+        ja: '朝8時にソウル市内のホテルのロビーでお会いして出発します。18時ごろ、春川のタッカルビまで行かれる場合は20時ごろ、同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午8:00在首尔市内酒店大堂会合出发，约18:00送您回到同一地点；如前往春川吃辣炒鸡，约20:00。到达时间视路况而定。',
+      },
+    },
     // 2026-12-23 운영자: 두 금액의 원본 = pricing_spec single_tour_prices.nami-chuncheon (시험이 같은지 본다).
     excluded: [
       { icon: 'Boat', text: {
@@ -900,7 +942,8 @@ const TOURS_RAW: Tour[] = [
     priceFrom: 260,
     currency: 'USD',
     durationDays: 1,
-    durationHours: 11,
+    durationHours: 16,
+    startTime: '06:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/Type1_불국사_두드림_z0WAPa.jpg',
@@ -920,6 +963,15 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Star', text: { ko: '동궁과 월지', en: 'Donggung Palace & Wolji Pond', ja: '東宮と月池', zh: '东宫与月池' } },
       { icon: 'Shield', text: { ko: '서울↔경주 왕복 · 톨비 포함', en: 'Seoul↔Gyeongju round trip · Tolls incl.', ja: 'ソウル↔慶州往復 · 通行料込み', zh: '首尔↔庆州往返 · 含过路费' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 6시에 서울 시내 호텔 로비에서 만나 출발합니다. 밤 10시쯤 같은 곳으로 모셔다 드립니다. 편도 약 4시간을 차로 갑니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 6 AM. We bring you back to the same place at about 10 PM, depending on traffic. The drive is about 4 hours each way.',
+        ja: '朝6時にソウル市内のホテルのロビーでお会いして出発します。22時ごろ同じ場所までお送りします。片道約4時間を車で移動します。到着時刻は道路状況により変わります。',
+        zh: '上午6:00在首尔市内酒店大堂会合出发，约22:00送您回到同一地点。单程车程约4小时。到达时间视路况而定。',
+      },
+    },
   },
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -951,6 +1003,7 @@ const TOURS_RAW: Tour[] = [
     currency: 'USD',
     durationDays: 1,
     durationHours: 10, // spec.daily_tour_prices.busan-day.hours 일치 (B9-38: 12→10, 시장 평균 KKday/Klook/KoreaTravelEasy 9-10h)
+    startTime: '09:00',
     vehicleType: 'Staria',
     maxPax: 7,
     thumbnail: '/Type1_광안대교, 도시를 품다_최영근_XA2xTa(1).jpg',
@@ -979,8 +1032,17 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Fish', text: { ko: '자갈치시장 해산물 (선택)', en: 'Jagalchi Market fresh seafood (optional)', ja: 'チャガルチ市場の鮮魚（任意）', zh: '札嘎其市场新鲜海鲜（可选）' } },
       { icon: 'Waves', text: { ko: '광안리·해운대 해변', en: 'Gwangalli & Haeundae beaches', ja: '広安里・海雲台ビーチ', zh: '广安里·海云台海滩' } },
       // 출발지 명확화 — 사용자 가격 의문 해소 (서울↔부산 왕복 라벨이 부정확했음)
-      { icon: 'Shield', text: { ko: '부산 권역 1일 · 출발지 협의 · 톨비 포함', en: 'Busan region 1-day · Pickup location TBA · Tolls incl.', ja: '釜山エリア1日 · 出発地別途相談 · 通行料込み', zh: '釜山地区一日 · 出发地另议 · 含过路费' } },
+      { icon: 'Shield', text: { ko: '부산 호텔에서 타고 부산으로 돌아옴, 톨비 포함', en: 'Pickup and return in Busan, tolls included', ja: '釜山のホテルから往復、通行料込み', zh: '釜山酒店接送，含过路费' } },
     ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 9시에 부산 시내 호텔 로비에서 만나 출발합니다. 저녁 7시쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Busan hotel and leave at 9 AM. We bring you back to the same place at about 7 PM, depending on traffic.',
+        ja: '朝9時に釜山市内のホテルのロビーでお会いして出発します。19時ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午9:00在釜山市内酒店大堂会合出发，约19:00送您回到同一地点。到达时间视路况而定。',
+      },
+    },
   },
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1270,6 +1332,75 @@ const TOURS_RAW: Tour[] = [
         answer: { ko: '이 코스는 눈썰매와 눈놀이만 합니다. 스키를 타고 싶으시면 메시지로 알려 주세요.', en: 'This tour is for sledding and snow play only. If you want to ski, send us a message.', ja: 'このコースは雪そりと雪遊びのみです。スキーをご希望の場合はメッセージでお知らせください。', zh: '本行程只有雪橇和雪地游戏。如想滑雪，请给我们留言。' } },
     ],
   },
+  // 2026-12-28 운영자: 마장호수 8시간 코스, 차 1대 343,200원.
+  {
+    id: 'tour-majang-lake',
+    slug: 'majang-lake-north-korea-view-tour',
+    region: 'DMZ', // 분류 이름 = DMZ·파주(파주 지역 페이지와 비슷한 투어에 함께 나온다)
+    title: {
+      ko: '마장호수 출렁다리·오두산 투어 (1일)',
+      en: 'Majang Lake Bridge & North Korea View Tour',
+      ja: '馬場湖吊り橋・烏頭山 ツアー（1日）',
+      zh: '马场湖吊桥·乌头山一日游',
+    },
+    summary: {
+      ko: '마장호수 출렁다리를 건너고, 오두산에서 강 건너 북한을 보고, 파주 프리미엄 아울렛에서 쇼핑하는 8시간 코스',
+      en: 'Cross the Majang Lake suspension bridge, look into North Korea from Odusan Observatory, and shop at Paju Premium Outlets, all in 8 hours',
+      ja: '馬場湖の吊り橋を渡り、烏頭山から川の向こうの北朝鮮を望み、坡州プレミアムアウトレットで買い物をする8時間コース',
+      zh: '走过马场湖吊桥，在乌头山隔江眺望朝鲜，再到坡州名牌折扣购物中心购物的8小时行程',
+    },
+    description: {
+      ko: '서울에서 가까운 파주를 여유 있게 도는 코스입니다. 아침에 마장호수에서 길이 220m 출렁다리를 건너고 호숫가를 걷습니다. 오두산 통일전망대에서는 한강과 임진강이 만나는 곳 너머로 북한 땅이 보입니다. 통일동산에서 점심을 드시고 파주 프리미엄 아울렛에서 쇼핑한 뒤 오후 5시쯤 서울로 돌아옵니다. DMZ 안에는 들어가지 않아 보안서약서를 쓰지 않습니다.',
+      en: 'An easy day in Paju, close to Seoul. In the morning you cross the 220-metre suspension bridge at Majang Lake and walk by the water. From Odusan Unification Observatory you look over the meeting point of the Han and Imjin rivers into North Korea. Have lunch at Tongil Dongsan, shop at Paju Premium Outlets, and be back in Seoul at about 5 PM. The tour does not enter the DMZ, so there is no security form to sign.',
+      ja: 'ソウルから近い坡州をゆったり巡るコースです。朝は馬場湖で長さ220mの吊り橋を渡り、湖のほとりを歩きます。烏頭山統一展望台からは、漢江と臨津江が合流する場所の向こうに北朝鮮が見えます。統一東山で昼食をとり、坡州プレミアムアウトレットで買い物をして、17時ごろソウルに戻ります。DMZには入らないため、保安誓約書は必要ありません。',
+      zh: '在离首尔不远的坡州轻松游玩一天。上午走过马场湖220米长的吊桥，在湖边散步。在乌头山统一展望台，可越过汉江与临津江的交汇处眺望朝鲜。在统一东山用午餐，到坡州名牌折扣购物中心购物，约17:00回到首尔。行程不进入DMZ，因此无需填写安全保证书。',
+    },
+    priceFrom: 254, // fallback only — spec course_tour_prices.majang-lake overrides
+    currency: 'USD',
+    durationDays: 1,
+    durationHours: 8,
+    startTime: '09:00',
+    vehicleType: 'Staria',
+    maxPax: 7,
+    thumbnail: '/Type1_마장호수 출렁다리_황성훈_3332708.webp', // 한국관광공사 공공누리 1유형, 운영자가 고름(2026-12-28). 근거 = docs/TOUR-STOP-PHOTO-KOGL.md
+    images: [
+      '/Type1_마장호수 출렁다리_황성훈_3332708.webp',
+    ],
+    tags: ['New', 'Nature'],
+    highlights: [
+      { icon: 'CalendarX', text: closedDayNote('charter_majang') as I18nString },
+      { icon: 'Mountain', text: { ko: '길이 220m 마장호수 출렁다리 (무료)', en: 'The 220-metre Majang Lake Suspension Bridge (free)', ja: '長さ220mの馬場湖吊り橋（無料）', zh: '220米长的马场湖吊桥（免费）' } },
+      { icon: 'Flag', text: { ko: '오두산 통일전망대에서 북한 바라보기 (무료)', en: 'View into North Korea from Odusan Observatory (free)', ja: '烏頭山統一展望台から北朝鮮を望む（無料）', zh: '在乌头山统一展望台眺望朝鲜（免费）' } },
+      { icon: 'ShoppingBag', text: { ko: '파주 프리미엄 아울렛 쇼핑 80분', en: '80 minutes at Paju Premium Outlets', ja: '坡州プレミアムアウトレットで80分の買い物', zh: '坡州名牌折扣购物中心购物80分钟' } },
+      { icon: 'Shield', text: { ko: '서울 호텔에서 타고 서울로 돌아옴, 톨비 포함', en: 'Pickup and return in Seoul, tolls included', ja: 'ソウルのホテルから往復、通行料込み', zh: '首尔酒店接送，含过路费' } },
+    ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 9시에 서울 시내 호텔 로비에서 만나 출발합니다. 오후 5시쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 9 AM. We bring you back to the same place at about 5 PM, depending on traffic.',
+        ja: '朝9時にソウル市内のホテルのロビーでお会いして出発します。17時ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午9:00在首尔市内酒店大堂会合出发，约17:00送您回到同一地点。到达时间视路况而定。',
+      },
+    },
+    what_to_bring: {
+      ko: '걷기 편한 신발과 바람을 막는 겉옷. 아울렛에서 세금 환급을 받으시려면 여권이 필요합니다.',
+      en: 'Comfortable walking shoes and a windproof jacket. Bring your passport if you would like a tax refund at the outlets.',
+      ja: '歩きやすい靴と風を防ぐ上着。アウトレットで免税の払い戻しを受けるにはパスポートが必要です。',
+      zh: '适合步行的鞋子和防风外套。如需在购物中心办理退税，请携带护照。',
+    },
+    important_info: {
+      ko: '출렁다리는 바람이 세거나 길이 얼면 닫힐 수 있습니다. 그때는 호숫가를 걷고, 남는 시간은 다른 곳에서 더 머뭅니다. 북한이 보이는 정도는 날씨에 따라 다릅니다. 휠체어로는 다리를 건너기 어려울 수 있습니다. 기사는 운전을 맡고, 관광지 안에서 설명하지 않습니다. 자격증이 있는 가이드는 추가로 신청하실 수 있습니다.',
+      en: 'The bridge can close in strong wind or ice. If it does, you walk along the lake and use the spare time at the other stops. How much of North Korea you can see depends on the weather. The bridge may be difficult with a wheelchair. Your driver does the driving and does not guide inside the sights. A licensed guide can be added.',
+      ja: '吊り橋は強風や凍結で閉まることがあります。その場合は湖のほとりを歩き、余った時間はほかの場所で過ごします。北朝鮮の見え方は天気により変わります。車いすでは橋を渡りにくい場合があります。ドライバーは運転を担当し、観光地内でのガイドは行いません。有資格ガイドは追加でお申し込みいただけます。',
+      zh: '遇强风或结冰，吊桥可能关闭。届时改为在湖边散步，多出的时间用于其他景点。能否看清朝鲜取决于天气。乘轮椅过桥可能不便。司机负责驾驶，不在景点内讲解。如需持证导游，可另行加订。',
+    },
+    faqs: [
+      { id: 'majang-dmz', order: 1,
+        question: { ko: 'DMZ 투어와 무엇이 다른가요?', en: 'How is this different from the DMZ tour?', ja: 'DMZツアーとは何が違いますか？', zh: '和DMZ行程有什么不同？' },
+        answer: { ko: 'DMZ·파주 투어는 임진각에서 곤돌라를 타고 민통선 안으로 들어갑니다. 이 투어는 곤돌라 대신 마장호수 출렁다리에 가고, 북한은 오두산에서 봅니다. 1시간 짧고 곤돌라 표를 따로 사지 않습니다.', en: 'The DMZ & Paju tour takes the gondola from Imjingak into the Civilian Control Zone. This tour goes to the Majang Lake bridge instead, and you see North Korea from Odusan. It is one hour shorter and there is no gondola ticket to buy.', ja: 'DMZ・坡州ツアーは臨津閣からゴンドラで民間人統制区域に入ります。このツアーはゴンドラの代わりに馬場湖の吊り橋へ行き、北朝鮮は烏頭山から眺めます。1時間短く、ゴンドラの乗車券も必要ありません。', zh: 'DMZ坡州行程从临津阁乘缆车进入民间人统制区。本行程改去马场湖吊桥，在乌头山眺望朝鲜。时间短1小时，也无需购买缆车票。' } },
+    ],
+  },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1294,6 +1425,7 @@ const TOUR_META: Record<string, Partial<Tour>> = {
   'tour-gyeongju-busan': { driverLanguages: ['en', 'ja', 'zh'] },
   'tour-suwon-folk-village': { driverLanguages: ['en', 'ja', 'zh'] },
   'tour-winter-snow': { driverLanguages: ['en', 'ja', 'zh'] },
+  'tour-majang-lake': { driverLanguages: ['en', 'ja', 'zh'] },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1370,12 +1502,12 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       description: { ko: '단양 명물 마늘 요리 한정식 (성원마늘약선요리, 장다리식당 등).', en: 'Danyang specialty garlic-themed Korean set menu.', ja: '丹陽名物のニンニク韓定食。', zh: '丹阳特色大蒜韩定食。' },
       entry_fee_krw: 0, tip: { ko: '1인 ₩20,000~30,000. 마늘닭, 마늘갈비 추천.', en: '₩20-30k per person. Try garlic chicken or garlic ribs.', ja: '1人₩20,000~30,000。ニンニクチキン·カルビ推奨。', zh: '人均₩20-30k。推荐蒜鸡、蒜排。' },
       transit_from_prev: { method: 'car', minutes: 8, distance_km: 5 } },
-    { time: '14:00', name: { ko: '만천하스카이워크', en: 'Mancheonha Skywalk', ja: '万天下スカイウォーク', zh: '万天河天空走廊' }, stay_min: 75, photo: '/Type1_만천하스카이워크_한국관광공사 김지호_dAeuea(1).jpg',
+    { time: '14:00', name: { ko: '만천하스카이워크', en: 'Mancheonha Skywalk', ja: '満天下スカイウォーク', zh: '满天下天空步道' }, stay_min: 75, photo: '/Type1_만천하스카이워크_한국관광공사 김지호_dAeuea(1).jpg',
     lat: 36.9776, lng: 128.3372,
       description: { ko: '지상 80m 강화유리 전망대. 단양강 360° 풍경, 짚라인 옵션.', en: '80m-high glass-floor observatory with 360° view; zipline optional.', ja: '地上80mのガラス展望台。360°ビュー、ジップラインも。', zh: '80米高玻璃观景台，360°景观，可选高空滑索。' },
       entry_fee_krw: 4000, tip: { ko: '짚라인 ₩42,000 별도. 고소공포증 주의.', en: 'Zipline ₩42,000 extra. Not for fear of heights.', ja: 'ジップライン₩42,000別途。高所恐怖症は注意。', zh: '高空滑索₩42,000另付。恐高慎入。' },
       transit_from_prev: { method: 'car', minutes: 15, distance_km: 9 } },
-    { time: '15:45', name: { ko: '고수동굴', en: 'Gosu Cave', ja: '高首洞窟', zh: '高首洞窟' }, stay_min: 75, photo: '/Type1_고수동굴_우창민_OKkx36(1).jpg',
+    { time: '15:45', name: { ko: '고수동굴', en: 'Gosu Cave', ja: '古藪洞窟', zh: '古薮洞窟' }, stay_min: 75, photo: '/Type1_고수동굴_우창민_OKkx36(1).jpg',
     lat: 36.98833, lng: 128.38139,
       description: { ko: '천연기념물 석회동굴. 1.7km 코스, 종유석·석순 장관.', en: 'Natural monument limestone cave. 1.7km course of stalactites/stalagmites.', ja: '天然記念物の石灰洞窟。1.7kmコース、鍾乳石が見事。', zh: '国家级石灰岩洞窟，1.7km路线，钟乳石壮观。' },
       entry_fee_krw: 11000, tip: { ko: '동굴 내 일정 온도 15°C. 미끄러우니 운동화.', en: 'Cave is 15°C year-round; wear sneakers (slippery).', ja: '洞内15°C一定。滑るのでスニーカー必須。', zh: '洞内常年15°C，路面湿滑请穿运动鞋。' },
@@ -1588,6 +1720,30 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       entry_fee_krw: 11000, tip: { ko: '어른 11,000원입니다. 해가 지면 많이 추우니 겉옷을 단단히 입으세요.', en: '₩11,000 for adults. It gets very cold after sunset, so dress warmly.', ja: '大人11,000ウォン。日が沈むととても冷えるので、暖かくしてお越しください。', zh: '成人11,000韩元。日落后很冷，请注意保暖。' },
       transit_from_prev: { method: 'car', minutes: 80, distance_km: 65 } },
   ],
+
+  // 운영자 코스(2026-12-28). 카카오맵으로 잰 운전 시간: 명동→마장호수 아침 9시 15분 평일 76분·토요일 72분, 마장호수→오두산 52분, 아울렛→명동 오후 4시 15분 평일 65분·토요일 79분.
+  //   사실 확인 2026-12-28 — 마장호수: 파주시(연중무휴, 무료, 시간). 오두산·아울렛: tour-dmz 와 같은 근거.
+  'tour-majang-lake': [
+    { time: '10:30', name: { ko: '마장호수 출렁다리', en: 'Majang Lake Suspension Bridge', ja: '馬場湖吊り橋', zh: '马场湖吊桥' }, stay_min: 45,
+    lat: 37.7702, lng: 126.9238,
+      description: { ko: '산으로 둘러싸인 호수 위로 길이 220m 다리가 놓여 있습니다. 다리를 건너고 호숫가 나무 길을 걷습니다.', en: 'A 220-metre footbridge over a lake ringed by hills. Cross it, then walk the wooden path by the water.', ja: '山に囲まれた湖にかかる長さ220mの橋。橋を渡り、湖畔の木の遊歩道を歩きます。', zh: '群山环绕的湖面上架着220米长的步行桥。过桥后沿湖边木栈道散步。' },
+      entry_fee_krw: 0, tip: { ko: '입장은 무료입니다. 다리는 11~2월에는 오후 5시, 3~10월에는 오후 6시까지는 엽니다. 바람이 세면 닫힐 수 있습니다.', en: 'Free entry. The bridge is open until 5 PM from November to February and until at least 6 PM from March to October. It can close in strong wind.', ja: '入場無料。橋は11〜2月は17時まで、3〜10月は少なくとも18時まで。強風で閉まることがあります。', zh: '免费入场。吊桥11～2月开放至17:00，3～10月至少开放至18:00。遇强风可能关闭。' } },
+    { time: '12:10', name: { ko: '오두산 통일전망대', en: 'Odusan Unification Observatory', ja: '烏頭山統一展望台', zh: '乌头山统一展望台' }, stay_min: 55,
+    lat: 37.7731, lng: 126.6772,
+      description: { ko: '한강과 임진강이 만나는 언덕 위 전망대. 맑은 날에는 강 건너 북한 마을이 보입니다.', en: 'A hilltop observatory where the Han and Imjin rivers meet. On a clear day you can see North Korean villages across the water.', ja: '漢江と臨津江が合流する丘の上の展望台。晴れた日は川の向こうに北朝鮮の村が見えます。', zh: '位于汉江与临津江交汇处的山顶展望台，晴天可隔江看到朝鲜村庄。' },
+      entry_fee_krw: 0, tip: { ko: '입장은 무료입니다. 월요일은 쉽니다.', en: 'Free entry. Closed on Mondays.', ja: '入場無料。月曜日は休みです。', zh: '免费入场，周一休息。' },
+      transit_from_prev: { method: 'car', minutes: 55, distance_km: 30 } },
+    { time: '13:15', name: { ko: '점심 — 통일동산', en: 'Lunch — Tongil Dongsan', ja: '昼食 — 統一東山', zh: '午餐 — 统一东山' }, stay_min: 50,
+    lat: 37.7762, lng: 126.6905,
+      description: { ko: '오두산과 아울렛 사이의 식당가. 파주 장단콩으로 만든 두부와 청국장이 유명합니다.', en: 'A restaurant area between Odusan and the outlets, known for tofu and soybean stew made with Paju Jangdan soybeans.', ja: '烏頭山とアウトレットの間の食堂街。坡州の長湍大豆で作る豆腐やチョングッチャンが有名です。', zh: '位于乌头山与购物中心之间的餐饮区，以坡州长湍大豆制作的豆腐和清麹酱闻名。' },
+      entry_fee_krw: 0, tip: { ko: '식사 비용은 따로 냅니다. 못 드시는 음식이 있으면 미리 알려 주세요.', en: 'Meals are paid separately. Tell us in advance if there is anything you cannot eat.', ja: '食事代は別途です。食べられないものがあれば事前にお知らせください。', zh: '餐费另付。如有忌口请提前告知。' },
+      transit_from_prev: { method: 'car', minutes: 8, distance_km: 3 } },
+    { time: '14:15', name: { ko: '파주 프리미엄 아울렛', en: 'Paju Premium Outlets', ja: '坡州プレミアムアウトレット', zh: '坡州名牌折扣购物中心' }, stay_min: 80,
+    lat: 37.7693, lng: 126.6963,
+      description: { ko: '신세계사이먼 파주 프리미엄 아울렛에서 자유 쇼핑. 이후 서울로 돌아가 오후 5시쯤 도착합니다.', en: 'Free time to shop at Shinsegae Simon Paju Premium Outlets. We then drive back and reach Seoul around 5 PM.', ja: '新世界サイモン坡州プレミアムアウトレットで自由に買い物。その後ソウルへ戻り、午後5時ごろ到着します。', zh: '在新世界西蒙坡州名牌折扣购物中心自由购物，之后返回首尔，约下午5点到达。' },
+      entry_fee_krw: 0, tip: { ko: '외국인 세금 환급을 받으려면 여권이 필요합니다. 환급이 되는지는 매장마다 다릅니다.', en: 'You need your passport for a tax refund. Whether a refund applies depends on the store.', ja: '免税の払い戻しにはパスポートが必要です。対応は店舗によって異なります。', zh: '办理退税需要护照，是否可退税因店铺而异。' },
+      transit_from_prev: { method: 'car', minutes: 8, distance_km: 3 } },
+  ],
 };
 
 /** 입장료는 사실표(api/_shared/place-facts.js)가 정한다. 아래 일정에 적힌 숫자는 표에 없는 곳에만 쓰인다. */
@@ -1603,7 +1759,12 @@ function withPlaceFees(stops: TourStop[] | undefined): TourStop[] | undefined {
   });
 }
 
-export const TOURS: Tour[] = TOURS_RAW.map((t) => {
+/** 가격표에 on_sale: false 인 코스 = 아직 안 판다. 목록·상세·검색에서 빠지고 서버도 주문을 받지 않는다(api/_shared/course-season.js). 초안 화면은 VITE_SHOW_DRAFT_TOURS=1 로만 연다. */
+const NOT_ON_SALE = new Set(Object.values(pricingSpec.course_tour_prices as Record<string, unknown>)
+  .flatMap((c) => { const x = c as { tour_id?: string; on_sale?: boolean }; return x.on_sale === false && x.tour_id ? [x.tour_id] : []; }));
+const SHOW_DRAFTS = import.meta.env.VITE_SHOW_DRAFT_TOURS === '1';
+
+export const TOURS: Tour[] = TOURS_RAW.filter((t) => SHOW_DRAFTS || !NOT_ON_SALE.has(t.id)).map((t) => {
   const priceKRW = getTourPriceKRW(t.id, t.priceFrom, t.priceUnit);
   // priceFrom (USD) 도 가격표에서 온다. 1인 값(나이트투어)은 fixed_usd_products 의 달러 값. 표에 없으면 raw priceFrom 유지.
   const priceFromUSD = t.priceUnit === 'per_person'
@@ -1701,7 +1862,7 @@ export function getMatchedOwnTours(
 export const TOUR_REGIONS: Array<{ key: TourRegion | 'All'; label: I18nString }> = [
   { key: 'All',        label: { ko: '전체',    en: 'All',        ja: 'すべて',     zh: '全部'   } },
   { key: 'Seoul',      label: { ko: '서울',    en: 'Seoul',      ja: 'ソウル',     zh: '首尔'   } },
-  { key: 'DMZ',        label: { ko: 'DMZ·파주', en: 'DMZ',       ja: 'DMZ・坡州',  zh: 'DMZ'   } },
+  { key: 'DMZ',        label: { ko: 'DMZ·파주', en: 'DMZ & Paju', ja: 'DMZ・坡州',  zh: 'DMZ·坡州' } },
   { key: 'Ganghwa',    label: { ko: '강화도',  en: 'Ganghwa',    ja: '江華島',     zh: '江华岛' } },
   { key: 'Chuncheon',  label: { ko: '춘천',    en: 'Chuncheon',  ja: '春川',       zh: '春川'   } },
   { key: 'Danyang',    label: { ko: '단양',    en: 'Danyang',    ja: '丹陽',       zh: '丹阳'   } },

@@ -152,6 +152,9 @@ async function getOrderButton() {
 }
 
 function fillActualRequiredFields(view: ReturnType<typeof render>, includeTerms = true) {
+  fireEvent.change(view.getByPlaceholderText('HONG'), { target: { value: 'GUESTLAST' } });
+  fireEvent.change(view.getByPlaceholderText('GILDONG'), { target: { value: 'GUESTFIRST' } });
+  fireEvent.change(view.getByPlaceholderText('you@email.com'), { target: { value: 'guest@example.test' } });
   fireEvent.change(document.querySelector('input[inputmode="tel"]')!, { target: { value: '1012345678' } });
   fireEvent.change(view.getByPlaceholderText('e.g. L7 Myeongdong by Lotte (137 Toegye-ro)'), { target: { value: 'L7 Myeongdong' } });
   fireEvent.change(view.getByPlaceholderText('Messenger ID or number'), { target: { value: 'synthetic-wa-id' } });
@@ -225,8 +228,11 @@ beforeEach(() => {
   }));
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // The window's own history.go may still be on its way: let it land here, not in the next test, then leave no mark behind.
+  await new Promise((done) => { setTimeout(done, 50); });
+  window.history.replaceState(null, '');
   localStorage.clear();
   vi.unstubAllGlobals();
   delete (window as Window & { paypal?: unknown }).paypal;
@@ -517,9 +523,9 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         mappedCases += 1;
       }
     }
-    expect(TOURS).toHaveLength(12);
-    expect(mappedCases).toBe(36);
-    expect(serverState.paypalOrderBodies).toHaveLength(36);
+    expect(TOURS).toHaveLength(13);
+    expect(mappedCases).toBe(39);
+    expect(serverState.paypalOrderBodies).toHaveLength(39);
   });
 });
 

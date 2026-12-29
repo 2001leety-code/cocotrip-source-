@@ -17,6 +17,9 @@
  *      — 환불 요청 후 미처리. 현재 자동 환불이라 거의 0건이지만 manual-payment / 결제 누락
  *      케이스 cover.
  *
+ *   h) 투어나 들르는 곳이 쉬는 날의 예약인데 손님이 다른 길에 동의한 기록이 없음 — 휴무표보다 먼저 받은 예약, 수동 예약.
+ *      손님과 정한 뒤 배차 메모에 '길 확정: …'을 적으면 빠진다.
+ *
  * 모두 0건이면 메시지 발송 X (조용한 날).
  *
  * 컬렉션 미존재 시 graceful skip (CLAUDE.md 정신).
@@ -32,7 +35,9 @@ import { isNotificationSuppressed } from '../_shared/preview-notification-policy
 import { notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { captureError } from '../_shared/sentry.js';
 import { isKnownTestBooking } from '../_shared/booking-test-flags.js';
+import { tripDayCheck } from '../_shared/closed-days.js';
 import { isOnboardingPromoOpen } from '../onboarding-coupons.js';
+import { bookingAt, planAt } from '../_shared/decision-card.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -79,6 +84,7 @@ async function fetchCouponWarnings(db) {
       if (b.status === 'REFUNDED' || b.refundedAt) return;
       items.push({
         bookingRef: b.bookingRef || doc.id,
+        go: bookingAt(b.bookingRef || doc.id),
         userEmail: b.bookerEmail || b.userEmail || b.payerEmail || '-',
         couponWarning: b.couponWarning || '-',
         amountUSD: b.amountUSD || '-',
@@ -135,6 +141,7 @@ async function fetchOverdueComplaints(db) {
         items.push({
           complaintId: doc.id.slice(0, 12),
           planId: (c.planId || '').slice(0, 16),
+          go: planAt(c.planId),
           reason: c.reason || '-',
           ageHours: Math.round((Date.now() - createdMs) / HOUR_MS),
         });
@@ -293,6 +300,7 @@ async function fetchUnprocessedRefunds(db) {
       if (!reqMs || reqMs > cutoffMs) return;
       items.push({
         bookingRef: b.bookingRef || doc.id,
+        go: bookingAt(b.bookingRef || doc.id),
         userEmail: b.bookerEmail || b.userEmail || b.payerEmail || '-',
         amountUSD: b.amountUSD || '-',
         ageHours: Math.round((Date.now() - reqMs) / HOUR_MS),
@@ -337,10 +345,47 @@ async function fetchOverdueCharterInquiries(db) {
   }
 }
 
+// ── (h) 투어나 들르는 곳이 쉬는 날의 예약 ──────────
+const ROUTE_PAGE_SIZE = 200;
+const ROUTE_MAX_PAGES = 20;
+/** 운영자가 손님과 정한 뒤 배차 메모에 적는 말. "답변 기다리는 중"이나 "길 확정: 답변 대기" 같은 메모로는 빠지지 않는다. */
+const ROUTE_SETTLED = /길\s*확정\s*[:：]\s*(?!\s|.*(?:대기|기다|미정|아직|확인\s*중))\S/;
+const ROUTE_ASK = {
+  ask: '오두산이 쉬는 날. 손님께 마장호수로 가도 되는지 여쭤 주세요',
+  closed: '투어가 쉬는 날. 손님과 다른 날이나 다른 코스를 정해 주세요',
+};
+const ROUTE_HOW = "정해지면 배차 메모에 '길 확정: 마장호수'처럼 적어 주세요";
+
+export async function fetchRouteChecks(db) {
+  try {
+    const items = [];
+    let last = null;
+    for (let page = 0; page < ROUTE_MAX_PAGES; page += 1) {
+      // 앞으로 떠날 예약만 읽는다(칸 하나라 복합 인덱스가 필요 없다). 상품은 읽은 뒤 가린다.
+      let query = db.collection('bookings').where('tourDate', '>=', todayKSTLabel()).limit(ROUTE_PAGE_SIZE);
+      if (last) query = query.startAfter(last);
+      const snap = await query.get();
+      snap.forEach((doc) => {
+        const b = doc.data();
+        const check = b.status === 'CONFIRMED' && !isKnownTestBooking(doc.id, b) && !ROUTE_SETTLED.test(String(b.dispatchMemo || '')) && tripDayCheck(b);
+        if (check) items.push({ bookingRef: b.bookingRef || doc.id, tourDate: b.tourDate, kind: check.kind });
+      });
+      if (snap.size < ROUTE_PAGE_SIZE) return { items: items.sort((x, y) => x.tourDate.localeCompare(y.tourDate)) };
+      last = snap.docs[snap.docs.length - 1];
+    }
+    // 다 못 읽었으면 본 것은 알리고, 못 읽은 것이 있다고도 알린다.
+    return { items, skipped: true, error: 'SCAN_LIMIT' };
+  } catch (err) {
+    console.warn('[operator-todo] route check query failed:', err.message);
+    return { items: [], error: err.message, skipped: true };
+  }
+}
+
 // ── 메시지 빌드 ──────────────────────────────────────────────────────
 export function buildMessage({
   couponWarnings, csTickets, complaints, missingCoupons, unprocessedBookings, refundRequests,
   charterInquiries,
+  routeChecks,
   unprocessedStaleCount = 0,
   scanIncomplete = false,
   collectionMissing,
@@ -353,7 +398,8 @@ export function buildMessage({
     (missingCoupons?.length || 0) +
     (unprocessedBookings?.length || 0) +
     (refundRequests?.length || 0) +
-    (charterInquiries?.length || 0);
+    (charterInquiries?.length || 0) +
+    (routeChecks?.length || 0);
 
   if (totalCount === 0 && !scanIncomplete && (!collectionMissing || collectionMissing.length === 0)) {
     return null;
@@ -446,6 +492,14 @@ export function buildMessage({
     lines.push('');
   }
 
+  if (routeChecks && routeChecks.length > 0) {
+    lines.push(`🧭 길 확인할 예약 (들르는 곳이 쉬는 날): ${routeChecks.length}건`);
+    routeChecks.slice(0, 10).forEach((r) => lines.push(` - <code>${r.bookingRef}</code> ${r.tourDate} ${ROUTE_ASK[r.kind]}`));
+    if (routeChecks.length > 10) lines.push(` ... 외 ${routeChecks.length - 10}건`);
+    lines.push(`  → ${ROUTE_HOW}`);
+    lines.push('');
+  }
+
   return lines.join('\n').trimEnd();
 }
 
@@ -463,9 +517,10 @@ export async function collectOperatorTodo(db) {
     fetchUnprocessedBookings(db),
     fetchUnprocessedRefunds(db),
     fetchOverdueCharterInquiries(db),
+    fetchRouteChecks(db),
   ]);
 
-  const labels = ['couponWarnings', 'cs_tickets', 'plan_complaints', 'users', 'unprocessedBookings', 'refundRequests', 'charterInquiries'];
+  const labels = ['couponWarnings', 'cs_tickets', 'plan_complaints', 'users', 'unprocessedBookings', 'refundRequests', 'charterInquiries', 'routeChecks'];
   const collectionMissing = [];
   const data = {};
 
@@ -495,6 +550,7 @@ const ref = (v) => String(v || '-');
  * 할 일을 요약·화면용 묶음으로. 0건인 묶음은 뺀다.
  *   label = 아침 요약과 디스코드 사본이 같이 쓰는 이름표(discord-safe-text.js STAT_LABELS).
  *   lines = 관리자 화면에서만 보는 건별 줄(번호·경과 시간). 이메일·이름은 넣지 않는다.
+ *   links = 줄마다 바로 여는 주소. lines 와 순서가 같고, 바로 못 여는 줄은 ''.
  */
 export function groupOperatorTodo(data = {}) {
   const list = (key) => (Array.isArray(data[key]) ? data[key] : []);
@@ -502,9 +558,11 @@ export function groupOperatorTodo(data = {}) {
     { key: 'refundRequests', label: '환불 요청 미처리', count: list('refundRequests').length,
       lines: list('refundRequests').map((r) => `${ref(r.bookingRef)} · $${r.amountUSD} · ${r.ageHours}시간 지남`) },
     { key: 'couponWarnings', label: '수동 환불 대상', count: list('couponWarnings').length,
-      lines: list('couponWarnings').map((w) => `${ref(w.bookingRef)} · $${w.amountUSD}`) },
+      lines: list('couponWarnings').map((w) => `${ref(w.bookingRef)} · 예약 금액 $${w.amountUSD}`) },
     { key: 'unprocessedBookings', label: '바우처 처리 누락', count: list('unprocessedBookings').length,
       lines: list('unprocessedBookings').map((b) => `${ref(b.orderID)} · $${b.amountUSD} · ${b.ageHours}시간 지남`) },
+    { key: 'routeChecks', label: '길 확인할 예약', count: list('routeChecks').length,
+      lines: list('routeChecks').map((r) => `${ref(r.bookingRef)} · ${r.tourDate} · ${ROUTE_ASK[r.kind]}. ${ROUTE_HOW}`) },
     { key: 'charterInquiries', label: '미답변 차터 문의', count: list('charterInquiries').length,
       lines: list('charterInquiries').map((c) => `${ref(c.inquiryId)} · ${c.vehicle} · ${c.eventDate} · ${c.ageHours}시간 지남`) },
     { key: 'cs_tickets', label: '미답변 문의', count: list('cs_tickets').length,
@@ -515,7 +573,7 @@ export function groupOperatorTodo(data = {}) {
       lines: list('users').map((u) => ref(u.uid)) },
     { key: 'stale', label: '오래된 미처리 예약', count: Number(data.unprocessedStaleCount) || 0,
       lines: list('staleItems').map((b) => `${ref(b.orderID)} · $${b.amountUSD} · ${Math.round((Number(b.ageHours) || 0) / 24)}일 지남`) },
-  ].filter((g) => g.count > 0);
+  ].filter((g) => g.count > 0).map((g) => ({ ...g, links: g.lines.map((_, i) => String((list(g.key)[i] || {}).go || '')) }));
 }
 
 // ── 메인 ─────────────────────────────────────────────────────────────
@@ -540,6 +598,7 @@ export const operatorTodoTask = async (dryRun = false) => {
       unprocessedBookings: data.unprocessedBookings,
       refundRequests: data.refundRequests,
       charterInquiries: data.charterInquiries,
+      routeChecks: data.routeChecks,
       unprocessedStaleCount: data.unprocessedStaleCount || 0,
       scanIncomplete: data.scanIncomplete === true,
       collectionMissing,
@@ -553,7 +612,8 @@ export const operatorTodoTask = async (dryRun = false) => {
       (data.users?.length || 0) +
       (data.unprocessedBookings?.length || 0) +
       (data.refundRequests?.length || 0) +
-      (data.charterInquiries?.length || 0);
+      (data.charterInquiries?.length || 0) +
+      (data.routeChecks?.length || 0);
 
     console.log(
       `[operator-todo] counts: couponWarnings=${data.couponWarnings?.length || 0} ` +
@@ -579,6 +639,7 @@ export const operatorTodoTask = async (dryRun = false) => {
           unprocessedStale: data.unprocessedStaleCount || 0,
           refundRequests: data.refundRequests?.length || 0,
           charterInquiries: data.charterInquiries?.length || 0,
+          routeChecks: data.routeChecks?.length || 0,
         }, collectionMissing,
         unprocessedStale: data.unprocessedStaleCount || 0,
         staleItems: data.staleItems || [],

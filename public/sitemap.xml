@@ -47,7 +47,7 @@
   <url><loc>https://cocotripkr.com/tours/seoul-night-tour</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://cocotripkr.com/tours/danyang-day-tour</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://cocotripkr.com/tours/incheon-ganghwa-tour</loc><lastmod>2026-12-24</lastmod></url>
-  <url><loc>https://cocotripkr.com/tours/dmz-paju-tour</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/dmz-paju-tour</loc><lastmod>2026-12-28</lastmod></url>
   <url><loc>https://cocotripkr.com/tours/nami-island-chuncheon</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://cocotripkr.com/tours/gyeongju-day-tour</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://cocotripkr.com/tours/busan-day-tour</loc><lastmod>2026-12-24</lastmod></url>
@@ -55,6 +55,7 @@
   <url><loc>https://cocotripkr.com/tours/gyeongju-day-tour-from-busan</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://cocotripkr.com/tours/suwon-folk-village-day-tour</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://cocotripkr.com/tours/winter-snow-starlight-garden-tour</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/majang-lake-north-korea-view-tour</loc><lastmod>2026-12-28</lastmod></url>
 
   <!-- 지역 (src/sections/Regions.tsx) -->
   <url><loc>https://cocotripkr.com/region/seoul</loc><lastmod>2026-12-23</lastmod></url>

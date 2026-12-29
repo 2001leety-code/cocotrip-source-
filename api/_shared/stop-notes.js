@@ -10,10 +10,11 @@
  */
 import { STOP_NOTES } from './stop-notes-data.js';
 import { productCode } from './booking-details.js';
+import { bookedSwap, tripDayCheck } from './closed-days.js';
 import { STOP_REGION_UNKNOWN } from './dispatch-area.js';
 
 /** 수락 뒤 글에 적는 칸 [열쇠, 머리]. 이 순서로 보인다. */
-const NOTE_FIELDS = Object.freeze([['parking', '주차'], ['vanWhy', '큰 차'], ['dropoff', '내려 줄 곳'], ['closed', '쉬는 날·시간'], ['works', '공사'], ['limits', '그 밖에']]);
+const NOTE_FIELDS = Object.freeze([['check', '먼저 확인'], ['parking', '주차'], ['vanWhy', '큰 차'], ['dropoff', '내려 줄 곳'], ['closed', '쉬는 날·시간'], ['works', '공사'], ['limits', '그 밖에']]);
 
 /**
  * 투어가 들르는 곳. 이름은 사이트 투어의 영어 제목 = 예약 메모의 'Tour: …'.
@@ -32,6 +33,7 @@ export const TOUR_STOPS = Object.freeze({
   'Gyeongju Day Tour from Busan': ['bulguksa', 'hwangridan', 'daereungwon', 'cheomseongdae', 'woljeonggyo', 'wolji'],
   'Suwon Hwaseong & Korean Folk Village Tour': ['korean-folk-village', 'suwon-hwaseong', 'starfield-suwon'],
   'Winter Snow Park & Starlight Garden Tour': ['snowy-land', 'morning-calm'],
+  'Majang Lake Bridge & North Korea View Tour': ['majang-lake', 'odusan-observatory', 'paju-outlet'],
   // 이제 안 판다. 그 전에 받은 예약을 위해 둔다.
   'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)': ['gyeongbokgung', 'bukchon', 'insadong', 'hahoe', 'bulguksa', 'seokguram', 'gamcheon', 'jagalchi', 'gwangalli'],
 });
@@ -42,6 +44,9 @@ const PRODUCT_STOPS = Object.freeze({
   charter_dmz: TOUR_STOPS['DMZ & Paju Day Tour'],
   combo_airport_dmz: TOUR_STOPS['DMZ & Paju Day Tour'],
 });
+
+/** 들르는 곳이 쉬는 날에 받아 둔 예약. 길은 운영자가 손님께 여쭤 정한다(아침 요약 '길 확인할 예약'). */
+const SHUT_THAT_DAY = '이날은 쉬는 날이에요. 어느 길로 갈지 운영자에게 먼저 물어봐 주세요';
 
 const own = (table, key) => (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : null);
 
@@ -85,8 +90,11 @@ function pickedStops(booking) {
 /** 투어나 상품으로 정해진 곳. 수락 전 글은 기사 모두가 보므로 여기 것만 쓴다: 손님이 고른 도착지와 경유지는 안 들어간다. @returns {object[]} STOP_NOTES 의 값 */
 export function tourStops(booking) {
   if (!booking) return [];
-  const ids = own(TOUR_STOPS, partValue(firstMemo(booking).slice(0, 1), 'Tour')) || own(PRODUCT_STOPS, productCode(booking)) || [];
-  return ids.map((id) => STOP_NOTES[id]);
+  const trip = { productType: productCode(booking), tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed };
+  const swap = bookedSwap(trip); // 오두산이 쉬는 날, 손님이 다른 길에 동의한 DMZ 투어
+  const ids = (swap && swap.stopIds) || own(TOUR_STOPS, partValue(firstMemo(booking).slice(0, 1), 'Tour')) || own(PRODUCT_STOPS, productCode(booking)) || [];
+  const shut = tripDayCheck(trip)?.closedStops || []; // 동의 기록이 없으면 길을 바꾸지 않고, 쉬는 곳이라는 것만 알린다
+  return ids.map((id) => (shut.includes(id) ? { ...STOP_NOTES[id], check: SHUT_THAT_DAY } : STOP_NOTES[id]));
 }
 
 /** 이 예약이 들르는 곳 모두(수락한 기사에게만). 투어 일정이 먼저, 그다음 손님이 고른 경유지·도착지·내리는 곳. 타는 곳은 보지 않는다. @returns {object[]} STOP_NOTES 의 값 */
@@ -99,7 +107,7 @@ export function bookingStops(booking) {
 /** 수락 전: 큰 차를 대기 어렵거나 공사 중인 곳만 한 줄씩. @returns {string[]} */
 export function stopBriefLines(stops) {
   return stops.map((note) => {
-    const says = [note.van === 'no' || note.van === 'tight' ? note.vanWhy : '', note.works].filter(Boolean);
+    const says = [note.check, note.van === 'no' || note.van === 'tight' ? note.vanWhy : '', note.works].filter(Boolean);
     return says.length ? `• ${note.name}: ${says.join(' / ')}` : '';
   }).filter(Boolean);
 }
@@ -111,7 +119,7 @@ export const STOP_NOTES_CHECKED = '2026년 12월에 알아본 내용이에요. �
 export function stopCards(stops) {
   return stops.map((note) => ({
     name: note.name,
-    warn: note.van === 'no' || note.van === 'tight' ? '큰 차 주의' : note.works ? '공사' : '',
+    warn: note.check ? '길 확인' : note.van === 'no' || note.van === 'tight' ? '큰 차 주의' : note.works ? '공사' : '',
     lines: NOTE_FIELDS.map(([key, head]) => [head, note[key] || (key === 'vanWhy' && note.van === 'unknown' ? '댈 수 있는지 확인 못 했어요. 스프린터는 먼저 알아봐 주세요' : '')]).filter(([, says]) => says),
   }));
 }

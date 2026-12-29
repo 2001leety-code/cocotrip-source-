@@ -328,6 +328,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
     const page = notebook(next);
     others(page).forEach((n) => n.remove());
     const link = make(ui, { tag: 'button', cls: 'pg-full', text: copy.allDetails });
+    if (guide.until) make(link, { tag: 'span', cls: 'pg-until', text: guide.until });
     link.onclick = () => onFullPlan();
     const moving: Promise<void>[] = [];
     if (next >= 0) {

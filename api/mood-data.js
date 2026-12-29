@@ -25,7 +25,7 @@ import { captureError } from './_shared/sentry.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
 import { getMoodAllowlist, isAllowedEmail, isAdminEmail, isSettlementApproverEmail } from './_shared/mood-allowlist.js';
 import { getMoodBookingAvailability } from './_shared/mood-booking-availability.js';
-import { decodeRouteSnapshot } from './_shared/mood-route-snapshot.js';
+import { decodeRouteSnapshotForList } from './_shared/mood-route-snapshot.js';
 import { normalizeMoodRouteSchedule } from './_shared/mood-route-schedule.js';
 
 export const maxDuration = 15;
@@ -33,6 +33,7 @@ export const config = { runtime: 'nodejs' };
 
 const CORS_METHODS = 'GET, OPTIONS';
 const COURSE_SHARE_SCHEMA_VERSION = 2;
+const BOOKING_LIST_LIMIT = 200;
 
 function hasOwn(value, key) {
   return Object.prototype.hasOwnProperty.call(value, key);
@@ -44,7 +45,9 @@ function routeStopCount(breakdown) {
   const destination = typeof value.destination === 'string' ? value.destination.trim() : '';
   const waypoints = value.waypoints === undefined || value.waypoints === null ? [] : value.waypoints;
   if (!Array.isArray(waypoints) || waypoints.some((waypoint) => typeof waypoint !== 'string' || !waypoint.trim())) return null;
-  if (!origin && !destination && waypoints.length === 0) return 0;
+  // 출발·도착이 둘 다 없으면 경로가 없는 예약이다. 경유지만 남은 옛 예약(2026-12-29 이전 mood-book)도
+  // 부담률은 0칸으로 저장됐으므로 0 으로 읽는다. 그 한 건 때문에 포털 전체가 안 열리던 것을 막는다.
+  if (!origin && !destination) return 0;
   if (!origin || !destination) return null;
   return waypoints.length + 2;
 }
@@ -192,7 +195,8 @@ function normalizedSettlementApproval(booking) {
   if (
     !Number.isSafeInteger(value.bookedAmountKRW)
     || value.bookedAmountKRW < 0
-    || value.bookedAmountKRW !== booking.amountKRW
+    // 거둬들인 제안은 그때 금액의 기록일 뿐이다. 그 뒤 예약 금액을 바꾸면 달라지는 것이 맞다.
+    || (value.status !== 'withdrawn' && value.bookedAmountKRW !== booking.amountKRW)
     || !Number.isSafeInteger(value.finalAmountKRW)
     || value.finalAmountKRW < 0
     || !Number.isSafeInteger(value.deltaKRW)
@@ -343,7 +347,7 @@ function normalizedBookingChangeApproval(booking) {
     changedFields: value.changedFields.slice(),
     proposedBooking: value.proposedBooking,
     breakdown: value.breakdown,
-    routeSnapshot: decodeRouteSnapshot(value.routeSnapshot),
+    routeSnapshot: decodeRouteSnapshotForList(value.routeSnapshot),
     approvedByEmail: typeof value.approvedByEmail === 'string' && value.approvedByEmail ? value.approvedByEmail : null,
     approvedAt: Number.isSafeInteger(value.approvedAt) ? value.approvedAt : null,
     withdrawnByEmail: typeof value.withdrawnByEmail === 'string' && value.withdrawnByEmail ? value.withdrawnByEmail : null,
@@ -361,6 +365,29 @@ function validateBookingMoney(booking) {
   validateBreakdownMoney(booking.breakdown);
   validateBreakdownMoney(booking.finalBreakdown);
   validateTollEntries(booking.tollEntries);
+}
+
+/**
+ * 달마다 쓴 돈 { 'YYYY-MM': 원 }. 목록이 한도에서 잘리면 화면이 센 값은 모자라므로 여기서 모두 센다.
+ * 필요한 칸만 읽는다. 세다 실패해도 포털은 열려야 하므로 null 을 준다.
+ */
+async function countSpendByMonth(db, clientId) {
+  try {
+    const snap = await db.collection('mood_bookings').where('clientId', '==', clientId)
+      .select('date', 'status', 'amountKRW', 'finalAmountKRW').get();
+    const sums = {};
+    snap.docs.forEach((doc) => {
+      const b = doc.data() || {};
+      const amount = typeof b.finalAmountKRW === 'number' ? b.finalAmountKRW : b.amountKRW;
+      if (b.status === 'cancelled' || !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '') || !Number.isSafeInteger(amount)) return;
+      const month = b.date.slice(0, 7);
+      sums[month] = (sums[month] || 0) + amount;
+    });
+    return sums;
+  } catch (err) {
+    console.error('[mood-data] monthly spend failed:', err.message);
+    return null;
+  }
 }
 
 export default async function handler(req, res) {
@@ -450,7 +477,7 @@ export default async function handler(req, res) {
     const bookingsSnap = await db.collection('mood_bookings')
       .where('clientId', '==', clientId)
       .orderBy('createdAt', 'desc')
-      .limit(200)
+      .limit(BOOKING_LIST_LIMIT)
       .get();
 
     // running 잔액(예약 직후 잔액):
@@ -487,14 +514,15 @@ export default async function handler(req, res) {
         finalBreakdown: b.finalBreakdown || null,
         // 저장형 path = [{lng,lat}] (Firestore 는 중첩 배열 불가) → 공개 계약 [[lng,lat],...]
         // 으로 되돌린다. 프론트 지도/공유 카드 계약 불변. (api/_shared/mood-route-snapshot.js)
-        routeSnapshot: decodeRouteSnapshot(b.routeSnapshot),
-        finalRouteSnapshot: decodeRouteSnapshot(b.finalRouteSnapshot),
+        routeSnapshot: decodeRouteSnapshotForList(b.routeSnapshot),
+        finalRouteSnapshot: decodeRouteSnapshotForList(b.finalRouteSnapshot),
         revision: Number.isInteger(b.revision) && b.revision >= 0 ? b.revision : 0,
         influencerName: typeof b.influencerName === 'string' && b.influencerName ? b.influencerName : null,
         courseMoodPercentages: courseShare.percentages,
         courseShareSchemaVersion: courseShare.schemaVersion,
         coursePayers: courseShare.payers,
-        runningBalanceKRW,               // 이 예약 직후 잔액 (외상 = 음수 가능)
+        runningBalanceKRW,               // 이 예약 직후 잔액 (외상 = 음수 가능). 금액 변경이 확정되면 그 변경 직후 잔액이다.
+        balanceAfterChange: typeof b.lastAdjustmentKRW === 'number',
         status: b.status,
         // 운행 종료 정산(completed) — 실제시간·최종금액·조정액 (mood-settle.js)
         actualHours: typeof b.actualHours === 'number' ? b.actualHours : null,
@@ -514,6 +542,9 @@ export default async function handler(req, res) {
       };
     });
 
+    const truncated = !healthCheckOnly && bookingsSnap.docs.length >= BOOKING_LIST_LIMIT;
+    const spendByMonth = truncated ? await countSpendByMonth(db, clientId) : null;
+
     res.writeHead(200, JSON_HEADERS);
     return res.end(JSON.stringify({
       ok: true,
@@ -523,6 +554,9 @@ export default async function handler(req, res) {
         client: healthCheckOnly
           ? { name: '', balanceKRW: null }
           : { name: clientData.name || clientId, balanceKRW: currentBalanceKRW },
+        // 가장 최근에 만든 것부터 한도까지만 준다. 오래된 것이 빠졌으면 화면이 그렇다고 말하게 알린다.
+        truncated,
+        spendByMonth, // 목록이 잘렸을 때만. 못 셌으면 null 이고 화면은 목록에 있는 것만 센다.
         bookings: healthCheckOnly ? bookings.map(() => ({})) : bookings,
         bookingAvailability,
         isAdmin: admin,

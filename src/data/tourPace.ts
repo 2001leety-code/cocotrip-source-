@@ -9,18 +9,19 @@ export type TripPace = 'relaxed' | 'balanced' | 'active';
 
 // 8개 실투어 pace (근거 주석). 운영자 검수 대상.
 export const TOUR_PACE: Record<string, TripPace> = {
-  'tour-seoul-city': 'balanced',   // 9h 도심 궁궐·마을 도보, 표준 관광
+  'tour-seoul-city': 'balanced',   // 10.5h 도심 궁궐·마을 도보, 표준 관광
   'tour-seoul-night': 'relaxed',   // 4.5h 저녁·야경 위주, 차량 이동 많고 도보 적음
-  'tour-danyang': 'active',        // 11h 산·동굴·잔도 등 야외 활동 비중 큼
+  'tour-danyang': 'active',        // 12.5h 산·동굴·잔도 등 야외 활동 비중 큼
   'tour-ganghwa': 'balanced',      // 9h 섬·유적, 보통 강도
   'tour-dmz': 'balanced',          // 9h 안보관광 가이드 동행, 보통 강도
   'tour-nami-chuncheon': 'active', // 10h 남이섬·레일바이크 등 야외 활동
-  'tour-gyeongju': 'active',       // 11h 유적 광범위 도보, 긴 일정
+  'tour-gyeongju': 'active',       // 16h (왕복 8h 이동) 유적 광범위 도보, 긴 일정
   'tour-busan-day': 'balanced',    // 10h 해안·도심, 표준 관광
   'tour-seoraksan-sokcho': 'active',     // 11.5h 산길 도보 + 왕복 400km
   'tour-gyeongju-busan': 'balanced',     // 10h 유적 도보, 이동 짧음
   'tour-suwon-folk-village': 'relaxed',  // 9h 서울 근교, 한 곳에 오래 머묾
   'tour-winter-snow': 'active',          // 10h 눈썰매 4시간
+  'tour-majang-lake': 'relaxed',         // 8h 서울 근교, 세 곳
 };
 
 export const PACE_ORDER: TripPace[] = ['relaxed', 'balanced', 'active'];

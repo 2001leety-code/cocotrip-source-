@@ -196,6 +196,8 @@ export default wrapHandler(async function handler(req, res) {
   //   손님에게 갈 글은 support-chat.js 가 매뉴얼 문장 그대로 만든다. 답이 없으면 담당자에게 넘긴다.
   //   손님 안내 사실을 이 파일에 적지 않는다(tests/unit/chat-reads-manual-20261223.test.ts 가 잠금).
   const earlier = (Array.isArray(messages) ? messages : []).slice(-8).filter(m => m && m.role === 'user').map(m => m.text);
+  // What the message itself says about a guest who waits or is in trouble. It counts also when the AI fails.
+  const signs = { onTheSpot: waitsForTheDriver(message), maybeWaiting: mayWaitForTheDriver(message), maybeUrgent: inTrouble(message) };
   let answer;
   try {
     const entries = loadChatEntries();
@@ -212,13 +214,11 @@ export default wrapHandler(async function handler(req, res) {
     const result = await model.generateContent(buildChatInput(message, messages));
     // 사용량 실측 기록(비용 가시화 2026-07-09) — fire-and-forget, 실패해도 채팅 흐름 영향 0.
     import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
-    answer = composeChatReply({
-      raw: finishedModelText(result), entries, customerText: message, earlier, onTheSpot: waitsForTheDriver(message), maybeWaiting: mayWaitForTheDriver(message), maybeUrgent: inTrouble(message),
-    });
+    answer = composeChatReply({ raw: finishedModelText(result), entries, customerText: message, earlier, ...signs, brief: true });
   } catch (err) {
     console.error('[chat] AI error:', err.message);
     await captureError(err, { route: '/api/chat', userId: uid, language });
-    answer = chatFailureReply(language, message, earlier);
+    answer = chatFailureReply(language, message, earlier, true, signs);
   }
   const { escalate } = answer;
   let customerReply = answer.reply;
@@ -292,7 +292,7 @@ export default wrapHandler(async function handler(req, res) {
     await captureError(new Error('chat hand-over not delivered'), { route: '/api/chat', language }).catch(() => {});
   }
   try {
-    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields, staffNeeded: escalate });
+    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields, staffNeeded: escalate, urgent: escalate && answer.urgent === true });
   } catch (err) {
     console.warn('[chat] saveChatMessage failed (continuing):', err.message);
   }

@@ -34,8 +34,6 @@ vi.mock('../../src/hooks/useAuth', () => ({
 vi.mock('../../src/lib/firebase', () => ({ db: {}, auth: {}, storage: {} }));
 vi.mock('firebase/firestore', () => ({
   collection: (...a: unknown[]) => ({ _collection: a }),
-  query: (...a: unknown[]) => ({ _query: a }),
-  where: (...a: unknown[]) => ({ _where: a }),
   getDocs: (...a: unknown[]) => getDocsMock(...a),
 }));
 
@@ -46,7 +44,7 @@ function snapshotOf(rows: { title: string; startDate: string }[]) {
   return {
     forEach(cb: (d: { data: () => unknown }) => void) {
       rows.forEach((r) =>
-        cb({ data: () => ({ input: { startDate: r.startDate }, itinerary: { tour_title: r.title } }) }),
+        cb({ data: () => ({ startDate: r.startDate, tourTitle: r.title, titleChecked: true }) }),
       );
     },
   };

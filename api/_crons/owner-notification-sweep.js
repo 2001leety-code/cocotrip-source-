@@ -18,6 +18,7 @@ import {
 } from '../_shared/owner-notification-delivery.js';
 import { OWNER_ALERT_FRESH_MS } from '../_shared/owner-alerts.js';
 import { loadOwnerView } from '../_shared/owner-alert-view.js';
+import { isQuietMail, mailDigestView } from '../_shared/mail-sort.js';
 import { OWNER_DELIVERY_TIMEOUT_MS, ownerPushSender, readOwnerDevice } from '../_shared/owner-native-push.js';
 
 const PAGE_SIZE = 10;
@@ -26,6 +27,11 @@ const RUN_BUDGET_MS = 40_000;
 const VIEW_BUDGET_MS = 25_000; // Later than this in a run, alerts go out with the fixed text instead of waiting for details.
 const SETTLE_MS = 30_000;
 const OWNER_SOURCE_SCHEMA_VERSION = 2;
+const DAY_MS = 86_400_000;
+const DIGEST_LOOKBACK_MS = 3 * DAY_MS;
+const DIGEST_LIMIT = 1000;
+const DIGEST_SETTLE_MS = 2 * 60_000; // A mail stamped just before 09:00 may still be on its way into the store.
+const DIGEST_READ_MS = 4_000; // A slow read must not hold back the other alerts of this run.
 
 class OwnerSourceError extends Error {
   constructor(code) { super(code); this.code = code; }
@@ -80,6 +86,7 @@ export async function externalInboxEventAllowed(db, id, data, nowMs, configs) {
     }
     if (!inboxCaseAllowsRead(record.data(), data.caseId, nowMs, data)) return false;
   } else if (data.retentionPolicyVersion !== undefined || data.expiresAtMs <= nowMs) return false;
+  if (data.channel === 'email' && isQuietMail(data.mailSort)) return false; // Ads and things that can wait: the app list and the daily digest only.
   if (data.channel === 'email' || data.channel === 'instagram') {
     // The bot answered it and nobody has to do anything. Not readable = tell the operator: a mail must not go unnoticed.
     return !await answeredWithoutStaff(db, id).catch(() => false);
@@ -153,6 +160,41 @@ async function advanceCursor(db, control, config, device, spec, cursor, event, n
       tx.create(ledger.doc(ownerEventId(event, config, device)), newOwnerEvent(event, config, device, now));
     }
     tx.update(control.ref, { [`cursors.${spec.name}`]: sealed });
+  });
+}
+
+/** The latest 09:00 in Korea (00:00 UTC) at or before `ms`. */
+export const digestDueAt = (ms) => Math.floor(ms / DAY_MS) * DAY_MS;
+
+/**
+ * Once a day: mail that did not ring but may need a look, in one alert (mail-sort.js). No row, cron or kind of its own: the mark
+ * is one more field on the control document, so an older deployment ignores it. The mark moves in the same transaction that
+ * queues the alert, and a failed run leaves it where it was, so nothing is told twice or lost.
+ */
+async function queueMailDigest(db, control, config, device, configs, now, token) {
+  const due = digestDueAt(now() - DIGEST_SETTLE_MS);
+  const through = control.state.mailDigestThroughMs;
+  if (Number.isSafeInteger(through) && through >= due) return;
+  let event = null;
+  if (Number.isSafeInteger(through)) {
+    const read = db.collection('external_inbox_messages').where('receivedAtMs', '>=', Math.max(through, due - DIGEST_LOOKBACK_MS) + 1)
+      .where('receivedAtMs', '<=', due).orderBy('receivedAtMs', 'desc').select('channel', 'accountId', 'receivedAtMs', 'mailSort').limit(DIGEST_LIMIT).get();
+    let timer;
+    const rows = await Promise.race([read, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('DIGEST_READ_SLOW')), DIGEST_READ_MS); })])
+      .finally(() => clearTimeout(timer));
+    const view = mailDigestView(rows.docs.map((doc) => doc.data())
+      .filter((row) => row.channel === 'email' && companyGmailInboxConfigForAccount(configs, row.accountId)?.ready).map((row) => row.mailSort));
+    if (view) event = { kind: 'inquiry', eventKey: ownerHash('mail-digest', due), view };
+  }
+  const ledger = db.collection(OWNER_EVENT_COLLECTION);
+  const refs = event ? ownerEventIds(event, config, device).map((id) => ledger.doc(id)) : [];
+  await db.runTransaction(async (tx) => {
+    const state = (await tx.get(control.ref)).data();
+    if (state?.lockToken !== token || state.lockUntilMs <= now()) throw new Error('LEASE_LOST');
+    const prior = [];
+    for (const ref of refs) prior.push(await tx.get(ref));
+    if (event && !prior.some((snap) => snap.exists)) tx.create(ledger.doc(ownerEventId(event, config, device)), newOwnerEvent(event, config, device, now()));
+    tx.update(control.ref, { mailDigestThroughMs: due });
   });
 }
 
@@ -298,6 +340,10 @@ export async function ownerNotificationSweepTask(options = {}) {
         }
       }
       delivered = complete;
+      if (config.language === 'ko' && now() - started < VIEW_BUDGET_MS) {
+        // After the other alerts have gone out, so a slow read holds none of them back; the next run sends it. One that cannot be read or queued waits.
+        try { await queueMailDigest(db, control, config, device, inboxConfigs, now, token); } catch { result.digest = 'RETRY'; }
+      }
       phase = 'CLEANUP';
       cleaned = true;
       result.removed = await cleanupExpired(db, config, now, withinBudget);

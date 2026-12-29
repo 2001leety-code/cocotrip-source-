@@ -16,6 +16,31 @@ interface PwaInstallButtonProps {
   browserOpenHint?: string;
 }
 
+/** 설치 창의 색 — 코코트립은 사이트와 같은 차콜·크림·골드와 꽃 아이콘,
+ *  MOOD 는 자기 브랜드 색을 그대로 쓴다 (2026-12-28). */
+const GUEST_LOOK = {
+  icon: '/icons/app-icon-192.png',
+  panel: '#2b2a28',
+  edge: 'rgba(233,221,198,0.22)',
+  shadow: '0 20px 60px rgba(0,0,0,0.45)',
+  accent: '#d9c08a',
+  soft: 'rgba(233,221,198,0.08)',
+  cta: '#f8f3e9',
+  ctaInk: '#2b2a28',
+  ctaShadow: 'none',
+};
+const MOOD_LOOK = {
+  icon: '',
+  panel: '#0C2534',
+  edge: 'rgba(255,255,255,0.18)',
+  shadow: '0 20px 60px rgba(0,0,0,0.5)',
+  accent: '#FFC915',
+  soft: 'rgba(255,255,255,0.08)',
+  cta: '#FFC915',
+  ctaInk: '#17191d',
+  ctaShadow: 'none',
+};
+
 /** 이번 실행이 어느 앱으로 켜졌는지 — main.tsx 가 첫 진입 경로를 기록. */
 function launchPath(): string {
   try {
@@ -59,6 +84,7 @@ export function PwaInstallButton({ t, appScope = '/', browserOpenHint }: PwaInst
   }, [showModal, push.state]);
 
   const m = t.pwaInstall || {};
+  const look = appScope === '/mood' ? MOOD_LOOK : GUEST_LOOK;
 
   useEffect(() => {
     // Android/Chrome: beforeinstallprompt 캡처
@@ -103,6 +129,7 @@ export function PwaInstallButton({ t, appScope = '/', browserOpenHint }: PwaInst
       <button
         onClick={() => { setShowModal(true); setShowManual(false); }}
         className="p-1.5 rounded-lg transition-all duration-200 text-white/55 hover:text-white/80 hover:bg-white/[0.06] ml-1"
+        aria-label={m.modalTitle || 'Add to Home Screen'}
         title={m.modalTitle || 'Add to Home Screen'}
       >
         <Download className="w-4 h-4" />
@@ -121,9 +148,9 @@ export function PwaInstallButton({ t, appScope = '/', browserOpenHint }: PwaInst
           <div
             className="relative w-full max-w-sm mx-3 mb-3 sm:mb-0 rounded-2xl overflow-hidden animate-[slideUp_0.3s_ease-out]"
             style={{
-              background: 'linear-gradient(180deg, #12152a 0%, #0a0d1a 100%)',
-              border: '1px solid rgba(182,104,252,0.2)',
-              boxShadow: '0 20px 60px rgba(0,0,0,0.5), 0 0 40px rgba(182,104,252,0.1)',
+              background: look.panel,
+              border: `1px solid ${look.edge}`,
+              boxShadow: look.shadow,
             }}
           >
             <style>{`@keyframes slideUp { from { transform: translateY(100px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }`}</style>
@@ -138,12 +165,16 @@ export function PwaInstallButton({ t, appScope = '/', browserOpenHint }: PwaInst
 
             {/* 아이콘 + 타이틀 */}
             <div className="pt-7 pb-4 px-6 text-center">
-              <div
-                className="w-16 h-16 rounded-2xl mx-auto mb-4 flex items-center justify-center"
-                style={{ background: 'linear-gradient(135deg, #B668FC, #FF6B9D)', boxShadow: '0 4px 20px rgba(182,104,252,0.3)' }}
-              >
-                <Smartphone className="w-7 h-7 text-white" />
-              </div>
+              {look.icon ? (
+                <img src={look.icon} alt="" width={64} height={64} className="w-16 h-16 rounded-2xl mx-auto mb-4" />
+              ) : (
+                <div
+                  className="w-16 h-16 rounded-2xl mx-auto mb-4 flex items-center justify-center"
+                  style={{ background: look.cta, boxShadow: look.ctaShadow }}
+                >
+                  <Smartphone className="w-7 h-7 text-white" />
+                </div>
+              )}
               <h3 className="text-[18px] font-black text-white">
                 {m.modalTitle || 'Add CocoTrip Shortcut'}
               </h3>
@@ -163,7 +194,7 @@ export function PwaInstallButton({ t, appScope = '/', browserOpenHint }: PwaInst
                 const Icon = item.icon;
                 return (
                   <div key={i} className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.04]">
-                    <Icon className="w-4 h-4 text-purple-400/70 shrink-0" />
+                    <Icon className="w-4 h-4 shrink-0" style={{ color: look.accent }} />
                     <span className="text-[12px] text-white/50 font-medium">{item.text}</span>
                   </div>
                 );
@@ -182,12 +213,12 @@ export function PwaInstallButton({ t, appScope = '/', browserOpenHint }: PwaInst
                   disabled={push.busy || push.state === 'denied' || !user}
                   className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl transition-all disabled:opacity-50"
                   style={{
-                    background: pushOn ? 'rgba(124,92,252,0.12)' : 'rgba(255,255,255,0.04)',
-                    border: pushOn ? '1px solid rgba(124,92,252,0.35)' : '1px solid rgba(255,255,255,0.08)',
+                    background: pushOn ? look.soft : 'rgba(255,255,255,0.04)',
+                    border: pushOn ? `1px solid ${look.edge}` : '1px solid rgba(255,255,255,0.08)',
                   }}
                 >
                   <div className="flex items-center gap-2.5">
-                    {pushOn ? <Bell className="w-4 h-4 text-[#B668FC]" /> : <BellOff className="w-4 h-4 text-white/55" />}
+                    {pushOn ? <Bell className="w-4 h-4" style={{ color: look.accent }} /> : <BellOff className="w-4 h-4 text-white/55" />}
                     <div className="text-left">
                       <p className="text-[13px] font-bold text-white">
                         {pushOn ? (m.pushEnabledTitle || 'Notifications on') : (m.pushTitle || 'Get notified')}
@@ -201,7 +232,7 @@ export function PwaInstallButton({ t, appScope = '/', browserOpenHint }: PwaInst
                       </p>
                     </div>
                   </div>
-                  <div className={`w-9 h-5 rounded-full transition-colors ${pushOn ? 'bg-[#B668FC]' : 'bg-white/10'}`}>
+                  <div className={`w-9 h-5 rounded-full transition-colors ${pushOn ? '' : 'bg-white/10'}`} style={pushOn ? { background: look.accent } : undefined}>
                     <div
                       className="w-4 h-4 rounded-full bg-white shadow transition-transform mt-0.5"
                       style={{ transform: pushOn ? 'translateX(18px)' : 'translateX(2px)' }}
@@ -220,14 +251,14 @@ export function PwaInstallButton({ t, appScope = '/', browserOpenHint }: PwaInst
             <div className="px-6 pb-6 space-y-2">
               {isIOS ? (
                 /* iOS: 수동 안내 */
-                <div className="px-4 py-3.5 rounded-xl text-center" style={{ background: 'rgba(182,104,252,0.08)', border: '1px solid rgba(182,104,252,0.15)' }}>
+                <div className="px-4 py-3.5 rounded-xl text-center" style={{ background: look.soft, border: `1px solid ${look.edge}` }}>
                   <p className="text-[12px] text-white/60 leading-relaxed">
                     {m.iosGuide || 'Tap the Share button at the bottom of Safari, then select "Add to Home Screen"'}
                   </p>
                   <div className="flex items-center justify-center gap-2 mt-2">
-                    <Share className="w-4 h-4 text-purple-400" />
-                    <span className="text-[13px] font-bold text-purple-400">→</span>
-                    <span className="text-[12px] font-bold text-purple-300">
+                    <Share className="w-4 h-4" style={{ color: look.accent }} />
+                    <span className="text-[13px] font-bold" style={{ color: look.accent }}>→</span>
+                    <span className="text-[12px] font-bold" style={{ color: look.accent }}>
                       {m.iosAddBtn || '"Add to Home Screen"'}
                     </span>
                   </div>
@@ -249,7 +280,7 @@ export function PwaInstallButton({ t, appScope = '/', browserOpenHint }: PwaInst
                 </div>
               ) : showManual ? (
                 /* 설치 프롬프트 미발화 — 수동 안내 */
-                <div className="px-4 py-3.5 rounded-xl text-center" style={{ background: 'rgba(182,104,252,0.08)', border: '1px solid rgba(182,104,252,0.15)' }}>
+                <div className="px-4 py-3.5 rounded-xl text-center" style={{ background: look.soft, border: `1px solid ${look.edge}` }}>
                   <p className="text-[12px] text-white/70 leading-relaxed">
                     {(m as { manualHint?: string }).manualHint || 'Open your browser menu and tap "Add to Home screen" or "Install app".'}
                   </p>
@@ -258,11 +289,8 @@ export function PwaInstallButton({ t, appScope = '/', browserOpenHint }: PwaInst
                 /* Android/Chrome: 자동 설치 */
                 <button
                   onClick={handleInstall}
-                  className="w-full py-3.5 rounded-xl text-[14px] font-bold text-white transition-all duration-300 hover:scale-[1.02] active:scale-95"
-                  style={{
-                    background: 'linear-gradient(135deg, #B668FC, #FF6B9D)',
-                    boxShadow: '0 4px 20px rgba(182,104,252,0.3)',
-                  }}
+                  className="w-full py-3.5 rounded-xl text-[14px] font-bold transition-all duration-300 hover:scale-[1.02] active:scale-95"
+                  style={{ background: look.cta, color: look.ctaInk, boxShadow: look.ctaShadow }}
                 >
                   {m.addBtn || 'Add to Home Screen'}
                 </button>

@@ -105,3 +105,16 @@ it.each([
   await screen.findByText(i18n.mbCancelModalConfirm);
   expect(document.body.textContent).toContain(shown);
 });
+
+// 2026-12-29: 서버가 보기 토큰을 주면(스위치 켜짐) PDF 받기 대신 보기 전용 화면을 새 탭으로 연다.
+it.each([['a.b+c', true], [undefined, false]])('보기 토큰 %s → 예약 보기 단추 %s', async (viewToken, link) => {
+  authFetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, data: { bookings: [{
+    id: 'B4', bookingRef: 'CT-B4', productType: 'tour_gyeongbok', tourDate: '2099-12-31', pickupLocation: '', dropoffLocation: '', paxCount: 2, vehicleType: 'van', status: 'CONFIRMED',
+    amountKRW: 135000, amountUSD: '100.00', createdAt: null, canceledAt: null, refundedAmount: 0, canRefund: false, canModify: false, refundPercent: 100, hoursUntilTour: 7200, viewToken,
+  }] } }) }));
+  render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
+  fireEvent.click(await screen.findByText('$100.00'));
+  const a = screen.queryByRole('link', { name: 'View my booking' });
+  expect(a?.getAttribute('href')).toBe(link ? '/booking/view#t=a.b%2Bc' : undefined);
+  expect(screen.queryAllByRole('button').some((b) => (b.textContent || '').includes(i18n.mbDetailDownloadVoucher || 'Download Voucher'))).toBe(!link);
+});

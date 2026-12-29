@@ -11,6 +11,7 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ShortReconciliation } from '@/components/short/ShortReconciliation';
 import { ShortWarn } from '@/components/short/ShortParts';
 import { useShortView } from '@/lib/shortView';
+import { wonFirst } from '@/lib/booksRate';
 
 /** 서버 판정(api/_shared/booking-notification-state.js) — 후보는 이 둘뿐. */
 type CandidateState = 'failed' | 'unknown';
@@ -102,7 +103,7 @@ function CandidateCard({ b, locked, onReplay }: { b: SuspectBooking; locked: boo
     <li className="space-y-2 px-5 py-4 text-[13px] leading-5 text-slate-300 [word-break:keep-all]" title={b.lastFailureReason || undefined}>
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 text-[15px] font-bold text-white">{b.productLabel}</p>
-        <p className="shrink-0 text-[15px] font-bold text-emerald-300">{b.amountKRW == null ? '금액 기록 없음' : `₩${b.amountKRW.toLocaleString('ko-KR')}`}</p>
+        <p className="shrink-0 text-[15px] font-bold text-emerald-300">{wonFirst(b)}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {b.state === 'unknown'
@@ -173,7 +174,6 @@ export default function AdminReconciliation() {
       const friendlyMsg = friendlyScanError(rawMsg);
       setScanError(friendlyMsg);
       setScanSucceeded(false);
-      toast.error('스캔 실패: ' + friendlyMsg);
     } finally {
       setScanLoading(false);
     }
@@ -199,7 +199,6 @@ export default function AdminReconciliation() {
         const friendlyMsg = friendlyScanError(rawMsg);
         setScanError(friendlyMsg);
         setScanSucceeded(false);
-        toast.error('스캔 실패: ' + friendlyMsg);
       })
       .finally(() => {
         if (!cancelled) setScanLoading(false);
@@ -322,10 +321,10 @@ export default function AdminReconciliation() {
   if (short) {
     return (
       <div className="cs min-h-screen bg-[#111318] text-slate-100">
-        <Toaster position="top-center" richColors />
+        <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
         <AdminPageHeader title="정산과 복구" onRefresh={fetchCandidates} refreshing={scanLoading} />
         <main className="cs-main">
-          {scanError && <ShortWarn>못 읽었어요. 없다는 뜻이 아니에요. {scanError}</ShortWarn>}
+          {scanError && <ShortWarn onRetry={fetchCandidates}>못 읽었어요. 없다는 뜻이 아니에요. {scanError}</ShortWarn>}
           {scanSucceeded && !scanError ? (
             <ShortReconciliation current={current} old={old} stuck={stuck} settle={settle} scanned={scanned} failedCount={failedCount} bulk={replayAll}
               range={`${rangeSince ? kstDay(rangeSince) : '-'} ~ ${rangeUntil ? kstDay(rangeUntil) : '-'}`}
@@ -333,7 +332,7 @@ export default function AdminReconciliation() {
               statusOf={(status) => (BOOKING_STATUS_LABELS[status] ? BOOKING_STATUS_LABELS[status] : status)}
               seatOf={seatChoice}
               detailOf={(b, onPress) => <CandidateCard b={b} locked={locked} onReplay={() => { onPress(); void handleReplayOne(b); }} />} />
-          ) : <div className="cs-empty">{scanLoading ? '예약을 살펴보는 중이에요.' : '위의 새로고침을 눌러 다시 읽어 주세요.'}</div>}
+          ) : <div className="cs-empty">{scanLoading ? '예약을 살펴보는 중이에요.' : '위의 다시 읽기를 눌러 주세요.'}</div>}
         </main>
       </div>
     );
@@ -341,7 +340,7 @@ export default function AdminReconciliation() {
 
   return (
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
       <AdminPageHeader title="정산과 복구" onRefresh={fetchCandidates} refreshing={scanLoading} />
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-4">
         <p className="text-[13px] leading-5 text-slate-300">
@@ -453,7 +452,7 @@ export default function AdminReconciliation() {
                     <span className="text-xs font-mono text-slate-300">{b.bookingRef || b.bookingId.slice(0, 12)}</span>
                     <span>{b.productLabel}</span>
                     <span className="text-xs text-slate-300">{b.tourDate || '-'}</span>
-                    <span className="font-bold text-emerald-300">₩{(b.amountKRW || 0).toLocaleString('ko-KR')}</span>
+                    <span className="font-bold text-emerald-300">{wonFirst(b)}</span>
                   </li>
                 ))}
               </ul>

@@ -118,7 +118,6 @@ describe('buildMoodSettlementReceiptEmail — 무엇이 추가됐는지 분해',
 });
 
 describe('MoodPortal — 운행 종료 정산 + 추가 방문지 배선', () => {
-  const portal = readFileSync(resolve(process.cwd(), 'src/pages/MoodPortal.tsx'), 'utf8');
   const editor = readFileSync(resolve(process.cwd(), 'src/components/mood/MoodSettlementEditor.tsx'), 'utf8');
   it('서버 미리보기 뒤 같은 revision·지문으로 /api/mood-settle 확정', () => {
     expect(editor).toContain('/api/mood-settle-preview');
@@ -140,7 +139,9 @@ describe('MoodPortal — 운행 종료 정산 + 추가 방문지 배선', () => 
     expect(editor).toMatch(/totalKRW=\{validPreview \? validPreview\.finalAmountKRW : booking\.amountKRW\}/);
   });
   it('ledger 운행 종료 버튼 (confirmed·시간제만)', () => {
-    expect(portal).toMatch(/실제 이용 정산/);
-    expect(portal).toMatch(/needsSettlement = b\.status === 'confirmed' && b\.serviceType !== 'airport'/);
+    const sheet = readFileSync(resolve(process.cwd(), 'src/components/mood/MoodBookingSheet.tsx'), 'utf8');
+    const flow = readFileSync(resolve(process.cwd(), 'src/components/mood/moodPortalData.ts'), 'utf8');
+    expect(sheet).toMatch(/flow\.canSettle[\s\S]{0,200}실제 이용 정산/);
+    expect(flow).toMatch(/needsSettlement = b\.status === 'confirmed' && b\.serviceType !== 'airport'/);
   });
 });

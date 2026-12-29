@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { AvailabilityStatus } from '@/lib/tour-availability-store';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { AgainButton } from '@/components/admin/AgainButton';
 import { GoButton, Stamp } from '@/components/glance/Feel';
 import { Sheet } from '@/components/glance/Sheet';
 import { DONE_MS } from '@/lib/openedRow';
@@ -86,7 +87,7 @@ export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today,
             <div role="alert" className="cs-warns">
               <p>{problem}</p>
               <p>{held ? '저장이 아직 끝나지 않았을 수 있어 이날만 잠가 뒀어요. 결과를 알게 되면 달력이 바뀌어요. 1분 뒤에 다시 읽어 봐 주세요.' : known && was ? `이날을 새로 읽었어요. 지금은 '${NAME[was].word}'이에요.` : failed ? '지금 막혔는지 열렸는지 몰라요. 다시 읽을 때까지 잠가 둬요.' : '지금 상태를 새로 읽고 있어요.'}</p>
-              {(failed || held) && <button type="button" className="cs-link" onClick={onRetry}>다시 읽기</button>}
+              {(failed || held) && <AgainButton className="cs-link" onClick={onRetry} />}
             </div>
           )}
           <div className="cs-acts"><button type="button" className="cg-button" disabled={busy} onClick={close}>닫기</button>{!stamp && <GoButton className="flex-[1.7]" disabled={busy || next === was || !known || held} busy={busy} busyText="바꾸는 중" onClick={() => { void save(); }}>이대로 바꾸기</GoButton>}</div>

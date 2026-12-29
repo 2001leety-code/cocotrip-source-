@@ -148,7 +148,7 @@ export function AffiliatePerformance({ days, short = false }: { days: number; sh
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 id="affiliate-performance-title" className="text-[14px] font-bold text-white">제휴 링크 성과</h2>
-          <p className="mt-1 text-xs leading-relaxed text-white/60">운영 도메인(cocotripkr.com)에서 동의한 사용자만 집계 · 최근 {days}일</p>
+          <p className="mt-1 text-xs leading-relaxed text-white/60">운영 도메인(cocotripkr.com)에서 동의한 사용자만 집계 · 최근 {data ? data.days : days}일</p>
         </div>
         {loading && <Loader2 className="h-4 w-4 animate-spin text-[#CFA8F5]" aria-label="불러오는 중" />}
       </div>

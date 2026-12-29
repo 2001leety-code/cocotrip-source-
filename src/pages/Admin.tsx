@@ -19,6 +19,8 @@ import { useBackCloses } from '@/hooks/useBackCloses';
 import { useShortView } from '@/lib/shortView';
 import { watchFresh } from '@/lib/watchFresh';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { bucketMoney, leftOut, type MoneyBucket } from '@/lib/booksRate';
+import { addBooking } from '../../api/_shared/booking-amount.js';
 
 interface Booking {
   id: string;
@@ -250,16 +252,16 @@ export default function Admin() {
     const ymd = (ms?: number) => { if (!ms) return ''; const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
     const todayStr = ymd(nowMs);
     const monthStr = todayStr.slice(0, 7);
-    const usd = (b: PendingRow) => parseFloat(String(b.priceUSD || 0)) || 0;
+    const sumUp = (rows: PendingRow[]) => { const bucket: MoneyBucket = { usd: 0, count: 0 }; for (const b of rows) addBooking(bucket, { amountUSD: b.priceUSD }); return bucket; };
     const real = pending.filter((b) => !isTest(b));
     const awaiting = real.filter((b) => b.status === 'AWAITING_VERIFICATION');
     const paidToday = real.filter((b) => b.status === 'CONFIRMED' && ymd(b.confirmedAt?.toMillis()) === todayStr);
     const refundToday = real.filter((b) => b.status === 'REFUNDED' && ymd(b.refundedAt?.toMillis()) === todayStr);
-    const monthRevenue = real.filter((b) => b.status === 'CONFIRMED' && ymd(b.confirmedAt?.toMillis()).slice(0, 7) === monthStr).reduce((s, b) => s + usd(b), 0);
+    const monthRevenue = real.filter((b) => b.status === 'CONFIRMED' && ymd(b.confirmedAt?.toMillis()).slice(0, 7) === monthStr);
     return {
-      paidTodayCount: paidToday.length, paidTodayUSD: paidToday.reduce((s, b) => s + usd(b), 0),
+      paidTodayCount: paidToday.length, paidToday: sumUp(paidToday),
       awaitingCount: awaiting.length, awaiting,
-      refundTodayCount: refundToday.length, monthRevenueUSD: monthRevenue,
+      refundTodayCount: refundToday.length, monthRevenue: sumUp(monthRevenue),
       testCount: pending.length - real.length,
     };
   }, [pending, nowMs]);
@@ -324,7 +326,7 @@ export default function Admin() {
     {
       label: '오늘 실결제',
       value: known ? `${kpi.paidTodayCount}건` : unknownValue,
-      meta: known ? `$${kpi.paidTodayUSD.toLocaleString()}` : unknownMeta,
+      meta: known ? [bucketMoney(kpi.paidToday, (usd) => `$${usd.toLocaleString()}`), leftOut(kpi.paidToday.unknown)].filter(Boolean).join(' · ') : unknownMeta,
       href: '/admin/payments?status=CONFIRMED',
       strong: false,
     },
@@ -337,8 +339,8 @@ export default function Admin() {
     },
     {
       label: '이번 달 매출',
-      value: known ? `$${Math.round(kpi.monthRevenueUSD).toLocaleString()}` : unknownValue,
-      meta: known ? '확정된 결제 합계' : unknownMeta,
+      value: known ? bucketMoney(kpi.monthRevenue, (usd) => `$${Math.round(usd).toLocaleString()}`) : unknownValue,
+      meta: known ? ['확정된 결제 합계', leftOut(kpi.monthRevenue.unknown)].filter(Boolean).join(' · ') : unknownMeta,
       href: '/admin/sales',
       strong: false,
     },
@@ -392,7 +394,7 @@ export default function Admin() {
       title: '살펴보기',
       items: [
         { href: '/admin/briefing', title: '어제 회사 한 장', desc: '어제 매출, 오류, 손님' },
-        { href: '/admin/decisions', title: '결정할 일', desc: '승인하거나 거절할 것' },
+        { href: '/admin/decisions', title: '결정할 일', desc: '사이트가 알린 것 확인' },
         { href: '/admin/analytics', title: '통계', desc: '손님이 어디서 와서 무엇을 봤는지' },
         { href: '/admin/plans', title: 'AI 플랜 찾기', desc: '이메일이나 플랜 번호로 찾기' },
         { href: '/admin/quality', title: 'AI 플랜 품질', desc: '지역별로 약한 부분' },
@@ -560,7 +562,7 @@ export default function Admin() {
   if (short) {
     return (
       <div className="cs min-h-screen bg-[#111318] text-slate-100" translate="no">
-        <Toaster position="top-center" richColors />
+        <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
         <AdminPageHeader title="전체 메뉴" showBack={false} />
         <main className="cs-main">
           {error ? <ShortWarn>{error}</ShortWarn> : null}
@@ -581,7 +583,7 @@ export default function Admin() {
     // 텍스트 노드를 바꿔치기해 React removeChild 충돌("예기치 않은 오류")을 일으키던 것 원천 차단.
     // 사용자 페이지는 i18n 언어선택기 제공하므로 전역 아닌 어드민만 차단.
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100" translate="no">
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
       <AdminPageHeader title="전체 메뉴" showBack={false} />
       <div className="mx-auto w-full max-w-5xl space-y-8 px-4 py-4">
         {error ? (

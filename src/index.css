@@ -422,10 +422,10 @@ html {
    --ring-focus: keyboard 사용자 전용 ring 토큰 (마우스 클릭 시 미표시)
    disabled: 인터랙션 불가 요소 시각 단서 */
 :root {
-  --ring-focus: 0 0 0 3px rgba(124, 92, 252, 0.5);
+  --ring-focus: 0 0 0 3px rgba(111, 143, 134, 0.45);
 }
 *:focus-visible {
-  outline: 2px solid #7C5CFC;
+  outline: 2px solid #6f8f86;
   outline-offset: 2px;
   box-shadow: var(--ring-focus);
 }
@@ -860,10 +860,10 @@ html[data-menu-open="true"] .early-bird-banner {
   transform: scale(.98) !important;
 }
 .refined .m-cta-refined:hover { transform: translateY(-1px); filter: brightness(1.04); }
-/* 키보드 포커스 가시성 (접근성) — 버튼/링크에 보라 링 */
+/* 키보드 포커스 가시성 (접근성) */
 .refined a:focus-visible, .refined button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(202, 169, 255, 0.45);
+  box-shadow: 0 0 0 3px rgba(111, 143, 134, 0.6);
 }
 /* 모바일 주요 CTA 터치 타겟 ≥44px (데스크탑 크기는 그대로) */
 @media (max-width: 767px) {
@@ -2378,12 +2378,12 @@ html[data-menu-open="true"] .early-bird-banner {
 }
 
 .mood-surface :where(button, input, select, textarea, summary, a):focus-visible {
-  outline: 2px solid #c4b5fd;
+  outline: 2px solid #C9A45C;
   outline-offset: 2px;
 }
 
 .mood-primary-action {
-  box-shadow: 0 4px 0 rgba(76, 29, 149, 0.82), 0 10px 24px rgba(76, 29, 149, 0.22);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
   transition-property: transform, box-shadow, background-color, opacity;
   transition-duration: 120ms;
   transition-timing-function: ease-out;
@@ -2391,7 +2391,7 @@ html[data-menu-open="true"] .early-bird-banner {
 
 .mood-primary-action:not(:disabled):active {
   transform: translateY(2px);
-  box-shadow: 0 2px 0 rgba(76, 29, 149, 0.82), 0 5px 14px rgba(76, 29, 149, 0.18);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
 }
 
 .mood-tab {
@@ -2401,7 +2401,7 @@ html[data-menu-open="true"] .early-bird-banner {
 }
 
 @keyframes mood-route-drop-confirm {
-  0% { background-color: rgba(167, 139, 250, 0.22); }
+  0% { background-color: rgba(255, 201, 21, 0.28); }
   100% { background-color: rgba(255, 255, 255, 0.025); }
 }
 

@@ -168,6 +168,8 @@ interface Props {
   tourId?: string;
   /** 투어 창에서 온 주문이라는 표시(투어 id). 서버가 가격이 바뀌기 전에 열어 둔 옛 화면을 가려낸다(api/_shared/old-nami-page.js). */
   tourPage?: string;
+  /** 쉬는 날 다른 길에 동의했을 때 그 길의 id (api/_shared/closed-days.js courseSwap). */
+  courseSwap?: string;
   tourSlotId?: string;
   /** 슬롯 정원을 세는 기준 일자 (YYYY-MM-DD). 보통 dateStart 와 같다. */
   bookingDate?: string;
@@ -181,6 +183,8 @@ interface Props {
   concertVan?: { concertId: string; showDate: string; showTime: string; venueKey: string; hotelName: string; hotelAddress: string; phone: string; pickupTime?: string };
   /** Concert van: what the section around the button must know. `open` = the PayPal window of an order is open, `locked` = an order is being made, charged or checked (its answers and the clock must stand still). */
   onVanState?: (state: ConcertVanPayState) => void;
+  /** 이 단추가 띄운 결과 창을 닫는 함수, 돈을 처리하거나 그 결제를 다시 확인하는 중이면 'busy', 아니면 null. 부르는 창이 폰의 뒤로 단추를 맞게 받게 한다. */
+  onWindowChange?: (shown: PayWindow) => void;
   /** Concert van: this order as [name, value] rows, for the notice of an unfinished payment and the confirmation (the form may show another concert by then). */
   vanFacts?: [string, string][];
 }
@@ -199,6 +203,8 @@ interface RateInfo {
   displayUSD: string;
   orderID: string;
 }
+
+export type PayWindow = 'busy' | (() => void) | null;
 
 export interface ConcertVanPayState { open: boolean; locked: boolean; krw: number; usd: number }
 
@@ -249,7 +255,7 @@ function FactRows({ facts, className = '' }: { facts: [string, string][]; classN
   ));
 }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, checkoutWaitMessage, onQrOpened, confirmStart, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, stopCount, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, tourPage, slotStartTime, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, checkoutWaitMessage, onQrOpened, confirmStart, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, stopCount, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, onWindowChange, vanFacts, tourPage, courseSwap, slotStartTime, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
@@ -704,6 +710,16 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     onVanState?.({ open: showPaypal, locked: vanLocked, krw: effectiveKRW, usd: checkoutAmountUSD });
   }, [onVanState, showPaypal, vanLocked, effectiveKRW, checkoutAmountUSD]);
 
+  const closeReview = () => { setPaymentReview(null); setShowPaypal(false); setError(null); };
+  const closeSuccess = () => { setShowSuccess(false); setSuccessData(null); setRateInfo(null); };
+  // Same order as the screens below: the review window first, then the confirmation.
+  const shownWindow = paymentReview ? 'review' : showSuccess && successData ? 'success' : capturing || reconciling ? 'busy' : null;
+  useEffect(() => {
+    if (!onWindowChange) return;
+    onWindowChange(shownWindow === 'review' ? closeReview : shownWindow === 'success' ? closeSuccess : shownWindow);
+    return () => onWindowChange(null);
+  }, [onWindowChange, shownWindow]);
+
   // ── PayPal SDK 동적 로드 ─────────────────────────────────────────
   // 2026-05-03 사용자 신고: prod에서 SDK timeout 발생 + "다시 시도" 버튼이 실제로
   // 재로드를 안 함 → 같은 timeout 재발. loadPaypalSdk를 함수로 추출해 force=true
@@ -1077,6 +1093,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           //   초과면 409 SLOT_FULL 로 주문을 만들지 않는다. 금액 로직과 무관.
           ...slotFields,
           ...(tourPage ? { tourPage } : {}),
+          ...(courseSwap ? { courseSwap } : {}),
           ...(promoApplied ? { promoCode, discountedPrice: effectiveKRW } : {}),
           // v2(2026-06-07): 개인 쿠폰을 createOrder 에도 전달 → 백엔드가 실제 청구가에 적용(표시=청구).
           // OFF 시 백엔드가 무시 → 현행 동작. capture 의 couponDocId 전달(소진)과 별개.
@@ -1247,7 +1264,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     };
     const rl = REVIEW_LABELS[lang] ?? REVIEW_LABELS.en;
     const captured = paymentReview.paymentCaptured;
-    const closeReview = () => { setPaymentReview(null); setShowPaypal(false); setError(null); };
     return (
       <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) closeReview(); }}><DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className={`cocotrip-mobile-modal-backdrop fixed inset-0 z-[10030] flex overflow-y-auto p-4${creamScope()}`} style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>
@@ -1313,8 +1329,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     // Concert van: the rows carry the pickup time already, and like the name they are for the one who ordered.
     // Astra final review #4: the pickup and the concert facts belong to the order's own visitor, like the number and the date.
     const bookedRide = !details ? null : !concertVan ? contact?.ride : contact?.ride && { ...contact.ride, time: undefined };
-    const closeSuccess = () => { setShowSuccess(false); setSuccessData(null); setRateInfo(null); };
-    
     return (
       <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) closeSuccess(); }}><DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className={`cocotrip-mobile-modal-backdrop fixed inset-0 z-[10030] flex overflow-y-auto p-4${creamScope()}`} style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>

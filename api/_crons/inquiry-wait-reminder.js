@@ -7,7 +7,9 @@
  * 규칙
  *   - 한 번 돌 때 많아야 한 통. 여러 건이면 건수와 가장 오래 기다린 시간만 말한다. 이름·메일·전화·글은 읽지도 싣지도 않는다.
  *     (우리 주소에서 온 메일을 빼려고 메일의 답장 주소만 메모리에서 견준다. 저장·기록하지 않는다.)
- *   - 밤 10시~아침 8시에는 아무것도 읽지 않고, 8시 첫 실행에서 "밤사이 답을 기다리는 문의 N건" 한 통으로 낸다.
+ *   - 밤 10시~아침 8시에 온 것은 8시 첫 실행에서 "밤사이 답을 기다리는 문의 N건" 한 통으로 낸다.
+ *     다친 손님, 사고, 기사가 안 온 일(급한 문의)만 밤에도 10분과 60분에 울린다(운영자 2026-12-29). 봇이 급하다고 적은 글만 본다.
+ *     밤에 급하지 않은 문의는 읽어도 아무것도 적지 않는다. 적으면 아침 8시의 한 통에서 빠진다.
  *   - 보내기 전에 WAIT_COLLECTION 에 먼저 적는다(트랜잭션) → 두 실행이 겹쳐도 한 통. 갔는지 모르면 다시 보내지 않고,
  *     확실히 안 간 것만 되돌려 다음 실행이 다시 낸다.
  *   - 답으로 치는 것은 확실히 나간 답장뿐이다. 보내는 중이면 다음 실행이 다시 보고, 실패했거나 결과를 모르면 아직 기다리는 문의다.
@@ -22,6 +24,7 @@ import { companyGmailInboxConfigForAccount, NOT_GUEST_LABELS } from '../_shared/
 import { gmailClient } from '../_shared/company-gmail-inbox.js';
 import { AUTO_REPLIES } from '../_shared/auto-reply-center.js';
 import { externalInboxConfigs } from '../_shared/adminExternalInboxRead.js';
+import { isGuestMail } from '../_shared/mail-sort.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from '../_shared/external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS, externalInboxReplyDocId } from '../_shared/external-inbox-reply-workflow.js';
 import { INBOX_CASES_COLLECTION } from '../_shared/external-inbox-retention.js';
@@ -42,6 +45,8 @@ const CHECK_BUDGET_MS = 25_000;
 /** 한 번에 읽는 수. 오래된 것부터 MAX_PAGES 쪽까지 읽고, 그래도 남으면 글에 "이상"이라고 적는다. */
 const LIMIT = { quote: 100, inbox: 300, chat: 100, chatMessages: 300 };
 const MAX_PAGES = 5;
+/** 자동 답장이 적어 두는 까닭(auto-reply-center.js AUTO_ALERT_REASONS) 가운데 밤에도 울리는 것. */
+const URGENT_REASONS = new Set(['danger', 'now']);
 const CHANNELS = { whatsapp: '왓츠앱', email: '메일', instagram: '인스타그램', chat: '사이트 채팅', quote: '견적' };
 /** 보내기 시작한 지 이만큼 지나도 끝나지 않으면 "보내는 중"이 아니라 결과를 모르는 답장이다. */
 const SENDING_MS = 10 * MIN;
@@ -89,13 +94,13 @@ function needsCheck({ marks, partial }, state, nowMs) {
 }
 
 // ── 글 ──
-/** items = [{ channel, sinceMs, night, unverified }] — 이름도 번호도 없는 값만 받는다. */
-export function reminderText(items, nowMs, { failed = [], more = false } = {}) {
+/** items = [{ channel, sinceMs, night, unverified }] — 이름도 번호도 없는 값만 받는다. urgent = 밤에 급한 것만 골라 낸 알림 */
+export function reminderText(items, nowMs, { failed = [], more = false, urgent = false } = {}) {
   const count = `${items.length}건${more ? ' 이상' : ''}`;
   const oldest = nowMs - Math.min(...items.map((item) => item.sinceMs));
-  const night = items.some((item) => item.night);
+  const night = !urgent && items.some((item) => item.night);
   const channels = Object.keys(CHANNELS).map((key) => [CHANNELS[key], items.filter((item) => item.channel === key).length]).filter(([, n]) => n);
-  const title = night ? `밤사이 답을 기다리는 문의 ${count}`
+  const title = urgent ? `급한 문의 ${count}이 ${oldest >= SECOND_MS ? '1시간' : '10분'} 넘게 답을 기다려요` : night ? `밤사이 답을 기다리는 문의 ${count}`
     : items.length === 1 && !more ? `${channels[0][0]} 문의가 ${oldest >= SECOND_MS ? '1시간' : '10분'} 넘게 답을 기다려요`
       : `답을 기다리는 문의 ${count}`;
   const body = [`${channels.map(([name, n]) => `${name} ${n}건`).join(', ')}. ${items.length > 1 ? '가장 오래 기다린 시간은' : '기다린 시간은'} ${lasted(oldest)}이에요.`,
@@ -170,7 +175,7 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
     if (data.channel === 'email') {
       const mail = data.gmailReply || {};
       const address = String(mail.recipient || '').toLowerCase();
-      if (mail.autoSubmitted || mail.listHeader || mail.noReply || address === config.accountId || address.endsWith('@cocotripkr.com')) continue;
+      if (!isGuestMail(data.mailSort) || mail.autoSubmitted || mail.listHeader || mail.noReply || address === config.accountId || address.endsWith('@cocotripkr.com')) continue;
     }
     cases.set(data.caseId, [...(cases.get(data.caseId) || []), { id: doc.id, data, config, at: data.sourceAtMs, seenAt: data.receivedAtMs }]);
   }
@@ -227,6 +232,11 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
           unverified ||= unsure.length > 0;
         } catch { unverified = true; } // 놓치는 것보다 한 번 더 알리는 편이 낫다. 글에 "확인하지 못했다"고 적는다.
       }
+      if (context.urgentOnly && rows.length) {
+        // 봇이 다친 손님이나 급한 일로 적은 글만. 기록을 못 읽으면 이 문의는 "못 읽음"이 되고 아침에 다시 본다.
+        const reasons = new Map(await Promise.all(rows.map(async (row) => [row.id, (await db.collection(AUTO_REPLIES).doc(row.id).get()).data()?.reason])));
+        rows = rows.filter((row) => URGENT_REASONS.has(reasons.get(row.id)));
+      }
       return { waiting: rows.map(({ at, seenAt }) => ({ at, seenAt })), unverified, undecided: answering.length > 0 };
     },
   }));
@@ -235,18 +245,19 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
 
 /** staffNeeded = 챗봇이 담당자에게 넘긴 답 (chat.js → chat-relay.js). 표식이 없던 때의 채팅은 알리지 않는다. */
 async function chatWaits({ db }, fromMs, context) {
-  const { docs, more } = await readOldestFirst(db.collection('chat_sessions').where('staffNeededAtMs', '>=', fromMs).orderBy('staffNeededAtMs', 'asc')
-    .select('staffNeededAtMs'), LIMIT.chat, context);
+  const field = context.urgentOnly ? 'staffUrgentAtMs' : 'staffNeededAtMs';
+  const { docs, more } = await readOldestFirst(db.collection('chat_sessions').where(field, '>=', fromMs).orderBy(field, 'asc')
+    .select(field), LIMIT.chat, context);
   const groups = docs.map((doc) => ({
     // partial: 표식은 마지막으로 넘긴 때다. 처음 넘긴 때는 대화에서 읽는다.
-    key: ownerHash('inquiry-wait', 'chat', doc.id), channel: 'chat', marks: [{ at: doc.data().staffNeededAtMs, seenAt: doc.data().staffNeededAtMs }], partial: true,
+    key: ownerHash('inquiry-wait', 'chat', doc.id), channel: 'chat', marks: [{ at: doc.data()[field], seenAt: doc.data()[field] }], partial: true,
     check: async (doneThroughMs) => {
       const messages = await db.collection('chat_sessions').doc(doc.id).collection('messages').where('ts', '>=', new Date(fromMs)).orderBy('ts', 'desc')
-        .select('from', 'ts', 'staffNeeded', 'replyStartedAtMs').limit(LIMIT.chatMessages).get();
+        .select('from', 'ts', 'staffNeeded', 'urgent', 'replyStartedAtMs').limit(LIMIT.chatMessages).get();
       const rows = messages.docs.map((message) => message.data()).map((row) => ({ ...row, at: Math.floor(timeToMs(sourceTime(row.ts))) }));
       const answeredAtMs = Math.max(doneThroughMs, ...rows.filter((row) => row.from === 'admin').map((row) => row.replyStartedAtMs || row.at));
       // 상담의 표식과 대화의 글은 따로 저장된다. 글이 아직 안 보여도 표식만으로 기다리는 문의다.
-      const handedOver = [doc.data().staffNeededAtMs, ...rows.filter((row) => row.staffNeeded === true).map((row) => row.at)];
+      const handedOver = [doc.data()[field], ...rows.filter((row) => row.staffNeeded === true && (!context.urgentOnly || row.urgent === true)).map((row) => row.at)];
       return { waiting: handedOver.filter((at) => at > answeredAtMs).map((at) => ({ at, seenAt: at })) };
     },
   }));
@@ -254,7 +265,7 @@ async function chatWaits({ db }, fromMs, context) {
 }
 
 const SOURCES = [
-  { read: quoteWaits, channels: ['quote'] },
+  { read: quoteWaits, channels: ['quote'], day: true }, // 견적은 급한 일이 아니다
   { read: inboxWaits, channels: ['whatsapp', 'email', 'instagram'] },
   { read: chatWaits, channels: ['chat'] },
 ];
@@ -299,7 +310,8 @@ async function pushToPhone(services, env, text, nowMs, send) {
   if (!device || device.nobody) return 'not_sent';
   // 밤 10시를 넘겨 폰에 뜨지 않게, 길어야 한 시간만 붙들어 둔다.
   const sinceMidnight = (nowMs + 9 * HOUR) % DAY;
-  const ttlSeconds = Math.max(60, Math.min(3600, Math.floor((22 * HOUR - sinceMidnight) / 1000)));
+  // 밤에 내는 것은 급한 문의뿐이라 30분까지 붙들어 둔다.
+  const ttlSeconds = isQuietTime(nowMs) ? 1800 : Math.max(60, Math.min(3600, Math.floor((22 * HOUR - sinceMidnight) / 1000)));
   let timer;
   try {
     // tag 는 매번 다르다: 같으면 폰이 앞 알림을 조용히 바꾸기만 한다.
@@ -340,40 +352,43 @@ export async function inquiryWaitReminderTask(options = {}) {
   const now = options.now || Date.now;
   const nowMs = now();
   if (env.VERCEL_ENV !== 'production') return { ok: true, code: 'PRODUCTION_ONLY' };
-  if (isQuietTime(nowMs)) return { ok: true, code: 'QUIET_HOURS' };
+  const urgentOnly = isQuietTime(nowMs);
   let services;
   try { services = await (options.loadServices || loadServices)(); } catch { /* 아래에서 같은 답 */ }
   if (!services) return { ok: false, code: 'SERVICES_UNAVAILABLE' };
   const { db } = services;
   const deadline = nowMs + CHECK_BUDGET_MS;
-  const context = { now, nowMs, deadline, configs: externalInboxConfigs(env, nowMs), readThread: threadReader(env, options.fetchImpl || globalThis.fetch, { now, deadline }) };
+  const context = { now, nowMs, deadline, urgentOnly, configs: externalInboxConfigs(env, nowMs), readThread: threadReader(env, options.fetchImpl || globalThis.fetch, { now, deadline }) };
 
   const failed = new Set();
   const due = [];
-  const reads = await Promise.allSettled(SOURCES.map(async ({ read }) => read(services, nowMs - DAY, context)));
+  const sources = SOURCES.filter(({ day }) => !(day && urgentOnly));
+  const reads = await Promise.allSettled(sources.map(async ({ read }) => read(services, nowMs - DAY, context)));
   let more = false;
   const groups = reads.flatMap((result, index) => {
-    if (result.status === 'rejected') { SOURCES[index].channels.filter((channel) => channel !== 'instagram' || context.configs.instagram).forEach((channel) => failed.add(channel)); return []; }
+    if (result.status === 'rejected') { sources[index].channels.filter((channel) => channel !== 'instagram' || context.configs.instagram).forEach((channel) => failed.add(channel)); return []; }
     more ||= result.value.more;
     return result.value.groups;
   });
   // 오래 기다린 것부터. 시간이 모자라면 나머지는 다음 실행이 본다.
   groups.sort((a, b) => oldestOf(a.marks).at - oldestOf(b.marks).at);
+  // 밤에 울린 것은 따로 적는다: 그래도 답이 없으면 아침 8시의 한 통에 다시 들어간다.
+  const stateKey = (key) => (urgentOnly ? ownerHash('inquiry-wait', 'night', key) : key);
   for (const group of groups) {
     if (!group.partial && nowMs - oldestOf(group.marks).at < FIRST_MS) continue;
     if (now() >= deadline) { more = true; break; }
     try {
-      const state = stateOf(await waitRef(db, group.key).get());
+      const state = stateOf(await waitRef(db, stateKey(group.key)).get());
       if (!needsCheck(group, state, nowMs)) continue;
       const { waiting, unverified = false, undecided = false } = await group.check(state?.doneThroughMs || 0);
       if (!waiting.length) {
         // 답했거나 끝난 문의: 여기까지는 다시 보지 않는다. 그 뒤에 온 글은 새로 센다. 답장이 나가는 중이면 결과를 보고 적는다.
-        if (!undecided) await waitRef(db, group.key).set(row({ doneThroughMs: lastSeen(group.marks) }, nowMs), { merge: true });
+        if (!undecided && !urgentOnly) await waitRef(db, group.key).set(row({ doneThroughMs: lastSeen(group.marks) }, nowMs), { merge: true });
         continue;
       }
       const oldest = oldestOf(waiting);
       const reminder = dueReminder(oldest, state, nowMs);
-      if (reminder) due.push({ key: group.key, channel: group.channel, oldest, sinceMs: oldest.at, lastSeenMs: lastSeen([...waiting, ...group.marks]), unverified, ...reminder });
+      if (reminder) due.push({ key: stateKey(group.key), channel: group.channel, oldest, sinceMs: oldest.at, lastSeenMs: lastSeen([...waiting, ...group.marks]), unverified, ...reminder });
     } catch { failed.add(group.channel); }
   }
 
@@ -381,7 +396,7 @@ export async function inquiryWaitReminderTask(options = {}) {
   try {
     const taken = due.length ? await claim(db, due, nowMs) : [];
     if (taken.length) {
-      const text = reminderText(taken, nowMs, { failed: result.failedSources, more });
+      const text = reminderText(taken, nowMs, { failed: result.failedSources, more, urgent: urgentOnly });
       let outcome = await pushToPhone(services, env, text, nowMs, options.send || ownerPushSender(services));
       result.path = 'phone';
       if (outcome === 'not_sent') {

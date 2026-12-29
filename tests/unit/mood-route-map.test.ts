@@ -94,9 +94,9 @@ describe('MoodRouteMap — 경로 선 + 마커 + 자가진단 (소스가드)', (
 });
 
 describe('MoodPortal — route(path/points) 를 지도에 전달', () => {
-  const portal = readFileSync(r('src/pages/MoodPortal.tsx'), 'utf8');
+  const portal = ['src/components/mood/moodPortalData.ts', 'src/components/mood/MoodBookingFlow.tsx'].map((path) => readFileSync(r(path), 'utf8')).join('\n');
   it('MoodRoute 타입 path/points + 지도에 route 전달', () => {
-    expect(portal).toMatch(/import\s*\{\s*MoodRouteMap\s*\}/);
+    expect(portal).toMatch(/import\('@\/components\/MoodRouteMap'\)/);
     expect(portal).toMatch(/path:\s*\[number,\s*number\]\[\]/);
     expect(portal).toMatch(/points:\s*MoodRoutePoint\[\]/);
     expect(portal).toMatch(/<MoodRouteMap[\s\S]{0,200}route=\{route\}/);

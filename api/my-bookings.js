@@ -12,6 +12,8 @@
  */
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
+import { BOOKING_LINK_FLAG, viewTokenFor } from './_shared/booking-view-link.js';
 import { captureError } from './_shared/sentry.js';
 import { paidUSDShown, refundShown, refundShownUSD, refundWaiting } from './_shared/refund-view.js';
 import { verifyUserToken } from './_shared/user-auth.js';
@@ -25,6 +27,7 @@ import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { canMoveSeat, orderSlotBindingState, seatDayRef, withConfirmedSeat } from './_shared/slot-capacity.js';
 import { seatlessTourRef, withTourSeats } from './_shared/tour-closure.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
+import { bookedSwap } from './_shared/closed-days.js';
 import { asGuestSees } from './_shared/refund-request.js';
 import { dispatchRefusal } from './_shared/dispatch-eligibility.js';
 
@@ -180,6 +183,9 @@ export default async function handler(req, res) {
       console.warn('[my-bookings] seat lookup failed (non-fatal):', e && e.message);
     }
 
+    // 2026-12-29: 켜져 있으면 PDF 받기 대신 보기 전용 화면(/booking/view)을 여는 단추. 못 읽으면 꺼짐 = PDF.
+    const linkOn = await getFailClosedRuntimeFlag(db, BOOKING_LINK_FLAG); // 캐시 없이 — 끄면 바로 꺼진다
+
     const now = new Date();
     const shape = (id, stored, cartReadOnly) => {
       const data = asGuestSees(stored);
@@ -202,6 +208,8 @@ export default async function handler(req, res) {
         // 자리가 다 찬 시간에 들어온 결제 — 운영자가 받을지 정하기 전에는 "확정"이라고 하지 않는다.
         seatPending: data.status === 'CONFIRMED' && (data.seatUnconfirmed === true || data.checksPending === true),
         productType: data.productType,
+        // 오두산이 쉬는 날 손님이 동의한 다른 길의 이름(4개 언어). 없으면 null — 메일·바우처·예약 관리와 같은 기록.
+        routeLabels: bookedSwap(data)?.label || null,
         // 2026-12-14: 추정가 예약 정산 배지(MyBookingsTab) — 표식 또는 상품 코드, 취소된 예약은 정산할 운행이 없어 빼기.
         requiresReconciliation: bookingShowsReconciliation(data),
         tourDate,
@@ -243,6 +251,7 @@ export default async function handler(req, res) {
         planId: (!cartReadOnly && planIdByBookingId.get(id)) || null,
         // cart 줄 = 보기 전용(취소·변경·바우처 없음). 위 정책 값은 cart 줄에서 계산하지 않아 false/0/null.
         ...(cartReadOnly ? { cartReadOnly: true } : {}),
+        ...(linkOn && !cartReadOnly ? { viewToken: viewTokenFor(stored, id) } : {}),
       };
     };
     const bookings = [

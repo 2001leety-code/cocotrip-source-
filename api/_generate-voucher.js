@@ -24,7 +24,7 @@ import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { isCustomEstimateProduct } from './_shared/pricing.js';
 import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
-import { bookingPickupTime } from './_shared/pickup-time.js';
+import { bookingPickupTime, isTourWindowMemo } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
@@ -41,7 +41,7 @@ const BRAND_GOLD = '#C4956A';
  * Build the voucher HTML. Booking fields are escaped (PR #421 helper)
  * because this is real user input rendered into Chromium → PDF.
  */
-function buildVoucherHtml(booking, qrDataUrl) {
+export function buildVoucherHtml(booking, qrDataUrl) {
   // 2026-12-13 (총괄): 차·기사가 없는 상품(AI 플래너, 메일과 같은 판정)은 픽업·시각·하차·차량 줄과
   // 기사·픽업 안내(기사 연락·10분 전 준비·호텔 로비 이름표)를 뺀다. 다른 상품의 바우처는 글자 하나 안 바뀐다.
   const noRide = isNoRideBooking(booking);
@@ -58,8 +58,8 @@ function buildVoucherHtml(booking, qrDataUrl) {
   const tourDate = escapeHtml(booking.tourDate || '');
   // 2026-12-19: 저장 코드 대신 영어 이름. 'CUSTOM' 만 저장된 옛 예약은 픽업 줄을 안 그린다.
   const pickupLocation = escapeHtml(customerPickupLabel(booking.pickupLocation, 'en') || (booking.pickupLocation || isAirport ? '' : 'Hotel Lobby'));
-  // 2026-12-27: 나이트투어는 하차지를 받지 않는다 → 비면 'Destination -' 대신 줄을 뺀다. 편도 이동 등은 빈 값도 '-' 로 보인다(예전 그대로).
-  const dropoffLocation = escapeHtml(customerDropoffLabel(booking.dropoffLocation, 'en') || (meetAt ? '' : '-'));
+  // 2026-12-27: 나이트투어는(12-29: 투어 예약창 예약 모두) 하차지를 받지 않는다 → 비면 'Destination -' 대신 줄을 뺀다. 편도 이동 등은 빈 값도 '-' 로 보인다(예전 그대로).
+  const dropoffLocation = escapeHtml(customerDropoffLabel(booking.dropoffLocation, 'en') || (meetAt || isTourWindowMemo(booking.memo) ? '' : '-'));
   const paxCount = escapeHtml(booking.paxCount || 1);
   // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 없으면 'Staria' 를 채우지 않고 Vehicle 줄을 안 그린다.
   // 2026-12-13 (총괄): 맞춤 견적은 손님 쪽이 보낸 차종 글을 받는다 → 아는 차종(메일 _send-email.js KNOWN_VEHICLES 와 같은 목록)일 때만 줄을 그린다.

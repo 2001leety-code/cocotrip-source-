@@ -72,6 +72,13 @@ describe('translations cache rules', () => {
 
   it('every write still requires the plan owner', () => {
     const owner = 'get(/databases/$(database)/documents/plans/$(planId)).data.uid == request.auth.uid';
-    for (const rule of block.split(/allow /).slice(1)) expect(rule).toContain(owner);
+    // Reads and writes also stop when the plan's viewing period ends (ownsOpenPlan); a delete needs only the owner.
+    const helper = blockAfter(block, 'function ownsOpenPlan()').replace(/\s+/g, ' ');
+    expect(helper).toContain('let plan = get(/databases/$(database)/documents/plans/$(planId)).data;');
+    expect(helper).toContain('request.auth != null && plan.uid == request.auth.uid && planOpen(plan)');
+    const [read, write, remove] = block.split(/allow /).slice(1);
+    expect(read).toContain('isAdminEmail() || ownsOpenPlan()');
+    expect(write).toContain('create, update: if ownsOpenPlan()');
+    expect(remove).toContain(owner);
   });
 });

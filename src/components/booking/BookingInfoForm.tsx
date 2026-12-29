@@ -60,6 +60,8 @@ export interface BookingInfoFormProps {
   defaultPhoneDial?: string; // 국가번호 표시 (기본 +82)
   /** 정해진 곳에 모여 떠나는 투어 — "항공편 지연 시 무료 대기" 줄은 맞지 않아 뺀다. */
   hideFlightWait?: boolean;
+  /** 타는 곳을 안 적어도 되는 투어(정해진 곳에 모임) — * 대신 (선택)을 보인다. */
+  meetingOptional?: boolean;
   /** 국가명·라벨 표시 언어 (휴대폰 국가번호 드롭다운 4언어). 미제공 시 'ko'. */
   lang?: DialLang;
   /** 전화번호 입력 placeholder — 국가코드 포함 국제 예시(외국인이 +82 칸 믿고 국내번호 입력해 SMS 오발송하는 것 방지).
@@ -107,6 +109,8 @@ export interface BookingInfoFormProps {
   initialFirstName?: string;
   initialFlightNo?: string;
   initialEmail?: string;
+  /** 재마운트 복원용 마케팅(선택) 동의 — 폼이 다시 만들어질 때 화면은 꺼지고 호출처 값만 켜진 채 남지 않게. */
+  initialMarketing?: boolean;
   initialMeetingPlace?: string;
   /** 2026-12-23: 차터 Step6 → Step5 로 돌아올 때 요청 글·도착 시각이 빈 칸으로 보이던 것 복원(마운트 때 1회만 읽음). */
   initialNotes?: string;
@@ -201,7 +205,7 @@ const STR = {
     cancelFeeTitle: '⚠ 취소 수수료 100%', cancelFeeDesc: '사용일 24시간 전 이후 — 환불 불가',
     trust1: '단일요금, 모든 서비스 투명하게', trust1Sub: '팁·통행료 포함',
     trust2: '항공편 지연 시 무료 대기', trust2Sub: '도착 후 약 90분간 무료 대기',
-    trust3: '영어·한국어 가능 기사 · 평일 지원', trust3Sub: '노쇼·지각 시 보상 보장',
+    trust3: '영어·한국어 가능 기사 · 평일 지원', trust3Sub: '기사 문제는 저희가 바로 확인',
   },
   en: {
     freeCancel24h: '✓ Free cancellation until 24h before use',
@@ -244,7 +248,7 @@ const STR = {
     cancelFeeTitle: '⚠ 100% cancellation fee', cancelFeeDesc: 'Within 24h of use — non-refundable',
     trust1: 'One transparent price', trust1Sub: 'Tips & tolls included',
     trust2: 'Free waiting for flight delays', trust2Sub: 'Up to ~90 minutes free waiting after arrival',
-    trust3: 'English/Korean-speaking drivers · Weekday support', trust3Sub: 'Compensation guaranteed for no-show or lateness',
+    trust3: 'English/Korean-speaking drivers · Weekday support', trust3Sub: 'We look into any driver problem right away',
   },
   ja: {
     freeCancel24h: '✓ ご利用日の24時間前まで無料キャンセル',
@@ -287,7 +291,7 @@ const STR = {
     cancelFeeTitle: '⚠ キャンセル料100%', cancelFeeDesc: 'ご利用24時間前以降 — 返金不可',
     trust1: '単一料金・すべて透明', trust1Sub: 'チップ・通行料込み',
     trust2: 'フライト遅延時は無料待機', trust2Sub: '到着後約90分間無料待機',
-    trust3: '英語・韓国語対応ドライバー・平日サポート', trust3Sub: 'ノーショー・遅刻時は補償保証',
+    trust3: '英語・韓国語対応ドライバー・平日サポート', trust3Sub: 'ドライバーの問題はすぐに当社が確認',
   },
   zh: {
     freeCancel24h: '✓ 使用日前24小时可免费取消',
@@ -330,7 +334,7 @@ const STR = {
     cancelFeeTitle: '⚠ 取消手续费100%', cancelFeeDesc: '使用前24小时内 — 不可退款',
     trust1: '一口价，全程透明', trust1Sub: '含小费·过路费',
     trust2: '航班延误免费等候', trust2Sub: '抵达后约90分钟免费等候',
-    trust3: '英语·韩语司机·工作日支持', trust3Sub: '爽约·迟到有补偿保障',
+    trust3: '英语·韩语司机·工作日支持', trust3Sub: '司机方面的问题，我们马上核实',
   },
 } satisfies Record<DialLang, unknown>;
 type FormStrings = (typeof STR)['ko'];
@@ -411,7 +415,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
     lugLarge: seedLuggageCount(props.initialLuggage && props.initialLuggage.large),
     notes: props.initialNotes || '',
     addonMeeting: true, addonChildSeat: false, discountCode: '',
-    agree1: false, agree2: false, agree3: false, agree4: false,
+    agree1: false, agree2: false, agree3: false, agree4: !!props.initialMarketing,
   }));
   const set = (patch: Partial<BookingFormData>) => setF((p) => ({ ...p, ...patch }));
   const [error, setError] = useState(false);
@@ -676,7 +680,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
         <div style={C.card}>
           <SectionHead title={s.addInfoSection} sub={s.addInfoSub} />
           <div style={{ marginBottom: 13 }}>
-            <label style={C.label}>{meetingLabel} <span style={C.req}>*</span></label>
+            <label style={C.label}>{meetingLabel} {props.meetingOptional ? <span style={C.opt}>{s.optional}</span> : <span style={C.req}>*</span>}</label>
             {/* #3 미팅장소 자동완성 — AddressAutocomplete(Naver Local Search + 미니지도).
                 확인 시 아래 plain input 에 주소 자동 채움. 자유입력도 항상 가능(예약막힘 방지).
                 ⚠️ 자유입력 보존: 아래 input 직접 타이핑 시 meetingPlaceCoord 초기화. */}

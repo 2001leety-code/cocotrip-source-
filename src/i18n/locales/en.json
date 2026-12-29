@@ -12,11 +12,9 @@
     "charter": "Charter",
     "planner": "Trip Planner",
     "tours": "Tours",
-    "planShort": "Plan",
-    "mapShort": "Map",
-    "assistantShort": "Chat",
-    "bookShort": "Trips",
-    "meShort": "Me",
+    "planShort": "Plan a trip",
+    "tripsShort": "My trips",
+    "routeMap": "Route map",
     "login": "Login",
     "signIn": "Sign In",
     "signInSub": "Login to manage your trips",
@@ -463,68 +461,6 @@
     "title": "Travel tips from CocoTrip",
     "subtitle": "Real routes, prices and local picks from our Korea travel blog",
     "viewAll": "View all posts"
-  },
-  "booking": {
-    "error": {
-      "googleLoginFailed": "Google sign-in failed.",
-      "checkingAuthState": "Checking sign-in status. Please wait.",
-      "requireGoogleLogin": "Please sign in with Google to proceed with booking.",
-      "selectTour": "Please select a tour.",
-      "reservationFailed": "Failed to process reservation.",
-      "noToursAvailable": "No tours available."
-    },
-    "validation": {
-      "nameRequired": "Please enter your name.",
-      "emailRequired": "Please enter your email.",
-      "phoneRequired": "Please enter your contact number.",
-      "locationRequired": "Please enter a location.",
-      "date": "Please select a date for your tour.",
-      "failed": "Failed to send booking request. Please try again."
-    },
-    "auth": {
-      "heading": "Sign in to book",
-      "subtitle": "Complete your reservation after signing in with your social account.",
-      "signingIn": "Signing in...",
-      "startGoogle": "Start with Google"
-    },
-    "loading": {
-      "tours": "Loading...",
-      "toursDetail": "Loading tours..."
-    },
-    "tour": {
-      "priceLabel": "Price:",
-      "seatsLabel": "Remaining seats:"
-    },
-    "successAutoClosing": "Closing automatically...",
-    "title": "Plan Your Trip",
-    "subtitle": "Fill out the form to request a booking. We'll get back to you with a confirmation and details.",
-    "tourType": "Tour Type",
-    "tourTypes": {
-      "private": "Private Tour",
-      "group": "Group Tour",
-      "pickup": "Airport Pickup"
-    },
-    "people": "Number of People",
-    "date": "Select Date",
-    "pickDate": "Pick a date",
-    "location": "Location",
-    "locationPlaceholder": "e.g., Seoul, Incheon Airport",
-    "form": {
-      "name": "Full Name",
-      "phone": "Contact Number",
-      "email": "Email Address",
-      "notes": "Additional Requests",
-      "notesPlaceholder": "Number of carriers / Flight number (for airport pickup)"
-    },
-    "buttons": {
-      "submit": "Request a Booking",
-      "submitting": "Sending Request..."
-    },
-    "success": {
-      "title": "Thank You!",
-      "message": "Your booking request has been received. We will contact you shortly.",
-      "newBooking": "Make Another Booking"
-    }
   },
   "planner": {
     "aiIssuanceTitle": "Itinerary completion needs confirmation",
@@ -2019,6 +1955,7 @@
       "charter_seoraksan": "Seoraksan & Sokcho Day Tour",
       "charter_gyeongju_busan": "Gyeongju Day Tour from Busan",
       "charter_suwon": "Suwon Hwaseong & Korean Folk Village Tour",
+      "charter_majang": "Majang Lake Bridge & North Korea View Tour",
       "charter_winter_snow": "Winter Snow Park & Starlight Garden Tour",
       "kpop_shuttle_oneway": "K-pop Shuttle (One-way)",
       "kpop_shuttle_roundtrip": "K-pop Shuttle (Round-trip)",
@@ -2224,6 +2161,7 @@
     "wishlist": "Wishlist",
     "decreasePax": "Decrease passengers",
     "increasePax": "Increase passengers",
+    "paxMax": "max {n}",
     "share": "Share",
     "loading": "Loading",
     "loadingPage": "Loading the page",
@@ -2593,9 +2531,9 @@
     "bdcErrChanged": "This booking changed in the meantime. Please reload to see the latest status.",
     "bdcReload": "Reload",
     "bdcErrGeneric": "Something went wrong. Please try again or contact us.",
-    "bdcSavedGuestMailSent": "Date changed to {date}. We also emailed you the new management link and voucher.",
+    "bdcSavedGuestMailSent": "Date changed to {date}. We also emailed you the new management link and booking details.",
     "bdcSavedGuestMailFailed": "Date changed to {date}. The email could not be sent — you can keep managing your booking on this page, and our team will resend the link.",
-    "bdcSavedMemberMailSent": "Date changed to {date}. A confirmation email with the updated voucher has been sent.",
+    "bdcSavedMemberMailSent": "Date changed to {date}. A confirmation email with the updated booking has been sent.",
     "bdcSavedMemberMailFailed": "Date changed to {date}. The confirmation email could not be sent — please check this page for your booking details.",
     "bdcIgnored": "Not applied: {fields}",
     "bdcSavedRecovered": "Your date change to {date} is confirmed. You can keep managing your booking on this page."

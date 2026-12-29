@@ -59,7 +59,7 @@
     },
     {
       "path": "/api/cron-runner?job=inquiry-wait-reminder",
-      "schedule": "*/5 0-12,23 * * *"
+      "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/cron-runner?job=company-gmail-inbox-sweep",
@@ -214,6 +214,19 @@
   ],
   "headers": [
     {
+      "source": "/__/(.*)",
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
       "source": "/sw.js",
       "headers": [
         {
@@ -271,7 +284,7 @@
       ]
     },
     {
-      "source": "/booking/manage",
+      "source": "/booking/(manage|view)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -294,6 +307,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/__/auth/:file",
+      "destination": "https://planning-with-ai-a0801.firebaseapp.com/__/auth/:file"
+    },
     {
       "source": "/api/meta-oauth-callback/",
       "destination": "/api/meta-oauth-callback"
@@ -330,6 +347,7 @@
       "destination": "/index.html"
     },
     { "source": "/booking/manage", "destination": "/index.html" },
+    { "source": "/booking/view", "destination": "/index.html" },
     { "source": "/((?!api/).*)", "destination": "/api/not-found" }
   ]
 }

@@ -1,0 +1,85 @@
+/**
+ * 마장호수 8시간 코스 (운영자 2026-12-28, 343,200원).
+ * 잠그는 것: 값은 가격표 한 칸, 시각이 앞뒤가 맞음, 쉬는 날, 사진, 이름이 메일·기사 안내와 같음.
+ */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import apiSpec from '../../api/_pricing_spec.json';
+import spec from '../../src/data/pricing_spec.json';
+import { closedDayNote, courseSwap, isClosedDay } from '../../api/_shared/closed-days.js';
+import { resolveKrwAmount } from '../../api/_shared/resolve-line-item.js';
+import { customerServiceLabel } from '../../api/_shared/customer-labels.js';
+import { TOUR_ID_BY_EN_TITLE } from '../../api/_shared/tour-closure.js';
+import { SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
+import { isKoglType1Photo } from '../../src/lib/koglPhotos';
+import { TOUR_STOPS, bookingStops } from '../../api/_shared/stop-notes.js';
+
+const ID = 'tour-majang-lake';
+const SKU = 'charter_majang';
+const price = spec.course_tour_prices['majang-lake'];
+const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const load = async (drafts: string) => { vi.resetModules(); vi.stubEnv('VITE_SHOW_DRAFT_TOURS', drafts); return import('../../src/data/tours'); };
+afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
+
+describe('파는 중', () => {
+  it('목록, 사이트맵, 색인 목록에 있고 화면과 서버의 가격표가 같다', async () => {
+    expect(price).not.toHaveProperty('on_sale');
+    const { TOURS } = await load('');
+    expect(TOURS.some((t) => t.id === ID)).toBe(true);
+    for (const path of ['public/sitemap.xml', 'src/lib/seoRoutes.ts']) expect(readFileSync(path, 'utf8'), path).toContain('/tours/majang-lake-north-korea-view-tour');
+    expect(apiSpec.course_tour_prices['majang-lake']).toEqual(price);
+  });
+});
+
+describe('화면과 값', () => {
+  it('값은 가격표 한 칸에서 나온다', async () => {
+    const { TOURS, getTourPriceKRW, getTourProductType } = await load('');
+    const tour = TOURS.find((t) => t.id === ID)!;
+    expect(price).toMatchObject({ product_type: SKU, tour_id: ID, priceKRW: 343200, priceUSD: 254, hours: 8 });
+    expect(Math.round(price.priceKRW / 1350)).toBe(price.priceUSD);
+    expect(getTourProductType(ID)).toBe(SKU);
+    expect(getTourPriceKRW(ID, tour.priceFrom, tour.priceUnit)).toBe(343200);
+    expect(resolveKrwAmount(spec, SKU, 7, 1, undefined)).toBe(343200);
+    expect(tour.priceFrom).toBe(254);
+    expect(tour.durationHours).toBe(price.hours);
+  });
+  it('대표 사진은 한국관광공사 1유형 마장호수 사진 한 장이다(운영자가 고름)', async () => {
+    const tour = (await load('')).TOURS.find((t) => t.id === ID)!;
+    expect(tour.images).toEqual([tour.thumbnail]);
+    expect(tour.thumbnail).toContain('마장호수');
+    expect(isKoglType1Photo(tour.thumbnail)).toBe(true);
+    expect(createHash('md5').update(readFileSync(`public${tour.thumbnail}`)).digest('hex')).toBe('1ec7d6235cf677529ffeba8c5a93d95e');
+  });
+  it('시각이 앞뒤가 맞고 토요일 오후 길(79분)로도 8시간 안에 돌아온다', async () => {
+    const tour = (await load('')).TOURS.find((t) => t.id === ID)!;
+    const stops = tour.stops!;
+    expect(tour.startTime).toBe(price.start_time);
+    expect(minutes(stops[0].time)).toBeGreaterThanOrEqual(minutes('09:00') + 76);
+    stops.slice(1).forEach((s, i) => expect(minutes(s.time), s.name.ko).toBeGreaterThanOrEqual(minutes(stops[i].time) + stops[i].stay_min + s.transit_from_prev!.minutes!));
+    const last = stops[stops.length - 1];
+    expect(minutes(last.time) + last.stay_min + 79).toBeLessThanOrEqual(minutes('09:00') + 8 * 60);
+  });
+  it('이름이 메일·기사 안내·날짜 변경과 같고, DMZ 투어라고 부르지 않는다', async () => {
+    const tour = (await load('')).TOURS.find((t) => t.id === ID)!;
+    const memo = `Tour: ${tour.title.en} | 2 pax | EN driver`;
+    for (const lang of LANGS) {
+      expect(customerServiceLabel({ productType: SKU, memo, tourDate: '2027-01-04' }, lang)).toBe(tour.title[lang]);
+      expect(tour.title[lang]).not.toContain('DMZ');
+    }
+    expect(TOUR_ID_BY_EN_TITLE[tour.title.en as keyof typeof TOUR_ID_BY_EN_TITLE]).toBe(ID);
+    expect(TOUR_STOPS[tour.title.en as keyof typeof TOUR_STOPS]).toEqual(['majang-lake', 'odusan-observatory', 'paju-outlet']);
+    expect(bookingStops({ productType: SKU, memo, tourDate: '2027-04-13' })).toHaveLength(3);
+  });
+  it('쉬는 날: 월요일, 월요일 공휴일 다음 날, 1월 1일, 설·추석. 다른 평일 공휴일은 연다', () => {
+    for (const day of ['2027-01-04', '2027-03-01', '2027-03-02', '2027-01-01', '2027-02-07', '2027-02-10', '2027-09-15']) expect(isClosedDay(SKU, day), day).toBe(true);
+    for (const day of ['2027-01-05', '2027-05-05', '2027-05-13', '2027-04-17', '2027-01-19']) expect(isClosedDay(SKU, day), day).toBe(false);
+    expect(courseSwap(SKU, '2027-01-04')).toBeNull();
+    for (const lang of LANGS) expect(closedDayNote(SKU)![lang]).toBeTruthy();
+    // 상담 AI 의 글도 연휴 다음 날(2027-02-10 등)까지 말한다.
+    const chat = SUPPORT_MANUAL.find((item) => item.id === 'TOUR-52')!;
+    expect(chat.ko).toContain('월요일이 낀 공휴일이나 연휴의 다음 날');
+    expect(chat.en).toContain('the day after a holiday period that includes a Monday');
+  });
+});

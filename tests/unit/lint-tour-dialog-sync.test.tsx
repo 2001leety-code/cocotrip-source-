@@ -71,7 +71,7 @@ describe('TourBookingDialog restored booking state', () => {
     expect(saved.values).toMatchObject({ pax: 2, hanbokCount: 2, selectedSlotId: null });
   });
 
-  it('fills an arriving profile once and preserves a manually edited phone on a profile refresh', async () => {
+  it('fills an arriving profile once and preserves a manually edited phone on a profile refresh, but not for another account', async () => {
     authState.current = { user: { uid: 'profile-a' }, loading: false };
     let resolveFirstProfile: (snapshot: { exists: () => boolean; data: () => Record<string, unknown> }) => void = () => {};
     firestore.getDoc.mockImplementationOnce(() => new Promise((resolve) => { resolveFirstProfile = resolve; }));
@@ -90,20 +90,33 @@ describe('TourBookingDialog restored booking state', () => {
     });
 
     fireEvent.change(phone, { target: { value: '1011111111' } });
+    const signedIn = (next: typeof authState.current) => {
+      authState.current = next;
+      view.rerender(
+        <MemoryRouter>
+          <TourBookingDialog tour={tour} language="en" trigger={<button type="button">Open booking</button>} />
+        </MemoryRouter>,
+      );
+    };
+    // 같은 계정의 프로필을 다시 읽어도 손으로 고친 번호는 그대로다. (번호가 저장되면 프로필 기억이 지워져 다시 읽는다)
+    await waitFor(() => expect(firestore.setDoc).toHaveBeenCalledTimes(1));
+    firestore.getDoc.mockImplementationOnce(async () => ({ exists: () => true, data: () => ({ phoneNumber: '010-7777-7777', countryCode: 'KR' }) }));
+    signedIn({ user: { uid: 'profile-a' }, loading: true });
+    signedIn({ user: { uid: 'profile-a' }, loading: false });
+    await waitFor(() => expect(firestore.getDoc).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect((document.querySelector('input[inputmode="tel"]') as HTMLInputElement).value).toBe('1011111111');
+
+    // 다른 계정이 되면 앞사람의 번호를 비우고 새 계정의 번호를 채운다 (2026-12-29 — 앞사람 번호가 남고 새 계정에 저장됐다).
     let resolveSecondProfile: (snapshot: { exists: () => boolean; data: () => Record<string, unknown> }) => void = () => {};
     firestore.getDoc.mockImplementationOnce(() => new Promise((resolve) => { resolveSecondProfile = resolve; }));
-    authState.current = { user: { uid: 'profile-b' }, loading: false };
-    view.rerender(
-      <MemoryRouter>
-        <TourBookingDialog tour={tour} language="en" trigger={<button type="button">Open booking</button>} />
-      </MemoryRouter>,
-    );
-    await waitFor(() => expect(firestore.getDoc).toHaveBeenCalledTimes(2));
+    signedIn({ user: { uid: 'profile-b' }, loading: false });
+    await waitFor(() => expect(firestore.getDoc).toHaveBeenCalledTimes(3));
     await act(async () => {
       resolveSecondProfile({ exists: () => true, data: () => ({ phoneNumber: '010-9999-9999', countryCode: 'KR' }) });
     });
 
-    expect((document.querySelector('input[inputmode="tel"]') as HTMLInputElement).value).toBe('1011111111');
+    expect((document.querySelector('input[inputmode="tel"]') as HTMLInputElement).value).toBe('1099999999');
     expect(firestore.setDoc).toHaveBeenCalled();
   });
 });

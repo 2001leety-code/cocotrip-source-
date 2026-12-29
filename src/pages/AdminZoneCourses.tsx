@@ -15,6 +15,7 @@ import {
   fetchZoneCoursesList, type ZoneCourseDoc, type ZoneCourseStatus,
 } from '@/lib/zone-courses-firestore';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { AgainButton } from '@/components/admin/AgainButton';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { ShortGoods, type Good } from '@/components/short/ShortGoods';
 import { useShortView } from '@/lib/shortView';
@@ -146,7 +147,7 @@ export default function AdminZoneCourses() {
 
   return (
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors mobileOffset={{ top: 64 }} />
       <AdminPageHeader
         title="지역 코스"
         onRefresh={reload}
@@ -204,7 +205,7 @@ export default function AdminZoneCourses() {
             <div role="alert" className="p-6 text-center text-sm">
               <p className="font-semibold text-rose-200">지역 코스를 불러오지 못했습니다.</p>
               <p className="mt-1 text-[13px] text-slate-300">코스가 없다는 뜻이 아닙니다. {loadError}</p>
-              <button type="button" onClick={reload} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 font-semibold text-rose-100">다시 불러오기</button>
+              <AgainButton onClick={reload} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 font-semibold text-rose-100">다시 불러오기</AgainButton>
             </div>
           ) : items.length === 0 ? (
             <div className="p-12 text-center text-slate-400 text-sm">

@@ -101,6 +101,37 @@ describe('알림에서 온 건이 바로 열린다', () => {
     render(<AdminExternalInbox language="ko" previewMode openId={id} previewData={{ generatedAtMs: NOW, listStatus: 'ok', channels: [], messages, possiblyTruncated: false } as never} />);
     expect(await screen.findByText('[Synthetic preview message]')).toBeTruthy();
   });
+  it('급하지 않은 메일(?inbox=mail): 한 통이 아니라 메일만 추린 목록을 연다', async () => {
+    const row = (id: string, channel: string, subject: string) => ({ id: id.repeat(64), channel, accountId: 'primary', kind: 'text', sender: 'guest@example.invalid', subject, sourceAtMs: NOW - 60_000, receivedAtMs: NOW - 50_000, truncated: false });
+    const messages = [row('c', 'email', 'SYNTHETIC MAIL'), row('d', 'whatsapp', '')];
+    const props = { language: 'ko', previewMode: true, openId: 'mail', previewData: { generatedAtMs: NOW, listStatus: 'ok', channels: [], messages, possiblyTruncated: false } } as never;
+    const view = render(<AdminExternalInbox {...(props as object)} />);
+    const filter = screen.getAllByRole('combobox')[0] as HTMLSelectElement;
+    await waitFor(() => expect(filter.value).toBe('email'));
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+    expect(screen.queryByText('[Synthetic preview message]')).toBeNull();
+    // 추린 것을 사람이 바꾸면 다시 그려져도 되돌리지 않는다.
+    fireEvent.change(filter, { target: { value: 'all' } });
+    view.rerender(<AdminExternalInbox {...(props as object)} />);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(filter.value).toBe('all');
+  });
+  it('메일만 추린 목록에서 왓츠앱 알림을 눌러도 그 글이 열린다', async () => {
+    const row = (id: string, channel: string, subject: string) => ({ id: id.repeat(64), channel, accountId: 'primary', kind: 'text', sender: 'guest@example.invalid', subject, sourceAtMs: NOW - 60_000, receivedAtMs: NOW - 50_000, truncated: false });
+    const messages = [row('c', 'email', 'SYNTHETIC MAIL'), row('d', 'whatsapp', '')];
+    const props = { language: 'ko', previewMode: true, previewData: { generatedAtMs: NOW, listStatus: 'ok', channels: [], messages, possiblyTruncated: false } };
+    const view = render(<AdminExternalInbox {...(props as object as never)} openId="mail" />);
+    const filter = screen.getAllByRole('combobox')[0] as HTMLSelectElement;
+    await waitFor(() => expect(filter.value).toBe('email'));
+    view.rerender(<AdminExternalInbox {...(props as object as never)} openId={'d'.repeat(64)} />);
+    expect(await screen.findByText('[Synthetic preview message]')).toBeTruthy();
+    expect(filter.value).toBe('all');
+    // 메일 알림은 추린 목록을 그대로 두고 연다.
+    fireEvent.change(filter, { target: { value: 'email' } });
+    view.rerender(<AdminExternalInbox {...(props as object as never)} openId={'c'.repeat(64)} />);
+    expect(await screen.findByText('[Synthetic preview message]')).toBeTruthy();
+    expect(filter.value).toBe('email');
+  });
   it('예약: 시험 예약 숨기기에 걸려도 맨 위에 보인다', async () => {
     const row = (id: string, over = {}) => ({ source: 'cocotrip', kind: 'paypal', id, bookingRef: id, label: `예약 ${id}`, date: '2026-12-30', amountKRW: 1, priceUSD: 1, status: 'CONFIRMED', detail: '', createdAtMs: 1, isTest: false, refundable: false, ...over });
     network.mockResolvedValue(json({ items: [row('A-1'), row('B-2', { isTest: true })], total: 2, counts: { cocotrip: 2, mood: 0, paypal: 2 } }));
