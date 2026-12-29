@@ -182,6 +182,8 @@ it('인터넷이 끊기면 영어 대신 쉬운 안내와 다시 읽기 단추�
 });
 
 describe('연달아 누르기', () => {
+  // 느린 시험 컴퓨터에서 누르는 사이가 벌어져도 쉬는 동안에 들게 넉넉히 잡는다 (0.3초로는 GitHub 에서 한 번 어긋났다).
+  const REST = 1500;
   const pause = (ms: number) => act(async () => { await new Promise((done) => { setTimeout(done, ms); }); });
   const toWhere = async () => {
     fireEvent.click(await screen.findByRole('button', { name: '예약하기' }));
@@ -191,20 +193,20 @@ describe('연달아 누르기', () => {
   };
 
   it('"주소 없이 다음"을 빠르게 여러 번 눌러도 확인 화면을 보기 전에는 예약되지 않는다', async () => {
-    TAP_REST.money = 300;
+    TAP_REST.money = REST;
     render(<MoodPortal />);
     await waitFor(() => expect(button('예약하기')).toBeEnabled());
     await toWhere();
     fireEvent.click(button('주소 없이 다음'));
     for (const gap of [0, 100, 150, 150]) { await pause(gap); fireEvent.click(button('90,000원 예약하기')); }
     expect(calls('/api/mood-book')).toHaveLength(0);
-    await pause(350);
+    await pause(REST + 50);
     fireEvent.click(button('90,000원 예약하기'));
     await waitFor(() => expect(calls('/api/mood-book')).toHaveLength(1));
   });
 
   it('확인 걸음에서 닫았다가 "차 부르기"를 두 번 눌러 열어도 예약되지 않는다', async () => {
-    TAP_REST.money = 300;
+    TAP_REST.money = REST;
     render(<MoodPortal />);
     await waitFor(() => expect(button('예약하기')).toBeEnabled());
     await toWhere();
@@ -222,7 +224,7 @@ describe('연달아 누르기', () => {
     await waitFor(() => expect(button('예약하기')).toBeEnabled());
     await toWhere();
     fireEvent.click(button('주소 없이 다음'));
-    TAP_REST.money = 300;
+    TAP_REST.money = REST;
     fireEvent.click(button('90,000원 예약하기'));
     await screen.findByRole('alert');
     fireEvent.click(button('90,000원 예약하기'));
@@ -231,13 +233,13 @@ describe('연달아 누르기', () => {
   });
 
   it('"길게 누르기 어려워요"를 두 번 눌러도 취소되지 않는다', async () => {
-    TAP_REST.money = 300;
+    TAP_REST.money = REST;
     render(<MoodPortal />);
     await openTicket();
     fireEvent.click(button('길게 누르기 어려워요'));
     fireEvent.click(button('진짜 취소하기'));
     expect(calls('/api/mood-cancel')).toHaveLength(0);
-    await pause(700);
+    await pause(REST + 50);
     fireEvent.click(button('진짜 취소하기'));
     await waitFor(() => expect(calls('/api/mood-cancel')).toHaveLength(1));
   });
