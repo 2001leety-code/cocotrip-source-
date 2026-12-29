@@ -56,7 +56,8 @@ function shown(id, data, payOn) {
     sentAtMs: sentAtMs || null, depositAtMs: depositAtMs || null, stopWait: data.stopWait === true,
     // 손님이 낼 링크. 스위치가 꺼졌거나 다른 결제 환경에서 만든 견적이면 없다. pay = 손님이 내는 중인지, 확인할 일이 있는지
     payLink: payOn && data.payKey && data.env === payOn ? quotePayUrl(publicSiteOrigin(), id, data.payKey) : null,
-    pay: isPaying(data) ? 'busy' : data.pay && NEEDS_LOOK.includes(data.pay.state) ? 'review' : data.pay && data.pay.state === 'captured' ? 'link' : data.pay && data.pay.state === 'refunded' ? 'refunded' : null,
+    pay: isPaying(data) ? 'busy' : data.pay && NEEDS_LOOK.includes(data.pay.state) ? 'review' : data.pay && data.pay.state === 'captured' ? 'link' : data.pay && data.pay.state === 'refunded' ? (data.pay.extra ? 'extra' : 'refunded') : null,
+    refunding: Boolean(data.pay && data.pay.refundWait),
     refundedUsdCents: (data.pay && data.pay.refundedCents) || 0,
     days: days.map(({ date, place, balanceKRW, state, method, atMs }) => ({ date, place, balanceKRW, state, method: method || null, atMs: atMs || null })),
   };

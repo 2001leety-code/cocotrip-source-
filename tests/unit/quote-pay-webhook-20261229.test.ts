@@ -46,6 +46,17 @@ describe('웹훅: 견적 보증금', () => {
     await send(refund('R1', '103.70'), 'txn-2');
     expect(notifySpy).toHaveBeenCalledTimes(1);
   });
+  it('처리 중이라는 소식은 적기만 하고, 실패했다는 소식은 운영자를 부른다', async () => {
+    const news = (type: string, status: string) => ({ ...refund('R1', '103.70'), event_type: type, resource: { ...refund('R1', '103.70').resource, status } });
+    expect((await send(news('PAYMENT.REFUND.PENDING', 'PENDING'))).json.status).toBe('quote_deposit_refunded');
+    expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'paid', pay: { state: 'captured', refundWait: true } });
+    // 처리 중인 환불이 CAPTURE.REFUNDED 로 먼저 와도 닫지 않는다
+    await send(news('PAYMENT.CAPTURE.REFUNDED', 'PENDING'), 'txn-2');
+    expect(db.__get(`deposit_quotes/${ID}`).status).toBe('paid');
+    expect((await send(news('PAYMENT.REFUND.FAILED', 'FAILED'), 'txn-3')).json.status).toBe('quote_deposit_refunded');
+    expect(db.__get(`deposit_quotes/${ID}`)).toMatchObject({ status: 'paid', pay: { state: 'captured', refundWait: false } });
+    expect(notifySpy.mock.calls.at(-1)![1]).toContain('환불이 실패했어요');
+  });
   it('견적의 돈이 아닌 환불은 하던 대로 운영자를 부른다', async () => {
     expect((await send(refund('R1', '50.00', 'CAPOTHER'))).json.status).toBe('unmatched');
     expect(db.__get(`deposit_quotes/${ID}`).status).toBe('paid');

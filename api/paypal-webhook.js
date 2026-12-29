@@ -33,6 +33,7 @@
  *   PAYPAL_CLIENT_SECRET      — 기존
  *   PAYPAL_WEBHOOK_TOLERANCE  — amount 매칭 허용오차 (옵션, default 0.01 = 1%)
  */
+import { refundState } from './_shared/quote-pay.js';
 import { liveQuotePay } from './_shared/quote-pay-live.js';
 import { isQuoteId } from './_shared/deposit-quote.js';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -235,11 +236,14 @@ function extractAmountUSD(event) {
   return { value: Number.isFinite(value) ? value : 0, currency };
 }
 
-/** 2026-12-29: 견적 손님의 보증금 링크로 받은 돈을 돌려준 것이면 견적과 그 예약에 적고 답한다(quote-pay.js). 우리 견적의 돈이 아니면 false. */
+/** 2026-12-29: 견적 손님의 보증금 링크로 받은 돈의 환불 소식(끝남, 처리 중, 실패)이면 견적과 그 예약에 적고 답한다(quote-pay.js). 우리 견적의 돈이 아니면 false. */
 async function answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD }) {
   try {
-    const cents = Math.round(Number(refundedUSD) * 100) || 0;
-    if (!await liveQuotePay(adminDb)?.refunded(captureId, String(event?.resource?.id || eventId), cents)) return false;
+    const refund = {
+      id: String(event?.resource?.id || eventId), cents: Math.round(Number(refundedUSD) * 100) || 0, customID: String(event?.resource?.custom_id || ''),
+      state: eventType === 'PAYMENT.REFUND.FAILED' ? 'FAILED' : refundState(event?.resource?.status) || (eventType === 'PAYMENT.REFUND.PENDING' ? 'PENDING' : 'COMPLETED'),
+    };
+    if (!captureId || !await liveQuotePay(adminDb)?.refunded(captureId, refund)) return false;
     await logWebhookEventStrict({
       db: adminDb, environment: verifiedEnvironment, eventId, eventType,
       status: 'processed', detail: { reason: 'quote_deposit_refunded', captureId, refundedUSD },
@@ -1192,6 +1196,7 @@ export default async function handler(req, res) {
       }
 
       if (!matched) {
+        if (await answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD: extractAmountUSD(event).value })) return;
         await logWebhookEvent({
           db: adminDb, environment: verifiedEnvironment, eventId, eventType,
           status: 'unmatched',

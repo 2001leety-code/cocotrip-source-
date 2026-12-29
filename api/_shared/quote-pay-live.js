@@ -14,9 +14,9 @@ export function quotePayEnv() {
   try { return resolveIsSandbox() ? 'sandbox' : 'live'; } catch { return null; }
 }
 
-async function call(env, path, { method = 'GET', body, key } = {}) {
+async function call(env, path, { base = '/v2/checkout/orders', method = 'GET', body, key } = {}) {
   const { accessToken, baseUrl } = await getPaypalAccessToken(env === 'sandbox');
-  const res = await fetch(`${baseUrl}/v2/checkout/orders${path}`, {
+  const res = await fetch(`${baseUrl}${base}${path}`, {
     method,
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Prefer: 'return=representation', ...(key ? { 'PayPal-Request-Id': key } : {}) },
     ...(method === 'POST' ? { body: JSON.stringify(body || {}) } : {}),
@@ -41,6 +41,17 @@ export const paypalFor = (env) => ({
     const { status, body } = await call(env, `/${encodeURIComponent(orderID)}`);
     return status >= 200 && status < 300 ? body : null;
   },
+  /** 이 돈이 어느 주문의 것인가. PayPal 이 모른다고 하면 null, 잠깐 답이 없으면 던진다(PayPal 이 소식을 다시 보낸다). */
+  async captured(captureID) {
+    const { status, body } = await call(env, `/captures/${encodeURIComponent(captureID)}`, { base: '/v2/payments' });
+    if (!status || status === 429 || status >= 500) throw new Error(`CAPTURE_NOT_READABLE_${status}`);
+    if (status !== 200 || !body) return null;
+    return { quoteID: body.custom_id || '', orderID: body.supplementary_data?.related_ids?.order_id || '' };
+  },
+  async refund(refundID) {
+    const { status, body } = await call(env, `/refunds/${encodeURIComponent(refundID)}`, { base: '/v2/payments' });
+    return status === 200 && body ? body.status : '';
+  },
   capture: (orderID, tries) => call(env, `/${encodeURIComponent(orderID)}/capture`, { method: 'POST', key: `${orderID}-quote-cap-${tries}` }),
 });
 
@@ -50,13 +61,16 @@ const NEWS = {
   returned: '견적 보증금을 모두 돌려줬어요. 이 견적의 예약과 손님 링크가 닫혔어요',
   returnedKept: '견적 보증금을 모두 돌려줬어요. 현장에서 받은 돈이 있어서 예약은 그대로 뒀어요',
   returnedPart: '견적 보증금의 일부를 돌려줬어요',
+  returnedExtra: '두 번 들어온 견적 보증금을 돌려줬어요. 먼저 받은 보증금과 예약은 그대로예요',
+  returning: '견적 보증금 환불을 PayPal 이 처리하는 중이에요. 끝나면 다시 알려 드려요. 예약은 아직 그대로예요',
+  refundFailed: '🔴 견적 보증금 환불이 실패했어요. 손님께 돈이 안 갔어요. 예약은 환불하기 전 그대로예요. PayPal 을 열어 다시 돌려주세요',
   refused: '견적 보증금을 PayPal 이 받지 않았어요. 손님이 다시 내야 해요',
 };
 async function tell(kind, quote) {
   const days = quote.days.map((day) => day.date.slice(5).replace('-', '/')).join(', ');
   const text = `${NEWS[kind]}\n${esc(quote.guestName)} ${quote.pax}명, ${days}\n보증금 ${quote.depositKRW.toLocaleString('ko-KR')}원 (${usdText(quote.depositUsdCents)})${quote.pay && quote.pay.refundedCents ? `\n돌려준 돈 ${usdText(quote.pay.refundedCents)}` : ''}\n컨트롤 > 견적과 보증금`;
   // 들어온 돈은 컨트롤 앱이 이름과 금액까지 알린다. 앱이 못 알리면 이 글이 텔레그램으로 간다(owner-app-first.js).
-  const options = kind === 'paid' ? { app: startOwnerAlert('deposit_paid', { once: quote.id, ref: quote.id }) } : { ownerAlert: kind.startsWith('returned') ? 'refund' : 'payment_issue' };
+  const options = kind === 'paid' ? { app: startOwnerAlert('deposit_paid', { once: quote.id, ref: quote.id }) } : { ownerAlert: kind.startsWith('return') ? 'refund' : 'payment_issue' };
   await notify(kind === 'paid' ? 'booking' : 'admin', text, options).catch((error) => console.warn('[quote-pay] notify 실패:', error.message));
 }
 
