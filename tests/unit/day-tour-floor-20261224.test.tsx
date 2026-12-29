@@ -110,7 +110,7 @@ describe('바뀌지 않는 것', () => {
     for (const service of ['transfer', 'airport_transfer', 'multi_day'] as const) {
       const q = quote(trip({ ...SEOUL_HOTEL, ...INCHEON, service, endDate: '2030-01-09' }));
       expect(q.receipt || {}, service).not.toHaveProperty('isDayMinimum');
-      if (service !== 'multi_day' && !q.needsCustomQuote) expect(q.subtotalKRW, service).not.toBe(403_000);
+      if (service !== 'multi_day' && !q.needsCustomQuote) expect([343_200, 403_000], service).not.toContain(q.subtotalKRW);
     }
   });
 

@@ -408,6 +408,7 @@ describe('정산과 복구', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
     fireEvent.click(screen.getByRole('button', { name: '10% 넘게 다르면 정산해요' }));
     expect(screen.getByRole('dialog').textContent).toContain('403,000원');
+    expect(screen.getByRole('dialog').textContent).toContain('343,200원'); // 값을 올리기 전 예약
   });
 
   it('예전 형식의 답에 없는 갈래는 0 이 아니라 모른다고 한다', async () => {
