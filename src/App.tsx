@@ -36,8 +36,6 @@ import { Footer } from '@/sections/Footer';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { HOME_V3 } from '@/lib/homeV3Flag';
 import { loadPage, page } from '@/lib/firstPage';
-// 관리자가 켰을 때만 뜨는 창 — 첫 화면 파일에서 뺀다. 받지 못하면 창만 안 뜬다(화면은 그대로).
-const PromoPopup = lazy(() => import('@/components/PromoPopup').then((m) => ({ default: m.PromoPopup }), () => ({ default: () => null })));
 const RegionDetail = lazy(page('/region/:slug', () => import('@/pages/RegionDetail').then(m => ({ default: m.RegionDetail }))));
 // Booking 레거시 페이지 — /booking 라우트는 /tours로 redirect (북마크 호환).
 // BookingPageWrapper + Booking lazy import는 PR #197에서 제거됨.
@@ -151,6 +149,8 @@ const CookieBanner = extra(() => import('@/components/CookieBanner'));
 const OnboardingCouponModal = extra(() => import('@/components/OnboardingCouponModal').then(m => ({ default: m.OnboardingCouponModal })));
 const ConnectEmailPrompt = extra(() => import('@/components/ConnectEmailPrompt').then(m => ({ default: m.ConnectEmailPrompt })));
 const AgeConfirmPrompt = extra(() => import('@/components/AgeConfirmPrompt').then(m => ({ default: m.AgeConfirmPrompt })));
+// 관리자가 켰을 때만 뜨는 창
+const PromoPopup = extra(() => import('@/components/PromoPopup').then(m => ({ default: m.PromoPopup })));
 import { handleRedirectResult } from '@/lib/firebase-auth';
 import { usePageMeta } from '@/hooks/usePageMeta';
 // ChatFAB 제거됨 — 텔레그램 봇으로 대체
