@@ -48,7 +48,7 @@ import { naverCoordToWgs84, resolveCredentialCandidates } from './place-search.j
 import {
   addIsoDays, expandPlaceShorthand, isAirportText, isExactAddress, isInText, joinSamePlace, lacksWhere,
   minutesOfDay, timeTokens, readScheduleDate, readScheduleTime, settleDayTimes, splitTimeRange,
-  dateAbove, dateMarks, dayPartAbove, findLeftovers, dropNextDayWords, isDateInText, isTimeInText, sourceLineOf, saysCancelled, cancelledInLine,
+  dateAbove, dateMarks, rangeDates, squash, dayPartAbove, findLeftovers, dropNextDayWords, isDateInText, isTimeInText, sourceLineOf, saysCancelled, cancelledInLine,
 } from './_shared/mood-schedule-read.js';
 
 import { findSignals } from './_shared/mood-schedule-signals.js';
@@ -516,7 +516,7 @@ const afterArrow = (hint) => (/\d.*(?:→|->|=>).*\d/.test(hint) ? hint.split(/�
 export function readRawStops(rawStops, pasted, todayIso, rawFlights = []) {
   // 빈칸과 빈 줄만 길게 이어진 글에서 느려지지 않게 줄인다.
   const text = String(pasted || '').replace(/[^\S\n]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n')
-    .replace(/\[(?:오전|오후)\s*\d{1,2}:\d{2}\]/g, ' '); // 카톡을 복사할 때 붙는 보낸 시각
+    .replace(/^(\[[^\]\n]{1,30}\]\s*)\[(?:오전|오후)\s*\d{1,2}:\d{2}\]/gm, '$1 '); // 카톡을 복사할 때 "[이름] [오후 2:15]"로 붙는 보낸 시각
   // 날마다 1번부터 다시 매긴 번호로 정렬하면 여러 날이 섞인다. 번호가 겹치지 않을 때만 번호를 믿는다.
   const orders = rawStops.map((s) => s?.order);
   const trusted = orders.every(Number.isInteger) && new Set(orders).size === orders.length;
@@ -527,7 +527,9 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = []) {
   const rows = [];
   let lastIso = null;
   let lastDateText = '';
-  const allMarks = dateMarks(text, todayIso);
+  // AI 가 시각으로 읽은 "0130"을 1월 30일로 또 쓰지 않는다.
+  const asTime = new Set(list.map((s) => str(s?.timeHint).replace(':', '')).filter((t) => /^\d{4}$/.test(t)));
+  const allMarks = dateMarks(text, todayIso).filter((mark) => !(/^\d{4}$/.test(mark.token) && asTime.has(mark.token)));
   const cancelledDates = [];
   /** 이 조각이 든 줄과 바로 앞뒤 줄. 장소를 다음 줄에 적는 사람도 있다. */
   const allLines = text.split('\n');
@@ -555,10 +557,13 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = []) {
     // "1/9 …" 뒤에 "1/10 (익일) 9시"라고 적으면 익일은 1/10 을 가리킨다.
     const before = rows.length ? rows[rows.length - 1].date : null;
     const nextDate = Boolean(date) && (saysNext || (Boolean(before) && date !== before) || (sameAsLast && Boolean(rows[rows.length - 1]?.nextDate)));
-    const line = lineOf(s);
-    // 같은 글자의 줄이 날마다 있으면 몇 번째인지 보고 제 줄을 찾는다.
-    const nth = list.slice(0, list.indexOf(s)).filter((other) => str(other?.rawText) === rawText).length;
-    const nextLine = allLines[allLines.reduce((all, one, i) => (one === line ? [...all, i] : all), [])[nth] + 1] || '';
+    // 같은 글자의 줄이 날마다 있으면 그날 아래의 것을, 날짜를 모르면 몇 번째인지 보고 제 줄을 찾는다.
+    const hits = allLines.map((one, i) => (squash(rawText) && squash(one).includes(squash(rawText)) ? i : -1)).filter((i) => i >= 0);
+    const mine = date ? hits.filter((i) => allMarks.filter((mark) => mark.line <= i).pop()?.iso === date) : [];
+    const nth = list.slice(0, list.indexOf(s)).filter((other) => str(other?.rawText) === rawText && (!mine.length || str(other?.dateHint) === dateText)).length;
+    const at = mine.length ? mine[Math.min(nth, mine.length - 1)] : hits[Math.min(nth, hits.length - 1)];
+    const line = allLines[at] || '';
+    const nextLine = allLines[at + 1] || '';
     const aloneInLine = Boolean(line) && list.filter((other) => lineOf(other) === line).length === 1;
     // AI 가 준 시각이 원문 어디에도 없으면 지어낸 것이다. 비워 두면 화면이 묻는다.
     const [hint, until] = splitTimeRange(afterArrow(str(s?.timeHint)));
@@ -590,6 +595,15 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = []) {
       // AI 는 취소라는데 글에서 그 말을 못 찾으면 빼지 않고 묻는다.
       cancelWord: s?.cancelled === true || saysCancelled(rawText) || (aloneInLine ? saysCancelled(line) : cancelledInLine(rawText, line)),
     };
+    // 마지막 확인 화면에서 글과 나란히 보여 줄 줄 번호. 시각과 장소를 두 줄에 나눠 적었으면 둘 다.
+    const beside = (k) => {
+      const other = allLines[k] || '';
+      if (!other.trim() || list.some((o) => o !== s && squash(str(o?.rawText)) && squash(other).includes(squash(str(o?.rawText))))) return false;
+      const names = [written, addressHint].filter((one) => one && !isInText(one, line) && isInText(one, other));
+      const when = readScheduleTime(hint);
+      return names.length > 0 || (Boolean(when) && !timeTokens(line).length && timeTokens(other).some((t) => (minutesOfDay(readScheduleTime(t)) - minutesOfDay(when)) % 720 === 0));
+    };
+    row.sourceLines = at === undefined ? [] : [at - 1, at, at + 1].filter((k) => k === at || beside(k));
     if (s?.cancelled === true && (saysCancelled(rawText) || saysCancelled(line))) cancelled.push({ label: row.personOrPlace || addressHint || rawText, time: readScheduleTime(row.hint), piece: rawText || row.personOrPlace || addressHint });
     else rows.push(row);
     if (row.date && !rows.includes(row)) cancelledDates.push(row.date);
@@ -640,12 +654,17 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = []) {
   // 시각은 하루치씩 앞뒤를 맞춰 읽는다. 날짜가 없는 줄은 바로 앞 줄의 날로 본다. "9~18시"는 온 시각과 떠난 시각이다.
   // AI 가 "2시"를 "02:00"으로 고쳐 주고 줄도 안 주면, 원문의 "2시"를 보고 오후일 수 있다는 것을 안다.
   const tokens = timeTokens(text);
-  const spoken = (hint) => tokens.filter((t) => (minutesOfDay(readScheduleTime(t)) - minutesOfDay(readScheduleTime(hint))) % 720 === 0).slice(0, 1).join(' ');
+  const spoken = (hint, date) => {
+    // 다른 날에 적힌 시각을 끌어오지 않는다. 그날 것 가운데 똑같은 시각이 먼저다.
+    const own = date && marks.length > 1 ? timeTokens(marks.map((mark, i) => (mark.iso === date ? text.slice(mark.index, marks[i + 1]?.index) : '')).join('\n')) : tokens;
+    const apart = (t) => minutesOfDay(readScheduleTime(t)) - minutesOfDay(readScheduleTime(hint));
+    return own.find((t) => apart(t) === 0) || own.find((t) => apart(t) % 720 === 0) || '';
+  };
   let from = 0;
   for (let i = 1; i <= rows.length; i++) {
     if (i < rows.length && (!rows[i].dayKey || rows[i].dayKey === rows[from].dayKey || !rows[from].dayKey)) continue;
     const slots = rows.slice(from, i).flatMap((row) => [{ row, hint: row.hint }, ...(row.until ? [{ row, hint: row.until, leaving: true }] : [])]);
-    settleDayTimes(slots.map(({ row, hint }) => ({ hint, rawText: timeTokens(row.timeText).length ? row.timeText : `${row.timeText} ${spoken(hint)}`, context: row.context, nextDay: row.saysNext }))).forEach((t, k) => {
+    settleDayTimes(slots.map(({ row, hint }) => ({ hint, rawText: timeTokens(row.timeText).length ? row.timeText : `${row.timeText} ${spoken(hint, row.date)}`, context: row.context, nextDay: row.saysNext }))).forEach((t, k) => {
       const { row, leaving } = slots[k];
       if (leaving) Object.assign(row, { leave: t.time, leaveNextDay: t.nextDay, timeUnclear: row.timeUnclear || t.unclear });
       else Object.assign(row, { time: t.time, timeUnclear: t.unclear, nextDay: t.nextDay, overnight: t.wrapped && (t.far || row.action === 'pickup') ? 'wrapped' : '' });
@@ -675,8 +694,11 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = []) {
     const span = at(last) + 1440 - (at(first) + (first.nextDay ? 1440 : 0));
     const ended = prev.action === 'dropoff' || (prev.action !== 'pickup' && /종료|퇴근|귀가|드랍|드롭|끝/.test(prev.rawText));
     const early = at(last) < 360;
+    const lone = rows.filter((r) => r.dayKey === row.dayKey).length === 1;
     // 앞날이 내려 주고 끝났으면, 새벽에 혼자 남은 '내려 주는 곳'만 잇는다(둘째 사람을 내려 준 것).
-    const goesOn = ended ? early && end - i === 1 && row.action === 'dropoff' : early || (end - i === 1 && at(row) < 720 && (row.action === 'dropoff' || prev.action === 'pickup'));
+    const goesOn = ended ? early && end - i === 1 && row.action === 'dropoff' : early || (end - i === 1 && at(row) < 720 && (row.action === 'dropoff' || prev.action === 'pickup' || (lone && prev.action === 'via')));
+    // 그날에 혼자 있는 이른 아침 도착은 따로 떠날 수 없는 줄이다. 앞 줄이 "도착"이라 끝난 것인지 모르면 묻는다.
+    if (!goesOn && lone && !ended && at(row) < 480 && span <= 900) { row.overnight = 'maybe'; prev.overnight = prev.overnight || 'goes-on'; }
     if (!goesOn || span > 900) continue;
     const day = { date: prev.date, dayKey: prev.dayKey, dateText: prev.dateText, dateUnclear: prev.dateUnclear, nextDay: true, leaveNextDay: true, overnight: 'joined' };
     if (!alone && ended) continue;
@@ -692,6 +714,13 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = []) {
     compact: rows.some((r) => /^\D*\d{4}\D*$/.test(r.hint)),
   });
 
+  // "1/3~1/5 매일"에서 가운데 날만 빠질 수도 있다. 하루만 읽힌 때는 아래 그물이 묻는다.
+  const readDays = new Set([...rows.map((r) => r.writtenDate), ...cancelledDates].filter(Boolean));
+  if (readDays.size > 1) {
+    const gone = rangeDates(text, allMarks).filter((iso) => !readDays.has(iso)).map((iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8))}`);
+    leftovers.dates = [...new Set([...leftovers.dates, ...gone])].slice(0, 8);
+  }
+
   rows.forEach((row, idx) => { row.order = idx + 1; });
   // 사람을 다른 날의 장소에서 태우는 것으로 읽었으면 묻는다.
   const sections = marks.length > 1 ? marks.map((mark, i) => ({ iso: mark.iso, body: text.slice(mark.index, marks[i + 1]?.index) })) : [];
@@ -700,7 +729,13 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = []) {
     if (row.kind === 'person' && row.addressHint && mine && !isInText(row.addressHint, mine)) row.notInText = true;
   }
   const signals = findSignals(text, { rows, cancelled, marks, days: new Set(rows.map((r) => r.dayKey).filter(Boolean)).size });
-  return { rows, cancelled, leftovers, signals };
+  // 날마다 원문의 어느 줄부터 어느 줄까지인가. "1/3~1/5 매일" 아래는 사흘 모두의 것이다.
+  const ranges = marks.map((mark) => ({ line: mark.line, isos: [mark.iso, ...rangeDates(text, [mark])] }));
+  const linesOf = (iso) => allLines.flatMap((_, i) => {
+    const last = Math.max(-1, ...ranges.filter((r) => r.line <= i).map((r) => r.line));
+    return ranges.some((r) => r.line === last && r.isos.includes(iso)) ? [i] : [];
+  });
+  return { rows, cancelled, leftovers, signals, source: allLines, linesOf };
 }
 
 export default async function handler(req, res) {
@@ -810,7 +845,7 @@ export default async function handler(req, res) {
     if (rawStops.length > MAX_STOPS) truncated = true;
     // 날짜 해석 기준 = 오늘(KST). 서버는 UTC 라 +9h 보정 (연도 추론용).
     const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-    const { rows, cancelled, leftovers, signals } = readRawStops(rawStops.slice(0, MAX_STOPS), rawText, todayKst, rawFlights);
+    const { rows, cancelled, leftovers, signals, source, linesOf } = readRawStops(rawStops.slice(0, MAX_STOPS), rawText, todayKst, rawFlights);
     if (!rows.length) {
       res.writeHead(200, JSON_HEADERS);
       return res.end(JSON.stringify({ ok: false, error: '일정에서 장소를 찾지 못했습니다', code: 'NO_STOPS_FOUND' }));
@@ -942,6 +977,7 @@ export default async function handler(req, res) {
           isAirport,                                // 공항 픽업/샌딩 판정용
           airportCode,
           isDirector: directorSignal,
+          sourceLines: row.sourceLines || [], // 원문의 몇 번째 줄에서 나왔는가 (source 의 자리)
         };
       })
     );
@@ -960,7 +996,7 @@ export default async function handler(req, res) {
     const days = [];
     for (const row of rows) {
       if (row.dayKey && !days.some((d) => d.key === row.dayKey)) {
-        days.push({ key: row.dayKey, date: row.date, text: row.dateText, unclear: row.dateUnclear });
+        days.push({ key: row.dayKey, date: row.date, text: row.dateText, unclear: row.dateUnclear, lines: row.date ? linesOf(row.date) : [] });
       }
     }
 
@@ -991,6 +1027,7 @@ export default async function handler(req, res) {
       leftoverTimes: leftovers.times, // 원문에는 있는데 동선에 안 들어간 시각 (빠진 줄 의심)
       signals, // 원문에 있는데 결과에 안 드러난 말 (취소, 변경, 전날, 매일, 8시간, 빠진 줄)
       leftoverDates: leftovers.dates, // 원문에는 있는데 장소가 하나도 없는 날짜 (빠진 날 의심)
+      source, // 붙여넣은 글을 줄마다 — 예약 전 마지막 확인에서 동선과 나란히 보여 준다
       cancelled: cancelled.map((c) => c.label), // 글에 취소라고 적혀 동선에서 뺀 곳
     }));
   } catch (err) {

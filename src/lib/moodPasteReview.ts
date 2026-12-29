@@ -37,6 +37,8 @@ export interface PasteDay {
   date: string | null;
   text: string;
   unclear: '' | 'relative' | 'weekday' | 'day-only' | 'unreadable' | 'not-in-text';
+  /** 원문에서 이 날에 속한 줄 번호들. 날짜를 못 읽었으면 비어 있다. */
+  lines?: number[];
 }
 
 export interface PasteTiming {

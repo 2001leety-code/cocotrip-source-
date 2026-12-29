@@ -113,7 +113,7 @@ export function dateMarks(text, todayIso) {
             : starts && !/^\s*(?:시|명|층|간|차|번)/.test(tail);
       // 달 없이 "9일 일정"이라고 적은 제목. "2일 일정"(이틀짜리)과 헷갈리므로 앞 날짜 바로 뒤의 날일 때만 본다.
       const soon = kind === 'day' && clean && previous && /^(?:일정|스케줄|스케쥴|촬영|행사)/.test(rest)
-        && (() => { const d = readScheduleDate(m[0], todayIso, previous).date; return Boolean(d) && d > previous && d <= addIsoDays(previous, 7); })();
+        && (() => { const d = readScheduleDate(m[0], todayIso, previous).date; return Boolean(d) && d > previous && d <= addIsoDays(previous, parseInt(m[0], 10) > 5 ? 20 : 7); })();
       // "2026년 12월 29일 오후 2:15, 매니저 : …"는 카톡을 복사할 때 붙는 보낸 시각이다.
       const stamp = kind === 'full' && /^\s*(?:오전|오후)\s*\d{1,2}:\d{2}\s*,/.test(tail);
       const head = clean && (titled || soon) && !stamp;
@@ -132,9 +132,21 @@ export function dateMarks(text, todayIso) {
   return out;
 }
 
+/** "1/3~1/5", "1/8(금)~10(일)"처럼 이어진 날짜를 하루씩 펼친다. 두 주가 넘으면 기간이 아닌 것으로 본다. */
+export function rangeDates(text, marks) {
+  const all = String(text || '');
+  return marks.flatMap((mark) => {
+    const tail = all.slice(mark.index).replace(mark.token, '').split('\n')[0].replace(HEAD_WEEKDAY, '');
+    const m = tail.match(/^\s*(?:[~∼～–-]|부터)\s*(?:\d{4}\s*[./년-]\s*)?(?:(\d{1,2})\s*[/월.]\s*)?(\d{1,2})(?!\d|\s*(?::|시|명|인|층|호))/);
+    const last = m && readScheduleDate(m[1] ? `${m[1]}/${m[2]}` : `${m[2]}일`, mark.iso, mark.iso).date;
+    const days = last ? (Date.parse(last) - Date.parse(mark.iso)) / 86400000 : 0;
+    return days > 0 && days <= 14 ? Array.from({ length: days + 1 }, (_, i) => addIsoDays(mark.iso, i)) : [];
+  });
+}
+
 /** "토요일", "모레", "Day 2", "둘째 날", "2일차"처럼 몇 월 며칠인지는 없는 제목. 날짜가 바뀐 것만 안다. */
 const DAY_COUNT = /^[^\w가-힣]*(?:(?:첫|둘|셋|넷)째\s*날|마지막\s*날|(?:day|d)\s*[-+]?\s*\d+|\d{1,2}\s*일\s*차)(?![가-힣])/i;
-const DAY_WORD = /^[^\w가-힣]*(?:[일월화수목금토]요일|오늘|내일|모레|글피|익일|다음\s*날|담날|이튿날)(?![가-힣])/;
+const DAY_WORD = /^[^\w가-힣]*(?:(?:다다음|다음|담|이번)\s*주\s*[일월화수목금토]요일|[일월화수목금토]요일|오늘|내일|모레|글피|익일|다음\s*날|담날|이튿날)(?![가-힣])/;
 function isWordHead(line) {
   if (DAY_COUNT.test(line)) return true;
   if (!DAY_WORD.test(line)) return false;
@@ -500,6 +512,8 @@ export function unusedTimes(text, usedTimes, { compact = false } = {}) {
   const four = compact ? (current.match(/(?<![\d-])(?:[01]\d|2[0-3])[0-5][05](?![\d-])/g) || []) : [];
   for (const token of [...timeTokens(current), ...four]) {
     const at = minutesOfDay(readScheduleTime(token));
+    // "25:00", "26시"는 새벽 1시, 2시라는 뜻일 때가 많다. 짐작하지 않고 묻는다.
+    if (at === null && /^2[5-9]\D/.test(token) && !left.includes(token)) left.push(token);
     // 오전, 오후가 적힌 시각은 그대로 견준다. "오전 9시"와 21:00 은 다른 시각이다.
     const seen = hasDayPart(token) || at > 720 ? used.includes(at) : used.some((n) => n % 720 === at % 720);
     if (at !== null && !seen && !left.includes(token)) left.push(token);
@@ -554,7 +568,11 @@ export const saysCancelled = (text) => CANCEL_WORD.test(String(text || ''));
 export function cancelledInLine(rawText, line) {
   if (!saysCancelled(line)) return false;
   const piece = squash(rawText);
-  const part = String(line).split(/[,，/]|→|->|=>/).find((one) => piece && squash(one).includes(piece));
+  const parts = String(line).split(/[,，/]|→|->|=>/);
+  const at = parts.findIndex((one) => piece && squash(one).includes(piece));
+  const part = parts[at];
+  // "14:00 코엑스 픽업 → 취소시켰어요"
+  if (at >= 0 && /^\s*(?:취소|캔슬|cancel)/i.test(parts[at + 1] || '')) return true;
   return part === undefined || saysCancelled(part);
 }
 
@@ -589,6 +607,7 @@ export function joinSamePlace(stops) {
       notInText: last.notInText || stop.notInText,
       overnight: last.overnight || stop.overnight,
       picksUp: stop.action === 'pickup',
+      sourceLines: [...new Set([...(last.sourceLines || []), ...(stop.sourceLines || [])])],
     };
   }
   return out;

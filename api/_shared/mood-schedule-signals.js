@@ -5,13 +5,13 @@
  * 읽은 결과에 드러나지 않으면, 뜻을 짐작하지 않고 그 줄을 그대로 보여 주며 사람에게 묻는다.
  * 여기서는 아무 값도 바꾸지 않는다. 묻기만 한다.
  */
-import { dropOldTimes, minutesOfDay, readScheduleTime, saysCancelled, squash, timeTokens } from './mood-schedule-read.js';
+import { dropOldTimes, minutesOfDay, rangeDates, readScheduleTime, saysCancelled, squash, timeTokens } from './mood-schedule-read.js';
 
 const MOVE_END = /(?:픽업|드랍|드롭|샌딩|도착|출발|귀가|복귀|퇴근)\s*(?:\([^)]*\))?\s*[.!~]*$/;
 const MOVE = /픽업|드랍|드롭|샌딩|도착|출발|귀가|복귀|퇴근/;
 const DROPPED = /안\s*(?:감(?![가-힣])|갑니다|가요|가기로)|빼\s*(?:주|고)|제외/;
 const SHIFT = /당겨|앞당|늦춰|늦추|연장|딜레이|지연|밀렸|밀려/;
-const FLIGHT = /(?:^|[^A-Za-z])[A-Z][A-Z0-9]\s?\d{2,4}(?!\d)/;
+const FLIGHT = /(?:^|[^A-Za-z])(?!T\d)[A-Z][A-Z0-9]\s?\d{2,4}(?!\d)/;
 const CHANGE = /변경|바뀌|바뀐|바꿔|바꿨|수정|조정|미뤄|미룬|당긴|연기/;
 const SAME = /매일|매주|\d\/\d{1,2}(?:\/\d{1,2}){2,}|동일|양일|이틀|사흘|나흘|똑같|(?:같아요|같습니다|같은\s*(?:일정|스케줄|시간))|\d+\s*일간|\d+\s*일\s*연속|\d\s*박\s*\d|(?:익일|다음\s*날|이튿날|둘째\s*날|내일|모레|[월화수목금토일]요일|\d{1,2}\s*일)도(?![가-힣])/;
 /** 날짜 바로 뒤에 "~10(일)", "-10", ",9,10", "부터", "및" 이 와서 여러 날을 말하는가. */
@@ -33,11 +33,20 @@ export function findSignals(text, { rows, cancelled, marks, days }) {
   const out = [];
   const add = (kind, i, extra = {}) => {
     const day = marks.filter((mark) => mark.line <= i).pop()?.iso || null;
-    if (!out.some((s) => s.kind === kind && s.text === cut(lines[i]))) out.push({ kind, text: cut(lines[i]), day, ...extra });
+    if (!out.some((s) => s.kind === kind && s.text === cut(lines[i]) && s.day === day)) out.push({ kind, text: cut(lines[i]), day, ...extra });
   };
   const has = (i, piece) => squash(piece).length > 1 && squash(lines[i]).includes(squash(piece));
+  /** 이 줄이 어느 날 것인가. "1/3~1/5 매일" 아래면 사흘 모두다. */
+  const ranges = marks.map((mark) => ({ line: mark.line, isos: [mark.iso, ...rangeDates(text, [mark])] }));
+  const daysAt = (i) => {
+    const last = Math.max(-1, ...ranges.filter((r) => r.line <= i).map((r) => r.line));
+    return ranges.filter((r) => r.line === last).flatMap((r) => r.isos);
+  };
   /** 이 장소가 이 줄에서 나왔는가. 조각이 통째로 있거나, 장소와 시각이 함께 맞아야 한다. */
   const fits = (row, i) => {
+    // 둘째 날의 픽업이 첫날에 빠진 픽업의 임자가 되지 않게 한다.
+    const days = daysAt(i);
+    if (row.writtenDate && days.length && !days.includes(row.writtenDate)) return false;
     if (has(i, row.rawText)) return true;
     const line = squash(lines[i]);
     if (line.length > 5 && squash(row.rawText).includes(line)) return true;
@@ -65,7 +74,7 @@ export function findSignals(text, { rows, cancelled, marks, days }) {
   lines.forEach((line, i) => {
     // 2. 취소라는 말이 있는데 어느 장소에도 닿지 않았다. "1/9 (취소)", "1/9 일정은 취소되었습니다"
     if (DROPPED.test(line) && !cancelled.some((c) => has(i, c.piece)) && !rows.some((row) => row.cancelWord && inLine(row, i))) add('cancel', i);
-    if (saysCancelled(line) && !/취소\s*(?:시|수수료|규정|불가)/.test(line)
+    if (saysCancelled(line) && !/취소\s*(?:시(?![켜켰킴킨])|수수료|규정|불가)/.test(line)
       && !cancelled.some((c) => has(i, c.piece)) && !rows.some((row) => row.cancelWord && inLine(row, i))) add('cancel', i);
     // 3. 바뀌었다는데 시각이 바뀐 것으로는 읽히지 않았다. "→ 1/9로 변경됐습니다"
     if (CHANGE.test(line) && /→|->|=>|로|에서/.test(line) && !changesTime(line)) add('change', i);

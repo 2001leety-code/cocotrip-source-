@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
 const authFetchMock = vi.fn();
 vi.mock('@/lib/authFetch', () => ({ authFetch: (...a: unknown[]) => authFetchMock(...a) }));
@@ -31,6 +31,8 @@ const TWO_DAYS = {
 let parsed: unknown = TWO_DAYS;
 let bookReply: () => Promise<unknown>;
 
+// 창을 닫은 뒤 뒤로 가기 칸을 치우는 일(sheetBack)이 잠깐 뒤에 돈다. 그 전에 시험이 끝나면 없는 화면을 만져 오류로 남는다.
+afterAll(async () => { await new Promise((resolve) => { setTimeout(resolve, 1_200); }); });
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-29T09:00:00+09:00'));
@@ -86,10 +88,11 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     const blocked = screen.getByRole('button', { name: '위의 확인할 것부터 봐 주세요' });
     expect(blocked).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '모두 확인했어요' }));
-    expect(screen.getByRole('button', { name: '이대로 예약' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '예약 내용 확인' })).toBeEnabled();
     fireEvent.change(document.querySelector('input[type="date"]')!, { target: { value: '2027-01-02' } });
     expect(screen.queryByRole('group', { name: '예약 전에 확인할 것' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(1));
     expect(books()[0].date).toBe('2027-01-02');
   });
@@ -113,7 +116,8 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     fireEvent.click(screen.getByRole('button', { name: '나 빼기' }));
     fireEvent.click(screen.getByRole('button', { name: '시간 감소' }));
     await waitFor(() => expect(screen.getByText(/20km 반영/)).toBeTruthy(), { timeout: 3000 });
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(screen.getByText(/현황에 예약이 있는지/)).toBeTruthy());
     first.unmount();
 
@@ -126,7 +130,8 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     // 됐는지 모르므로 현황을 먼저 보라고 묻는다.
     expect(asks()).toContain('1월 5일(화) 오전 9:00, 8시간 예약은 보냈는데 답을 못 받았어요');
     fireEvent.click(screen.getByRole('button', { name: '모두 확인했어요' }));
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(2));
     expect(books()[1]).toEqual(books()[0]);
   });
@@ -134,16 +139,18 @@ describe('MOOD 일정 붙여넣기 화면', () => {
   it('첫날을 예약하면 다음 날짜로 이어지고, 다 끝나면 적은 것을 지운다', async () => {
     const { keep } = show();
     await paste();
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     const next = await screen.findByRole('button', { name: '다음 날짜로: 1월 6일(수)' });
     // 현황에 다녀온 뒤 같은 날짜를 또 누르려 하면 이미 예약했다고 알려 준다.
     const back = show(keep);
     expect(within(back.container).getByRole('group', { name: '예약 전에 확인할 것' }).textContent).toContain('이미 예약했어요');
     back.unmount();
     fireEvent.click(next);
-    expect(screen.getByRole('button', { name: /01\/05 \(3곳\) 예약함/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /01\/05 \(3곳\).*예약함/ })).toBeTruthy();
     expect(keep.load()?.bookedDays).toEqual(['2027-01-05']);
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(2));
     expect(books().map((b) => [b.date, b.serviceType, b.airportCode])).toEqual([['2027-01-05', 'manager', undefined], ['2027-01-06', 'airport', 'GMP']]);
     await screen.findByRole('button', { name: /현황 보기/ });
@@ -156,7 +163,8 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     show();
     await paste();
     fireEvent.change(screen.getAllByPlaceholderText(/다른 지점으로 바꾸려면/)[0], { target: { value: '강남' } });
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(1));
     expect(books()[0].origin).toBe('서울 가로 1');
   });
@@ -168,7 +176,8 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     fireEvent.click(within(screen.getByRole('group', { name: '예약 전에 확인할 것' })).getByRole('button', { name: '시각 순서로 바꾸기' }));
     expect(screen.queryByRole('group', { name: '예약 전에 확인할 것' })).toBeNull();
     expect(hours()).toBe('9');
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(1));
     expect([books()[0].origin, ...books()[0].waypoints, books()[0].destination]).toEqual(['서울 가로 1', '서울 나로 2', '서울 다로 3']);
     expect(books()[0]).toMatchObject({ startTime: '09:00', durationHours: 9 });
@@ -180,7 +189,8 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     show();
     await paste();
     await waitFor(() => expect(screen.getByText(/20km 반영/)).toBeTruthy(), { timeout: 3000 });
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(screen.getByText(/현황에 예약이 있는지/)).toBeTruthy());
 
     bookReply = ok;
@@ -188,11 +198,13 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     // 바로 옆 날이라 답을 못 받은 예약이 있다고 한 번 알린다.
     expect(asks()).toContain('1월 5일(화) 오전 9:00, 9시간 예약은 보냈는데 답을 못 받았어요');
     fireEvent.click(screen.getByRole('button', { name: '모두 확인했어요' }));
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     fireEvent.click(await screen.findByRole('button', { name: '다음 날짜로: 1월 5일(화)' }));
     expect(asks()).toContain('답을 못 받았어요');
     fireEvent.click(screen.getByRole('button', { name: '모두 확인했어요' }));
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(3));
     const [first, second, again] = books();
     expect(again.date).toBe(first.date);
@@ -210,7 +222,7 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     show(first.keep);
     expect(screen.getByRole('button', { name: '글이 바뀌었어요. 다시 분석해 주세요' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('예약할 전체 일정'), { target: { value: '1/5 앞 일정' } });
-    expect(screen.getByRole('button', { name: '이대로 예약' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '예약 내용 확인' })).toBeEnabled();
   });
 
   it('같은 날짜를 다시 분석해도 이미 예약했다고 알리고, 확인한 뒤에는 정말 한 건 더 간다', async () => {
@@ -218,10 +230,12 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     const { keep } = show();
     await paste();
     await waitFor(() => expect(screen.getByText(/20km 반영/)).toBeTruthy(), { timeout: 3000 });
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     fireEvent.click(await screen.findByRole('button', { name: '같은 내용으로 한 건 더' }));
     expect(asks()).toBe(''); // 한 건 더라고 스스로 눌렀다
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(2));
     await screen.findByRole('button', { name: /현황 보기/ });
     expect(books()[1].idempotencyKey).not.toBe(books()[0].idempotencyKey);
@@ -235,7 +249,8 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     await paste();
     fireEvent.click(screen.getByRole('button', { name: '가 빼기' }));
     expect(hours()).toBe('6');
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(1));
     expect(books()[0]).toMatchObject({ startTime: '12:00', durationHours: 6 });
   });
@@ -247,7 +262,8 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     await paste();
     expect(asks()).toContain('1월 5일(화)에서 1월 6일(수)로 넘어가는 밤, 오전 0:00 출발로 봤어요');
     fireEvent.click(screen.getByRole('button', { name: '모두 확인했어요' }));
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(1));
     expect(books()[0]).toMatchObject({ date: '2027-01-06', startTime: '00:00', durationHours: 3 });
   });
@@ -255,7 +271,8 @@ describe('MOOD 일정 붙여넣기 화면', () => {
   const oneDay = (stops: unknown[]) => { parsed = { ...TWO_DAYS, serviceGuess: 'manager', days: [TWO_DAYS.days[0]], dates: ['2027-01-05'], stops }; };
   const book = async (count: number) => {
     if (asks()) fireEvent.click(screen.getByRole('button', { name: '모두 확인했어요' }));
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => expect(books()).toHaveLength(count));
     return books()[count - 1];
   };
@@ -495,7 +512,7 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     fireEvent.click(screen.getByRole('button', { name: '일정 분석' }));
     await screen.findByRole('button', { name: /01\/04/ });
     expect(screen.queryByRole('button', { name: /예약함/ })).toBeNull();
-    await waitFor(() => expect(screen.getByRole('button', { name: '이대로 예약' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '예약 내용 확인' })).toBeEnabled());
     await book(2);
     expect(await screen.findByRole('button', { name: '다음 날짜로: 1월 5일(화)' })).toBeTruthy();
   });
@@ -515,7 +532,8 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     bookReply = () => new Promise((ok) => { done = ok; });
     show();
     await paste();
-    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     expect(screen.getByRole('button', { name: '일정 분석' })).toBeDisabled();
     done({ status: 200, json: async () => ({ ok: true, data: { amountKRW: 1, balanceKRW: 1 } }) });
     await screen.findByRole('button', { name: '다음 날짜로: 1월 6일(수)' });
@@ -560,6 +578,92 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     show();
     await paste();
     expect(asks()).toContain('이미 지난 날이에요');
+  });
+
+  it('마지막 확인에 출발 시각, 시간, 들르는 곳, 값과 붙여넣은 글이 나란히 보이고, 거기서 눌러야만 예약된다', async () => {
+    parsed = {
+      ...TWO_DAYS, serviceGuess: 'manager', source: ['1/5', '09:00 가 픽업', '12:00 나', '15:00 마 픽업', '18:00 다 드랍', '1/6', '08:00 김포공항 픽업', '라'],
+      days: [{ ...TWO_DAYS.days[0], lines: [0, 1, 2, 3, 4] }, { ...TWO_DAYS.days[1], lines: [5, 6, 7] }],
+      stops: TWO_DAYS.stops.map((s, i) => ({ ...s, sourceLines: [[1], [2], [4], [6], [7]][i] })),
+    };
+    show();
+    await paste();
+    expect(screen.getByRole('button', { name: /01\/05/ }).textContent).toContain('01/05 (3곳) 오전 9:00 출발, 9시간');
+    expect(screen.getByRole('button', { name: /01\/06/ }).textContent).toContain('김포공항 → 라');
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    const sheet = within(screen.getByRole('dialog', { name: '예약 전 마지막 확인' }));
+    expect(sheet.getByRole('heading', { name: '오전 9:00 출발' })).toBeTruthy();
+    expect(sheet.getByText('9시간, 오후 6:00까지')).toBeTruthy();
+    expect(within(sheet.getByRole('region', { name: '이렇게 예약돼요' })).getAllByRole('listitem').map((li) => li.querySelector('strong')?.textContent)).toEqual(['가', '나', '다']);
+    const source = within(sheet.getByRole('region', { name: '붙여넣은 글' })).getAllByRole('listitem').map((li) => li.textContent);
+    expect(source).toEqual(['1/5', '09:00 가 픽업1', '12:00 나2', '15:00 마 픽업예약에 없음', '18:00 다 드랍3']);
+    expect(sheet.getByText('이번에는 1월 5일(화)만 예약돼요.')).toBeTruthy();
+    expect(books()).toHaveLength(0);
+    fireEvent.click(sheet.getByRole('button', { name: '고치러 가기' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(books()).toHaveLength(0);
+    // 앞 단추를 두 번 누른 손가락으로는 예약되지 않는다.
+    TAP_REST.money = 1000;
+    fireEvent.click(screen.getByRole('button', { name: '예약 내용 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
+    expect(books()).toHaveLength(0);
+  });
+
+  it('시간을 줄여 보낸 답이 끊기고, 다른 글을 예약한 뒤 처음 글을 다시 예약해도 같은 번호로 간다', async () => {
+    const ok = bookReply;
+    const day = (iso: string) => { parsed = { ...TWO_DAYS, serviceGuess: 'manager', dates: [iso], days: [{ key: iso, date: iso, text: iso, unclear: '' }], stops: TWO_DAYS.stops.slice(0, 3).map((s) => ({ ...s, date: iso, dayKey: iso })) }; };
+    bookReply = async () => { throw new TypeError('Failed to fetch'); };
+    day('2027-01-05');
+    const first = show();
+    await paste('1/5 일정');
+    fireEvent.click(screen.getByRole('button', { name: '시간 감소' }));
+    const lost = await book(1);
+    expect(lost.durationHours).toBe(8);
+    await waitFor(() => expect(screen.getByText(/현황에 예약이 있는지/)).toBeTruthy());
+    bookReply = ok;
+    day('2027-01-06');
+    fireEvent.change(screen.getByLabelText('예약할 전체 일정'), { target: { value: '1/6 일정' } });
+    fireEvent.click(screen.getByRole('button', { name: '일정 분석' }));
+    await waitFor(() => expect(asks()).toContain('1월 5일(화)'));
+    expect((await book(2)).idempotencyKey).not.toBe(lost.idempotencyKey);
+    await screen.findByRole('button', { name: /현황 보기/ });
+    first.unmount();
+    day('2027-01-05');
+    show(first.keep);
+    await paste('1/5 일정');
+    // 앞 예약이 실제로 잡혀 있었다면 서버는 내용이 다르다고 막는다.
+    bookReply = async () => ({ status: 409, json: async () => ({ ok: false, error: 'IDEMPOTENCY_CONFLICT' }) });
+    const again = await book(3);
+    expect(again.durationHours).toBe(9);
+    expect(again.idempotencyKey).toBe(lost.idempotencyKey);
+    await waitFor(() => expect(screen.getByText('앞서 보낸 1월 5일(화) 오전 9:00, 8시간 예약이 이미 잡혀 있어요. 이번 것은 예약되지 않았어요. 현황에서 고쳐 주세요.')).toBeTruthy());
+    expect(asks()).toContain('이미 예약했어요');
+    // 그래도 정말 한 건 더 넣겠다면 새 번호로 간다.
+    bookReply = ok;
+    expect((await book(4)).idempotencyKey).not.toBe(lost.idempotencyKey);
+  });
+
+  it('6일 동선을 7일로 고쳐 예약한 뒤 같은 글을 다시 분석하면, 6일에 "예약함"이 남지 않는다', async () => {
+    show();
+    await paste();
+    fireEvent.click(screen.getByRole('button', { name: /01\/06/ }));
+    fireEvent.change(document.querySelector('input[type="date"]')!, { target: { value: '2027-01-07' } });
+    expect((await book(1)).date).toBe('2027-01-07');
+    await screen.findByRole('button', { name: /01\/06.*예약함/ });
+    fireEvent.click(screen.getByRole('button', { name: '일정 분석' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /01\/06.*예약함/ })).toBeNull());
+    await book(2);
+    await screen.findByRole('button', { name: '다음 날짜로: 1월 6일(수)' });
+  });
+
+  it('마지막 촬영의 끝나는 시각을 지웠다가 다시 적을 수 있다', async () => {
+    oneDay([at(1, '가', '2027-01-05', '18:00'), at(2, '나', '2027-01-05', '20:00', { leaveTime: '23:00' })]);
+    show();
+    await paste();
+    expect(hours()).toBe('5');
+    fireEvent.change(screen.getByLabelText('나 끝나는 시각'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('나 끝나는 시각'), { target: { value: '22:00' } });
+    expect(hours()).toBe('4');
   });
 
   it('AI 답이 잘렸으면 확인을 받는다', async () => {

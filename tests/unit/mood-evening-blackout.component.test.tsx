@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authFetchMock = vi.fn();
 const portalRole = vi.hoisted(() => ({
@@ -53,6 +53,8 @@ import { MoodBookingChangeModal, type ChangeableMoodBooking } from '../../src/co
 import { TAP_REST } from '../../src/components/mood/moodCalm';
 
 // 연달아 누름을 막는 짧은 쉼은 mood-portal-refresh 시험에서 따로 본다. 여기서는 곧바로 이어 누른다.
+// 창을 닫은 뒤 뒤로 가기 칸을 치우는 일(sheetBack)이 잠깐 뒤에 돈다. 그 전에 시험이 끝나면 없는 화면을 만져 오류로 남는다.
+afterAll(async () => { await new Promise((resolve) => { setTimeout(resolve, 1_200); }); });
 beforeEach(() => { TAP_REST.step = 0; TAP_REST.money = 0; });
 
 const parseResponse = {
@@ -603,7 +605,7 @@ describe('MoodAiBooking 임시 저녁 제한 UI', () => {
     fireEvent.click(screen.getByRole('button', { name: /일정 분석/ }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('시간 제한 통과');
-    expect(screen.getByRole('button', { name: '이대로 예약' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '예약 내용 확인' })).toBeEnabled();
     expect(authFetchMock.mock.calls.some((call) => String(call[0]).includes('/api/mood-book'))).toBe(false);
   });
 
@@ -618,9 +620,10 @@ describe('MoodAiBooking 임시 저녁 제한 UI', () => {
     expect(authFetchMock.mock.calls.some((call) => String(call[0]).includes('/api/mood-book'))).toBe(false);
 
     fireEvent.change(screen.getByLabelText(/시작 시각/), { target: { value: '17:59' } });
-    const enabledButton = screen.getByRole('button', { name: '이대로 예약' });
+    const enabledButton = screen.getByRole('button', { name: '예약 내용 확인' });
     expect(enabledButton).toBeEnabled();
     fireEvent.click(enabledButton);
+    fireEvent.click(screen.getByRole('button', { name: '글과 같아요, 예약' }));
     await waitFor(() => {
       expect(authFetchMock.mock.calls.some((call) => String(call[0]).includes('/api/mood-book'))).toBe(true);
     });
