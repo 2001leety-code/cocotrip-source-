@@ -23,8 +23,10 @@ export interface PasteStop {
   nextDay?: boolean;
   leaveTime?: string;
   leaveNextDay?: boolean;
-  /** 'joined' 앞날 밤 운행에 이은 곳, 'maybe' 이어진 것 같지만 나눠 둔 곳. */
-  overnight?: '' | 'joined' | 'maybe';
+  /** 'joined' 앞날 밤 운행에 이은 곳, 'maybe' 이어진 것 같지만 나눠 둔 곳, 'wrapped' 말 없이 자정을 넘긴 시각. */
+  overnight?: '' | 'joined' | 'maybe' | 'wrapped';
+  /** 날이 바뀌는 자리에서 날짜가 빠져 앞 줄의 날로 둔 곳. */
+  dayGuess?: boolean;
   isAirport?: boolean;
   airportCode?: 'ICN' | 'GMP' | null;
   isDirector?: boolean;
@@ -52,7 +54,7 @@ export type PasteCheckCode =
   | 'date-missing' | 'date-not-in-text' | 'date-midnight' | 'date-relative' | 'date-weekday' | 'date-day-only' | 'date-unreadable'
   | 'time-guess' | 'time-none' | 'time-start' | 'time-end' | 'time-order' | 'time-midnight' | 'time-long'
   | 'place-vague' | 'place-search' | 'place-not-in-text' | 'place-cancel' | 'leftover' | 'cancelled'
-  | 'overnight-joined' | 'overnight-maybe' | 'truncated'
+  | 'overnight-joined' | 'overnight-maybe' | 'overnight-wrapped' | 'day-guess' | 'time-short' | 'leftover-date' | 'first-dropoff' | 'truncated'
   | 'airport-long' | 'airport-other' | 'already-booked' | 'answer-lost';
 
 export interface PasteCheck { code: PasteCheckCode; text: string }
@@ -62,12 +64,12 @@ function toMinutes(hhmm: string | undefined | null): number | null {
   return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
-/** "13:00" → "오후 1:00". 오전 오후를 잘못 읽은 것이 한눈에 보이게 말로 적는다. */
+/** "13:00" → "오후 1:00", "00:30" → "오전 0:30". 오전 오후를 잘못 읽은 것이 한눈에 보이게 말로 적는다. */
 export function sayTime(hhmm: string): string {
   const min = toMinutes(hhmm);
   if (min === null) return '';
   const h = Math.floor(min / 60);
-  return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(min % 60).padStart(2, '0')}`;
+  return `${h < 12 ? '오전' : '오후'} ${h ? h % 12 || 12 : 0}:${String(min % 60).padStart(2, '0')}`;
 }
 
 /** "2027-01-05" → "1월 5일(화)". */
@@ -84,6 +86,11 @@ export function nextIsoDate(iso: string): string {
   return Number.isFinite(at) ? new Date(at + 86400000).toISOString().slice(0, 10) : iso;
 }
 
+const dayBefore = (iso: string) => {
+  const at = Date.parse(`${iso}T00:00:00Z`);
+  return Number.isFinite(at) ? new Date(at - 86400000).toISOString().slice(0, 10) : iso;
+};
+
 /** 이 날에 드는 장소. 날짜가 없는 장소는 어느 날에나 넣는다(빠뜨리지 않게). */
 export function stopsOfDay<T extends PasteStop>(stops: T[], key: string | null): T[] {
   return key ? stops.filter((s) => { const k = s.dayKey || s.date || null; return !k || k === key; }) : stops;
@@ -99,12 +106,32 @@ function minutesOf(stop: PasteStop): number[] {
   ];
 }
 
+/** 한 예약의 가장 긴 시간. 이보다 길면 이어진 운행으로 보지 않는다. */
+const LONGEST = 15 * 60;
+
+/** 사람이 고친 출발 시각을 자정 넘김까지 더한 분으로. 밤 10시 출발을 새벽 1시로 미루면 다음 날 1시다. */
+function startAt(stops: PasteStop[], startTime: string): number {
+  const at = toMinutes(startTime) || 0;
+  if (!stops.length) return at;
+  const [written] = minutesOf(stops[0]);
+  const next = stops.slice(1).flatMap(minutesOf)[0];
+  const wasNight = written !== undefined && written >= 18 * 60;
+  const tooFar = next !== undefined && next >= 1440 && next - at > LONGEST && at + 1440 <= next;
+  return (written !== undefined && written >= 1440 && at < 12 * 60) || (at < 6 * 60 && wasNight) || tooFar ? at + 1440 : at;
+}
+
 /**
  * 하루치 장소 → 시작 시각과 이용 시간.
  * 이용 시간은 첫 장소와 마지막 장소의 시각이 모두 있을 때만 정한다(올림, 3~15시간).
  */
-export function readPasteTiming(stops: PasteStop[], limits: { minHours: number; maxHours: number }): PasteTiming {
+export function readPasteTiming(
+  stops: PasteStop[],
+  limits: { minHours: number; maxHours: number },
+  /** 사람이 고친 출발 시각. 있으면 글의 첫 시각 대신 이것부터 센다. */
+  startOverride?: string | null,
+): PasteTiming {
   const each = stops.map(minutesOf);
+  if (each.length && startOverride) each[0] = [startAt(stops, startOverride)];
   const all = each.flat();
   if (!all.length) return { startTime: null, durationHours: null, issue: 'none', spanHours: null };
   const clock = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -129,6 +156,29 @@ export function readPasteTiming(stops: PasteStop[], limits: { minHours: number; 
     issue: spanHours > limits.maxHours ? 'too-long' : '',
     spanHours,
   };
+}
+
+/**
+ * 사람이 한 장소의 도착, 재출발 시각을 고쳤을 때. 저녁 뒤에 새벽 시각을 적으면 다음 날로 본다.
+ * AI 가 처음 읽은 시각이 남으면 정렬할 때 되돌아가고, 이용 시간도 옛 시각으로 남는다.
+ */
+export function editStopTimes<T extends PasteStop>(stops: T[], index: number, came: string, left: string, start?: string): T[] {
+  const before = stops.slice(0, index).flatMap((s, i) => (i === 0 && start ? [startAt(stops, start)] : minutesOf(s)));
+  const previous = before.length ? before[before.length - 1] : -1;
+  const from = before.length ? before[0] : -1;
+  const wraps = (time: string, after: number) => {
+    const min = toMinutes(time);
+    return min !== null && min < after && (after >= 1440 ? min + 1440 >= after : after >= 12 * 60 && min + 1440 - (from < 0 ? after : from) <= LONGEST);
+  };
+  const first = came || left;
+  const nextDay = wraps(first, previous);
+  const firstAt = (toMinutes(first) || 0) + (nextDay ? 1440 : 0);
+  // 저녁에서 새벽으로 넘어간 것은 뻔하지만, 낮에서 넘어갔거나 아침까지 가면 잘못 적은 것일 수도 있어 묻는다.
+  const doubtful = nextDay && previous < 1440 && (previous < 18 * 60 || firstAt >= 1440 + 6 * 60);
+  return stops.map((stop, i) => (i !== index ? stop : {
+    ...stop, timeHint: first, leaveTime: came ? left : '', timeUnclear: false, nextDay, leaveNextDay: Boolean(came && left) && (nextDay || wraps(left, firstAt)),
+    overnight: doubtful ? 'wrapped' as const : '' as const,
+  }));
 }
 
 /** 시각 순서로 다시 놓는다. 시각이 없는 장소는 글에서 바로 앞에 있던 장소를 따라간다. */
@@ -187,15 +237,17 @@ export function reviewPaste(args: {
   durationHours: number;
   timing: PasteTiming;
   service: 'airport' | 'vehicle' | 'manager';
-  touched: { date?: boolean; startTime?: boolean; duration?: boolean };
+  /** duration: 사람이 이용 시간을 고쳤을 때 글로 본 시간. 그 뒤에 글의 시각이 달라지면 다시 묻는다. */
+  touched: { date?: boolean; startTime?: boolean; duration?: boolean; durationFor?: number | null };
   leftoverTimes?: string[];
+  leftoverDates?: string[];
   cancelled?: string[];
   /** AI 답이 중간에 잘렸는가. */
   truncated?: boolean;
   /** 이 날짜를 방금 예약했는가. */
   alreadyBooked?: boolean;
-  /** 이 날짜를 예약하다 답을 못 받았는가. 됐는지 안 됐는지 모른다. */
-  answerLost?: boolean;
+  /** 예약하다 답을 못 받은 날짜. 됐는지 안 됐는지 모른다. */
+  answerLost?: string;
 }): PasteCheck[] {
   const { stops, day, date, startTime, durationHours, timing, service, touched } = args;
   const out: PasteCheck[] = [];
@@ -203,9 +255,13 @@ export function reviewPaste(args: {
   const hourly = service !== 'airport';
 
   if (args.alreadyBooked) add('already-booked', '이 날짜는 이미 예약했어요. 또 누르면 한 건이 더 잡히고 금액도 또 빠져요.');
-  if (args.answerLost) add('answer-lost', `${sayDate(date)} 예약은 보냈는데 답을 못 받았어요. 현황에 이미 있는지 먼저 봐 주세요.`);
+  if (args.answerLost) add('answer-lost', `${sayDate(args.answerLost)} 예약은 보냈는데 답을 못 받았어요. 현황에 이미 있는지 먼저 봐 주세요.`);
   if (args.truncated) add('truncated', '글이 길어서 뒤쪽 일정이 빠졌을 수 있어요. 글과 장소 수를 견줘 봐 주세요.');
-  if (!touched.date && timing.startsNextDay) add('date-midnight', `밤 12시 넘어 출발이라 ${sayDate(date)} ${sayTime(startTime)}로 봤어요. 날짜가 맞는지 봐 주세요.`);
+  if (!touched.date && (timing.startsNextDay || startTime.startsWith('00:'))) {
+    // "1월 9일 밤 12시"는 사람마다 뜻이 다르다. 어느 밤인지 두 날짜로 말한다.
+    const night = startTime < '06:00' ? `${sayDate(dayBefore(date))}에서 ${sayDate(date)}로 넘어가는 밤,` : sayDate(date);
+    add('date-midnight', `${night} ${sayTime(startTime)} 출발로 봤어요. 날짜가 맞는지 봐 주세요.`);
+  }
   if (!touched.date) {
     if (!day) add('date-missing', `날짜가 글에 없어요. 지금은 ${sayDate(date)}로 되어 있어요.`);
     else if (day.unclear === 'unreadable') add('date-unreadable', `"${day.text}"${day.text.endsWith('일차') ? '가' : '이(가)'} 며칠인지 몰라요. 지금은 ${sayDate(date)}로 되어 있어요.`);
@@ -217,7 +273,7 @@ export function reviewPaste(args: {
 
   const guessed = stops.filter((s) => s.timeUnclear && s.timeHint);
   if (guessed.length) {
-    add('time-guess', `글에 오전, 오후가 없어서 이렇게 봤어요: ${guessed.slice(0, 4).map((s) => `${s.label} ${sayTime(s.timeHint || '')}`).join(', ')}.`);
+    add('time-guess', `글의 시각이 분명하지 않아서 이렇게 봤어요: ${guessed.slice(0, 4).map((s) => `${s.label} ${sayTime(s.timeHint || '')}`).join(', ')}.`);
   }
   if (timing.issue === 'order') add('time-order', '글의 시각이 뒤죽박죽이에요. 가는 순서가 맞는지 봐 주세요.');
   if (!touched.startTime && (timing.issue === 'none' || timing.issue === 'start')) {
@@ -227,6 +283,10 @@ export function reviewPaste(args: {
     if (timing.issue === 'midnight') add('time-midnight', `자정을 넘기는 일정 같아요. 이용 시간은 지금 ${durationHours}시간이에요.`);
     else if (timing.issue === 'too-long') add('time-long', `글로는 ${timing.spanHours}시간인데 한 예약은 ${durationHours}시간까지예요. 나눠서 예약해 주세요.`);
     else if (timing.durationHours === null) add('time-end', `끝나는 시각을 글에서 못 읽었어요. 이용 시간은 지금 ${durationHours}시간이에요.`);
+  }
+  // 이용 시간이 적힌 시각보다 짧으면 요금이 모자란다. 사람이 이 일정을 보고 스스로 줄인 것이면 다시 묻지 않는다.
+  if (hourly && timing.durationHours !== null && durationHours < timing.durationHours && !(touched.duration && touched.durationFor === timing.durationHours)) {
+    add('time-short', `장소의 시각으로는 ${timing.durationHours}시간인데 이용 시간은 ${durationHours}시간이에요.`);
   }
 
   const vague = stops.filter((s) => s.geocodeOk && s.vague);
@@ -240,8 +300,15 @@ export function reviewPaste(args: {
   if (args.cancelled?.length) add('cancelled', `취소라고 적힌 ${josa(args.cancelled.slice(0, 3).join(', '), '은', '는')} 뺐어요.`);
   if (args.leftoverTimes?.length) add('leftover', `글에 있는 시각 ${args.leftoverTimes.join(', ')}가 동선에 없어요. 빠진 곳이 있는지 봐 주세요.`);
 
+  if (args.leftoverDates?.length) add('leftover-date', `글에 있는 날짜 ${args.leftoverDates.join(', ')}의 일정이 동선에 없어요. 빠진 날이 있는지 봐 주세요.`);
+  if (stops.length > 1 && stops[0].action === 'dropoff') add('first-dropoff', `${josa(stops[0].label, '은', '는')} 내려 주는 곳인데 맨 앞에 있어요. 가는 순서가 맞는지 봐 주세요.`);
+
   const joined = stops.filter((s) => s.overnight === 'joined');
   if (joined.length) add('overnight-joined', `${josa(names(joined), '은', '는')} 다음 날 새벽이지만 이 운행에 이어 넣었어요. 따로 가는 일정이면 나눠 주세요.`);
+  const wrapped = stops.filter((s) => s.overnight === 'wrapped' && s.nextDay);
+  if (wrapped.length) add('overnight-wrapped', `${josa(names(wrapped), '은', '는')} 다음 날 ${sayTime(wrapped[0].timeHint || '')}에 가는 것으로 봤어요. 맞는지 봐 주세요.`);
+  const dayless = stops.filter((s) => s.dayGuess);
+  if (dayless.length) add('day-guess', `${josa(names(dayless), '은', '는')} 며칠 일정인지 글에서 분명하지 않아요. 지금은 ${sayDate(date)} 일정에 들어 있어요. 맞는지 봐 주세요.`);
   const maybe = stops.filter((s) => s.overnight === 'maybe');
   if (maybe.length) add('overnight-maybe', `${josa(names(maybe), '은', '는')} 전날 밤 일정에서 이어진 곳 같아요. 이어진 거면 전날 날짜로 적고 다시 분석해 주세요.`);
 

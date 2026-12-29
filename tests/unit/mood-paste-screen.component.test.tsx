@@ -146,7 +146,8 @@ describe('MOOD 일정 붙여넣기 화면', () => {
     expect(books().map((b) => [b.date, b.serviceType, b.airportCode])).toEqual([['2027-01-05', 'manager', undefined], ['2027-01-06', 'airport', 'GMP']]);
     await screen.findByRole('button', { name: /현황 보기/ });
     expect(screen.queryByRole('button', { name: /다음 날짜로/ })).toBeNull();
-    expect(keep.load()).toBeNull();
+    // 적은 것은 지우고, 어느 날짜를 예약했는지만 남긴다.
+    expect(keep.load()).toMatchObject({ text: '', result: null, stops: [], bookedDates: ['2027-01-05', '2027-01-06'] });
   });
 
   it('다른 지점을 찾으려고 적기만 해서는 예약 주소가 바뀌지 않는다', async () => {
@@ -239,11 +240,215 @@ describe('MOOD 일정 붙여넣기 화면', () => {
       stops: [at(1, '가', '2027-01-05', '00:00', { nextDay: true }), at(2, '나', '2027-01-05', '03:00', { nextDay: true })] };
     show();
     await paste();
-    expect(asks()).toContain('1월 6일(수) 오전 12:00로 봤어요');
+    expect(asks()).toContain('1월 5일(화)에서 1월 6일(수)로 넘어가는 밤, 오전 0:00 출발로 봤어요');
     fireEvent.click(screen.getByRole('button', { name: '모두 확인했어요' }));
     fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
     await waitFor(() => expect(books()).toHaveLength(1));
     expect(books()[0]).toMatchObject({ date: '2027-01-06', startTime: '00:00', durationHours: 3 });
+  });
+
+  const oneDay = (stops: unknown[]) => { parsed = { ...TWO_DAYS, serviceGuess: 'manager', days: [TWO_DAYS.days[0]], dates: ['2027-01-05'], stops }; };
+  const book = async (count: number) => {
+    if (asks()) fireEvent.click(screen.getByRole('button', { name: '모두 확인했어요' }));
+    fireEvent.click(screen.getByRole('button', { name: '이대로 예약' }));
+    await waitFor(() => expect(books()).toHaveLength(count));
+    return books()[count - 1];
+  };
+
+  it('도착 시각을 손으로 적으면 이용 시간도 따라 늘어난다. 9시간 일을 3시간 값으로 보내지 않는다', async () => {
+    oneDay([at(1, '가', '2027-01-05', '09:00'), at(2, '나', '2027-01-05', '')]);
+    show();
+    await paste();
+    expect(hours()).toBe('3');
+    expect(asks()).toContain('끝나는 시각을 글에서 못 읽었어요');
+    fireEvent.change(screen.getByLabelText('나 도착 시각'), { target: { value: '18:00' } });
+    expect(hours()).toBe('9');
+    expect(asks()).toBe('');
+    expect(await book(1)).toMatchObject({ startTime: '09:00', durationHours: 9 });
+  });
+
+  it('밤에 떠나 새벽에 내리는 시각을 손으로 적어도 자정을 넘겨 센다', async () => {
+    oneDay([at(1, '가', '2027-01-05', '22:00'), at(2, '나', '2027-01-05', '')]);
+    show();
+    await paste();
+    fireEvent.change(screen.getByLabelText('나 도착 시각'), { target: { value: '03:00' } });
+    expect(hours()).toBe('5');
+    expect(await book(1)).toMatchObject({ date: '2027-01-05', startTime: '22:00', durationHours: 5 });
+  });
+
+  it('출발 시각을 고치면 이용 시간도 바뀐다', async () => {
+    show();
+    await paste();
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '10:00' } });
+    expect(hours()).toBe('8');
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '07:00' } });
+    expect(hours()).toBe('11');
+    expect(await book(1)).toMatchObject({ startTime: '07:00', durationHours: 11 });
+  });
+
+  it('마지막 곳이 픽업으로 읽혔어도 도착 시각을 적으면 그 시각까지 센다', async () => {
+    oneDay([at(1, '가', '2027-01-05', '09:00'), at(2, '나', '2027-01-05', '12:00', { action: 'pickup' })]);
+    show();
+    await paste();
+    fireEvent.change(screen.getByLabelText('나 도착 시각'), { target: { value: '18:00' } });
+    expect(hours()).toBe('9');
+    expect(asks()).toBe('');
+  });
+
+  it('가운데 장소에서 기다리는 시간을 눌러도 앞뒤가 맞고, 끝나는 시각을 넘기면 묻는다', async () => {
+    show();
+    await paste();
+    fireEvent.click(screen.getAllByRole('button', { name: '2시간 대기' })[0]);
+    expect([hours(), asks()]).toEqual(['9', '']);
+    fireEvent.change(screen.getByLabelText('나 재출발(픽업) 시각'), { target: { value: '19:00' } });
+    expect(asks()).toContain('뒤죽박죽');
+    expect(hours()).toBe('9'); // 묻는 동안 3시간으로 줄지 않는다
+  });
+
+  it('이용 시간을 스스로 줄인 뒤에 도착 시각을 늦추면, 시간은 그대로 두고 짧다고 묻는다', async () => {
+    show();
+    await paste();
+    fireEvent.click(screen.getByRole('button', { name: '시간 감소' }));
+    expect([hours(), asks()]).toEqual(['8', '']);
+    fireEvent.change(screen.getByLabelText('다 도착 시각'), { target: { value: '20:00' } });
+    expect(hours()).toBe('8');
+    expect(asks()).toContain('장소의 시각으로는 11시간인데 이용 시간은 8시간이에요');
+  });
+
+  it('첫날 시간을 줄여 예약했는데 답이 깨져도, 둘째 날을 예약하고 돌아오면 같은 번호로 간다', async () => {
+    const ok = bookReply;
+    bookReply = async () => ({ status: 200, json: async () => { throw new SyntaxError('cut'); } });
+    show();
+    await paste();
+    fireEvent.click(screen.getByRole('button', { name: '시간 감소' }));
+    await waitFor(() => expect(screen.getByText(/20km 반영/)).toBeTruthy(), { timeout: 3000 });
+    const first = await book(1);
+    await waitFor(() => expect(screen.getByText(/현황에 예약이 있는지/)).toBeTruthy());
+    bookReply = ok;
+    fireEvent.click(screen.getByRole('button', { name: /01\/06/ }));
+    await book(2);
+    fireEvent.click(await screen.findByRole('button', { name: '다음 날짜로: 1월 5일(화)' }));
+    expect(hours()).toBe('8');
+    expect(asks()).toContain('답을 못 받았어요');
+    const again = await book(3);
+    expect(again).toEqual(first);
+  });
+
+  it('장소를 빼면 비용 나눔이 다음 장소로 밀리지 않는다', async () => {
+    show();
+    await paste();
+    const shares = () => screen.getAllByRole('spinbutton').map((e) => (e as HTMLInputElement)).filter((e) => e.getAttribute('aria-label') !== '이용 시간');
+    const before = shares().length;
+    fireEvent.change(shares()[1], { target: { value: '30' } });
+    expect(shares().map((e) => e.value).filter((v) => v === '30')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '나 빼기' }));
+    expect(shares().length).toBeLessThan(before);
+    expect(shares().map((e) => e.value)).not.toContain('30');
+  });
+
+  it('분석을 기다리다 현황으로 나가면, 늦게 온 답이 새 화면의 글을 덮지 않는다', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const usual = authFetchMock.getMockImplementation()!;
+    authFetchMock.mockImplementation((url: string, ...rest: unknown[]) => (url.includes('mood-parse-schedule') ? new Promise((done) => { answer = done; }) : usual(url, ...rest)));
+    const first = show();
+    fireEvent.change(screen.getByLabelText('예약할 전체 일정'), { target: { value: '1/5 앞 일정' } });
+    fireEvent.click(screen.getByRole('button', { name: '일정 분석' }));
+    first.unmount();
+    show(first.keep);
+    fireEvent.change(screen.getByLabelText('예약할 전체 일정'), { target: { value: '1/6 새 일정' } });
+    answer({ status: 200, json: async () => TWO_DAYS });
+    await new Promise((done) => { setTimeout(done, 20); });
+    expect((screen.getByLabelText('예약할 전체 일정') as HTMLTextAreaElement).value).toBe('1/6 새 일정');
+    expect(screen.queryByText(/동선 \d+개/)).toBeNull();
+    expect(first.keep.load()?.result || null).toBeNull();
+  });
+
+  it('예약하고 현황에 다녀와 같은 글을 다시 붙여넣어도 이미 예약했다고 알린다', async () => {
+    oneDay(TWO_DAYS.stops.slice(0, 3));
+    const first = show();
+    await paste('1/5 일정');
+    await book(1);
+    await screen.findByRole('button', { name: /현황 보기/ });
+    first.unmount();
+    show(first.keep);
+    expect((screen.getByLabelText('예약할 전체 일정') as HTMLTextAreaElement).value).toBe('');
+    await paste('1/5 일정');
+    expect(asks()).toContain('이미 예약했어요');
+  });
+
+  it('답을 못 받은 예약은 다른 날을 예약하고 나갔다 와도 같은 번호로 간다', async () => {
+    const ok = bookReply;
+    const day = (iso: string) => { parsed = { ...TWO_DAYS, serviceGuess: 'manager', dates: [iso], days: [{ key: iso, date: iso, text: iso, unclear: '' }], stops: TWO_DAYS.stops.slice(0, 3).map((s) => ({ ...s, date: iso, dayKey: iso })) }; };
+    bookReply = async () => { throw new TypeError('Failed to fetch'); };
+    day('2027-01-05');
+    const first = show();
+    await paste('1/5 일정');
+    await waitFor(() => expect(screen.getByText(/20km 반영/)).toBeTruthy(), { timeout: 3000 });
+    const lost = await book(1);
+    await waitFor(() => expect(screen.getByText(/현황에 예약이 있는지/)).toBeTruthy());
+    bookReply = ok;
+    day('2027-01-06');
+    fireEvent.change(screen.getByLabelText('예약할 전체 일정'), { target: { value: '1/6 일정' } });
+    fireEvent.click(screen.getByRole('button', { name: '일정 분석' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '이대로 예약' })).toBeEnabled());
+    await book(2);
+    await screen.findByRole('button', { name: /현황 보기/ });
+    first.unmount();
+    day('2027-01-05');
+    show(first.keep);
+    await paste('1/5 일정');
+    expect(asks()).toContain('답을 못 받았어요');
+    await waitFor(() => expect(screen.getByText(/20km 반영/)).toBeTruthy(), { timeout: 3000 });
+    expect((await book(3)).idempotencyKey).toBe(lost.idempotencyKey);
+  });
+
+  it('끝나는 시각이 따로 있는 마지막 곳은 도착을 고쳐도 끝나는 시각이 남고, 보인다', async () => {
+    oneDay([at(1, '가', '2027-01-05', '10:00'), at(2, '나', '2027-01-05', '12:00', { leaveTime: '18:00' })]);
+    show();
+    await paste();
+    expect(hours()).toBe('8');
+    fireEvent.change(screen.getByLabelText('나 도착 시각'), { target: { value: '12:30' } });
+    expect([hours(), (screen.getByLabelText('나 끝나는 시각') as HTMLInputElement).value]).toEqual(['8', '18:00']);
+    fireEvent.change(screen.getByLabelText('나 끝나는 시각'), { target: { value: '20:00' } });
+    expect(hours()).toBe('10');
+    fireEvent.change(screen.getByLabelText('나 도착 시각'), { target: { value: '21:00' } });
+    expect(hours()).toBe('11');
+  });
+
+  it('순서를 바꿔 첫 장소가 달라지면 출발 시각도 그 장소 것이 된다', async () => {
+    oneDay([at(1, '가', '2027-01-05', ''), at(2, '나', '2027-01-05', '12:00'), at(3, '다', '2027-01-05', '16:00')]);
+    show();
+    await paste();
+    expect(asks()).toContain('출발 시각이 글에 없어요');
+    fireEvent.click(screen.getAllByRole('button', { name: /위로/ })[1]);
+    expect(await book(1)).toMatchObject({ startTime: '12:00', durationHours: 4 });
+  });
+
+  it('밤 출발을 새벽 1시로 미루면 날짜도 다음 날로 넘어가고 묻는다', async () => {
+    oneDay([at(1, '가', '2027-01-05', '22:00'), at(2, '나', '2027-01-05', '03:00', { nextDay: true })]);
+    show();
+    await paste();
+    expect(hours()).toBe('5');
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '01:00' } });
+    expect(asks()).toContain('1월 5일(화)에서 1월 6일(수)로 넘어가는 밤');
+    fireEvent.change(screen.getByLabelText('나 도착 시각'), { target: { value: '05:00' } });
+    expect(await book(1)).toMatchObject({ date: '2027-01-06', startTime: '01:00', durationHours: 4 });
+  });
+
+  it('저녁에 떠나 아침에 닿는 시각을 손으로 적으면 다음 날로 세고 묻는다', async () => {
+    oneDay([at(1, '가', '2027-01-05', '20:00'), at(2, '나', '2027-01-05', '')]);
+    show();
+    await paste();
+    fireEvent.change(screen.getByLabelText('나 도착 시각'), { target: { value: '06:30' } });
+    expect(hours()).toBe('11');
+    expect(asks()).toContain('다음 날 오전 6:30');
+  });
+
+  it('원문의 어느 날이 통째로 빠지면 알린다', async () => {
+    parsed = { ...TWO_DAYS, leftoverDates: ['1/9'] };
+    show();
+    await paste();
+    expect(asks()).toContain('글에 있는 날짜 1/9의 일정이 동선에 없어요');
   });
 
   it('AI 답이 잘렸으면 확인을 받는다', async () => {

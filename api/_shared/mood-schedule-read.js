@@ -35,20 +35,121 @@ function nearYear(mo, day, todayIso) {
 }
 
 /** "6일" 처럼 달이 없으면 앞 날짜의 달, 앞 날짜가 없으면 오늘 달. 이미 지난 날이면 다음 달. */
-function dayOnly(day, baseIso) {
-  const y = Number(baseIso.slice(0, 4));
-  const mo = Number(baseIso.slice(5, 7));
+function dayOnly(day, previousIso, todayIso) {
+  const base = previousIso || todayIso;
+  const y = Number(base.slice(0, 4));
+  const mo = Number(base.slice(5, 7));
   const same = buildIso(y, mo, day);
-  if (same && same >= baseIso) return same;
-  return mo === 12 ? buildIso(y + 1, 1, day) : buildIso(y, mo + 1, day);
+  if (same && same >= base) return { date: same, unclear: previousIso ? '' : 'day-only' };
+  // "1/9" 다음에 "8일"이 나오면 2/8 이 아니라 1/8 을 거꾸로 적은 것에 가깝다.
+  if (same && same >= todayIso && Number(base.slice(8, 10)) - day < 15) return { date: same, unclear: 'day-only' };
+  return { date: mo === 12 ? buildIso(y + 1, 1, day) : buildIso(y, mo + 1, day), unclear: previousIso ? '' : 'day-only' };
 }
+
+const NEXT_DATE_WORD = /^(?:그\s*)?(?:익일|다음\s*날|담날|이튿날)$/;
 
 /** 이 날짜가 원문에 적혀 있는가. AI 가 없는 날짜를 만들어 넣으면 그대로 예약되므로 본다. */
 export function isDateInText(dateText, iso, text) {
-  if (isInText(dateText, text)) return true;
+  const tight = (v) => String(v || '').replace(/\s*\n\s*/g, '|').replace(/\s+/g, '');
+  const piece = tight(dateText);
+  // "1/3" 을 주소의 "513" 이나 "11/30" 안에서 찾지 않게, 숫자가 이어지지 않는 곳만 본다.
+  if (piece && new RegExp(`(?:^|\\D)${piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`).test(tight(text))) return true;
   if (!iso) return false;
   const [mo, day] = [Number(iso.slice(5, 7)), Number(iso.slice(8, 10))];
   return new RegExp(`(?:^|\\D)(?:0?${mo}\\s*(?:[/.-]|월)\\s*0?${day}|${pad(mo)}${pad(day)})(?!\\d)|(?:^|\\D)0?${day}\\s*일`).test(String(text || ''));
+}
+
+const DATE_MARK = new RegExp([
+  '(?<full>(?<!\\d)\\d{4}\\s?[-./년]\\s?\\d{1,2}\\s?[-./월]\\s?\\d{1,2}(?!\\d)일?)',
+  '(?<slash>(?<![\\d/.:-])\\d{1,2}\\s?/\\s?\\d{1,2}(?![\\d/]))',
+  '(?<month>(?<!\\d)\\d{1,2}\\s?월\\s?\\d{1,2}(?!\\d)\\s?일?)',
+  '(?<dot>(?<![\\d.-])\\d{1,2}[.-]\\d{1,2}(?![\\d.-]))',
+  '(?<day>(?<![\\d/.월-])\\d{1,2}\\s?일)',
+  '(?<pair>(?<![\\d-])\\d{4}(?![\\d-]))',
+  '(?<next>익일|다음\\s?날|담날|이튿날)',
+].join('|'), 'g');
+const HEAD_WEEKDAY = /^\s*(?:[([（]\s*[일월화수목금토]\s*(?:요일)?\s*[)\]）]|[일월화수목금토]요일|[월화수목금토](?![가-힣])|[([（]?(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*[)\]）]?)/i;
+const HEAD_PART = /^(?:오전|오후|아침|새벽|낮|점심|저녁|밤|야간)(?=\s*(?:$|\d|일정|스케줄|스케쥴|촬영|행사|이동|운행))/;
+const PLAN_WORD = /일정|스케줄|스케쥴|촬영|행사|이동|운행|동일|양일/;
+const MOVE_WORD = /픽업|드랍|드롭|샌딩|출발|도착/;
+const TALK_WORD = /공유|전달|보내|드립|드려|기준|까지|이후|이전|정산|입금/;
+
+/**
+ * 원문에 적힌 날짜들을 나온 자리와 함께. head: 그 아래가 그날 일정인 날짜.
+ * "5-6명", "2-3시간", "9.5km", "1/2 인원", "3일 뒤", "1/10 귀국" 같은 말도 모양은 날짜라서,
+ * 줄 머리에 있고 뒤에 요일, 시각, "일정" 같은 말이 오거나 아무것도 없을 때만 제목으로 본다.
+ * AI 가 날짜를 빠뜨리거나 하루를 통째로 빠뜨렸는지 견주는 데 쓴다.
+ * @returns {Array<{iso: string, index: number, line: number, head: boolean, token: string}>}
+ */
+export function dateMarks(text, todayIso) {
+  const all = String(text || '');
+  const out = [];
+  let previous = null;
+  let line = 0;
+  let from = 0;
+  for (const body of all.split('\n')) {
+    let clean = true; // 이 줄의 앞쪽에 부호와 다른 날짜밖에 없는가
+    let end = 0;
+    for (const m of body.matchAll(DATE_MARK)) {
+      const kind = Object.keys(m.groups).find((k) => m.groups[k]);
+      clean = clean && !/[\w가-힣]/.test(body.slice(end, m.index));
+      const tail = body.slice(m.index + m[0].length);
+      const weekday = HEAD_WEEKDAY.test(tail);
+      const rest = tail.replace(HEAD_WEEKDAY, '').replace(/^[^\w가-힣]+/, '');
+      const timed = timeTokens(rest).length > 0;
+      // 날짜인 것이 분명한 모양("1/9", "1월 9일")은 그 줄에 시각이나 픽업, 도착이 있으면 그날 일정이다.
+      const sure = kind === 'full' || kind === 'slash' || kind === 'month';
+      const starts = !rest || HEAD_PART.test(rest) || /^\d{1,2}\s*(?:시(?!\s*간)|:\s*\d{2})/.test(rest) || weekday;
+      const listed = /^[\s,&~∼～–-]+\d/.test(tail) || /^\s*[~∼～–-]\s*$/.test(tail);
+      const titled = sure
+        ? starts || listed || ((timed || PLAN_WORD.test(rest) || MOVE_WORD.test(rest)) && !(TALK_WORD.test(rest) && !timed) && !/^(?:층|호|동|인|명|지점|주|개|%)(?![가-힣])|^층/.test(tail.trim()))
+        : kind === 'pair' ? weekday
+          : kind === 'next' ? !timed && (!rest || HEAD_PART.test(rest) || /^(?:일정|스케줄|스케쥴|촬영)/.test(rest))
+            : starts && !/^\s*(?:시|명|층|간|차|번)/.test(tail);
+      // "2026년 12월 29일 오후 2:15, 매니저 : …"는 카톡을 복사할 때 붙는 보낸 시각이다.
+      const stamp = kind === 'full' && /^\s*(?:오전|오후)\s*\d{1,2}:\d{2}\s*,/.test(tail);
+      const head = clean && titled && !stamp;
+      if (!clean && !sure) continue;
+      if (!head && !sure && kind !== 'pair' && kind !== 'dot') continue;
+      const { date } = readScheduleDate(m[0], todayIso, previous);
+      if (!date) { clean = false; continue; }
+      if (head) previous = date;
+      out.push({ iso: date, index: from + m.index, line, head, token: m[0].trim() });
+      end = m.index + m[0].length;
+    }
+    line += 1;
+    from += body.length + 1;
+  }
+  return out;
+}
+
+/** "토요일", "모레", "Day 2", "둘째 날", "2일차"처럼 몇 월 며칠인지는 없는 제목. 날짜가 바뀐 것만 안다. */
+const DAY_COUNT = /^[^\w가-힣]*(?:(?:첫|둘|셋|넷)째\s*날|마지막\s*날|(?:day|d)\s*[-+]?\s*\d+|\d{1,2}\s*일\s*차)(?![가-힣])/i;
+const DAY_WORD = /^[^\w가-힣]*(?:[일월화수목금토]요일|오늘|내일|모레|글피|익일|다음\s*날|담날|이튿날)(?![가-힣])/;
+function isWordHead(line) {
+  if (DAY_COUNT.test(line)) return true;
+  if (!DAY_WORD.test(line)) return false;
+  // "익일 정산", "내일 연락드릴게요"는 제목이 아니다.
+  const rest = line.replace(DAY_WORD, '').replace(HEAD_WEEKDAY, '').replace(/^[^\w가-힣]+/, '');
+  return !rest || HEAD_PART.test(rest) || /^(?:일정|스케줄|스케쥴|촬영|행사)/.test(rest);
+}
+
+/**
+ * 이 조각이 어느 날짜 아래에 적혀 있는가. 못 정하면 null. blocked: 그 사이에 "토요일" 같은 제목이 있어 다른 날일 수 있다.
+ * nth, count: 똑같은 글이 여러 날에 있을 때("10:00 신라호텔 픽업") 몇 번째 것인지.
+ */
+export function dateAbove(rawText, text, marks, nth = 0, count = 1) {
+  const lines = String(text || '').split(/\n/);
+  const piece = squash(rawText);
+  const hits = piece ? lines.map((line, i) => (squash(line).includes(piece) ? i : -1)).filter((i) => i >= 0) : [];
+  if (!hits.length || hits.length !== count) return null;
+  const line = hits[nth];
+  if (marks.filter((mark) => mark.line === line).length > 1) return null;
+  const above = marks.filter((mark) => mark.line <= line);
+  if (!above.length) return null;
+  const mark = above[above.length - 1];
+  const blocked = lines.some((body, i) => i > mark.line && i <= line && isWordHead(body) && (i < line || !timeTokens(body).length));
+  return { ...mark, blocked };
 }
 
 /**
@@ -56,15 +157,21 @@ export function isDateInText(dateText, iso, text) {
  * unclear: '' | 'relative'(내일) | 'weekday'(적힌 요일과 다름) | 'day-only'(달이 없음) | 'unreadable'(글은 있는데 못 읽음)
  */
 export function readScheduleDate(hint, todayIso, previousIso = null) {
-  const raw = String(hint || '').trim();
+  const raw = String(hint || '').trim()
+    // "1/9 토", "1/9토", "1/9 SAT" → "1/9 (토)"
+    .replace(/(\d(?:\s*일)?)\s*([월화수목금토])$/, '$1 ($2)')
+    .replace(/(\d(?:\s*일)?)\s*[([（]?\s*(sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?\s*[)\]）]?$/i, (_, d, w) => `${d} (${WEEKDAYS[['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(w.toLowerCase())]})`);
   if (!raw) return { date: null, unclear: '' };
   const wd = raw.match(/[([（]\s*([일월화수목금토])\s*(?:요일)?\s*[)\]）]|([일월화수목금토])요일/);
   const weekday = wd ? wd[1] || wd[2] : '';
   const s = raw
+    .replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3').replace(/^(\d{2})(\d{2})(\d{2})$/, '20$1-$2-$3')
     .replace(/[([（]\s*[일월화수목금토]\s*(?:요일)?\s*[)\]）]|[일월화수목금토]요일/g, ' ')
     .replace(/[[\]【】<>]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    // "1/9 일정", "1/9 저녁 촬영" — 날짜 뒤에 숫자 없는 말만 있으면 날짜만 본다.
+    .replace(/^(\d[\d\s./월년-]*\d\s*일?)\s+[^\d~]+$/, '$1');
   const checked = (date, unclear = '') => {
     if (!date) return { date: null, unclear: 'unreadable' };
     const real = WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
@@ -76,7 +183,12 @@ export function readScheduleDate(hint, todayIso, previousIso = null) {
   m = s.match(/^(\d{1,2})\s*[/.월-]\s*(\d{1,2})\s*일?\.?$/) || s.match(/^(\d{2})(\d{2})$/);
   if (m) return checked(nearYear(Number(m[1]), Number(m[2]), todayIso));
   m = s.match(/^(\d{1,2})\s*일$/);
-  if (m) return checked(dayOnly(Number(m[1]), previousIso || todayIso), previousIso ? '' : 'day-only');
+  if (m) {
+    const only = dayOnly(Number(m[1]), previousIso, todayIso);
+    return checked(only.date, only.unclear);
+  }
+  // "다음 날 새벽 1시" — 앞에 나온 날의 다음 날이다. 앞 날짜가 없으면 날짜는 모르는 것으로 둔다.
+  if (NEXT_DATE_WORD.test(s)) return previousIso ? { date: addIsoDays(previousIso, 1), unclear: '' } : { date: null, unclear: '' };
   const day = { 오늘: 0, 금일: 0, 내일: 1, 명일: 1, 모레: 2, 내일모레: 2 }[s.replace(/\s+/g, '')];
   if (day !== undefined) return checked(addIsoDays(todayIso, day), 'relative');
   return { date: null, unclear: 'unreadable' };
@@ -87,11 +199,30 @@ const AM_WORD = /오전|아침|(?:^|[^a-z])am|\d\s*am|a\.m/i;
 const NIGHT_WORD = /밤|야간/;
 const DAWN_WORD = /새벽/;
 const NOON_WORD = /낮|점심/;
-// 적힌 날의 다음 날 0시 뒤라고 분명히 말하는 것. "새벽"은 아니다: "1/8 새벽 5시 픽업"은 1/8 이다.
-const NEXT_DAY_WORD = /자정|익일|다음\s*날|담날|(?:밤|저녁)\s*12\s*시|24\s*(?:시(?!\s*간)|:)/;
+const PART = '(?:오전|오후|아침|새벽|낮|점심|저녁|밤)';
+const NEXT_DAY_WORD = /익일|다음\s*날|담날|이튿날/;
+/** 날짜를 옮겨 적은 뒤에는 "다음 날"을 지운다. 남겨 두면 하루가 더 밀린다. */
+export const dropNextDayWords = (text) => String(text || '').replace(/(?:그\s*)?(?:익일|다음\s*날|담날|이튿날)/g, ' ');
 const HOUR_WORDS = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 열한: 11, 열두: 12 };
-/** "두시 반", "열한 시" → "2시 반", "11시". */
-const digitHours = (text) => String(text || '').replace(/(열한|열두|다섯|여섯|일곱|여덟|아홉|열|한|두|세|네)\s*시(?!\s*간|적|절)/g, (_, w) => `${HOUR_WORDS[w]}시`);
+const HOUR = '시(?!\\s*간|청|립|민)';
+const HALF = '반(?!포|장|찬|납|환|송|월|여|석|지|려|차)';
+const SHORT_RANGE = new RegExp(`(${PART})?(\\s*)(?<![\\d:/.-])(\\d{1,2})\\s*[~∼～–-]\\s*(\\d{1,2})\\s*${HOUR}`, 'g');
+/** 시각을 읽기 좋게 고른다: "두시 반" → "2시 반", "9~18시" → "9시~18시", "오후 2~6시" → "오후 2시~오후 6시". */
+const digitHours = (text) => String(text || '')
+  .replace(/(?<=^|[^가-힣]|오전|오후|아침|새벽|낮|점심|저녁|밤)(열한|열두|다섯|여섯|일곱|여덟|아홉|열|한|두|세|네)\s*시(?!\s*간|적|절|작|각|름)/g, (_, w) => `${HOUR_WORDS[w]}시`)
+  .replace(SHORT_RANGE, (whole, part, gap, a, b) => (Number(a) > 24 || Number(b) > 24 ? whole
+    : `${part || ''}${gap}${a}시~${part && Number(b) >= Number(a) ? `${part} ` : ''}${b}시`));
+
+/** "9~18시", "오후 9시~새벽 2시", "10시부터 19시" → [처음, 끝]. 범위가 아니면 끝은 ''. */
+export function splitTimeRange(hint) {
+  const s = digitHours(hint).trim();
+  const m = s.match(/^(.*?\d.*?)\s*(?:[~∼～–-]|부터)\s*(.*\d.*|자정|정오)$/);
+  if (!m || !readScheduleTime(m[1]) || !readScheduleTime(m[2])) return [s, ''];
+  const part = (m[1].match(new RegExp(PART)) || [''])[0];
+  const hour = (t) => Number((t.match(/\d{1,2}/) || [0])[0]);
+  // "오후 2시~6시"의 6시도 오후다. 거꾸로 작아지면("오후 9시~2시") 앞뒤를 맞춰 읽을 때 정한다.
+  return [m[1], part && !hasDayPart(m[2]) && hour(m[2]) >= hour(m[1]) && hour(m[2]) < 12 ? `${part} ${m[2]}` : m[2]];
+}
 
 /** 오전, 저녁, 새벽처럼 하루 중 언제인지 알려 주는 말이 있는가. */
 export function hasDayPart(text) {
@@ -99,18 +230,25 @@ export function hasDayPart(text) {
   return [PM_WORD, AM_WORD, NIGHT_WORD, DAWN_WORD, NOON_WORD, /정오|자정/].some((re) => re.test(s));
 }
 
-/** 자정을 넘긴 시각이라고 글에 적혀 있는가. */
+/**
+ * 적힌 날의 자정을 넘긴 시각이라고 글이 말하는가.
+ * "밤 12시", "밤 12:00", "저녁 12:30", "밤 1시", "자정", "24:00", "익일 1시"는 다음 날이다.
+ * "새벽"은 아니다: "1/8 새벽 5시 픽업"은 1/8 이다. 저녁 뒤에 이어질 때만 다음 날로 본다(settleDayTimes).
+ */
 export function saysNextDay(text) {
-  return NEXT_DAY_WORD.test(String(text || ''));
+  const s = digitHours(text);
+  if (NEXT_DAY_WORD.test(s) || /자정|(?:^|\D)24\s*(?:시(?!\s*간)|:)/.test(s)) return true;
+  return /밤|야간|저녁/.test(s) && !DAWN_WORD.test(s) && Boolean(readScheduleTime(s)) && readScheduleTime(s) < '06:00';
 }
 
+const CLOCK = new RegExp(`(\\d{1,2})\\s*(?::|${HOUR})\\s*(\\d{1,2})?\\s*분?\\s*(${HALF})?`);
 /** 시각 글자 하나 → "HH:mm". 못 읽으면 ''. 지어내지 않는다. */
 export function readScheduleTime(hint) {
   const s = digitHours(hint).trim();
   if (!s) return '';
   if (/정오/.test(s)) return '12:00';
   if (/자정/.test(s)) return '00:00';
-  const m = s.match(/(\d{1,2})\s*(?::|시(?!\s*간))\s*(\d{1,2})?\s*분?\s*(반(?![가-힣]))?/)
+  const m = s.match(CLOCK)
     || s.match(/^(\d{2})(\d{2})$/)
     || s.match(/^(?:[ap]\.?m\.?\s*)?(\d{1,2})\s*(?:[ap]\.?m\.?)?$/i);
   if (!m) return '';
@@ -128,7 +266,8 @@ export function readScheduleTime(hint) {
   return `${pad(h)}:${pad(min)}`;
 }
 
-const TIME_TOKEN = /(?:(?:오전|오후|아침|새벽|낮|점심|저녁|밤|정오|자정|am|pm)\s*)?(?:\d{1,2}\s*:\s*\d{2}|\d{1,2}\s*시(?:\s*(?:\d{1,2}\s*분|반(?![가-힣])))?)(?!\s*간)(?:\s*[ap]m)?|정오|자정/gi;
+const TIME_SOURCE = `(?:(?:오전|오후|아침|새벽|낮|점심|저녁|밤|정오|자정|am|pm)\\s*)?(?:\\d{1,2}\\s*:\\s*\\d{2}|\\d{1,2}\\s*${HOUR}(?:\\s*(?:\\d{1,2}\\s*분|${HALF}))?)(?!\\s*간)(?:\\s*[ap]m)?|정오|자정`;
+const TIME_TOKEN = new RegExp(TIME_SOURCE, 'gi');
 
 /** 글에 적힌 시각 표현을 나온 순서대로 뽑는다. "3시간"은 시각이 아니다. */
 export function timeTokens(text) {
@@ -140,75 +279,157 @@ export const minutesOfDay = (hhmm) => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
 
+const NEXT_BEFORE = new RegExp(`(?:익일|다음\\s*날|담날|이튿날)(?:에)?\\s*(${TIME_SOURCE}|\\d{4})`, 'gi');
+const NEXT_AFTER = new RegExp(`(${TIME_SOURCE})\\s*\\(?\\s*(?:익일|다음\\s*날|담날|이튿날)\\s*(?:\\)|$)`, 'gi');
+/**
+ * 이 시각에 "다음 날"이라는 말이 붙어 있는가. "(다음 날 귀국)", "18:00 드랍 (다음날 10시 재픽업)"처럼
+ * 다른 말이나 다른 시각에 붙은 것은 이 시각과 상관없다.
+ */
+function nextDayAt(min, rawText) {
+  const s = digitHours(rawText);
+  return [...s.matchAll(NEXT_BEFORE), ...s.matchAll(NEXT_AFTER)].some((m) => {
+    const at = minutesOfDay(readScheduleTime(m[1]));
+    return at !== null && at % 720 === min % 720;
+  });
+}
+
 /** "오전 9시에서 오후 9시로 변경", "(8시에서 변경)" — 바뀌기 전 시각을 지운다. */
 const OLD_TIME = /(?:(?:오전|오후|아침|새벽|낮|점심|저녁|밤)\s*)?\d{1,2}\s*(?::\s*\d{2}|시(?:\s*\d{1,2}\s*분|\s*반)?)\s*(?:에서|→|->|=>)\s*(?=[^\n]*(?:변경|바뀌|바꿔|바꿨|수정|조정|미뤄|당겨))/g;
 export const dropOldTimes = (text) => digitHours(text).replace(OLD_TIME, ' ');
 
-/** 이 시각이 원문에 적혀 있는가. */
+/** 이 시각이 원문에 적혀 있는가. 날짜("1/9")나 주소의 숫자는 근거가 아니다. */
 export function isTimeInText(time, text) {
   const at = minutesOfDay(time);
   if (at === null) return false;
   const s = digitHours(text);
   if (timeTokens(s).some((t) => minutesOfDay(readScheduleTime(t)) % 720 === at % 720)) return true;
-  const [h, min] = [Math.floor(at / 60), pad(at % 60)];
-  // "0900", "9~18시", "10 am" 처럼 떨어져 적힌 숫자.
-  return [h, h % 12 || 12, h + 24].some((n) => new RegExp(`(?:^|\\D)0?${n}${at % 60 ? `\\D{0,3}${min === '30' ? '(?:30|반)' : min}` : '(?:00)?'}(?!\\d)`).test(s));
+  const [h, min] = [Math.floor(at / 60), at % 60];
+  const hours = [h, h % 12 || 12, h ? h : 24].map((n) => `0?${n}`).join('|');
+  const half = min === 30 ? '(?:\\s*반)' : '';
+  return new RegExp(min
+    ? `(?:^|\\D)(?:${hours})(?:${pad(min)}(?!\\d)${half ? `|${half}` : ''})`
+    // "0900", "9~18시", "9-6시", "10 am", "pm 3"
+    : `(?:^|[^\\d/.-])(?:(?:${hours})(?:00(?!\\d)|\\s*[ap]\\.?m|\\s*[~-]\\s*\\d{1,2}\\s*(?:시|:))|[ap]\\.?m\\.?\\s*(?:${hours})(?!\\d))`, 'i').test(s);
 }
 
-/** 원문에서 이 시각을 가리키는 표현을 찾아, 될 수 있는 시각(분)들을 준다. 때가 적혀 있으면 하나뿐이다. */
-function timeChoices(hint, rawText) {
+/** 오전인지 오후인지 글만 보고 하나로 정해지는 표현인가. "21시", "오후 9시", "09:00". */
+const isClearTime = (token) => hasDayPart(token) || /^0\d/.test(token) || minutesOfDay(readScheduleTime(token)) >= 780;
+
+/**
+ * 원문에서 이 시각을 가리키는 표현을 찾아, 될 수 있는 시각(분)들을 준다. 때가 적혀 있으면 하나뿐이다.
+ * context: 제목에 적힌 때("1/8 저녁 일정"). 줄에 오전, 오후가 없으면 이것으로 읽고 사람에게 묻는다.
+ * nextDay: 날짜 칸에 "다음 날"이라고 적혀 있다.
+ */
+function timeChoices(hint, rawText, context, nextDay) {
   const time = readScheduleTime(hint);
   if (!time) return null;
   const at = minutesOfDay(time);
   const exactly = (t) => minutesOfDay(readScheduleTime(t));
-  const tokens = timeTokens(dropOldTimes(rawText)).filter((t) => exactly(t) % 720 === at % 720);
-  // 같은 9시라도 AI 가 고른 쪽(오전, 오후)과 똑같은 표현이 있으면 그것을 믿는다.
-  const token = tokens.find((t) => hasDayPart(t) && exactly(t) === at) || tokens.find((t) => hasDayPart(t)) || tokens[0] || '';
-  const source = hasDayPart(token) ? token : String(hint);
-  const next = saysNextDay(source) || /익일|다음\s*날|담날/.test(String(rawText || ''));
-  if (hasDayPart(source)) {
-    const exact = exactly(source);
-    // AI 는 오전, 글은 오후라고 하면 글을 따르되 사람에게 묻는다.
-    return { literal: exact, choices: [exact], next, dawn: DAWN_WORD.test(source), conflict: hasDayPart(hint) && exact !== at };
-  }
-  const literal = token ? exactly(token) : at;
+  const current = dropOldTimes(rawText);
+  const changed = current !== digitHours(rawText);
+  const all = timeTokens(current);
+  const near = all.filter((t) => exactly(t) % 720 === at % 720);
+  // 같은 9시라도 AI 가 고른 쪽과 똑같은 표현이 먼저이고, 그다음이 하나로 정해지는 표현이다.
+  // "9시에서 11시로 변경"인데 AI 가 바뀌기 전 것을 주었으면, 남은 시각이 바뀐 것이다.
+  const token = near.find((t) => isClearTime(t) && exactly(t) === at) || near.find(isClearTime) || near[0]
+    || (changed && all.length === 1 ? all[0] : '');
+  const wrong = Boolean(token) && exactly(token) !== at && (exactly(token) % 720 !== at % 720 || (hasDayPart(hint) && isClearTime(token)));
+  const source = token && (isClearTime(token) || wrong) ? token : hasDayPart(hint) ? String(hint) : token || String(hint);
+  const next = Boolean(nextDay) || saysNextDay(source) || nextDayAt(exactly(source), rawText);
+  // "9시 10분 전"은 8시 50분일 수도, 9시 10분보다 앞일 수도 있다.
+  const before = /\d\s*(?:시|:)\s*\d{1,2}\s*분?\s*전(?![가-힣]*(?:화|철|체))/.test(String(rawText || ''));
+  const literal = exactly(source);
+  if (hasDayPart(source)) return { literal, choices: [literal], next, conflict: wrong || before };
   // 13시 이후나 "09:00"처럼 앞에 0 을 붙인 시각, 24시는 24시간으로 적은 것이다.
-  const fixed = next || literal >= 720 || /^0\d/.test(token || String(hint));
-  return { literal, choices: fixed ? [literal] : [literal, literal + 720], next: next && literal < 720, dawn: false, conflict: false };
+  const fixed = literal >= 720 || literal < 60 || /^0\d/.test(source) || saysNextDay(source);
+  if (context && (!fixed || (literal >= 720 && literal < 780))) {
+    // "밤 촬영" 아래 "12시", "3시"는 자정 뒤다. "저녁 일정" 아래 "5시"는 17시, "2시"는 새벽이다.
+    const small = literal % 720;
+    const late = (context === 'night' && small < EARLY) || (context === 'evening' && small < 240);
+    if (late) return { literal: small, choices: [small], next: true, conflict: true };
+    if (!fixed && !(context === 'am' && small < EARLY)) return { literal, choices: [context === 'am' ? literal : literal + 720], next, conflict: context !== 'am' || wrong || before };
+  }
+  // "10:00"처럼 쌍점으로 적은 아침 시각은 24시간으로 적은 것으로 본다. "10시"는 어느 쪽인지 모른다.
+  const colon = /:/.test(token || String(hint)) && literal >= EARLY;
+  return { literal, choices: fixed ? [literal] : [literal, literal + 720], next, conflict: wrong || before, colon };
 }
 
 const clock = (min) => `${pad(Math.floor(min / 60) % 24)}:${pad(min % 60)}`;
 const EVENING = 1080;
+const EARLY = 360;
+const NOON = 720;
+const DAY = 1440;
+/** 한 예약의 가장 긴 시간(15시간). 이보다 길면 이어진 운행으로 보지 않는다. */
+const LONGEST = 900;
 
 /**
  * 하루치 장소들의 시각을 한꺼번에 정한다. "9시, 1시, 5시"처럼 때가 없으면 앞에서 뒤로 이어지는 쪽(09, 13, 17시)을
  * 고르고 unclear 로 표시한다. 어떻게 읽어도 이어지지 않으면(순서가 뒤섞인 글) 적힌 그대로 둔다.
- * 새벽은 저녁 뒤에 이어질 때만 다음 날이다. 첫 줄의 "새벽 5시"는 그날 새벽이다.
- * @param {Array<{hint: string, rawText: string}>} items
- * @returns {Array<{time: string, unclear: boolean, nextDay: boolean}>}
+ * 새벽 시각은 낮이나 저녁 뒤에 이어질 때만 다음 날이다. 첫 줄의 "새벽 5시"는 그날 새벽이다.
+ * wrapped: 다음 날이라는 말이 글에 없는데 자정을 넘긴 것으로 이어 읽었다. far: 저녁이 아니라 낮에서 넘어갔다.
+ * @param {Array<{hint: string, rawText: string, context?: string, nextDay?: boolean}>} items
+ * @returns {Array<{time: string, unclear: boolean, nextDay: boolean, wrapped: boolean, far: boolean}>}
  */
 export function settleDayTimes(items) {
-  const read = items.map((item) => timeChoices(item.hint, item.rawText));
+  const read = items.map((item) => timeChoices(item.hint, item.rawText, item.context, item.nextDay));
   let previous = -1;
+  let start = -1;
   let runs = true;
-  const picked = read.map((r) => {
+  const far = [];
+  const picked = read.map((r, i) => {
     if (!r || !runs) return null;
-    let pick = r.next ? r.literal + 1440 : r.choices.find((c) => c >= previous);
-    // 이미 자정을 넘겼거나, 저녁 뒤에 새벽이라고 적혀 있으면 다음 날로 이어 읽는다.
-    if (pick === undefined && (previous >= 1440 || (r.dawn && previous >= EVENING))) pick = r.choices.map((c) => c + 1440).find((c) => c >= previous);
+    let pick = r.next ? r.choices[0] + DAY : r.choices.find((c) => c >= previous);
+    if (pick === undefined) {
+      const late = (c) => previous >= DAY || (c <= EARLY && (previous >= EVENING || (previous >= NOON && c + DAY - start <= LONGEST)));
+      pick = r.choices.filter(late).map((c) => c + DAY).find((c) => c >= previous);
+      far[i] = previous < EVENING;
+    }
     if (pick === undefined || pick < previous) { runs = false; return null; }
+    if (start < 0) start = pick;
     previous = pick;
     return pick;
   });
+  const known = read.map((r, i) => ({ r, min: picked[i] })).filter(({ r }) => r);
+  // 첫 시각들에 오전, 오후가 없고 통째로 열두 시간 뒤로 옮겨도 뒤 시각과 이어지면 어느 쪽인지 모른다.
+  // "7시 픽업, 10시 도착"이나 "10시 픽업, 밤 12시 드랍"(14시간일 수도 2시간일 수도)이 그렇다.
+  const fixedAt = known.findIndex(({ r }) => r.choices.length === 1);
+  const loose = fixedAt < 0 ? known : known.slice(0, fixedAt);
+  // 같은 날에 "18:00", "21시"가 있으면 24시간으로 적은 글이다. 앞의 "10:00"은 오전이다.
+  const by24 = items.some((item) => !hasDayPart(item.hint) && minutesOfDay(readScheduleTime(item.hint)) >= 780);
+  const limit = fixedAt < 0 ? DAY : known[fixedAt].min - 59;
+  const floating = runs && !by24 && !loose.every(({ r }) => r.colon) && loose.length > 0 && loose[loose.length - 1].min + NOON < limit;
+  // 하루 내내 때가 없고 첫 시각이 1시에서 5시면 새벽보다 낮일 때가 많다. 낮으로 두고 묻는다.
+  const shift = floating && fixedAt < 0 && loose[0].min < EARLY ? NOON : 0;
   return read.map((r, i) => {
-    if (!r) return { time: '', unclear: false, nextDay: false };
-    const min = runs ? picked[i] : r.literal;
+    if (!r) return { time: '', unclear: false, nextDay: false, wrapped: false, far: false };
+    const min = runs ? picked[i] + shift : r.choices.length === 1 ? r.choices[0] : r.literal;
+    const nextDay = runs ? min >= DAY : r.next;
     return {
       time: clock(min),
-      unclear: r.conflict || (r.choices.length > 1 && (min % 1440 !== r.literal || r.literal < 360)),
-      nextDay: runs ? min >= 1440 : r.next,
+      unclear: r.conflict || (floating && loose.some((k) => k.r === r)) || (r.choices.length > 1 && (min % DAY !== r.literal || r.literal < EARLY)),
+      nextDay,
+      wrapped: nextDay && !r.next,
+      far: Boolean(far[i]),
     };
   });
+}
+
+/** 이 줄 위의 제목에 적힌 때. "1/8 저녁 일정" 아래 "일곱 시"는 저녁 7시일 수 있다. 시각이 적힌 줄은 제목이 아니다. */
+export function dayPartAbove(rawText, text, marks = []) {
+  const piece = squash(rawText);
+  const lines = String(text || '').split(/\n/);
+  const at = piece ? lines.findIndex((line) => squash(line).includes(piece)) : -1;
+  for (let i = at; i >= 0; i--) {
+    const dated = marks.some((mark) => mark.line === i);
+    if (i < at && timeTokens(lines[i]).length === 0) {
+      const m = lines[i].match(/(오전|아침|새벽|오후|저녁|야간|밤)\s*(?:일정|스케줄|스케쥴|촬영|행사|운행|이동|타임)/)
+        || (dated && lines[i].match(/(오전|아침|새벽|오후|저녁|야간|밤)\s*$/));
+      if (m) return { 오전: 'am', 아침: 'am', 새벽: 'am', 오후: 'pm', 저녁: 'evening' }[m[1]] || 'night';
+    }
+    // 날짜 줄을 지나면 다른 날의 제목이다.
+    if (dated) break;
+  }
+  return '';
 }
 
 const LATIN_AIRPORT = /(?:^|[^a-z0-9])(?:airport|icn|gmp|t[12]|terminal)(?![a-z0-9])/i;
@@ -251,20 +472,62 @@ export function isInText(words, text) {
   return list.length > 0 && list.every((w) => hay.includes(w));
 }
 
-/** 원문에 적힌 시각 가운데 어느 장소에도 들어가지 않은 것. AI 가 줄을 빠뜨렸는지 보는 데 쓴다. */
-export function unusedTimes(text, usedTimes) {
+const CANCEL_WORD = /취소|캔슬|cancel/i;
+/**
+ * 원문에 적힌 시각 가운데 어느 장소에도 들어가지 않은 것. AI 가 줄을 빠뜨렸는지 보는 데 쓴다.
+ * compact: 이 글은 "0900"처럼 적는다. 그때만 네 자리 숫자도 시각으로 본다.
+ */
+export function unusedTimes(text, usedTimes, { compact = false } = {}) {
   const used = usedTimes.map(minutesOfDay).filter((n) => n !== null);
   const left = [];
-  for (const token of timeTokens(dropOldTimes(text))) {
+  const current = dropOldTimes(text);
+  const four = compact ? (current.match(/(?<![\d-])(?:[01]\d|2[0-3])[0-5][05](?![\d-])/g) || []) : [];
+  for (const token of [...timeTokens(current), ...four]) {
     const at = minutesOfDay(readScheduleTime(token));
     // 오전, 오후가 적힌 시각은 그대로 견준다. "오전 9시"와 21:00 은 다른 시각이다.
-    const seen = hasDayPart(token) ? used.includes(at) : used.some((n) => n % 720 === at % 720);
+    const seen = hasDayPart(token) || at > 720 ? used.includes(at) : used.some((n) => n % 720 === at % 720);
     if (at !== null && !seen && !left.includes(token)) left.push(token);
+  }
+  // 같은 시각에 태우는 줄이 둘인데 장소는 하나뿐이면 한 줄이 빠진 것이다.
+  const pickups = current.split('\n').filter((line) => /픽업/.test(line) && !CANCEL_WORD.test(line)).map((line) => timeTokens(line)).filter((list) => list.length === 1).map(([t]) => t);
+  for (const token of pickups) {
+    const at = minutesOfDay(readScheduleTime(token)) % 720;
+    const same = (t) => minutesOfDay(readScheduleTime(t)) % 720 === at;
+    const count = used.filter((n) => n % 720 === at).length;
+    if (count && pickups.filter(same).length > count && !left.some(same)) left.push(token);
   }
   return left.slice(0, 5);
 }
 
-const CANCEL_WORD = /취소|캔슬|cancel/i;
+/**
+ * 원문과 읽은 결과를 날마다 견준다. 이틀 모두 18시가 있는데 둘째 날 것만 빠지면 전체로 견줘서는 모른다.
+ * @param {Array<{day: string|null, times: string[]}>} used 날마다 쓰인 시각
+ * @returns {{times: string[], dates: string[]}} 빠진 시각과, 장소가 하나도 없는 날짜(글에 적힌 그대로)
+ */
+export function findLeftovers(text, marks, used, { extra = [], coveredDates = [], compact = false } = {}) {
+  const all = String(text || '');
+  const days = new Set(used.map((u) => u.day).filter(Boolean));
+  const everything = [...used.flatMap((u) => u.times), ...extra];
+  const heads = marks.filter((m) => m.head || days.has(m.iso));
+  const section = (i) => all.slice(heads[i].index, heads[i + 1]?.index);
+  const dates = [];
+  heads.forEach((mark, i) => {
+    if (days.has(mark.iso) || dates.some((d) => d.iso === mark.iso)) return;
+    // 자정을 넘긴 도착이나 항공편으로 이미 들어간 날이라도, 그 날짜 아래에 안 쓴 시각이 있으면 빠진 일정이 있는 것이다.
+    if (coveredDates.includes(mark.iso) && !unusedTimes(section(i), everything, { compact }).length) return;
+    dates.push(mark);
+  });
+  const lost = dates.slice(0, 5).map((d) => d.token);
+  if (new Set(heads.map((m) => m.iso)).size < 2) return { times: unusedTimes(all, everything, { compact }), dates: lost };
+  const times = unusedTimes(all.slice(0, heads[0].index), everything, { compact });
+  heads.forEach((mark, i) => {
+    if (!days.has(mark.iso)) return;
+    const mine = used.filter((u) => u.day === mark.iso || !u.day).flatMap((u) => u.times);
+    times.push(...unusedTimes(section(i), [...mine, ...extra], { compact }));
+  });
+  return { times: [...new Set(times)].slice(0, 5), dates: lost };
+}
+
 /** 이 조각이 들어 있는 원문 줄. AI 는 "→ 취소됐어요"를 빼고 조각을 주기도 한다. */
 export function sourceLineOf(rawText, text) {
   const piece = squash(rawText);
@@ -285,8 +548,10 @@ export function joinSamePlace(stops) {
     // 두 번 다 태우는 곳이면 사람이 둘이다(동문 9시, 서문 9시 반). 이름이 다르거나 첫 장소인 때도 나눠 둔다:
     // 첫 장소는 출발 시각 하나만 남아 뒤 시각이 사라진다.
     const first = last && out.filter((s) => s.dayKey === stop.dayKey).length === 1;
-    const twoPickups = last && last.action === 'pickup' && stop.action === 'pickup';
-    const same = last && !first && !twoPickups && bare(last.label) === bare(stop.label)
+    const twoPickups = last && (last.action === 'pickup' || last.picksUp) && stop.action === 'pickup';
+    // 취소됐을지 모르는 줄은 따로 둔다. 묶으면 확인할 것이 사라지고 그 시각만 남는다.
+    const maybeCancelled = last && (last.cancelWord || stop.cancelWord);
+    const same = last && !first && !twoPickups && !maybeCancelled && bare(last.label) === bare(stop.label)
       && last.dayKey === stop.dayKey && last.geocodeOk && stop.geocodeOk
       && last.lat === stop.lat && last.lng === stop.lng && squash(last.address) === squash(stop.address);
     const leave = stop.leaveTime || stop.timeHint;
@@ -299,6 +564,9 @@ export function joinSamePlace(stops) {
       leaveTime: leave && leave !== last.timeHint ? leave : last.leaveTime,
       leaveNextDay: leave && leave !== last.timeHint ? stop.nextDay : last.leaveNextDay,
       timeUnclear: last.timeUnclear || stop.timeUnclear,
+      notInText: last.notInText || stop.notInText,
+      overnight: last.overnight || stop.overnight,
+      picksUp: stop.action === 'pickup',
     };
   }
   return out;
