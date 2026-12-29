@@ -140,7 +140,7 @@ export default async function handler(req, res) {
         res.writeHead(403, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: false, error: '조회 권한 없음' }));
       }
-      return handleGet(db, res, JSON_HEADERS, { redact: healthCheckOnly });
+      return await handleGet(db, res, JSON_HEADERS, { redact: healthCheckOnly });
     }
 
     // POST / DELETE — 운영자(admins) 전용.
@@ -150,10 +150,10 @@ export default async function handler(req, res) {
     }
 
     if (method === 'POST') {
-      return handlePost(db, req, res, JSON_HEADERS, email);
+      return await handlePost(db, req, res, JSON_HEADERS, email);
     }
     // DELETE
-    return handleDelete(db, req, res, JSON_HEADERS, email);
+    return await handleDelete(db, req, res, JSON_HEADERS, email);
   } catch (err) {
     console.error('[mood-places] failed:', err.message);
     await captureError(err, { route: '/api/mood-places', email, method });
@@ -240,13 +240,13 @@ async function handlePost(db, req, res, JSON_HEADERS, email) {
 
     // 기존 director 들을 false 로 (이 문서 제외). 트랜잭션 내에서 각 ref 를 다시 read → write.
     if (isDirector && existingDirectorIds.length) {
-      for (const id of existingDirectorIds) {
-        const ref = db.collection(COLLECTION).doc(id);
-        const s = await tx.get(ref);
-        if (s.exists && s.data()?.isDirector === true) {
-          tx.update(ref, { isDirector: false });
-        }
-      }
+      // 읽기를 모두 끝낸 뒤에 쓴다. 이사님이 둘 이상이면 읽기와 쓰기가 섞여 늘 실패했다.
+      const refs = existingDirectorIds.map((id) => db.collection(COLLECTION).doc(id));
+      const snaps = [];
+      for (const ref of refs) snaps.push(await tx.get(ref));
+      snaps.forEach((s, index) => {
+        if (s.exists && s.data()?.isDirector === true) tx.update(refs[index], { isDirector: false });
+      });
     }
 
     const docData = {

@@ -8,7 +8,11 @@
  *   3. completed(정산 끝) 취소 → 409 (환불 대상 아님)
  *   4. 정상 취소 — 환불액 = 예약 doc amountKRW (SSOT), 잔액 += 환불, status='cancelled'
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll, beforeAll } from 'vitest';
+
+// 이 파일의 예약 날짜는 2026년 여름으로 박혀 있다. 지난 날짜 거절(2026-12-29)에 걸리지 않게 오늘을 고정한다.
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T00:00:00.000Z') }); });
+afterAll(() => { vi.useRealTimers(); });
 
 const verifyUserTokenMock = vi.fn();
 vi.mock('../../api/_shared/user-auth.js', () => ({

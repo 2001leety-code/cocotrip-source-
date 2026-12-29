@@ -40,9 +40,11 @@ describe('MoodGuideModal', () => {
     expect(screen.getByText(/자주 묻는 질문/)).toBeTruthy();
     // 취소·변경 = 포털에서 직접, 전달은 지도형 공유 카드.
     expect(screen.getByText(/전액이 잔액으로 즉시 환불/)).toBeTruthy();
-    expect(screen.getByText(/예약 내용 변경/)).toBeTruthy();
-    expect(screen.getByText(/공유·캡처용 동선표 보기/)).toBeTruthy();
+    expect(screen.getByText(/예약 내용 바꾸기/)).toBeTruthy();
+    expect(screen.getByText(/동선표 보내기/)).toBeTruthy();
     expect(screen.getByText(/날짜별로 각각/)).toBeTruthy();
+    expect(screen.getByText(/취소 단추를 꾹/)).toBeTruthy();
+    expect(screen.getByText(/차 부르기/)).toBeTruthy();
   });
 
   it('open=false 면 렌더 안 함', () => {

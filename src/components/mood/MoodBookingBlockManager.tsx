@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { moodFaultText } from '@/components/mood/moodFault';
 import { authFetch } from '@/lib/authFetch';
 import {
   formatMoodBookingRuleSummary,
@@ -209,7 +210,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
       setMessage({ kind: 'ok', text: '캘린더 반영 완료' });
       return true;
     } catch (error) {
-      setMessage({ kind: 'err', text: error instanceof Error ? error.message : '차단 설정 저장에 실패했습니다.' });
+      setMessage({ kind: 'err', text: moodFaultText(error, '차단 설정 저장에 실패했습니다.') });
       return false;
     } finally {
       setSavingKey('');
@@ -252,7 +253,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
       await onReload();
       setMessage({ kind: 'ok', text: '빈 예약 차단 설정을 만들고 캘린더에 반영했습니다.' });
     } catch (error) {
-      setMessage({ kind: 'err', text: error instanceof Error ? error.message : '예약 차단 설정 초기화에 실패했습니다.' });
+      setMessage({ kind: 'err', text: moodFaultText(error, '예약 차단 설정 초기화에 실패했습니다.') });
     } finally {
       setSavingKey('');
     }
@@ -323,8 +324,8 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
   };
 
   return (
-    <details aria-label="예약 차단 관리" className="group rounded-2xl border border-violet-400/20 bg-slate-950/55">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-violet-300">
+    <details aria-label="예약 차단 관리" className="group rounded-2xl border border-white/20 bg-slate-950/55">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-amber-300">
         <span className="min-w-0">
           <span className="block text-sm font-black text-white">예약 차단 관리</span>
           <span className="block truncate text-[11px] font-semibold text-slate-300">
@@ -335,8 +336,8 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
               : '설정을 확인할 수 없어 신규 예약 잠김'}
           </span>
         </span>
-        <span className="shrink-0 text-xs font-black text-violet-200 group-open:hidden">열기</span>
-        <span className="hidden shrink-0 text-xs font-black text-violet-200 group-open:inline">접기</span>
+        <span className="shrink-0 text-xs font-black text-amber-200 group-open:hidden">열기</span>
+        <span className="hidden shrink-0 text-xs font-black text-amber-200 group-open:inline">접기</span>
       </summary>
 
       <div className="border-t border-white/10 px-3 pb-3 pt-3">
@@ -349,7 +350,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
             <button
               type="button"
               onClick={() => { void onReload(); }}
-              className="mt-2 min-h-11 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+              className="mt-2 min-h-11 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
             >
               설정 다시 불러오기
             </button>
@@ -369,7 +370,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
               <button
                 type="button"
                 onClick={() => setInitializeConfirm(false)}
-                className="mt-1 min-h-11 w-full rounded-xl px-3 text-xs font-bold text-slate-300 outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                className="mt-1 min-h-11 w-full rounded-xl px-3 text-xs font-bold text-slate-300 outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
               >
                 취소
               </button>
@@ -377,8 +378,8 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
           </div>
         ) : (
           <>
-            <div className="mb-3 rounded-xl bg-violet-400/10 px-3 py-2.5" role="status">
-              <p className="text-xs font-black text-violet-100">지금 {nowDate} {nowTime}</p>
+            <div className="mb-3 rounded-xl bg-white/10 px-3 py-2.5" role="status">
+              <p className="text-xs font-black text-amber-200">지금 {nowDate} {nowTime}</p>
               <p className="mt-0.5 text-[11px] font-semibold text-slate-200">
                 {currentStatus.blocked
                   ? `신규 예약 차단 · ${currentStatus.rule?.reason}`
@@ -409,7 +410,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                   type="button"
                   disabled={Boolean(savingKey)}
                   onClick={() => { setDraft(newRuleDraft()); setOpenDateDraft(null); setDeleteConfirmId(''); setMessage(null); }}
-                  className="min-h-11 rounded-xl bg-gradient-to-r from-violet-500 to-pink-500 px-3 text-xs font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-40"
+                  className="min-h-11 rounded-xl bg-[#FFC915] px-3 text-xs font-black text-[#17191d] outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-40"
                 >
                   + 차단 추가
                 </button>
@@ -487,7 +488,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                     type="button"
                     disabled={Boolean(savingKey)}
                     onClick={() => setOpenDateDraft(null)}
-                    className="min-h-11 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-black text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-40"
+                    className="min-h-11 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-black text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-40"
                   >
                     취소
                   </button>
@@ -552,7 +553,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                         type="button"
                         disabled={Boolean(savingKey)}
                         onClick={() => setReleaseAllConfirm(false)}
-                        className="mt-1 min-h-11 w-full rounded-xl px-3 text-xs font-bold text-slate-300 outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-40"
+                        className="mt-1 min-h-11 w-full rounded-xl px-3 text-xs font-bold text-slate-300 outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-40"
                       >
                         취소
                       </button>
@@ -566,7 +567,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                       type="button"
                       disabled={Boolean(savingKey)}
                       onClick={() => { void setEveryRuleEnabled(true); }}
-                      className="mt-2 min-h-11 w-full rounded-xl bg-gradient-to-r from-violet-500 to-pink-500 px-3 text-xs font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-40"
+                      className="mt-2 min-h-11 w-full rounded-xl bg-[#FFC915] px-3 text-xs font-black text-[#17191d] outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-40"
                     >
                       {savingKey === 'enable-all' ? '다시 켜는 중…' : '모든 규칙 다시 켜기'}
                     </button>
@@ -592,7 +593,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                       aria-pressed={rule.enabled}
                       disabled={Boolean(savingKey)}
                       onClick={() => { void toggleRule(rule); }}
-                      className="min-h-11 shrink-0 rounded-xl border border-white/15 bg-white/5 px-3 text-[11px] font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-40"
+                      className="min-h-11 shrink-0 rounded-xl border border-white/15 bg-white/5 px-3 text-[11px] font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-40"
                     >
                       {savingKey === `toggle-${rule.id}` ? '저장 중…' : rule.enabled ? '사용 중' : '꺼짐'}
                     </button>
@@ -602,7 +603,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                       type="button"
                       disabled={Boolean(savingKey)}
                       onClick={() => { setDraft(draftFromRule(rule)); setOpenDateDraft(null); setDeleteConfirmId(''); setMessage(null); }}
-                      className="min-h-11 rounded-xl border border-violet-300/25 bg-violet-400/10 px-3 text-xs font-black text-violet-100 outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-40"
+                      className="min-h-11 rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-black text-amber-200 outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-40"
                     >
                       수정
                     </button>
@@ -620,7 +621,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
             </div>
 
             {draft && (
-              <section className="mt-3 rounded-xl border border-violet-300/25 bg-violet-400/[0.07] p-3" aria-label={draft.isNew ? '예약 차단 규칙 추가' : '예약 차단 규칙 수정'}>
+              <section className="mt-3 rounded-xl border border-white/20 bg-white/10 p-3" aria-label={draft.isNew ? '예약 차단 규칙 추가' : '예약 차단 규칙 수정'}>
                 <h3 className="text-sm font-black text-white">{draft.isNew ? '새 차단 규칙' : '차단 규칙 수정'}</h3>
 
                 <div className="mt-3 grid grid-cols-2 gap-2">
@@ -630,7 +631,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                       type="date"
                       value={draft.startDate}
                       onChange={(event) => setDraft({ ...draft, startDate: event.target.value })}
-                      className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-slate-950/70 px-2 text-xs text-white outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                      className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-slate-950/70 px-2 text-xs text-white outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                     />
                   </label>
                   <label className="text-xs font-bold text-slate-200">
@@ -640,7 +641,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                       value={draft.endDate}
                       min={draft.startDate}
                       onChange={(event) => setDraft({ ...draft, endDate: event.target.value })}
-                      className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-slate-950/70 px-2 text-xs text-white outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                      className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-slate-950/70 px-2 text-xs text-white outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                     />
                   </label>
                 </div>
@@ -662,7 +663,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                               ? draft.weekdays.filter((day) => day !== weekday.value)
                               : [...draft.weekdays, weekday.value],
                           })}
-                          className={`min-h-11 rounded-lg border text-xs font-black outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${selected ? 'border-violet-300/50 bg-violet-500 text-white' : 'border-white/15 bg-white/5 text-slate-300'}`}
+                          className={`min-h-11 rounded-lg border text-xs font-black outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${selected ? 'border-white/20 bg-[#0B5D3B] text-white' : 'border-white/15 bg-white/5 text-slate-300'}`}
                         >
                           {weekday.label}
                         </button>
@@ -680,7 +681,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                         type="button"
                         aria-pressed={draft.mode === mode}
                         onClick={() => setDraft({ ...draft, mode })}
-                        className={`min-h-11 rounded-xl border px-2 text-xs font-black outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${draft.mode === mode ? 'border-violet-300/50 bg-violet-500 text-white' : 'border-white/15 bg-white/5 text-slate-300'}`}
+                        className={`min-h-11 rounded-xl border px-2 text-xs font-black outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${draft.mode === mode ? 'border-white/20 bg-[#0B5D3B] text-white' : 'border-white/15 bg-white/5 text-slate-300'}`}
                       >
                         {label}
                       </button>
@@ -695,7 +696,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                       type="time"
                       value={draft.startTime}
                       onChange={(event) => setDraft({ ...draft, startTime: event.target.value })}
-                      className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-slate-950/70 px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                      className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-slate-950/70 px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                     />
                   </label>
                 )}
@@ -708,7 +709,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                     rows={2}
                     maxLength={500}
                     placeholder="예: 행사 운영으로 배차 불가"
-                    className="mt-1 min-h-20 w-full resize-y rounded-xl border border-white/15 bg-slate-950/70 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus-visible:ring-2 focus-visible:ring-violet-300"
+                    className="mt-1 min-h-20 w-full resize-y rounded-xl border border-white/15 bg-slate-950/70 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus-visible:ring-2 focus-visible:ring-amber-300"
                   />
                 </label>
 
@@ -717,7 +718,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                     type="button"
                     disabled={Boolean(savingKey)}
                     onClick={() => setDraft(null)}
-                    className="min-h-11 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-black text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-40"
+                    className="min-h-11 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-black text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-40"
                   >
                     취소
                   </button>
@@ -725,7 +726,7 @@ export function MoodBookingBlockManager({ availability, onUpdated, onReload }: P
                     type="button"
                     disabled={Boolean(savingKey)}
                     onClick={() => { void saveDraft(); }}
-                    className="min-h-11 rounded-xl bg-gradient-to-r from-violet-500 to-pink-500 px-3 text-xs font-black text-white outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-40"
+                    className="min-h-11 rounded-xl bg-[#FFC915] px-3 text-xs font-black text-[#17191d] outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-40"
                   >
                     {savingKey.startsWith('save-') ? '저장 중…' : '규칙 저장'}
                   </button>
