@@ -152,6 +152,9 @@ async function getOrderButton() {
 }
 
 function fillActualRequiredFields(view: ReturnType<typeof render>, includeTerms = true) {
+  fireEvent.change(view.getByPlaceholderText('HONG'), { target: { value: 'GUESTLAST' } });
+  fireEvent.change(view.getByPlaceholderText('GILDONG'), { target: { value: 'GUESTFIRST' } });
+  fireEvent.change(view.getByPlaceholderText('you@email.com'), { target: { value: 'guest@example.test' } });
   fireEvent.change(document.querySelector('input[inputmode="tel"]')!, { target: { value: '1012345678' } });
   fireEvent.change(view.getByPlaceholderText('e.g. L7 Myeongdong by Lotte (137 Toegye-ro)'), { target: { value: 'L7 Myeongdong' } });
   fireEvent.change(view.getByPlaceholderText('Messenger ID or number'), { target: { value: 'synthetic-wa-id' } });
