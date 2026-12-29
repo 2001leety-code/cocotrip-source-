@@ -1112,7 +1112,7 @@ export default async function handler(req, res) {
       refundStartTime: refundStartTime({
         refundStartTime: _snapStartTime, tourTime, productType: product, itineraryData, memo,
         ...(_snapVan ? { pickupTime: _snapVan.pickupTime } : {}),
-      }),
+      }, { paidNow: true }),
       // 손님·기사에게 보이는 시각도 같은 값(확정 요청의 메모가 달라도 갈라지지 않게). 고른 시각이 없으면 칸을 안 써 처리기가 정한다.
       ...(_snapStartTime ? { pickupTime: _snapStartTime } : {}),
       pickupLocation: pickupLocation || '',
