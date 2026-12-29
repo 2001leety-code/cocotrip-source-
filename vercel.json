@@ -297,7 +297,7 @@
       ]
     },
     {
-      "source": "/(mypage|my-plans|mood|admin|map|assistant|s|cart|charter-new|charter-legacy|booking|preview|dev|community|links|whatsapp-support|account-deletion|food-map|driver)(/.*)?",
+      "source": "/(mypage|my-plans|mood|admin|map|assistant|s|cart|charter-new|charter-legacy|booking|preview|dev|community|links|whatsapp-support|account-deletion|food-map|driver|quote)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",
