@@ -76,6 +76,21 @@ describe('묻지 않은 취소 안내는 0번', () => {
       }
     }
   });
+  // 말투가 달라도: 취소나 날짜 바꾸기를 말한 글과, 비슷한 낱말이 있어도 묻지 않은 글.
+  it('취소, 날짜 바꾸기, 못 온다는 말을 여러 말투로 알아듣는다', () => {
+    const texts = ['못 갈 것 같습니다','내일 참여 못하게 됐어요','참가 못 할 것 같아요','못 가게 되었어요','안 가고 싶어요','예약 철회하고 싶어요','예약 파기할게요','투어 안 할래요','투어 안 하기로 했어요','여행을 접게 됐어요','한국에 못 들어가게 됐어요','비자가 안 나와서 못 가요','늦어서 못 탈 것 같아요','환급 받고 싶어요 투어비','돈 돌려받을 수 있나요','하루 미뤄도 되나요?','다음 주로 바꿀 수 있나요?','예약을 토요일로 옮겨 주세요','날짜 변경',
+"We won't be joining tomorrow",'We have to call off tomorrow','Please drop my booking','I need to back out','My wife is ill and we will not be able to join','We decided not to go','We are not coming','I will not be there tomorrow','Can we skip the tour and get the money returned?','Could we do it next week instead?','Can I push the tour back one day?','Can we do Friday instead of Thursday?','Our flight got canceled','My visa was refused, we can\'t come','I dont want the tour anymore','I want to withdraw my reservation','reimbursement please',
+'明日行けなくなりました','ツアーに行けません','予約をなしにしたい','参加を見送ります','明日のツアーは辞退します','別の日にできますか','来週に変更できますか','土曜日に変えられますか',
+'明天来不了','我们去不成了','不想参加了','能不能改到周五','可以延期吗','想换一天','不去可以退吗','我不要这个订单了','行程作废吧','來不了了'];
+    expect(texts.filter(text => !mayReadCancelRule(text))).toEqual([]);
+  });
+  it('비슷한 낱말만 있는 글은 취소 이야기로 듣지 않는다', () => {
+    const texts = ['이 코스에서 못 가는 데가 있나요?','휠체어로 못 가나요?','기사님이 못 오시면 어떻게 하나요?','택시 기사님이 못 와요?','비 오면 케이블카 못 타나요?','늦게까지 놀아도 되나요?','환승 시간이 짧은데 괜찮나요?','일찍 끝낼 수 있나요?','좌석을 바꿀 수 있나요?','점심 메뉴를 바꿀 수 있나요?','다른 날도 출발하나요?','금요일에도 투어가 있나요?',
+"We can't travel with a big car, do you have a small one?","My grandmother can't walk well","We can't come to the lobby, can the driver come up?","Kids can't go on the zipline?",'Can we go back to the hotel at 5?','When will we get back to Seoul?','Can you change the order of the stops on Friday?','Can we move to another seat?','Is the cable car running in May?','Do you run tours on Monday?','We may not eat lunch there, is that ok?','I cannot go up stairs. Is there an elevator?','We could not find the lobby',"I can't make a payment with my card",'Can we return to the airport after the tour?','What time do we come back?',
+'車いすでも行けない場所はありますか','英語が話せないのですが参加できますか','何時に戻りますか','座席を変えられますか','月曜日もやっていますか','一人でも参加できますか','ホテルに戻れますか',
+'哪些地方去不了？','几点回来？','可以换座位吗','周一有团吗','不能吃辣可以吗','老人走不了太远可以参加吗','可以改变路线吗','几点能回到酒店'];
+    expect(texts.filter(text => mayReadCancelRule(text))).toEqual([]);
+  });
   it('네 언어가 아닌 글은 AI 가 고른 것을 믿는다', () => {
     expect(composeChatReply({ raw: 'CHECK | status=answer | lang=de | money=yes | urgent=no | entries=CXL-1', entries, customerText: 'Ich möchte stornieren', brief: true }).korean).toContain('24시간');
   });
