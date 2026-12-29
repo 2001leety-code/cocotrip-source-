@@ -15,6 +15,7 @@ import { customerThemeClass } from '@/lib/customerNight';
 import { DayRouteMap } from '@/pages/PlanDetailPage/components/DayRouteMap';
 import type { PlanDay, PlanStop } from '@/pages/PlanDetailPage/types';
 import { itineraryForGuest, listedTripTitle, tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
+import { isPlanClosed } from '../../api/_shared/plan-access.js';
 import '@/styles/editorial-map.css';
 import '@/lib/creamFonts';
 import '@/styles/cream-page.css';
@@ -39,6 +40,7 @@ interface PlanRef {
   tourTitle?: string;
   titleChecked?: boolean;
   startDate?: string;
+  viewClosesAtMs?: number;
 }
 
 type MapFixture = 'signed-out' | 'normal' | 'loading' | 'empty' | 'error' | 'not-found' | 'permission' | 'partial';
@@ -305,7 +307,7 @@ export default function MapPage() {
         if (cancelled) return;
         const ready = snapshot.docs
           .map(planDoc => ({ id: planDoc.id, ...planDoc.data() } as PlanRef))
-          .filter(planRef => planRef.status === 'ready' && planRef.planId)
+          .filter(planRef => planRef.status === 'ready' && planRef.planId && !isPlanClosed(planRef, Date.now()))
           .slice(0, 5);
         setRefs(ready);
         setSelectedPlanId(previous => (

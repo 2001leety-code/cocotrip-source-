@@ -10,7 +10,7 @@ import {
   UserRoundX,
 } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { useLoyalty, type Coupon, type LoyaltyInfo, type PointLog, type TierType } from '@/hooks/useLoyalty';
@@ -47,7 +47,9 @@ import { describePointLog } from '@/lib/pointLogText';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { useCharterPlanPerk } from '@/hooks/useCharterPlanPerk';
 import { CHARTER_PLAN_PERK_SOURCE, charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
-import { tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
+import { listedTripTitle } from '../../api/_shared/diet-dishes.js';
+import { isPlanClosed } from '../../api/_shared/plan-access.js';
+import { readMyPlanRows, rowCreatedMs } from '@/lib/myPlanRows';
 import { WHATSAPP_URL } from '@/lib/contact';
 
 const TIER_EMOJI: Record<TierType, string> = {
@@ -250,23 +252,21 @@ export default function MyPage() {
   const [recentPlans, setRecentPlans] = useState<{ id: string; title: string; date: string; cover?: string }[]>([]);
   const [weather, setWeather] = useState<{ temp: string; desc: string; icon: string; city: string } | null>(null);
 
-  // 일정은 통째로 받아 온다(하나가 크다). 포인트와 쿠폰이 같은 길로 오므로 그것이 먼저 온 뒤에 부른다.
-  // 함께 부르면 일정이 많은 손님은 그걸 다 받을 때까지 화면이 빈 줄로 남는다(2026-12-27, 한 계정에서 25초).
+  // 짧은 목록을 읽는다(까닭 = readMyPlanRows. 2026-12-27, 통째로 받던 때 한 계정에서 25초). 포인트와 쿠폰이 먼저 온 뒤에 부른다.
   useEffect(() => {
     if (fixture || !user || loading) return;
+    let gone = false;
     (async () => {
       try {
-        const q = query(collection(db, 'plans'), where('uid', '==', user.uid));
-        const snap = await getDocs(q);
+        const rows = (await readMyPlanRows(user.uid)).sort((a, b) => rowCreatedMs(b) - rowCreatedMs(a));
+        if (gone) return;
         const now = Date.now();
         let nearest: { title: string; dday: number; date: string } | null = null;
-        const plans: { id: string; title: string; date: string; cover?: string; sortKey: number }[] = [];
-        snap.forEach((d) => {
-          const data = d.data();
-          const sd = data.input?.startDate || '';
-          const title = tripTitleForGuest(data, data.input?.language) || 'Korea Trip';
-          const cover = data.itinerary?.cover_image || data.itinerary?.days?.[0]?.stops?.[0]?.photo_ref;
-          plans.push({ id: d.id, title, date: sd, cover, sortKey: data.createdAt?.toMillis?.() || 0 });
+        const plans: { id: string; title: string; date: string; cover?: string }[] = [];
+        rows.forEach((data) => {
+          const sd = data.startDate || '';
+          const title = listedTripTitle(data, language) || 'Korea Trip';
+          if (!isPlanClosed(data, now)) plans.push({ id: data.id, title, date: sd }); // 닫힌 플랜은 전체 목록에서만
           if (sd) {
             const diff = Math.ceil((new Date(sd).getTime() - now) / 86400000);
             if (diff >= 0 && (!nearest || diff < nearest.dday)) {
@@ -274,14 +274,21 @@ export default function MyPage() {
             }
           }
         });
-        plans.sort((a, b) => b.sortKey - a.sortKey);
-        setRecentPlans(plans.slice(0, 3).map(({ id, title, date, cover }) => ({ id, title, date, cover })));
+        const recent = plans.slice(0, 3);
+        setRecentPlans(recent);
         setNextTrip(nearest);
+        // 사진은 목록에 없다. 보이는 세 플랜만 하나씩 읽어 나중에 채운다.
+        const covers = await Promise.all(recent.map(async ({ id }) => {
+          const it = (await getDoc(doc(db, 'plans', id)).catch(() => null))?.data()?.itinerary;
+          return it?.cover_image || it?.days?.[0]?.stops?.[0]?.photo_ref;
+        }));
+        if (!gone && covers.some(Boolean)) setRecentPlans(recent.map((p, i) => ({ ...p, cover: covers[i] })));
       } catch {
         /* silent */
       }
     })();
-  }, [fixture, user, loading]);
+    return () => { gone = true; };
+  }, [fixture, user, loading, language]);
 
   // 회원가입 직후 웰컴 모달은 App.tsx GlobalWidgets 의 OnboardingCouponModal 이
   // sessionStorage 플래그를 감지해 전역 노출. MyPage 에서 중복 토스트 제거 (2026-05-07).

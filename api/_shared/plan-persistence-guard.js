@@ -3,6 +3,7 @@
 import { tripTitleForGuest } from './diet-dishes.js';
 import { readFinalFence, inspectRoot, ROOT, validateBinding, matchBinding } from './ai-coupon-persistence.js';
 import { canonicalJson } from '../../src/lib/planEditCanonical.js';
+import { readPlanPeriod } from './plan-access.js';
 import { PLAN_ISSUANCE_COLLECTION, isCompletedPlanForClaim } from './plan-issuance.js';
 
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
@@ -111,6 +112,7 @@ export async function repairGenerationListing(db, { finalDoc = null, issuanceCla
         planId: root.planId, createdAt: root.createdAt, status: root.status,
         tourTitle: tripTitleForGuest(root, input.language) || `${input.guestName}'s Korea Itinerary`, titleChecked: true,
         startDate: input.startDate, area: input.area, pax: input.pax,
+        ...(readPlanPeriod(root) || {}), // 목록 화면이 기한을 알 수 있게
       };
       // Whitelist merge only. Never copy root token/input or delete unrelated list metadata.
       tx.set(db.collection('users').doc(root.uid).collection('plans').doc(root.planId), summary, { merge: true });

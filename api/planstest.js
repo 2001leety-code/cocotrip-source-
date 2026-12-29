@@ -164,6 +164,11 @@ export default async function handler(req, res) {
     const planRaw = snap.data() || {};
     const result = resolvePlanAccess(planRaw, ''); // 토큰 없음 → isPublic 이면 masked, 아니면 denied
 
+    if (result.access === 'closed') {
+      res.writeHead(410, HTML);
+      return res.end('<!doctype html><meta charset=utf-8><p>보는 기한이 끝난 플랜입니다.</p>');
+    }
+
     if (result.access === 'denied') {
       res.writeHead(403, HTML);
       return res.end(`<!doctype html><meta charset=utf-8><body style="font-family:sans-serif;max-width:560px;margin:60px auto;padding:0 16px;line-height:1.6">

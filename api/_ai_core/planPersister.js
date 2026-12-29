@@ -13,6 +13,7 @@ import { detectPaymentSource, isAdminBypassOrderId, isOperatorTestEmail } from '
 import { beginPlanCommit, finalizePlanIssuance } from '../_shared/plan-issuance.js';
 import { validateBinding, rootFieldsFor } from '../_shared/ai-coupon-persistence.js';
 import { commitGenerationRoot, repairGenerationListing, guardGenerationPatch } from '../_shared/plan-persistence-guard.js';
+import { periodForNewPlan, extendedPeriod, PLAN_ACCESS_NOTICE_VERSION } from '../_shared/plan-access.js'; // 보는 기한·고치는 기한
 import { initialRevisionCredits } from '../_shared/revision-credits.js'; // 재생성 결과 = 0회
 import { AREX_EXPRESS_FARE_KRW, arexExpressMin } from '../../src/lib/arexExpress.js';
 import { departureBreakfastNote } from '../../src/lib/departureBreakfastNote.js';
@@ -1524,6 +1525,40 @@ export function runDepartureOverrunCheck(itinerary, { body, departure_airport } 
   }
 }
 
+/** 다시 만들기의 원본 플랜. 못 읽으면 null — 기한을 모르면 닫지 않는다(플랜 저장은 계속한다). */
+async function readRevisionOriginal(adminDb, revisionOf) {
+  if (!revisionOf) return null;
+  try {
+    const snap = await adminDb.collection('plans').doc(String(revisionOf)).get();
+    return snap.exists ? snap.data() : null;
+  } catch (e) {
+    console.warn('[planPersister] revision original read failed — no view period:', e.message);
+    return null;
+  }
+}
+
+/**
+ * 다시 만들며 여행이 늦춰졌으면 원본의 기한도 늦춘다(남은 재생성 횟수가 원본에 있다). 앞당기지는 않는다.
+ * 실패해도 새 플랜은 이미 저장됐으므로 알리기만 한다.
+ */
+async function extendOriginalPeriod(adminDb, revisionOf, period) {
+  try {
+    const ref = adminDb.collection('plans').doc(String(revisionOf));
+    await adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const original = snap.exists ? snap.data() : null;
+      const later = extendedPeriod(original, period);
+      if (!later) return;
+      tx.update(ref, later);
+      if (original.uid) {
+        tx.set(adminDb.collection('users').doc(original.uid).collection('plans').doc(String(revisionOf)), later, { merge: true });
+      }
+    });
+  } catch (e) {
+    console.error('[planPersister] original period extend failed:', String(revisionOf), e.message);
+  }
+}
+
 export async function persistPlan(adminDb, {
   body, itinerary, uid, verifiedHistoryUid, vehicle, priceKRW, priceUSD,
   guestName, pax, styles, area, duration, startDate, email,
@@ -1639,6 +1674,14 @@ export async function persistPlan(adminDb, {
   // #1237 후속 (2026-08-04): 출국일 항공 마감 초과 감시. 상세 = 함수 doc.
   runDepartureOverrunCheck(itinerary, { body, departure_airport });
 
+  // 2026-12-29 운영자 결정: 보는 기한(여행 끝 + 한 달)과 고치는 기한(여행 마지막 날)을 사는 순간 적는다.
+  //   결제 전에 기한을 본 구매만(옛 탭·옛 앱은 기한 없음). 다시 만든 플랜은 원본을 따른다. 규칙 = _shared/plan-access.js.
+  const createdAtMs = Date.now();
+  const revisionOriginal = await readRevisionOriginal(adminDb, body?.revisionOf);
+  const period = periodForNewPlan({
+    body, original: revisionOriginal, startDate: body?.date || body?.startDate, durationDays: body?.durationDays, nowMs: createdAtMs,
+  });
+
   // 2026-05-10 (P1): WizardForm 의 추가 필드들도 Firestore input 에 보존.
   // PlanDetailPage 의 region 인식 (PR #323 PreTripSlide regions[0] 우선) +
   // AirportToLodgingGuide luggage 분기 (heavyLoad 자동 추천) + revision prefill
@@ -1654,8 +1697,9 @@ export async function persistPlan(adminDb, {
     paymentSource: body.aiCouponCode ? 'ai-coupon' : detectPaymentSource(body.paypalOrderId), // +ai-coupon|test|admin-bypass|manual|paypal
     isFreeCoupon: !!body.aiCouponCode, // AI 무료 쿠폰 0원 결제
     isAdminBypass: isAdminBypassOrderId(body.paypalOrderId), // true = 운영자 테스트(매출 제외 대상)
-    createdAt: new Date().toISOString(),
-    createdAtMs: Date.now(),
+    createdAt: new Date(createdAtMs).toISOString(),
+    createdAtMs,
+    ...(period ? { ...period, accessNoticeVersion: PLAN_ACCESS_NOTICE_VERSION } : {}),
     uid: uid || null,
     ...(verifiedHistoryUid ? { verifiedHistoryUid } : {}),
     accessToken,
@@ -1911,6 +1955,7 @@ export async function persistPlan(adminDb, {
   persistedRoot = await repairGenerationListing(adminDb, {
     finalDoc: persistedRoot, issuanceClaim, trustedFixedId: true, couponBinding,
   });
+  if (period && body?.revisionOf) await extendOriginalPeriod(adminDb, body.revisionOf, period);
 
   console.log('[ai-planner-full] Firestore saved:', planId);
 
