@@ -236,19 +236,27 @@ function extractAmountUSD(event) {
   return { value: Number.isFinite(value) ? value : 0, currency };
 }
 
+/** 견적의 돈인지 확인하지 못해 PayPal 의 재전송을 기다리는 소식. 운영자에게는 이미 알렸다. */
+const QUOTE_UNSURE = 'quote_check_failed';
+
 /** 2026-12-29: 견적 손님의 보증금 링크로 받은 돈의 환불 소식(끝남, 처리 중, 실패)이면 견적과 그 예약에 적고 답한다(quote-pay.js). 우리 견적의 돈이 아니면 false. */
-async function answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD }) {
+async function answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD, alarm }) {
+  // 환불 번호가 없는 소식은 세지 않는다(번호가 다른 전송으로 두 번 오면 두 번 세게 된다). 운영자가 본다.
+  if (!captureId || !event?.resource?.id) return false;
   try {
     const refund = {
-      id: String(event?.resource?.id || eventId), cents: Math.round(Number(refundedUSD) * 100) || 0, customID: String(event?.resource?.custom_id || ''),
-      state: eventType === 'PAYMENT.REFUND.FAILED' ? 'FAILED' : refundState(event?.resource?.status) || (eventType === 'PAYMENT.REFUND.PENDING' ? 'PENDING' : 'COMPLETED'),
+      id: String(event.resource.id), cents: Math.round(Number(refundedUSD) * 100) || 0, customID: String(event?.resource?.custom_id || ''),
+      state: eventType === 'PAYMENT.REFUND.FAILED' ? 'FAILED' : refundState(event.resource.status) || 'PENDING', // 끝났다는 말이 없으면 끝난 것으로 보지 않는다. 5분마다 물어본다
     };
-    if (!captureId || !await liveQuotePay(adminDb)?.refunded(captureId, refund)) return false;
+    if (!await liveQuotePay(adminDb)?.refunded(captureId, refund)) return false;
     await logWebhookEventStrict({
       db: adminDb, environment: verifiedEnvironment, eventId, eventType,
       status: 'processed', detail: { reason: 'quote_deposit_refunded', captureId, refundedUSD },
     });
   } catch (e) {
+    // 견적인지 못 알아봐도 운영자 알림은 먼저 간다(한 번). 견적의 돈이었으면 다시 온 소식이 마저 적는다.
+    if (alarm) await alarm();
+    await logWebhookEvent({ db: adminDb, environment: verifiedEnvironment, eventId, eventType, status: QUOTE_UNSURE, detail: { captureId } });
     respondRetryable(res, 'quote_refund_not_written', e.message);
     return true;
   }
@@ -532,6 +540,7 @@ export default async function handler(req, res) {
   //   which is fine — and the duplicate always answers the historical 200 idempotent body (logWebhookEvent merges
   //   `status` and would otherwise overwrite 'processed'). Every network step races DUPLICATE_REINFORCE_DEADLINE_MS.
   let priorProcessed = false;
+  let alarmed = false;
   // Set before the duplicate answer is written: a ledger that finishes later must not write anything afterwards.
   let duplicateResponded = false;
   const answerIdempotent = () => {
@@ -578,6 +587,7 @@ export default async function handler(req, res) {
     }
     // The idempotent answer itself is given after signature verification (below), once the event type is known.
     priorProcessed = existing.exists && existing.data()?.status === 'processed';
+    alarmed = existing.exists && existing.data()?.status === QUOTE_UNSURE;
 
     // raw body 읽기
     const bodyString = await readRawBody(req);
@@ -996,13 +1006,14 @@ export default async function handler(req, res) {
 
       if (!bookingRef) {
         if (priorProcessed) return answerIdempotent();
-        if (await answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD })) return;
+        const alarm = alarmed ? null : () => alertAdmin(paymentAlertText('refundNoBooking', { facts: [['환불액', usdText(refundedUSD)]], tech: [captureId, 'CAPTURE_NOT_IN_BOOKINGS'] }));
+        if (await answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD, alarm })) return;
         await logWebhookEvent({
           db: adminDb, environment: verifiedEnvironment, eventId, eventType,
           status: 'unmatched',
           detail: { reason: 'capture_not_in_bookings', captureId },
         });
-        await alertAdmin(paymentAlertText('refundNoBooking', { facts: [['환불액', usdText(refundedUSD)]], tech: [captureId, 'CAPTURE_NOT_IN_BOOKINGS'] }));
+        if (alarm) await alarm();
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: 'unmatched' }));
       }
@@ -1196,14 +1207,15 @@ export default async function handler(req, res) {
       }
 
       if (!matched) {
-        if (await answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD: extractAmountUSD(event).value })) return;
+        // FAILED 는 돈 문제. 매칭 실패도, 견적인지 확인하지 못한 것도 조용히 버리지 않는다.
+        const alarm = isFailed && !alarmed ? () => alertAdmin(paymentAlertText('refundFailedNoBooking', { tech: [refundId, captureId, 'REFUND_NOT_IN_BOOKINGS'] })) : null;
+        if (await answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD: extractAmountUSD(event).value, alarm })) return;
         await logWebhookEvent({
           db: adminDb, environment: verifiedEnvironment, eventId, eventType,
           status: 'unmatched',
           detail: { reason: 'refund_not_in_bookings', refundId, captureId },
         });
-        // FAILED 는 돈 문제 — 매칭 실패도 조용히 버리지 않는다.
-        if (isFailed) await alertAdmin(paymentAlertText('refundFailedNoBooking', { tech: [refundId, captureId, 'REFUND_NOT_IN_BOOKINGS'] }));
+        if (alarm) await alarm();
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: 'unmatched' }));
       }

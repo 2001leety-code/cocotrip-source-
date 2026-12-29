@@ -40,6 +40,8 @@ describe('/quote', () => {
     expect(screen.getByText(/Free cancellation until 24 hours/)).toBeTruthy();
     expect(screen.getByText(/up to 30 minutes of waiting/)).toBeTruthy();
     expect(paypal.options).toBeNull();
+    // 로그인으로 잠근 시험판에서도 열리고, 다른 사이트로는 로그인 정보가 가지 않는다
+    expect(vi.mocked(fetch).mock.calls[0]).toMatchObject(['/api/quote-pay', { credentials: 'same-origin', referrerPolicy: 'no-referrer' }]);
   });
   it('동의한 뒤에만 PayPal 이 열리고, 내면 받았다고 한다', async () => {
     serve({ view: { data: QUOTE }, order: { data: { state: 'open', orderID: 'O1' } }, capture: { data: { state: 'paid' } } });
@@ -52,9 +54,10 @@ describe('/quote', () => {
     expect(bodies.map((body) => body.action)).toEqual(['view', 'order', 'capture']);
   });
   it('돌려준 보증금은 돌려줬다고 하고, 받을 돈과 취소 조건을 말하지 않는다', async () => {
-    serve({ view: { data: { ...QUOTE, state: 'refunded' } } });
+    serve({ view: { data: { state: 'refunded', language: 'en', depositKRW: 140_000, depositUSD: '$103.70' } } });
     show();
     await screen.findByText('Deposit returned');
+    expect(document.body.textContent).not.toMatch(/undefined|NaN|Mina/);
     expect(screen.queryByText('₩280,000')).toBeNull();
     expect(screen.queryByText(/Free cancellation/)).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();

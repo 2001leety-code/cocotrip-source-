@@ -225,7 +225,7 @@ describe('돌려준 보증금', () => {
   it('처리 중인 환불은 돌려준 것으로 세지 않고, 끝나면 한 번만 닫는다. 끝난 소식이 안 와도 PayPal 에 물어 안다', async () => {
     const s = await paid();
     await s.pay.refunded(s.cap, { id: 'R1', cents: 10_370, state: 'PENDING' });
-    expect(s.quote()).toMatchObject({ status: 'paid', pay: { state: 'captured', refundedCents: 0, refundWait: true } });
+    expect(s.quote()).toMatchObject({ status: 'paid', pay: { state: 'captured', refundedCents: 0, refundAskAtMs: expect.any(Number) } });
     expect(s.booking(1).status).not.toBe('cancelled');
     await s.pay.sweep();
     expect(s.quote().status).toBe('paid');
@@ -233,7 +233,7 @@ describe('돌려준 보증금', () => {
     await s.pay.sweep();
     await s.pay.refunded(s.cap, { id: 'R1', cents: 10_370 });
     await s.pay.refunded(s.cap, { id: 'R1', cents: 10_370, state: 'PENDING' });
-    expect(s.quote()).toMatchObject({ status: 'canceled', pay: { state: 'refunded', refundedCents: 10_370, refundWait: false } });
+    expect(s.quote()).toMatchObject({ status: 'canceled', pay: { state: 'refunded', refundedCents: 10_370, refundAskAtMs: null } });
     expect(s.tell.mock.calls.map(([kind]: Any) => kind)).toEqual(['returning', 'returned']);
   });
   it('끝났다던 환불이 실패하면 견적과 예약이 되돌아오고, 다시 돌려주면 닫힌다', async () => {
@@ -259,6 +259,85 @@ describe('돌려준 보증금', () => {
     expect(await s.pay.refunded(s.cap, { id: 'R1', cents: 10_370 })).toBe(true);
     expect(s.quote()).toMatchObject({ status: 'canceled', pay: { state: 'refunded', captureID: s.cap } });
     expect(s.booking(2).status).toBe('cancelled');
+  });
+  it('돌려준 뒤 사람이 예약을 고쳤거나 지웠으면, 환불이 실패해도 예약을 건드리지 않고 운영자가 정한다', async () => {
+    const book = (s: Any, n: number) => s.db.collection('bookings').doc(`MANUAL-${ID}-${n}`);
+    for (const change of ['지움', '고침', '되살림']) {
+      const s = await paid();
+      await s.pay.refunded(s.cap, { id: 'R1', cents: 10_370 });
+      if (change === '지움') await book(s, 1).delete();
+      else await book(s, 1).update(change === '고침' ? { adminStatus: 'cancelled', updatedAt: 5 } : { status: 'confirmed', adminStatus: 'confirmed', updatedAt: 5 });
+      const before = [s.booking(1), s.booking(2)];
+      await s.pay.refunded(s.cap, { id: 'R1', cents: 10_370, state: 'FAILED' });
+      expect([s.booking(1), s.booking(2)]).toEqual(before);
+      expect(s.quote()).toMatchObject({ status: 'canceled', pay: { state: 'review', refundedCents: 0 } });
+      expect(s.quote().pay.undo).toBeUndefined();
+      expect((await s.pay.view(LINK)).state).toBe('checking');
+      expect(s.tell.mock.calls.at(-1)![0]).toBe('refundFailedLook');
+      await s.pay.refunded(s.cap, { id: 'R2', cents: 10_370 });
+      expect(s.quote().pay.state).toBe('refunded');
+      expect(s.tell.mock.calls.at(-1)![0]).toBe('returnedOld');
+    }
+  });
+  it('환불을 찾는 사이 늦은 입금 확인이 끝나도 환불을 놓치지 않고, 다른 돈의 환불은 붙이지 않는다', async () => {
+    const s = await paid();
+    const { n, orderID, state } = s.quote().pay;
+    const bare = { ...s.quote(), pay: { n, orderID, state } };
+    await s.db.collection('deposit_quotes').doc(ID).set(bare);
+    s.paypal.captured.mockImplementationOnce(async () => { await s.pay.settleOrder(orderID); return { quoteID: ID, orderID }; });
+    expect(await s.pay.refunded(s.cap, { id: 'R1', cents: 10_370 })).toBe(true);
+    expect(s.quote()).toMatchObject({ status: 'canceled', pay: { state: 'refunded', captureID: s.cap } });
+    // 찾는 사이 견적의 돈이 다른 번호로 정해졌거나, 다른 주문의 돈이면 견적의 환불이 아니다
+    for (const pay of [{ n, orderID, state, captureID: 'CAPREAL' }, { n: 2, orderID: 'ORDER000000002', state: 'open' }]) {
+      await s.db.collection('deposit_quotes').doc(ID).set(bare);
+      s.paypal.captured.mockImplementationOnce(async () => { await s.db.collection('deposit_quotes').doc(ID).set({ ...bare, pay }); return { quoteID: ID, orderID }; });
+      expect(await s.pay.refunded(s.cap, { id: 'R1', cents: 10_370 })).toBe(false);
+      expect(s.quote().pay).toEqual(pay);
+    }
+  });
+  it('처리 중인 환불이 많아도 돌아가며 모두 물어본다', async () => {
+    const s = await paid();
+    await s.pay.refunded(s.cap, { id: 'R1', cents: 10_370, state: 'PENDING' });
+    for (let i = 0; i < 5; i += 1) await s.db.collection('deposit_quotes').doc(`q${String(i).repeat(24)}`).set({ ...s.quote(), pay: { ...s.quote().pay, captureID: `CAP-${i}`, refunds: { [`R-${i}`]: { cents: 10_370, state: 'PENDING' } } } });
+    for (let i = 0; i < 3; i += 1) { s.wait(300_000); await s.pay.sweep(2); }
+    expect(new Set(s.paypal.refund.mock.calls.map(([id]: Any) => id)).size).toBe(6);
+  });
+  it('결제가 있었던 견적이 없으면 PayPal 에 묻지 않는다', async () => {
+    const s = shop();
+    expect(await s.pay.refunded('CAPORDER000000001', { id: 'R1', cents: 10_370 })).toBe(false);
+    expect(s.paypal.captured).not.toHaveBeenCalled();
+  });
+  it('여섯 시간 답이 없어 운영자가 손으로 확인할 때, 어느 돈을 봤는지에 따라 링크 돈의 환불이 다르게 끝난다', async () => {
+    for (const from of ['other', 'link']) {
+      const s = shop();
+      const { orderID } = await s.pay.order(LINK, true);
+      s.paypal.capture.mockResolvedValueOnce({ status: 0 } as Any);
+      s.paypal.lookup.mockResolvedValue(null);
+      await s.pay.capture(LINK, orderID);
+      s.wait(7 * 3_600_000);
+      await s.pay.sweep();
+      expect(s.quote().pay.state).toBe('lost');
+      await s.db.collection('admin_config').doc('runtime_flags').set({ deposit_quote_enabled: true });
+      const act = async (body: Any) => {
+        let out: Any;
+        await (createAdminQuotesHandler({ authenticate: async () => ({ ok: true, email: 'a' }), loadDb: async () => s.db, loadStamp: async () => () => 'STAMP', now: () => NOW + 7 * 3_600_000 } as Any) as Any)({ method: 'POST', headers: {}, query: {}, body: { action: 'deposit', id: ID, rev: s.quote().rev, ...body } }, { writeHead: () => undefined, end: (text: string) => { out = JSON.parse(text); } });
+        return out;
+      };
+      expect((await act({})).code).toBe('FROM');
+      expect((await act({ from })).quote).toMatchObject({ status: 'paid', pay: from === 'link' ? 'link' : null });
+      const booked = [s.booking(1), s.booking(2)];
+      expect(booked[1]).toMatchObject({ tourDate: '2027-05-06', balanceDueKRW: 280_000 });
+      s.tell.mockClear();
+      s.orders.set(orderID, captured(orderID));
+      s.paypal.lookup.mockImplementation(async (id: string) => s.orders.get(id) || null);
+      if (from === 'other') await s.pay.sweep(); else await s.pay.settleOrder(orderID);
+      expect((await s.pay.view(LINK)).state).toBe('paid');
+      await s.pay.refunded(`CAP${orderID}`, { id: 'R1', cents: 10_370 });
+      expect(s.tell.mock.calls.map(([kind]: Any) => kind)).toEqual(from === 'other' ? ['twice', 'returnedExtra'] : ['paid', 'returned']);
+      if (from === 'other') expect([s.booking(1), s.booking(2)]).toEqual(booked);
+      else expect([s.booking(1).status, s.booking(2).status]).toEqual(['cancelled', 'cancelled']);
+      expect(s.quote().status).toBe(from === 'other' ? 'paid' : 'canceled');
+    }
   });
   it('다른 길로 보증금을 받은 뒤 겹쳐 들어온 돈만 돌려주면 예약은 그대로다', async () => {
     for (const known of [true, false]) {
@@ -286,6 +365,78 @@ describe('돌려준 보증금', () => {
   });
   it('견적의 돈이 아니면 웹훅은 하던 대로 간다', async () => {
     expect(await shop().pay.refunded('CAPOTHER', { id: 'R1', cents: 100 })).toBe(false);
+  });
+});
+
+describe('늦게 온 옛 답', () => {
+  it('다시 낸 청구의 잠금을 풀지 못하고, 새 주문도 만들지 못한다', async () => {
+    const s = shop();
+    const { orderID } = await s.pay.order(LINK, true);
+    s.paypal.capture.mockResolvedValueOnce({ status: 0 } as Any);
+    s.paypal.lookup.mockResolvedValueOnce(null);
+    expect(await s.pay.capture(LINK, orderID)).toEqual({ state: 'checking' });
+    // 두 창이 함께 묻는다. 둘째 창의 답은 손님이 다시 낸 뒤에야 온다
+    let late: Any;
+    s.orders.set(orderID, { id: orderID, status: 'APPROVED' });
+    s.paypal.lookup.mockImplementationOnce(() => new Promise((done) => { late = () => done({ id: orderID, status: 'APPROVED' }); }));
+    const second = s.pay.view(LINK);
+    await vi.waitFor(() => expect(late).toBeTypeOf('function'));
+    expect((await s.pay.view(LINK)).state).toBe('open');
+    s.wait(151 * 60_000);
+    let charged: Any;
+    s.paypal.capture.mockImplementationOnce(() => new Promise((done) => { charged = () => done({ status: 201, body: captured(orderID), parseError: false }); }));
+    const again = s.pay.capture(LINK, orderID);
+    await vi.waitFor(() => expect(charged).toBeTypeOf('function'));
+    late();
+    expect((await second).state).toBe('checking');
+    expect(s.quote().pay).toMatchObject({ state: 'charging', tries: 2 });
+    expect(await s.pay.order(LINK, true)).toEqual({ state: 'checking' });
+    charged();
+    expect(await again).toEqual({ state: 'paid' });
+    expect(s.paypal.create).toHaveBeenCalledTimes(1);
+  });
+  it('첫 청구의 늦은 거절이 둘째 청구를 풀지 못한다', async () => {
+    const s = shop();
+    const { orderID } = await s.pay.order(LINK, true);
+    let refuse: Any;
+    s.paypal.capture.mockImplementationOnce(() => new Promise((done) => { refuse = () => done({ status: 422, body: { details: [{ issue: 'INSTRUMENT_DECLINED' }] }, parseError: false } as Any); }));
+    const first = s.pay.capture(LINK, orderID);
+    await vi.waitFor(() => expect(refuse).toBeTypeOf('function'));
+    s.wait(91_000);
+    expect((await s.pay.view(LINK)).state).toBe('open');
+    let charged: Any;
+    s.paypal.capture.mockImplementationOnce(() => new Promise((done) => { charged = () => done({ status: 201, body: captured(orderID), parseError: false }); }));
+    const second = s.pay.capture(LINK, orderID);
+    await vi.waitFor(() => expect(charged).toBeTypeOf('function'));
+    refuse();
+    await first;
+    expect(s.quote().pay).toMatchObject({ state: 'charging', tries: 2 });
+    charged();
+    expect(await second).toEqual({ state: 'paid' });
+  });
+  it('오래된 주문이라도 방금 보낸 청구가 돌고 있을 수 있으면 새 주문을 만들지 않는다', async () => {
+    const s = shop();
+    const { orderID } = await s.pay.order(LINK, true);
+    s.wait(150 * 60_000);
+    s.orders.set(orderID, { id: orderID, status: 'APPROVED' });
+    s.paypal.capture.mockResolvedValueOnce({ status: 0 } as Any);
+    expect(await s.pay.capture(LINK, orderID)).toEqual({ state: 'declined' });
+    expect(await s.pay.order(LINK, true)).toEqual({ state: 'busy' });
+    s.wait(91_000);
+    expect((await s.pay.order(LINK, true)).state).toBe('open');
+    expect(s.paypal.create).toHaveBeenCalledTimes(2);
+  });
+  it('주문을 조회하는 사이 환불이 끝났으면 돌려준 표시를 지우지 않는다', async () => {
+    const s = shop();
+    const { orderID } = await s.pay.order(LINK, true);
+    s.paypal.capture.mockResolvedValueOnce({ status: 0 } as Any);
+    s.paypal.lookup.mockResolvedValueOnce(null);
+    await s.pay.capture(LINK, orderID);
+    s.paypal.lookup.mockImplementationOnce(async () => { await s.pay.refunded(`CAP${orderID}`, { id: 'R1', cents: 10_370 }); return captured(orderID, '103.70', 'REFUNDED'); });
+    await s.pay.sweep();
+    expect(s.quote()).toMatchObject({ status: 'canceled', pay: { state: 'refunded' } });
+    const seen = await s.pay.view(LINK);
+    expect(seen).toEqual({ state: 'refunded', language: 'en', depositKRW: 140_000, depositUSD: '$103.70' });
   });
 });
 
@@ -322,7 +473,7 @@ describe('이상한 돈', () => {
     const by = createAdminQuotesHandler({ authenticate: async () => ({ ok: true, uid: 'a' }), loadDb: async () => s.db, loadStamp: async () => () => 'STAMP' } as Any);
     let out = '';
     s.db.__set('admin_config/runtime_flags', { deposit_quote_enabled: true });
-    await by({ method: 'POST', headers: {}, query: {}, body: { action: 'deposit', id: ID, rev: s.quote().rev } } as Any, { writeHead: () => undefined, end: (text: string) => { out = text; } } as Any);
+    await by({ method: 'POST', headers: {}, query: {}, body: { action: 'deposit', id: ID, rev: s.quote().rev, from: 'link' } } as Any, { writeHead: () => undefined, end: (text: string) => { out = text; } } as Any);
     expect(JSON.parse(out).quote).toMatchObject({ status: 'paid', pay: 'link' });
     expect(s.booking(1)).toMatchObject({ tourDate: '2027-05-03' });
     expect((await s.pay.view(LINK)).state).toBe('paid');

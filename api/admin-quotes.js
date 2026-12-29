@@ -4,7 +4,7 @@
  *   GET            → { ok, enabled, quotes }                     quotes 는 켜져 있을 때만
  *   GET ?only=flag → { ok, enabled, money }                     money = PayPal 로 들어온 돈 화면(paypal-money.js)을 메뉴에 낼지
  *   POST { action: 'create', id, quote }                          id 는 화면이 만든다. 같은 id 를 또 보내면 새로 만들지 않는다
- *   POST { action: 'sent' | 'deposit' | 'cancel', id, rev }
+ *   POST { action: 'sent' | 'deposit' | 'cancel', id, rev }   링크의 돈을 확인해야 하는 견적의 deposit 에는 from: 'link' | 'other' 가 꼭 있다
  *   POST { action: 'collect' | 'missed' | 'undo', id, rev, date, method }
  *   POST { action: 'ride-got' | 'ride-undo', id, balanceKRW, method }   사이트에서 보증금만 낸 예약(site-deposit.js)의 잔금. id = 예약 번호
  *
@@ -56,8 +56,8 @@ function shown(id, data, payOn) {
     sentAtMs: sentAtMs || null, depositAtMs: depositAtMs || null, stopWait: data.stopWait === true,
     // 손님이 낼 링크. 스위치가 꺼졌거나 다른 결제 환경에서 만든 견적이면 없다. pay = 손님이 내는 중인지, 확인할 일이 있는지
     payLink: payOn && data.payKey && data.env === payOn ? quotePayUrl(publicSiteOrigin(), id, data.payKey) : null,
-    pay: isPaying(data) ? 'busy' : data.pay && NEEDS_LOOK.includes(data.pay.state) ? 'review' : data.pay && data.pay.state === 'captured' ? 'link' : data.pay && data.pay.state === 'refunded' ? (data.pay.extra ? 'extra' : 'refunded') : null,
-    refunding: Boolean(data.pay && data.pay.refundWait),
+    pay: isPaying(data) ? 'busy' : data.pay && data.pay.extra && data.pay.state !== 'refunded' ? (data.pay.state === 'review' ? 'twice' : null) : data.pay && NEEDS_LOOK.includes(data.pay.state) ? 'review' : data.pay && data.pay.state === 'captured' ? 'link' : data.pay && data.pay.state === 'refunded' ? (data.pay.extra ? 'extra' : 'refunded') : null,
+    refunding: Boolean(data.pay && data.pay.refundAskAtMs),
     refundedUsdCents: (data.pay && data.pay.refundedCents) || 0,
     days: days.map(({ date, place, balanceKRW, state, method, atMs }) => ({ date, place, balanceKRW, state, method: method || null, atMs: atMs || null })),
   };
@@ -77,7 +77,7 @@ async function create(db, { id, quote: input }, by, nowMs, payOn) {
   });
 }
 
-async function step(db, { action, id, rev, date, method }, by, nowMs, serverTimestamp, payOn) {
+async function step(db, { action, id, rev, date, method, from }, by, nowMs, serverTimestamp, payOn) {
   const ref = db.collection(DEPOSIT_QUOTES).doc(id);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -92,7 +92,11 @@ async function step(db, { action, id, rev, date, method }, by, nowMs, serverTime
     if ((action === 'cancel' || action === 'deposit') && isPaying(quote)) return { status: 409, body: { ok: false, code: 'PAYING', error: '손님이 지금 내는 중이에요. 5분 뒤에 새로 읽어 주세요.' } };
     const after = { ...quote, ...next.patch, rev: quote.rev + 1 };
     if (action === 'deposit') {
-      if (after.pay && NEEDS_LOOK.includes(after.pay.state)) after.pay = { ...after.pay, state: 'captured' }; // 운영자가 PayPal 을 보고 확인했다
+      if (after.pay && NEEDS_LOOK.includes(after.pay.state)) {
+        // 어느 돈을 보고 확인했는지 적는다. 다른 길로 받았으면 링크의 돈은 겹친 돈이라, 나중에 그것만 돌려줘도 예약이 남는다.
+        if (from !== 'link' && from !== 'other') return { status: 400, body: { ok: false, code: 'FROM', error: '링크로 들어온 돈인지, 다른 길로 받은 돈인지 골라 주세요.' } };
+        after.pay = from === 'link' ? { ...after.pay, state: 'captured' } : { ...after.pay, extra: true };
+      } else if (from === 'other' && after.pay) after.pay = { ...after.pay, extra: true };
       // 읽기를 먼저 다 하고 쓴다(Firestore 트랜잭션 규칙). 이미 있으면 덮지 않는다: 캘린더에서 고친 것이 사라지지 않게.
       const rows = quoteBookings(id, after).map((row) => ({ ...row, ref: db.collection('bookings').doc(row.id) }));
       const there = [];
