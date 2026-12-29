@@ -446,7 +446,7 @@ describe('Instagram\'s 1,000 bytes', () => {
   it('one manual answer is one message, but for a few in Japanese', () => {
     const long = (loadChatEntries() as any[]).flatMap(item => (['en', 'ko', 'ja', 'zh'] as const).filter(language => !fitsInstagram(instagramText(item[language], language))).map(language => `${item.id} ${language}`));
     expect(long.every(name => name.endsWith(' ja'))).toBe(true);
-    expect(long.length).toBe(3); // The number in docs/AUTO-REPLY-CENTER.
+    expect(long.length).toBe(0); // 2026-12-29: 줄인 답은 모두 한 글에 들어간다. The number in docs/AUTO-REPLY-CENTER.
     expect(fitsInstagram('가'.repeat(333))).toBe(true);
     expect(fitsInstagram('가'.repeat(334))).toBe(false);
   });
