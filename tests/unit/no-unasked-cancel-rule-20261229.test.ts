@@ -166,6 +166,22 @@ describe('묻지 않은 취소 안내는 0번', () => {
       expect(picked(plain, 'ko', ids, ['땅콩 알레르기가 있어요.', '방금 땅콩을 먹었어요.'], 'answer', 'no'), plain).toMatchObject({ urgent: true, escalate: true, reply: expect.stringMatching(/119/) });
     }
   });
+  it('네 언어에서, 급한 글에 어떤 물음이 붙고 AI 가 무엇을 골라도 담당자에게 급하게 가고 119 나 112 가 답에 있다', () => {
+    const TROUBLE: Record<Lang, string[]> = {ko:['아이가 없어졌어요','남편이 쓰러졌어요','차 사고가 났어요','누가 따라와요','아내가 숨을 못 쉬어요'],en:['My son is missing','My wife fainted','We had an accident','Someone is following us','I cannot breathe'],ja:['子供がいなくなりました','妻が倒れました','事故に遭いました','息ができません'],zh:['孩子不见了','我妈妈晕倒了','我们出车祸了','我喘不过气']};
+    const PLAIN: Record<Lang, string[]> = {ko:['투어에 점심이 포함되나요?','비가 와도 투어를 하나요?','날짜 변경 규정은 어떻게 되나요?','현금으로 내도 되나요?','날짜를 바꿀 수 있나요?','환불 규정이 뭐예요?','한 명 더 가도 되나요?'],en:['Is lunch included?','Does the tour run in the rain?','What is your refund policy?','Can I pay cash?','Can I change the date?','Can I add one more person?'],ja:['昼食は含まれますか？','雨でもツアーはありますか？','現金で払えますか？','日付を変更できますか？','キャンセル規定は？'],zh:['行程包含午餐吗？','下雨也出发吗？','可以付现金吗？','可以改日期吗？','退款政策是什么？']};
+    const ALLERGY: Record<Lang, string[]> = {ko:['땅콩 알레르기가 있어요.','방금 땅콩을 먹었어요.'],en:['I have a peanut allergy.','I just ate peanuts.'],ja:['ピーナッツアレルギーがあります。','さっきピーナッツを食べました。'],zh:['我对花生过敏。','我刚刚吃了花生。']};
+    const PICKS = [['answer', 'TOUR-2'], ['answer', 'FOOD-1'], ['answer', 'TOUR-47'], ['answer', 'CAR-9'], ['answer', 'CXL-1'], ['answer', 'CHG-1'], ['answer', 'CHG-3'], ['answer', 'PAY-11'], ['handoff', 'none']];
+    const bad: string[] = [];
+    for (const lang of LANGS) for (const plain of PLAIN[lang]) for (const [status, ids] of PICKS) for (const brief of [true, false]) {
+      const see = (customerText: string, earlier: string[]) => {
+        const one = composeChatReply({ raw: `CHECK | status=${status} | lang=${lang} | money=no | urgent=no | entries=${ids}`, entries, customerText, earlier, brief, onTheSpot: waitsForTheDriver(customerText), maybeWaiting: mayWaitForTheDriver(customerText), maybeUrgent: inTrouble(customerText) });
+        if (!one.urgent || !one.escalate || !/119|112/.test(one.reply)) bad.push(`${earlier.join(' ')} ${customerText} | ${ids} | ${brief}`);
+      };
+      for (const trouble of TROUBLE[lang]) { see(`${trouble}. ${plain}`, []); see(`${plain} ${trouble}`, []); }
+      see(plain, ALLERGY[lang]);
+    }
+    expect(bad).toEqual([]);
+  }, 60_000);
   it('네 언어가 아닌 글은 AI 가 고른 것을 믿는다', () => {
     expect(composeChatReply({ raw: 'CHECK | status=answer | lang=de | money=yes | urgent=no | entries=CXL-1', entries, customerText: 'Ich möchte stornieren', brief: true }).korean).toContain('24시간');
   });

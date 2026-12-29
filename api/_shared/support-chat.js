@@ -734,7 +734,10 @@ export function composeChatReply(input) {
     || (judged !== 'no' && maybeUrgentWords(own, { mayWait: onTheSpot || maybeWaiting }));
   if (!rings) return { ...answer, urgent: answer.escalate && !judged };
   // Whoever is told nothing about our team until now reads that it looks at the message.
-  // Nor does a missing child read about lunch alone: without 119 and 112 in the reply it is written again with them.
-  const told = answer.escalate && (isUrgentNote(answer.note) || /119|112/.test(answer.reply)) ? answer : composeAnswer({ ...input, raw: String(raw || '').replace(/status\s*=\s*[a-z]+/i, `status=${answer.entries.length ? 'partial' : 'handoff'}`) });
+  // Nor does the parent of a missing child read about lunch alone: a reply without 119 and 112 is written again, at last as the plain hand-over that names both.
+  const tellsAll = one => one.escalate && (Boolean(one.help) || isUrgentNote(one.note) || /119|112/.test(one.reply));
+  const again = (status, choose = line => line) => composeAnswer({ ...input, raw: choose(String(raw || '').replace(/status\s*=\s*[a-z]+/i, `status=${status}`)) });
+  let told = tellsAll(answer) ? answer : again(answer.entries.length ? 'partial' : 'handoff');
+  if (!tellsAll(told)) told = again('handoff', line => line.replace(/entries\s*=.*$/im, 'entries=none'));
   return { ...told, escalate: true, urgent: true, ...(isUrgentNote(told.note) ? {} : { gap: false, note: `급한 일일 수 있음 · ${told.note}` }) };
 }
