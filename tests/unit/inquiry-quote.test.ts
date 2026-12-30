@@ -23,7 +23,7 @@ describe('PlanDetail charter inquiry server quote SSOT', () => {
     ['yongpyong-day', 520000, 10],
     ['high1-day', 610000, 10],
     ['vivaldi-day', 416000, 10],
-    ['gyeongju-day', 633000, 10],
+    ['gyeongju-day', 741000, 10],
     ['jeonju-day', 600000, 10],
     ['gyeongju-jeonju', 600000, 10],
     ['busan-day', 457000, 10],
