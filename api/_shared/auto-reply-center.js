@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { isOnAndNotStopped } from './runtime-flags.js';
 import { customerLanguage, finishedModelText } from './support-manual-draft.js';
 import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, parseChatChoice, personalMatterReply, soundsHurt } from './support-chat.js';
+import { onlyThanks } from './support-thanks.js';
 import { soundsLikeTrouble } from './support-urgent.js';
 import { NAMES_OUR_TEAM, plainAnswer } from './support-chat-short.js';
 import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
@@ -152,12 +153,6 @@ export const namesDriverOrPlace = text => DRIVER_OR_PLACE.test(plain(text));
 const NOT_YET = /\bbook|\bplan|예약|일정|플래너|予約|预订|預訂|预约|預約|安排|\btomorrow\b|\bday after\b|\bnext (?:day|week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\bflights?\b|\bplane\b|\btrain\b|\bferry\b|\bmiss(?:ed)?\b|make it|내일|모레|다음 ?(?:주|달|날)|[월화수목금토일]요일|비행기|항공|연착|결항|기차|ktx|놓쳤|못 ?(?:가|갈|갑|타|탈)|明日|明後日|あさって|来週|翌日|曜日|飛行機|フライト|便|電車|列車|乗り遅れ|行けな|明天|后天|後天|下周|下週|周[一二三四五六日]|星期|飞机|飛機|航班|火车|火車|高铁|高鐵|错过|錯過|去不了|赶不上|趕不上/iu;
 export const mayWaitForTheDriver = text => onTheSpot(text) && namesDriverOrPlace(text);
 export const waitsForTheDriver = text => mayWaitForTheDriver(text) && !NOT_YET.test(plain(text));
-// Only thanks: nothing is left when the words of thanks are taken out. So whatever stands beside them, in any wording, reaches a person:
-// "We need the van for two more hours tonight, thanks".
-const THANKS = /\bthank|\bthx\b|감사|고마|고맙|ありがと|感謝|谢|謝/iu;
-const WORDS_OF_THANKS = /\bfor (?:(?:the|our|your|this|today's|a|an|such|very|great|good|nice|wonderful|amazing|lovely|perfect|best) )*(?:tour|trip|day|time|help|service)\b|\b(?:great|good|nice|wonderful|amazing|lovely|perfect|best) (?:tour|trip|day|time|night|evening)\b|\b(?:thanks?|thank you|thx|you|so|very|much|a lot|guys|all|for|the|our|your|my|a|an|and|it|was|were|had|we|i|really|great|good|nice|wonderful|amazing|lovely|perfect|best|fun|enjoyed|today|tonight|everything|good ?bye|bye)\b|(?:투어|여행)(?:도|가|는|를)?(?= ?(?:정말 ?|너무 ?|진짜 ?)*(?:감사|고마|고맙|좋았|즐거))|감사(?:합니다|했습니다|해요|했어요|드려요|드립니다)?|고(?:마|맙)[가-힣]*|정말|너무|진짜|많이|오늘|덕분에|즐거웠[가-힣]*|좋았[가-힣]*|좋은 ?(?:하루|밤|저녁)|(?:되|보내|계|가)세요|안녕히|ありがとう?(?:ございま(?:す|した))?|感謝(?:します|いたします)?|どうも|本当|今日|本日|とても|楽しかったです|最高でした|さようなら|[にはをのも]|谢+|謝+|感谢|感謝|多谢|多謝|非常|今天|[你您]们?|[你您]們|再见|再見|开心|開心|[很的了太]/giu;
-const onlyThanks = text => THANKS.test(text) && !/[?？]/.test(text) && !/\p{L}|\p{N}/u.test(plain(text).replace(WORDS_OF_THANKS, ' '));
-
 async function askManual({ question, personal, earlier, earlierForAi, today = false, nonText = false, short = false, createModel, recordUsage }) {
   try {
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn. The same for any other
@@ -175,7 +170,7 @@ async function askManual({ question, personal, earlier, earlierForAi, today = fa
     const raw = finishedModelText(result);
     let answer = fromChoice(raw);
     // Without the model's own word on money the answer would tell about wrong charges and the shop's tax as well.
-    const again = (status, ids) => fromChoice(['CHECK', `status=${status}`, `lang=${answer.language}`, `money=${parseChatChoice(raw)?.money || ''}`, `urgent=${parseChatChoice(raw)?.urgent || ''}`, `entries=${ids.join(',') || 'none'}`].join(' | '));
+    const again = (status, ids) => fromChoice(['CHECK', `status=${status}`, `lang=${answer.language}`, `money=${parseChatChoice(raw)?.money || ''}`, `urgent=${parseChatChoice(raw)?.urgent || ''}`, `cancel=${parseChatChoice(raw)?.cancel || ''}`, `entries=${ids.join(',') || 'none'}`].join(' | '));
     const onTheDay = today || isOnTheDay(question);
     const aboutTheDriver = answer.entries.some(id => ABOUT_THE_DRIVER.has(id));
     if (!answer.escalate) {

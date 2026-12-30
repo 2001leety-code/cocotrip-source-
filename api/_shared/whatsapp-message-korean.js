@@ -87,7 +87,7 @@ export const keepFromAi = value => namesPersonalMatter(value) || leavesContact(v
 /** The AI only picks a manual number: it needs none of them. */
 export const withoutContacts = text => text.normalize('NFKC').replace(CONTACT, found => (found.includes('@') ? '[email]' : '[number]'));
 /** For the translation they are put back afterwards. */
-function maskContacts(text) {
+export function maskContacts(text) {
   const found = [];
   return { found, masked: text.normalize('NFKC').replace(/[⟦⟧]/g, ' ').replace(CONTACT, value => `⟦${found.push(value)}⟧`) };
 }

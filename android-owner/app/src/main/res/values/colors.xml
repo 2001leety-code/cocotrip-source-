@@ -2,4 +2,6 @@
   <color name="owner_brand_primary">#C9A76C</color>
   <color name="owner_brand_background">#0C2534</color>
   <color name="owner_brand_surface">#2B2A28</color>
+  <!-- The words on the alert buttons: navy of our flower, gold on a dark phone. -->
+  <color name="owner_alert_accent">#0C2534</color>
 </resources>

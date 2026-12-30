@@ -451,7 +451,7 @@ describe('Instagram\'s 1,000 bytes', () => {
     expect(fitsInstagram('가'.repeat(334))).toBe(false);
   });
   it('an answer that does not fit in one message is a person\'s, and nothing goes out', async () => {
-    const context = setup({ model: pick('answer', 'CAR-1,CAR-2,CAR-3,CAR-8') });
+    const context = setup({ model: pick('answer', 'TOUR-62,CAR-2,CAR-3,TOUR-60') });
     await context.post([context.message('Is there WiFi in the van?')]);
     expect(context.sent).toEqual([]);
     expect(context.rows()).toMatchObject([{ status: 'handed', reason: 'TOO_LONG', needsStaff: true, text: '' }]);

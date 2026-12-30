@@ -41,6 +41,7 @@ const NOT_I18N = new Set([
   // ── 2026-08-07 (#1220 후속): "키 부재"·"무후보" 검사를 켜면서 걸린 데이터 객체들.
   //    전부 API 응답·Firestore 문서·폼 상태의 필드라 번역 키가 아니다. 아래 폴백 문구가
   //    어드민(운영자 전용) 화면·플랜 데이터 결손 표시라 4개 언어 노출 문제도 아니다.
+  'components/admin/AlertReplySheet.tsx::guest.text',        // 손님이 보낸 글(운영자 전용 한국어 화면, 2026-12-29)
   'components/admin/DispatchTimeline.tsx::b.productType',   // 예약 문서의 상품 코드
   'components/admin/ProfitSettlement.tsx::data.productType', // 예약 문서의 상품 코드
   'components/admin/PromoBannerPanel.tsx::json.error',      // API 오류 응답
