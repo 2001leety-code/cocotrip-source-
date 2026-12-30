@@ -245,6 +245,11 @@ export async function applyRefundEvent({
       };
     }
 
+    const latest = {
+      lastRefundStatus: refundStatus || null,
+      lastRefundCurrency: refundCurrency || null,
+      lastRefundCaptureStatus: authoritativeCaptureStatus || null,
+    };
     // 같은 환불이 다른 eventId 로 재전송된 경우 — 두 저장소 어느 쪽에든 기록이 있으면 중복.
     if (alreadyCounted(bookingData, refundId) || alreadyCounted(pendingData, refundId)) {
       tx.set(logRef, {
@@ -256,8 +261,10 @@ export async function applyRefundEvent({
         receivedAtMs: now,
       }, { merge: true });
       // 처리 중이던 같은 환불이 끝났다는 소식일 수 있다 — 손님 화면이 "처리 중"에 머물지 않게 상태만 새로 적는다.
-      if (refundStatus && bookingData && bookingData.lastRefundId === refundId && bookingData.lastRefundStatus !== 'COMPLETED') {
-        tx.set(bookingDocRef, { lastRefundStatus: refundStatus }, { merge: true });
+      for (const [data, ref] of [[bookingData, bookingDocRef], [pendingData, pendingDocRef]]) {
+        if (refundStatus && data?.lastRefundId === refundId && data.lastRefundStatus !== 'COMPLETED') {
+          tx.set(ref, latest, { merge: true });
+        }
       }
       return { applied: false, reason: 'duplicate_refund' };
     }
@@ -371,7 +378,7 @@ export async function applyRefundEvent({
       updatedAt: FieldValue.serverTimestamp(),
       lastRefundEventId: eventId,
       lastRefundId: refundId || null,
-      lastRefundStatus: refundStatus || null, // PENDING 이면 아직 끝난 환불이 아니다(손님 화면이 이 값을 본다)
+      ...latest,
       lastRefundCaptureId: captureId || null,
       lastRefundEnvironment: String(webhookEnvironment || 'live').toLowerCase(),
     };
@@ -655,10 +662,20 @@ export async function applyRefundStatusEvent({
       return { applied: false, reason: 'environment_mismatch', bookingEnvironment: envMatch.bookingEnvironment };
     }
 
-    // 결과를 모르는 채 스윕이 보고 있는 환불의 번호를 PayPal 이 먼저 알려 왔다 → 적어 둔다. 스윕은 그 번호의 결과를 본 뒤에만 끝내고, 다시 보내지 않는다.
-    const known = refundId && booking.refundOpen === true && ['CANCELING', 'REFUND_UNKNOWN'].includes(booking.status) && !(booking.refundRequest || {}).refundID;
-    if (bookingDocRef) tx.set(bookingDocRef, { ...updates, ...(known ? { refundRequest: { refundID: refundId } } : {}) }, { merge: true });
-    if (pendingData) tx.set(pendingDocRef, updates, { merge: true });
+    // 취소·관리자 환불은 완료 전에 상태와 refundID 를 적고, 누계에는 PENDING 도 섞인다.
+    // 같은 결제에서 다른 번호로 전액을 돌려준 한 건이 확인될 때만 뒤늦은 소식을 넘긴다.
+    const ledger = bookingDocRef ? booking : pendingData;
+    const last = ledger.refundEvents?.[ledger.lastRefundId];
+    const paid = toMinorUnits(ledger.receivedUSD || ledger.amountUSD || ledger.priceUSD, 'USD');
+    const capture = captureId || (booking.refundID === refundId && booking.captureID);
+    // 옛 원장은 환불마다 usd만 기록했다. 새 통지에서 통화가 빠진 경우(null)와 구별한다.
+    const currency = ledger.lastRefundCurrency === undefined ? ledger.currency || 'USD' : ledger.lastRefundCurrency;
+    // 대기 후 완료된 환불은 첫 통지 때의 예약 상태보다 마지막 결제 조회가 정확하다.
+    const full = ['REFUNDED', 'PARTIALLY_REFUNDED'].includes(ledger.status)
+      && (ledger.lastRefundCaptureStatus || ledger.status) === 'REFUNDED';
+    const superseded = refundId && ledger.lastRefundId && refundId !== ledger.lastRefundId
+      && full && ledger.lastRefundStatus === 'COMPLETED' && capture && last?.captureId === capture
+      && currency === 'USD' && paid && toMinorUnits(last.usd, 'USD') === paid;
 
     tx.set(logRef, {
       eventId,
@@ -669,9 +686,16 @@ export async function applyRefundStatusEvent({
         bookingsDocId, bookingRef: bookingRef || null,
         refundId: refundId || null, captureId: captureId || null,
         refundStatus: updates && updates.refundStatus,
+        ...(superseded ? { reason: 'superseded_refund', completedRefundId: ledger.lastRefundId } : {}),
       },
       receivedAtMs: now,
     }, { merge: true });
+    if (superseded) return { applied: false, reason: 'superseded_refund' };
+
+    // 결과를 모르는 채 스윕이 보고 있는 환불의 번호를 PayPal 이 먼저 알려 왔다 → 적어 둔다. 스윕은 그 번호의 결과를 본 뒤에만 끝내고, 다시 보내지 않는다.
+    const known = refundId && booking.refundOpen === true && ['CANCELING', 'REFUND_UNKNOWN'].includes(booking.status) && !(booking.refundRequest || {}).refundID;
+    if (bookingDocRef) tx.set(bookingDocRef, { ...updates, ...(known ? { refundRequest: { refundID: refundId } } : {}) }, { merge: true });
+    if (pendingData) tx.set(pendingDocRef, updates, { merge: true });
 
     return {
       applied: true,

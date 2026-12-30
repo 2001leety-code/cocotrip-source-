@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
 import { quoteBookings, readQuote } from '../../api/_shared/deposit-quote.js';
+import { refundWaiting } from '../../api/_shared/refund-view.js';
 
 const notifySpy = vi.fn<(...args: any[]) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
 let db: any;
@@ -33,6 +34,145 @@ beforeEach(() => {
   delete process.env.PAYPAL_SANDBOX_CLIENT_ID;
   global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ verification_status: 'SUCCESS' }), text: async () => '{}' })) as never;
   db = createFakeFirestore({ [`deposit_quotes/${ID}`]: quote, ...Object.fromEntries(quoteBookings(ID, quote).map((row: any) => [`bookings/${row.id}`, row.data])) });
+});
+
+describe('뒤늦은 환불 소식', () => {
+  const cap = 'CAPOTHER';
+  const paid = { status: 'CONFIRMED', amountUSD: 59, paypalEnvironment: 'live' };
+  const notice = (id: string, state: 'FAILED' | 'PENDING', capture = cap) => {
+    const event = refund(id, '59.00', capture);
+    event.event_type = `PAYMENT.REFUND.${state}`;
+    event.resource.status = state;
+    return event;
+  };
+
+  it.each([
+    { path: 'pending_bookings/CT-1', fields: { paypalTransactionId: cap } },
+    { path: `bookings/${cap}`, fields: {} },
+    { path: 'bookings/ORDER1', fields: { captureID: cap, bookingRef: 'CT-1' } },
+  ])('$path 전액 완료 뒤 R1 실패와 재전송은 넘기고, 완료한 R2 자체의 실패는 알린다', async ({ path, fields }) => {
+    db.__set(path, { ...paid, ...fields });
+    if (fields.bookingRef) db.__set('pending_bookings/CT-1', paid);
+    const done = refund('R2', '59.00', cap);
+    expect((await send(done, 'done')).status).toBe(200);
+    const before = db.__get(path);
+    const pending = db.__get('pending_bookings/CT-1');
+    expect(before).toMatchObject({ status: 'REFUNDED', lastRefundId: 'R2', lastRefundStatus: 'COMPLETED', refundedUSDTotal: 59 });
+    notifySpy.mockClear();
+    for (const txn of ['late', 'resent']) {
+      expect((await send(notice('R1', 'FAILED'), txn)).status).toBe(200);
+      expect(db.__get(`paypal_webhook_log/${txn}`)).toMatchObject({ status: 'processed', detail: { refundId: 'R1' } });
+      expect(db.__get(path)).toEqual(before);
+      expect(db.__get('pending_bookings/CT-1')).toEqual(pending);
+    }
+    expect((await send(done, 'done-again')).json.status).toBe('duplicate_refund');
+    expect(db.__get(path)).toEqual(before);
+    expect(notifySpy).not.toHaveBeenCalled();
+
+    expect(await send(notice('R2', 'FAILED'), 'reversed')).toMatchObject({ status: 200, json: { status: 'refund_failed' } });
+    expect(db.__get(path)).toMatchObject({ status: 'REFUND_FAILED', refundStatus: 'FAILED' });
+    expect(notifySpy).toHaveBeenCalledWith('admin', expect.stringContaining('손님이 돈을 못 받았어요'));
+  });
+
+  it.each(['CANCELED', 'REFUNDED'])('%s 선기록과 환불 번호만 있을 때는 실패를 알리고, 다른 전액 환불 뒤에는 알리지 않는다', async status => {
+    const path = 'bookings/ORDER1';
+    db.__set(path, { ...paid, captureID: cap, status, refundID: 'R1', refundStatus: 'PENDING', refundedUSD: 59 });
+    const failed = notice('R1', 'FAILED');
+    if (status === 'CANCELED') failed.resource.links = []; // 환불 번호로만 찾은 예약
+    expect((await send(failed, 'first')).json.status).toBe('refund_failed');
+    expect(db.__get(path).status).toBe('REFUND_FAILED');
+    expect(notifySpy).toHaveBeenCalledTimes(1);
+    await send(refund('R2', '59.00', cap), 'retry');
+    notifySpy.mockClear();
+    expect((await send(failed, 'late')).status).toBe(200);
+    expect(db.__get(path).status).toBe('REFUNDED');
+    expect(notifySpy).not.toHaveBeenCalled();
+  });
+
+  it('일부 환불, 1센트 부족, 미완료가 섞인 누계, 통화 불일치면 R1 실패를 알리고 전액 완료만 넘긴다', async () => {
+    for (const { capture, receivedUSD, amount, currency = 'USD', alarm } of [
+      { capture: 'PART', receivedUSD: 59, amount: '20.00', alarm: true },
+      { capture: 'CENT', receivedUSD: 59.01, amount: '59.00', alarm: true },
+      { capture: 'MIXED', receivedUSD: 59, amount: '39.00', alarm: true },
+      { capture: 'EUR', receivedUSD: 59, amount: '59.00', currency: 'EUR', alarm: true },
+      { capture: 'UNKNOWN', receivedUSD: 59, amount: '59.00', currency: '', alarm: true },
+      { capture: 'FULL', receivedUSD: 59, amount: '59.00', alarm: false },
+    ]) {
+      const path = `bookings/ORDER-${capture}`;
+      db.__set(path, { ...paid, receivedUSD, captureID: capture });
+      if (capture === 'MIXED') {
+        const waiting = refund('WAIT', '20.00', capture);
+        waiting.resource.status = 'PENDING';
+        await send(waiting, 'waiting');
+      }
+      const completed = refund(`R2-${capture}`, amount, capture);
+      completed.resource.amount.currency_code = currency;
+      await send(completed, `done-${capture}`);
+      const before = db.__get(path);
+      expect(before.status).toBe(capture === 'PART' ? 'PARTIALLY_REFUNDED' : 'REFUNDED');
+      notifySpy.mockClear();
+      expect((await send(notice(`R1-${capture}`, 'FAILED', capture), `failed-${capture}`)).status).toBe(200);
+      expect(db.__get(path), capture).toMatchObject({ status: alarm ? 'REFUND_FAILED' : 'REFUNDED', refundedUSDTotal: before.refundedUSDTotal });
+      expect(notifySpy).toHaveBeenCalledTimes(alarm ? 1 : 0);
+    }
+  });
+
+  it.each(['조회 불가', 'PARTIALLY_REFUNDED'])('수기 입금에서 대기 후 완료된 R2는 한 번만 세고 뒤늦은 R1 실패를 넘긴다 (%s)', async initial => {
+    const path = 'pending_bookings/CT-1';
+    db.__set(path, { ...paid, paypalTransactionId: cap });
+    const event = refund('R2', '59.00', cap);
+    if (initial === 'PARTIALLY_REFUNDED') {
+      const verify = global.fetch;
+      global.fetch = async (url, init) => String(url).endsWith(`/payments/captures/${cap}`)
+        ? Response.json({ status: event.resource.status === 'PENDING' ? initial : 'REFUNDED' })
+        : verify(url, init);
+    }
+    event.resource.status = 'PENDING';
+    await send(event, 'waiting');
+    expect(db.__get(path).lastRefundStatus).toBe('PENDING');
+    event.resource.status = 'COMPLETED';
+    expect((await send(event, 'done')).json.status).toBe('duplicate_refund');
+    const completed = db.__get(path);
+    expect(completed).toMatchObject({ lastRefundStatus: 'COMPLETED', refundedUSDTotal: 59 });
+    notifySpy.mockClear();
+    expect((await send(notice('R1', 'FAILED'), 'late')).status).toBe(200);
+    expect(db.__get(path)).toEqual(completed);
+    expect(notifySpy).not.toHaveBeenCalled();
+  });
+
+  it('수기 입금에 R1 대기를 적는 도중 R2가 완료되면 다시 읽고 완료 상태를 지킨다', async () => {
+    const path = 'pending_bookings/CT-1';
+    db.__set(path, { status: 'CONFIRMED', priceUSD: '59.00', priceKRW: 79_650, paypalTransactionId: cap });
+    const pending = notice('R1', 'PENDING');
+    await send(pending, 'first');
+    expect(db.__get(path).refundStatus).toBe('PENDING');
+    let version = 0;
+    db.__beforeCommit = async () => {
+      db.__beforeCommit = null;
+      await send(refund('R2', '59.00', cap), 'done');
+      version = db.__version(path);
+    };
+    expect((await send(pending, 'late')).status).toBe(200);
+    expect(db.__get('paypal_webhook_log/late').status).toBe('processed');
+    expect(db.__get(path)).toMatchObject({ status: 'REFUNDED', lastRefundStatus: 'COMPLETED' });
+    expect(refundWaiting(db.__get(path))).toBe(false);
+    expect(db.__version(path)).toBe(version);
+    expect((await send(pending, 'later')).status).toBe(200);
+    expect(db.__version(path)).toBe(version);
+  });
+
+  it.each(['COMPLETED', 'FAILED', 'PENDING'] as const)('같은 수기 입금 두 건이면 %s 소식은 견적을 찾지 않고 알리기만 한다', async state => {
+    const paths = ['pending_bookings/CT-1', 'pending_bookings/CT-2'];
+    const manual = { ...paid, paypalTransactionId: cap };
+    for (const path of paths) db.__set(path, manual);
+    const reads = vi.spyOn(db, 'collection');
+    const event = state === 'COMPLETED' ? refund('R1', '59.00', cap) : notice('R1', state);
+    expect(await send(event)).toMatchObject({ status: 200, json: { status: 'ambiguous' } });
+    expect(db.__get('paypal_webhook_log/txn-1').status).toBe('ambiguous');
+    for (const path of paths) expect(db.__get(path)).toEqual(manual);
+    expect(notifySpy).toHaveBeenCalledTimes(1);
+    expect(reads).not.toHaveBeenCalledWith('deposit_quotes');
+  });
 });
 
 // 원장과 견적은 같은 PayPal 주소를 쓴다. 원장은 조회가 실패해도 누계로 판정하므로

@@ -934,6 +934,21 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify({ ok: true, status: 'confirmed', bookingRef }));
     }
 
+    const ambiguousManual = async (captureId, matches) => {
+      if (priorProcessed) return answerIdempotent();
+      const refundId = event.resource?.id || null;
+      await logWebhookEvent({
+        db: adminDb, environment: verifiedEnvironment, eventId, eventType, status: 'ambiguous',
+        detail: { reason: 'shared_paypalTransactionId', refundId, captureId, candidates: matches.docs.map((d) => d.id) },
+      });
+      const state = eventType === 'PAYMENT.REFUND.FAILED' ? 'FAILED' : refundState(event.resource?.status);
+      await alertAdmin(paymentAlertText('refundManualAmbiguous', {
+        facts: [['환불 소식', { FAILED: '실패', PENDING: '처리 중', COMPLETED: '완료' }[state]]], tech: [refundId, captureId],
+      }));
+      res.writeHead(200, JSON_HEADERS);
+      return res.end(JSON.stringify({ ok: true, status: 'ambiguous' }));
+    };
+
     // ─── PAYMENT.CAPTURE.REFUNDED / PAYMENT.SALE.REFUNDED ───────────
     if (eventType === 'PAYMENT.CAPTURE.REFUNDED' || eventType === 'PAYMENT.SALE.REFUNDED') {
       const captureId = extractRefundedCaptureId(event);
@@ -1017,8 +1032,9 @@ export default async function handler(req, res) {
           // Manual QR path — admin-matched paypalTransactionId on pending_bookings.
           const pendingMatch = await budgetedRead(adminDb.collection('pending_bookings')
             .where('paypalTransactionId', '==', captureId)
-            .limit(1).get());
+            .limit(2).get());
           if (pendingMatch === BUDGET_EXHAUSTED) return answerIdempotent();
+          if (pendingMatch.size > 1) return ambiguousManual(captureId, pendingMatch);
           if (!pendingMatch.empty) {
             bookingRef = pendingMatch.docs[0].id;
             // bookingsDocId stays null — pending_bookings update only.
@@ -1239,6 +1255,7 @@ export default async function handler(req, res) {
         } else {
           const manual = await adminDb.collection('pending_bookings')
             .where('paypalTransactionId', '==', captureId).limit(2).get();
+          if (manual.size > 1) return ambiguousManual(captureId, manual);
           if (manual.size === 1) {
             matched = manual.docs[0];
             pendingOnly = true;
