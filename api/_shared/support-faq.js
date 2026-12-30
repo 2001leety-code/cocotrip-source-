@@ -90,7 +90,7 @@ export const FAQ = [
     en: [`(?:how|where) (?:do|can|should) (?:i|we) (?:book|reserve)(?: ${TOUR})?`, `how to book(?: ${TOUR})?`],
     ja: ['(?:ツアーは?)?(?:どうやって|どこで|どのように)予約(?:しますか|できますか|すればいいですか)', `(?:ツアーの)?予約方法(?:を|は)?${JA_TELL}`],
     zh: [`(?:请问)?(?:如何|怎么|怎样|在哪里|在哪)(?:预订|预约)(?:旅游|行程|一日游)?`] } },
-  { id: 'safe', ids: ['CAR-9'], asks: '보험·안전 문의', words: {
+  { id: 'safe', ids: ['CAR-9'], onlyText: true, asks: '보험·안전 문의', words: {
     ko: [`(?:여행자)?보험(?:[·,/]|과|이랑|및)안전(?:을|에대해|도|좀)?${KO_TELL}`],
     en: ['(?:(?:can|could) you )?tell me about (?:your )?(?:travel )?insurance and safety'],
     ja: [`保険と安全(?:について|を)?${JA_TELL}`],
