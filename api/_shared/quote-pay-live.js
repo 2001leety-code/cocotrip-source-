@@ -47,8 +47,8 @@ export const paypalFor = (env) => ({
   /** 이 돈이 어느 주문의 것인가. PayPal 이 모른다고 하면 null, 잠깐 답이 없으면 던진다(PayPal 이 소식을 다시 보낸다). */
   async captured(captureID) {
     const { status, body } = await within(LOOK_MS, call(env, `/captures/${encodeURIComponent(captureID)}`, { base: '/v2/payments' }), { status: 0 });
-    if (!status || status === 429 || status >= 500) throw new Error(`CAPTURE_NOT_READABLE_${status}`);
-    if (status !== 200 || !body) return null;
+    if (status === 404) return null;
+    if (status !== 200 || !body) throw new Error(`CAPTURE_NOT_READABLE_${status}`);
     return { quoteID: body.custom_id || '', orderID: body.supplementary_data?.related_ids?.order_id || '', value: body.amount?.value };
   },
   async refund(refundID) {

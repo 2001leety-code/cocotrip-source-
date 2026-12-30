@@ -621,11 +621,11 @@ export async function applyRefundStatusEvent({
 }) {
   if (!db) throw new Error('refund-ledger: db required');
   if (!eventId) throw new Error('refund-ledger: eventId required');
-  if (!bookingsDocId) throw new Error('refund-ledger: bookingsDocId required');
+  if (!bookingsDocId && (!bookingRef || !captureId)) throw new Error('refund-ledger: booking required');
 
   const now = Number(nowMs) || Date.now();
   const logRef = db.collection('paypal_webhook_log').doc(eventId);
-  const bookingDocRef = db.collection('bookings').doc(bookingsDocId);
+  const bookingDocRef = bookingsDocId ? db.collection('bookings').doc(bookingsDocId) : null;
   const pendingDocRef = bookingRef ? db.collection('pending_bookings').doc(bookingRef) : null;
 
   return db.runTransaction(async (tx) => {
@@ -635,17 +635,20 @@ export async function applyRefundStatusEvent({
       return { applied: false, reason: 'duplicate_event' };
     }
 
-    const bookingSnap = await tx.get(bookingDocRef);
-    if (!bookingSnap.exists) {
-      return { applied: false, reason: 'unmatched' };
-    }
+    const bookingSnap = bookingDocRef ? await tx.get(bookingDocRef) : null;
+    if (bookingDocRef && !bookingSnap.exists) return { applied: false, reason: 'unmatched' };
     const pendingSnap = pendingDocRef ? await tx.get(pendingDocRef) : null;
     const pendingData = pendingSnap && pendingSnap.exists ? pendingSnap.data() : null;
+    // 수기 입금만 찾았는데 연결이 바뀌면 재전송 때 처음부터 다시 찾는다.
+    if (!bookingDocRef && pendingData?.paypalTransactionId !== captureId) {
+      throw new Error('refund-ledger: manual payment changed');
+    }
+    const booking = bookingSnap?.data() || {};
 
     // 환경 검사는 호출부(guardWebhookEnvironment)에서 이미 했지만, transaction 안에서
     // 한 번 더 본다 — 그 사이 문서가 바뀌었을 수 있고, 여기가 마지막 관문이다.
     const envMatch = checkEnvironmentsMatch([
-      (bookingSnap.data() || {}).paypalEnvironment,
+      booking.paypalEnvironment,
       pendingData && pendingData.paypalEnvironment,
     ], webhookEnvironment);
     if (!envMatch.ok) {
@@ -653,9 +656,8 @@ export async function applyRefundStatusEvent({
     }
 
     // 결과를 모르는 채 스윕이 보고 있는 환불의 번호를 PayPal 이 먼저 알려 왔다 → 적어 둔다. 스윕은 그 번호의 결과를 본 뒤에만 끝내고, 다시 보내지 않는다.
-    const booking = bookingSnap.data() || {};
     const known = refundId && booking.refundOpen === true && ['CANCELING', 'REFUND_UNKNOWN'].includes(booking.status) && !(booking.refundRequest || {}).refundID;
-    tx.set(bookingDocRef, { ...updates, ...(known ? { refundRequest: { refundID: refundId } } : {}) }, { merge: true });
+    if (bookingDocRef) tx.set(bookingDocRef, { ...updates, ...(known ? { refundRequest: { refundID: refundId } } : {}) }, { merge: true });
     if (pendingData) tx.set(pendingDocRef, updates, { merge: true });
 
     tx.set(logRef, {
@@ -674,7 +676,7 @@ export async function applyRefundStatusEvent({
     return {
       applied: true,
       bookingRef: bookingRef || bookingsDocId,
-      wroteBooking: true,
+      wroteBooking: Boolean(bookingDocRef),
       wrotePending: Boolean(pendingData),
     };
   });

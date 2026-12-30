@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 웹훅을 통째로 부르는 가짜 요청과 응답. */
 // PayPal 웹훅과 견적 보증금: 돌려준 돈은 견적과 예약에 적히고, 다른 결제는 견적을 읽지 않아 늦어지지 않는다.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
 import { quoteBookings, readQuote } from '../../api/_shared/deposit-quote.js';
 
@@ -33,6 +33,170 @@ beforeEach(() => {
   delete process.env.PAYPAL_SANDBOX_CLIENT_ID;
   global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ verification_status: 'SUCCESS' }), text: async () => '{}' })) as never;
   db = createFakeFirestore({ [`deposit_quotes/${ID}`]: quote, ...Object.fromEntries(quoteBookings(ID, quote).map((row: any) => [`bookings/${row.id}`, row.data])) });
+});
+
+// 원장과 견적은 같은 PayPal 주소를 쓴다. 원장은 조회가 실패해도 누계로 판정하므로
+// 주소 호출 수와 별도로 견적 장부에 접근했는지, 예약을 먼저 찾았는지 확인한다.
+describe.each(['timeout', 429, 500, 'quotes'] as const)('상품 번호 없는 환불 · %s 장애', (failure) => {
+  const cap = 'CAPOTHER';
+  const tour = { productType: 'tour_seoul_night', status: 'CONFIRMED', amountUSD: 59, paypalEnvironment: 'live' };
+  const paths = [
+    { path: `bookings/${cap}`, fields: {} },
+    { path: 'bookings/ORDER1', fields: { captureID: cap } },
+    { path: 'pending_bookings/CT-1', fields: { paypalTransactionId: cap } },
+  ];
+  const reads: string[] = [];
+  const capture = vi.fn();
+  let down: boolean;
+
+  beforeEach(() => {
+    down = true;
+    reads.length = 0;
+    const collection = db.collection.bind(db);
+    db.collection = (name: string) => {
+      reads.push(name);
+      if (name === 'deposit_quotes' && down && failure === 'quotes') {
+        return { where: () => ({ limit: () => ({ get: async () => { throw new Error('UNAVAILABLE'); } }) }) };
+      }
+      return collection(name);
+    };
+    if (failure === 'timeout') vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    capture.mockReset().mockImplementation(async () => {
+      if (!down || failure === 'quotes') return new Response(JSON.stringify({ custom_id: 'CT-1' }));
+      if (failure === 'timeout') return new Promise((_, reject) => setTimeout(() => reject(new Error('TimeoutError')), 10_000));
+      return new Response('{}', { status: failure });
+    });
+    const verify = global.fetch;
+    global.fetch = (url, init) => String(url).endsWith(`/payments/captures/${cap}`) ? capture() : verify(url, init);
+    expect(db.__get(`deposit_quotes/${ID}`).pay.n).toBeGreaterThanOrEqual(1);
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  async function deliver(type: string, txn = 'txn-1') {
+    const event = refund('R9', '59.00', cap);
+    event.event_type = `PAYMENT.${type}`;
+    if (type.startsWith('REFUND.')) event.resource.status = type.slice('REFUND.'.length);
+    if (type === 'SALE.REFUNDED') event.resource.links[0].href = `https://api.paypal.com/v1/payments/sale/${cap}`;
+    const result = send({ ...event, id: `WH-${type}-9` }, txn);
+    if (failure === 'timeout') await vi.advanceTimersByTimeAsync(10_000);
+    return result;
+  }
+
+  it.each([
+    ...paths.map(row => ({ ...row, type: 'CAPTURE.REFUNDED', product: tour.productType })),
+    { ...paths[0], type: 'SALE.REFUNDED', product: tour.productType },
+    { ...paths[1], type: 'CAPTURE.REFUNDED', product: 'ai_planner_full' },
+    { ...paths[1], type: 'CAPTURE.REFUNDED', product: 'concert_van_roundtrip' },
+  ])('$type $product $path 첫 전송에 한 번만 기록', async ({ path, fields, type, product }) => {
+    db.__set(path, { ...tour, ...fields, productType: product });
+    expect(await deliver(type)).toMatchObject({ status: 200, json: { status: 'refunded' } });
+    expect(db.__get(path)).toMatchObject({ status: 'REFUNDED', lastRefundId: 'R9', refundedUSDTotal: 59 });
+    expect(db.__get('paypal_webhook_log/txn-1').status).toBe('processed');
+    expect(capture).toHaveBeenCalledTimes(1); // 원장의 상태 확인만
+    expect(notifySpy).toHaveBeenCalledTimes(1);
+    expect(await deliver(type, 'txn-2')).toMatchObject({ status: 200, json: { status: 'duplicate_refund' } });
+    expect(db.__get(path).refundedUSDTotal).toBe(59);
+    // 처리된 통지는 예약이 사라진 뒤에도 견적에 넘기지 않는다.
+    await db.doc(path).delete();
+    expect(await deliver(type)).toMatchObject({ status: 200, json: { idempotent: true } });
+    expect(db.__get('paypal_webhook_log/txn-1').status).toBe('processed');
+    expect(notifySpy).toHaveBeenCalledTimes(1);
+    expect(reads).not.toContain('deposit_quotes');
+  });
+
+  describe.each(['FAILED', 'PENDING'])('REFUND.%s', (state) => {
+    it.each([...paths, { path: 'bookings/CART__L1', fields: { captureID: cap, refundID: 'R9' } }])('$path 첫 전송에 기록', async ({ path, fields }) => {
+      if ('refundID' in fields) db.__set('bookings/CART__L0', { ...tour, captureID: cap });
+      db.__set(path, { ...tour, ...fields });
+      const failed = state === 'FAILED';
+      expect(await deliver(`REFUND.${state}`)).toMatchObject({ status: 200, json: { status: failed ? 'refund_failed' : 'refund_pending_recorded' } });
+      expect(db.__get(path)).toMatchObject({ status: failed ? 'REFUND_FAILED' : 'CONFIRMED', refundStatus: state });
+      expect(db.__get('bookings/CART__L0')?.refundStatus).toBeUndefined();
+      if (path.startsWith('pending_bookings/')) {
+        expect(db.__get('bookings/CT-1')).toBeUndefined();
+        expect(db.__get(`bookings/${cap}`)).toBeUndefined();
+      }
+      expect(db.__get('paypal_webhook_log/txn-1').status).toBe('processed');
+      expect(notifySpy).toHaveBeenCalledTimes(failed ? 1 : 0);
+      if (failed) expect(notifySpy).toHaveBeenCalledWith('admin', expect.stringContaining('손님이 돈을 못 받았어요'));
+      expect(await deliver(`REFUND.${state}`)).toMatchObject({ status: 200, json: { idempotent: true } });
+      expect(notifySpy).toHaveBeenCalledTimes(failed ? 1 : 0);
+      expect(reads).not.toContain('deposit_quotes');
+      expect(capture).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each(['CAPTURE.REFUNDED', 'REFUND.FAILED', 'REFUND.PENDING'])('%s 장바구니의 어느 줄인지 모르면 알림만 보낸다', async type => {
+    const rows = ['bookings/CART__L0', 'bookings/CART__L1'];
+    for (const path of rows) db.__set(path, { ...tour, captureID: cap, parentOrderID: 'CART' });
+    expect(await deliver(type)).toMatchObject({ status: 200, json: { status: 'ambiguous' } });
+    for (const path of rows) expect(db.__get(path)).toEqual({ ...tour, captureID: cap, parentOrderID: 'CART' });
+    expect(notifySpy).toHaveBeenCalledTimes(1);
+    expect(reads).not.toContain('deposit_quotes');
+  });
+
+  it('수기 입금만 있어도 환경이 다르면 격리하고 예약은 그대로 둔다', async () => {
+    const path = 'pending_bookings/CT-1';
+    const manual = { ...tour, paypalTransactionId: cap, paypalEnvironment: 'sandbox' };
+    db.__set(path, manual);
+    expect(await deliver('REFUND.FAILED')).toMatchObject({ status: 200, json: { status: 'environment_mismatch' } });
+    expect(db.__get(path)).toEqual(manual);
+    expect(notifySpy).toHaveBeenCalledTimes(1);
+    expect(reads).not.toContain('deposit_quotes');
+  });
+
+  it('저장 직전 수기 입금 번호가 바뀌면 잘못 기록하지 않고 다시 찾는다', async () => {
+    const path = 'pending_bookings/CT-1';
+    db.__set(path, { ...tour, paypalTransactionId: cap });
+    const run = db.runTransaction.bind(db);
+    db.runTransaction = (fn: any) => {
+      db.__set(path, { ...tour, paypalTransactionId: 'OTHER' });
+      return run(fn);
+    };
+    expect(await deliver('REFUND.FAILED')).toMatchObject({ status: 503, json: { reason: 'refund_status_tx_failed' } });
+    expect(db.__get(path).refundStatus).toBeUndefined();
+    expect(db.__get('paypal_webhook_log/txn-1')?.status).not.toBe('processed');
+    expect(reads).not.toContain('deposit_quotes');
+  });
+
+  it.each(['CAPTURE.REFUNDED', 'SALE.REFUNDED', 'REFUND.FAILED'])('%s 예약이 없으면 첫 전송에 알리고 재전송으로 확인한다', async type => {
+    for (let n = 1; n <= 3; n += 1) {
+      reads.length = 0;
+      const txn = n === 3 ? 'txn-2' : 'txn-1';
+      expect(await deliver(type, txn)).toMatchObject({ status: 503, json: { reason: 'quote_refund_not_written' } });
+      expect(reads).toContain('deposit_quotes');
+      expect(reads.slice(0, reads.indexOf('deposit_quotes'))).toContain('pending_bookings');
+      expect(capture).toHaveBeenCalledTimes(failure === 'quotes' ? 0 : n);
+      expect(db.__get(`paypal_webhook_log/${txn}`).status).toBe('quote_check_failed');
+      expect(notifySpy).toHaveBeenCalledTimes(1);
+      expect(notifySpy).toHaveBeenCalledWith('admin', expect.stringContaining('어느 예약인지 못 찾았어요'));
+    }
+    down = false;
+    expect(await deliver(type, 'txn-3')).toMatchObject({ status: 200, json: { status: 'unmatched' } });
+    expect(db.__get('paypal_webhook_log/txn-3').status).toBe('unmatched');
+    expect(notifySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('입금 기록보다 먼저 온 실제 견적 환불도 재전송으로 기록한다', async () => {
+    const path = `deposit_quotes/${ID}`;
+    db.__set(path, { ...quote, status: 'sent', pay: { n: 1, state: 'open', orderID: quote.pay.orderID } });
+    expect(await deliver('CAPTURE.REFUNDED')).toMatchObject({ status: 503 });
+    expect(reads.slice(0, reads.indexOf('deposit_quotes'))).toContain('pending_bookings');
+    expect(db.__get(path).pay.money).toBeUndefined();
+    down = false;
+    // 인증 오류나 깨진 답도 "견적이 아니다"라는 증거가 아니다.
+    for (const reply of [new Response('{}', { status: 401 }), new Response('{}', { status: 403 }), new Response('{')]) {
+      capture.mockResolvedValueOnce(reply);
+      expect(await deliver('CAPTURE.REFUNDED')).toMatchObject({ status: 503, json: { reason: 'quote_refund_not_written' } });
+    }
+    expect(notifySpy).toHaveBeenCalledTimes(1);
+    capture.mockResolvedValueOnce(new Response(JSON.stringify({
+      custom_id: ID, amount: { value: '103.70' }, supplementary_data: { related_ids: { order_id: quote.pay.orderID } },
+    })));
+    expect(await deliver('CAPTURE.REFUNDED')).toMatchObject({ status: 200, json: { status: 'quote_deposit_refunded' } });
+    expect(db.__get(path).pay.money[cap].refunds.R9).toMatchObject({ state: 'COMPLETED', cents: 5900 });
+    expect(db.__get('paypal_webhook_log/txn-1').status).toBe('processed');
+  });
 });
 
 describe('웹훅: 견적 보증금', () => {
