@@ -388,6 +388,7 @@ export default function Admin() {
         { href: '/admin/availability', title: '투어 가능한 날', desc: '날짜별로 받을지 막을지' },
         { href: '/admin/zone-courses', title: '지역 코스', desc: 'AI 플래너가 쓰는 코스' },
         { href: '/admin/translations', title: '번역 고치기', desc: '영어·일본어·중국어 문구' },
+        { href: '/admin/teach', title: '봇 가르치기', desc: '못 답한 질문에 답 가르치기' },
       ],
     },
     {

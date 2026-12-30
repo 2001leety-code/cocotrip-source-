@@ -67,6 +67,7 @@ const AdminAnalytics = lazy(page('/admin/analytics', () => import('@/pages/Admin
 const AdminOpsHub = lazy(page('/admin/ops', () => import('@/pages/AdminOpsHub')));
 const AdminQualityDashboard = lazy(page('/admin/quality', () => import('@/pages/AdminQualityDashboard')));
 const AdminTranslations = lazy(page('/admin/translations', () => import('@/pages/AdminTranslations')));
+const AdminTeach = lazy(page('/admin/teach', () => import('@/pages/AdminTeach')));
 const AdminCoupons = lazy(page('/admin/coupons', () => import('@/pages/AdminCoupons')));
 const AdminProducts = lazy(page('/admin/products', () => import('@/pages/AdminProducts')));
 const AdminProductEditor = lazy(page('/admin/products/new', () => import('@/pages/AdminProductEditor')));
@@ -545,6 +546,16 @@ function AnimatedRoutes() {
               <AdminRoute>
                 <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
                   <AdminTranslations />
+                </Suspense>
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/teach"
+            element={
+              <AdminRoute>
+                <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
+                  <AdminTeach />
                 </Suspense>
               </AdminRoute>
             }

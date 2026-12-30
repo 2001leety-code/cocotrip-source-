@@ -3,6 +3,7 @@ import { useAuth } from '@/hooks/useAuth';
 import type { Language } from '@/i18n';
 import { KoreanFirst, KoreanReply } from '@/components/admin/KoreanReply';
 import { useKorean, useReplyKoreanEnabled } from '@/lib/replyKorean';
+import { TeachPrompt } from '@/components/TeachPrompt';
 import { adminWebchatInboxCopy } from '@/lib/adminWebchatInboxCopy';
 import { isWebchatDetail, isWebchatOverview, isWebchatReply, isWebchatTurn, type WebchatDetail, type WebchatOverview, type WebchatSession } from '@/lib/adminWebchatInboxContract';
 
@@ -39,6 +40,8 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
   const [writing, setWriting] = useState(false);
   const [sending, setSending] = useState(false);
   const [delivery, setDelivery] = useState<'idle' | 'saved' | 'uncertain' | 'stale' | 'conflict' | 'unavailable' | 'cannotRead'>('idle');
+  /** 답장을 보낸 수. 보낼 때마다 봇에게 가르칠 질문이 있는지 다시 본다. */
+  const [sentTurn, setSentTurn] = useState(0);
   const [page, setPage] = useState(0);
   const [turnState, setTurnState] = useState<'idle' | 'saving' | 'failed'>('idle');
   const pending = useRef<ReplyRequest | null>(null);
@@ -178,7 +181,7 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
       if (response.ok && payload.ok === true && isWebchatReply(payload.data)
         && payload.data.requestId === attempt.requestId && payload.data.session.sessionId === attempt.sessionId && payload.data.message.text === attempt.text) {
         const saved = payload.data;
-        pending.current = null; setDelivery('saved'); setDraft(''); setReview(false);
+        pending.current = null; setSentTurn(turn => turn + 1); setDelivery('saved'); setDraft(''); setReview(false);
         setDetail(previous => previous ? { ...previous, generatedAtMs: Date.now(), session: afterReply(previous.session, saved.session),
           messages: [...previous.messages.filter(message => message.id !== saved.message.id), saved.message].slice(-50),
           messagesPossiblyTruncated: previous.messagesPossiblyTruncated || previous.messages.length >= 50 } : null);
@@ -269,6 +272,7 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
             <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={`${buttonClass} bg-amber-200/20`} disabled={previewMode || !account || locked || newer} onClick={() => void sendReply()}>{sending ? copy.sending : copy.confirmSend}</button><button type="button" className={buttonClass} disabled={locked} onClick={() => setReview(false)}>{copy.cancel}</button></div>
           </div>}
         </form>
+        {!previewMode && detail.session.lastMessageFrom === 'admin' && <TeachPrompt account={account} chat={detail.session.sessionId} turn={sentTurn} />}
       </>}
     </div>}
   </section>;

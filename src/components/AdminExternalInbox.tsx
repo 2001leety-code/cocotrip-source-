@@ -19,6 +19,7 @@ import {
   type ExternalInboxRetention,
 } from "@/lib/adminExternalInboxCopy";
 import { AdminWhatsAppPrivacy } from "@/components/AdminWhatsAppPrivacy";
+import { TeachPrompt } from "@/components/TeachPrompt";
 import {
   AdminCompanyEmailReply,
   type CompanyEmailReplyTransport,
@@ -189,7 +190,10 @@ function InboxContent({
   const selectedRef = useRef<string | null>(null);
   const lastStart = useRef(0);
   const replyDirty = useRef(false);
+  const [sentTurn, setSentTurn] = useState(0);
   const setReplyDirty = useCallback((dirty: boolean) => {
+    // 적던 답장이 나갔거나 비었다: 봇에게 가르칠 질문이 있는지 다시 본다.
+    if (replyDirty.current && !dirty) setSentTurn((turn) => turn + 1);
     replyDirty.current = dirty;
   }, []);
   const discardOk = () =>
@@ -807,6 +811,7 @@ function InboxContent({
                               onDirtyChange={setReplyDirty}
                             />
                           )}
+                          {detail.channel === "whatsapp" && !previewMode && <TeachPrompt account={account} inbox={detail.id} turn={sentTurn} />}
                           {detail.retention && (
                             <div className="mt-4 rounded-xl border border-violet-300/20 p-3 text-sm">
                               <p className="font-semibold">
