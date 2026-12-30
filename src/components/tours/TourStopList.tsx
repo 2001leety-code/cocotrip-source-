@@ -6,6 +6,7 @@ import type { Language } from '@/i18n';
 import { resolvePhotoUrl } from '@/lib/tours-firestore';
 import { isKoglType1Photo } from '@/lib/koglPhotos';
 import { formatFeeRange } from '@/lib/tourFeeRange';
+import { exteriorLabel, oldTowerDescription, oldTowerTip, towerNames, TOWER_ACCESS, TOWER_NOTICE } from './seoulTowerNotice';
 import { KoglPhotoCredit } from './KoglPhotoCredit';
 
 function txt(field: I18nString | undefined, lang: Language): string {
@@ -62,9 +63,10 @@ interface TourStopListProps {
   stops: TourStop[];
   language: Language;
   timingIsReliable?: boolean;
+  showTowerNotice?: boolean;
 }
 
-export function TourStopList({ stops, language, timingIsReliable = true }: TourStopListProps) {
+export function TourStopList({ stops, language, showTowerNotice = false, timingIsReliable = true }: TourStopListProps) {
   // 공공누리 1유형 사진이 한 장이라도 보이면 목록 아래 출처 한 줄(운영자 2026-12-10).
   const showKoglCredit = stops.some((s) => isKoglType1Photo(s.photo) && !!resolvePhotoUrl(s.photo));
   return (
@@ -74,7 +76,7 @@ export function TourStopList({ stops, language, timingIsReliable = true }: TourS
           {timingIsReliable && stop.transit_from_prev && i > 0 && (
             <TransitArrow transit={stop.transit_from_prev} language={language} />
           )}
-          <TourStopCard stop={stop} language={language} timingIsReliable={timingIsReliable} />
+          <TourStopCard tower={showTowerNotice && towerNames.includes(txt(stop.name, language))} stop={stop} language={language} timingIsReliable={timingIsReliable} />
         </div>
       ))}
       {showKoglCredit && <KoglPhotoCredit language={language} />}
@@ -93,14 +95,14 @@ function TransitArrow({ transit, language }: { transit: TourTransit; language: L
   );
 }
 
-function TourStopCard({ stop, language, timingIsReliable }: { stop: TourStop; language: Language; timingIsReliable: boolean }) {
+function TourStopCard({ stop, language, timingIsReliable, tower }: { tower: boolean; stop: TourStop; language: Language; timingIsReliable: boolean }) {
   const name = txt(stop.name, language);
   const description = txt(stop.description, language);
   const tip = txt(stop.tip, language);
 
   return (
     <div className="tour-detail-stop-card flex flex-col gap-4 p-4 sm:flex-row">
-      {stop.photo && (() => {
+      {stop.photo && !(tower && stop.photo === '/서울/서울 (21).jpg') && (() => {
         // P117 (2026-05-20): TourStop.photo 가 string | TourPhoto 둘 다 허용 →
         // resolvePhotoUrl 통합. legacy_public_path 폴백 자동.
         const photoUrl = resolvePhotoUrl(stop.photo);
@@ -131,16 +133,16 @@ function TourStopCard({ stop, language, timingIsReliable }: { stop: TourStop; la
           )}
           <span className="flex items-center gap-1">
             <MapPin className="w-3 h-3" />
-            {entryFeeLabel(stop.entry_fee_krw, stop.entry_fee_max_krw, language, mealStop(stop))}
+            {tower && stop.entry_fee_krw === 29000 && !stop.entry_fee_max_krw ? exteriorLabel[language] : entryFeeLabel(stop.entry_fee_krw, stop.entry_fee_max_krw, language, mealStop(stop))}
           </span>
         </div>
 
-        <p className="mb-2 text-sm leading-relaxed text-ec-ink-2">{description}</p>
+        <p className="mb-2 text-sm leading-relaxed text-ec-ink-2">{tower && oldTowerDescription.includes(description) ? TOWER_NOTICE[language] : description}</p>
 
         {tip && (
           <p className="text-xs italic leading-relaxed text-ec-ink-3">
             {language === 'ko' ? '팁: ' : language === 'ja' ? 'ヒント: ' : language === 'zh' ? '小贴士：' : 'Tip: '}
-            {tip}
+            {tower && oldTowerTip.includes(tip) ? TOWER_ACCESS[language] : tip}
           </p>
         )}
 
