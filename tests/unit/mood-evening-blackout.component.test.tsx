@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitForSheetBack } from '../helpers/waitForSheetBack';
 
 const authFetchMock = vi.fn();
 const portalRole = vi.hoisted(() => ({
@@ -120,6 +121,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+afterAll(waitForSheetBack);
 
 /** 현황의 한 달 달력을 편다. */
 const openMonth = () => fireEvent.click(screen.getByRole('button', { name: '한 달 보기' }));

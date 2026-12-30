@@ -3,7 +3,8 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitForSheetBack } from '../helpers/waitForSheetBack';
 import { forgetJobs, runJob } from '@/lib/jobs';
 import AdminAllBookings from '@/pages/AdminAllBookings';
 import AdminReconciliation from '@/pages/AdminReconciliation';
@@ -48,6 +49,7 @@ beforeEach(() => {
   }));
 });
 afterEach(() => { cleanup(); forgetJobs(); vi.unstubAllGlobals(); });
+afterAll(waitForSheetBack);
 
 const show = (page: React.ReactNode, path = '/x?view=short') => render(<MemoryRouter initialEntries={[path]}>{page}</MemoryRouter>);
 const tab = (name: RegExp) => screen.getByRole('tab', { name });

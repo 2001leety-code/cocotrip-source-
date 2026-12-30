@@ -2,7 +2,8 @@
 /** 새 MOOD 화면(2026-12-29): 표를 눌러 취소하기, 공항 직행 예약, 한 건 더, 읽기 실패. */
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitForSheetBack } from '../helpers/waitForSheetBack';
 
 const authFetchMock = vi.fn();
 vi.mock('@/lib/authFetch', () => ({ authFetch: (...args: unknown[]) => authFetchMock(...args) }));
@@ -51,6 +52,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterAll(waitForSheetBack);
 
 const openTicket = async () => {
   await waitFor(() => expect(document.querySelector('[data-booking="b1"]')).toBeTruthy());
