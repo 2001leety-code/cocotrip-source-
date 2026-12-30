@@ -27,7 +27,8 @@ Rules:
 1. Translate every sentence completely. Never summarize, shorten, explain, answer, soften or add anything.
 2. Keep numbers, prices, dates, times, addresses, flight numbers, links, email addresses and names exactly as written. Keep the line breaks.
 3. Use the polite tone of a small travel company.
-4. Output one JSON object only. Each key is the item number, each value is its full translation.`;
+4. Marks like ⟦1⟧ stand for a number, a link or a mail address: keep each of them exactly, once, where it belongs.
+5. Output one JSON object only. Each key is the item number, each value is its full translation.`;
 
 function send(req, res, status, body) {
   res.writeHead(status, { ...buildAdminJsonCors(req, { methods: METHODS, headers: 'Authorization, Content-Type' }),

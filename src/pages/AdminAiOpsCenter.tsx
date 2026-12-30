@@ -29,6 +29,8 @@ import { AdminRecordedAiUsage, type RecordedAiUsage } from '@/components/AdminRe
 import { AdminExternalInbox } from '@/components/AdminExternalInbox';
 import type { CompanyEmailReplyTransport } from '@/components/AdminCompanyEmailReply';
 import { AdminWebchatInbox } from '@/components/AdminWebchatInbox';
+import { AlertReplySheet } from '@/components/admin/AlertReplySheet';
+import { alertWork } from '@/lib/alertReply';
 import { AdminBotTryout } from '@/components/AdminBotTryout';
 import { AdminManualGaps } from '@/components/AdminManualGaps';
 import { OwnerRecentAlerts } from '@/components/OwnerRecentAlerts';
@@ -822,6 +824,15 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
     + (data?.recordedAiUsage?.status === 'unknown' || data?.recordedAiUsage?.status === 'partial' ? 1 : 0);
   const { hash, search } = useLocation();
   const opened = new URLSearchParams(search); // 방금 온 알림에서 온 주소(?inbox= · ?chat=)
+  const fromAlert = useMemo(() => alertWork(search), [search]); // 알림에서 답장을 적었거나 "AI 초안"을 눌렀다
+  const replyToken = useMemo(() => (user ? () => user.getIdToken() : null), [user]);
+  const navigate = useNavigate();
+  const closeAlertReply = useCallback(() => {
+    const rest = new URLSearchParams(search);
+    rest.delete('typed');
+    rest.delete('draft');
+    navigate({ search: rest.toString() }, { replace: true, preventScrollReset: true });
+  }, [navigate, search]);
   const hasData = Boolean(data);
   useEffect(() => {
     const target = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
@@ -917,6 +928,7 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
           </div>
           <AdminExternalInbox language={language} previewMode={!serverMode} previewData={previewExternalInbox} refreshKey={lastFetchedAt} retentionAction={previewExternalInboxRetentionAction} companyEmailReplyTransport={previewCompanyEmailReplyTransport} whatsappReplyTransport={previewWhatsAppReplyTransport} openId={opened.get('inbox') || ''} />
           <AdminWebchatInbox language={language} previewMode={!serverMode} previewData={previewWebchat} previewDetails={previewWebchatDetails} openId={opened.get('chat') || ''} />
+          {serverMode && fromAlert && replyToken && <AlertReplySheet key={search} {...fromAlert} token={replyToken} onClose={closeAlertReply} />}
           <AdminManualGaps language={language} previewMode={!serverMode} />
           <AdminBotTryout language={language} previewMode={!serverMode} />
         </div>

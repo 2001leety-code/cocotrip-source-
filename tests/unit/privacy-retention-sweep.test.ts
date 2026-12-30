@@ -483,6 +483,16 @@ describe('스위치 켬 = 지움', () => {
     expect([half.col('chat_sessions').size, [...half.col('chat_sessions/s1/messages').keys()]]).toEqual([1, ['new']]);
     expect(counts.chat_sessions).toMatchObject({ heldNewMessage: 1 });
   });
+  it('웹 채팅 답장의 중복 막기 기록도 한 달이 지나면 지운다: 옛 기록에는 답장의 글이 들어 있다', async () => {
+    const old = { createdAtMs: kst('2026-10-01T00:00:00'), sessionId: 's1', response: { message: { text: '답장의 글' } } };
+    const receipts = { ...seed(), admin_webchat_reply_receipts: { old, fresh: { createdAtMs: NOW, sessionId: 's2' } } };
+    const counted = makeDb(receipts);
+    expect((await run(counted)).counts.admin_webchat_reply_receipts).toEqual({ due: 1 });
+    expect(counted.col('admin_webchat_reply_receipts').size).toBe(2); // 스위치가 꺼져 있으면 세기만
+    const applied = makeDb(receipts);
+    await run(applied, ENV);
+    expect([...applied.col('admin_webchat_reply_receipts').keys()]).toEqual(['fresh']);
+  });
   it('통째로 지우는 곳: 기간 지난 것만, 대화는 메시지·전달 기록까지', async () => {
     const fake = makeDb(seed());
     const { counts } = await run(fake, ENV);
