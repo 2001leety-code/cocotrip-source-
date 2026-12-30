@@ -1,5 +1,5 @@
 // 2026-12-24 먼 곳 당일 투어 여섯 곳의 값과 카드 나누기.
-// 운영자가 정한 최종 값(2026-12-23): 단양 48만, 용평·알펜시아 52만, 속초·설악산 56만, 하이원 61만, 강릉 63만, 경주(서울 출발) 63만. 나머지는 그대로.
+// 서울 출발 경주는 2026-12-30에 741,000원으로 변경. 부산 출발은 그대로.
 // 약속: 카드에 보이는 값 = 서버가 청구하는 값. 값이 바뀌기 전 화면의 주문은 만들지 않는다. 일정 화면은 값이 하나가 아니면 값을 보이지 않는다.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -22,7 +22,7 @@ import { productDisplayLabel } from '../../api/_shared/pricing.js';
 
 const spec = JSON.parse(readFileSync('api/_pricing_spec.json', 'utf8'));
 const FINAL: Record<string, number> = {
-  'danyang-day': 484_000, 'yongpyong-day': 520_000, 'sokcho-day': 560_000, 'high1-day': 610_000, 'gangneung-day': 630_000, 'gyeongju-day': 633_000,
+  'danyang-day': 484_000, 'yongpyong-day': 520_000, 'sokcho-day': 560_000, 'high1-day': 610_000, 'gangneung-day': 630_000, 'gyeongju-day': 741_000,
 };
 const SAME: Record<string, number> = {
   'seoul-city': 350_000, 'seoul-suburb': 403_000, dmz: 403_000, 'chuncheon-day': 436_800, 'vivaldi-day': 416_000,

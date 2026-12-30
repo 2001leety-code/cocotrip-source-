@@ -158,6 +158,18 @@ it('a night tour put in the cart at US$49 a person is not charged at the new pri
   expect(state.db.__get(`cart_orders/${ORDER}`)).toBeFalsy();
 });
 
+it('서울 출발 경주를 $469에 담은 손님이 $549를 확인하기 전에는 주문하지 않는다', async () => {
+  const saved = item('gyeongju');
+  const productType = 'charter_gyeongju_seoul';
+  const items = [{ ...saved, productType, priceKRW: 633_000, booking: { ...saved.booking, productType, tourCards: 2 } }];
+  const oldCart = await call(createCartOrder, { items });
+  expect(oldCart).toMatchObject({ status: 409, json: { code: 'PRICE_CHANGED', lineUSD: ['549.00'] } });
+  expect(oldCart.json.error).toContain('refresh');
+  expect((await call(createCartOrder, { items, shownLineUSD: [469] })).status).toBe(409);
+  expect(state.calls).toEqual([]);
+  expect((await call(createCartOrder, { items, shownLineUSD: [549] })).json.data.usdAmount).toBe('549.00');
+});
+
 it('a Suwon tour put in the cart at US$280 is not charged at the new price before the guest has seen it', async () => {
   const suwon = { ...item('suwon', 280), productType: 'charter_suwon', booking: { ...item('suwon').booking, productType: 'charter_suwon' } };
   expect((await call(createCartOrder, { items: [suwon] })).json).toMatchObject({ ok: false, code: 'PRICE_CHANGED', lineUSD: ['299.00'] });
