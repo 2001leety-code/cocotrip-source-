@@ -106,6 +106,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron-runner?job=guest-reply-mail",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron-runner?job=content-draft",
       "schedule": "0 23 * * *"
     },
@@ -297,7 +301,20 @@
       ]
     },
     {
-      "source": "/(mypage|my-plans|mood|admin|map|assistant|s|cart|charter-new|charter-legacy|booking|preview|dev|community|links|whatsapp-support|account-deletion|food-map|driver)(/.*)?",
+      "source": "/messages(/.*)?",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/(mypage|my-plans|mood|admin|map|assistant|s|cart|charter-new|charter-legacy|booking|preview|dev|community|links|whatsapp-support|account-deletion|food-map|driver|messages)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -343,7 +360,7 @@
       "destination": "/index.html"
     },
     {
-      "source": "/(tours|region|guide|s|my-plans|community|mood|admin|preview|dev)(/.*)?",
+      "source": "/(tours|region|guide|s|my-plans|community|mood|admin|preview|dev|messages)(/.*)?",
       "destination": "/index.html"
     },
     { "source": "/booking/manage", "destination": "/index.html" },

@@ -122,6 +122,8 @@ export const NOINDEX_ROUTES: readonly string[] = [
   '/food-map',
   // 배차 바로가기 — 초대한 기사님만 로그인하는 화면
   '/driver',
+  // 예약 손님의 메시지 화면 — 예약한 손님만 연다
+  '/messages',
 ];
 
 /** 끝 슬래시 차이로 판정이 갈리지 않게 정규화. 빈 값은 '/'. */

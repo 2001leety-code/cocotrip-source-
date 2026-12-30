@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isBookingChat, staffIsAnswering, staffReplyFields } from './guest-messenger.js';
 
 export const WEBCHAT_REPLY_RECEIPTS = 'admin_webchat_reply_receipts';
 const SESSION = /^sess_[A-Za-z0-9_-]{24,120}$/;
@@ -42,6 +43,11 @@ function clean(value, limit) {
   return { text: chars.slice(0, limit).join(''), truncated: chars.length > limit || raw !== valueWithoutControls };
 }
 function language(value) { return ['ko', 'en', 'ja', 'zh'].includes(value) ? value : null; }
+/** 예약 손님 메신저의 대화면 누구의 어느 예약인지(guest-messenger.js chatFields). 없으면 칸을 만들지 않는다. */
+function tripOf(data) {
+  const trip = data.kind === 'booking' && data.trip;
+  return trip ? { trip: { name: clean(trip.name, 80).text, date: clean(trip.date, 10).text, service: clean(trip.service, 80).text, pax: Number.isSafeInteger(trip.pax) ? trip.pax : 0 } } : {};
+}
 function publicSessionShape(data, nowMs) {
   const lastMessageAtMs = timeMs(data?.lastMessageAtMs);
   if (!data || !SESSION.test(String(data.sessionId || '')) || !['user', 'guest'].includes(data.ownerType)
@@ -55,15 +61,17 @@ export function validWebchatSession(id, data) {
     ? validOwnerUid(data.ownerUid)
     : data.ownerType === 'guest' && OWNER_FINGERPRINT.test(String(data.ownerFingerprint || '')));
 }
-export function publicWebchatSession(id, data, nowMs = Date.now()) {
+/** turn = 지금 누가 답할 차례인가. AI 가 쉬지 않는 대화(첫 화면 채팅인데 chat_ai_rest_enabled 가 꺼짐)에는 이 칸이 없다. */
+export function publicWebchatSession(id, data, nowMs = Date.now(), aiRests = false) {
   if (!validWebchatSession(id, data)) return null;
   if (!validCurrentTime(nowMs)) return null;
   // `lastMessageAt` is the existing chat-relay canonical head. Do not prefer a
   // stale auxiliary millisecond field after a later customer message.
   const lastMessageAtMs = timeMs(data.lastMessageAt);
   if (!lastMessageAtMs || isFuture(lastMessageAtMs, nowMs)) return null;
-  return publicSessionShape({ sessionId: id, ownerType: data.ownerType, language: data.language, lastMessageAtMs,
+  const session = publicSessionShape({ sessionId: id, ownerType: data.ownerType, language: data.language, lastMessageAtMs,
     lastMessageFrom: data.lastMessageFrom }, nowMs);
+  return session && { ...session, ...tripOf(data), ...(aiRests || isBookingChat(id) ? { turn: staffIsAnswering(data, nowMs) ? 'staff' : 'ai' } : {}) };
 }
 export function publicWebchatMessage(id, data, nowMs = Date.now()) {
   if (!data || !['customer', 'ai', 'admin'].includes(data.from)) return null;
@@ -88,6 +96,23 @@ export function parseAdminWebchatReply(body) {
     || !text || Array.from(text).length > 4000 || Array.from(text).some(char => char.charCodeAt(0) < 32 && !['\t', '\n', '\r'].includes(char))) return null;
   return { requestId, sessionId, text, expectedLastMessageAtMs };
 }
+/** { sessionId, turn } 두 칸뿐인 글: 컨트롤의 "AI에게 맡기기"와 "내가 답하기". */
+export function parseWebchatTurn(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 2) return null;
+  return typeof body.sessionId === 'string' && SESSION.test(body.sessionId) && ['ai', 'staff'].includes(body.turn) ? { sessionId: body.sessionId, turn: body.turn } : null;
+}
+/** 이 대화에 다음에 답할 쪽을 정한다. 손님께는 아무것도 가지 않는다. */
+export async function setWebchatTurn({ db, input, nowMs, aiRests = false }) {
+  const ref = db.collection('chat_sessions').doc(input.sessionId);
+  return db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const session = snap.exists ? publicWebchatSession(snap.id, snap.data(), nowMs, aiRests) : null;
+    if (!session?.turn) return { code: 'CHAT_NOT_AVAILABLE' };
+    const turn = input.turn === 'ai' ? { aiTurnAtMs: nowMs } : { staffTurnAtMs: nowMs };
+    tx.update(ref, turn);
+    return { ok: true, data: { session: publicWebchatSession(snap.id, { ...snap.data(), ...turn }, nowMs, aiRests) } };
+  });
+}
 function fingerprint(actorUid, input) { return createHash('sha256').update(JSON.stringify([actorUid, input.sessionId, input.text, input.expectedLastMessageAtMs])).digest('hex'); }
 function receiptResult(data, input, actorUid, nowMs) {
   const response = data?.response;
@@ -102,18 +127,18 @@ function receiptResult(data, input, actorUid, nowMs) {
   return { ok: true, replay: true, data: { session, requestId: response.requestId, translated: false, message } };
 }
 
-export async function listAdminWebchatSessions(db, nowMs) {
+export async function listAdminWebchatSessions(db, nowMs, aiRests = false) {
   const snap = await boundedRead(db.collection('chat_sessions').orderBy('lastMessageAt', 'desc').limit(MAX + 1).get());
-  const mapped = snap.docs.map(doc => publicWebchatSession(doc.id, doc.data(), nowMs));
+  const mapped = snap.docs.map(doc => publicWebchatSession(doc.id, doc.data(), nowMs, aiRests));
   const sessions = mapped.filter(Boolean).slice(0, MAX);
   // Invalid/legacy rows are intentionally withheld. They also mean this query
   // cannot honestly claim the returned zero/short list is the complete inbox.
   return { generatedAtMs: nowMs, sessions, possiblyTruncated: snap.docs.length > MAX || mapped.some(session => !session) };
 }
-export async function readAdminWebchatDetail(db, sessionId, nowMs) {
+export async function readAdminWebchatDetail(db, sessionId, nowMs, aiRests = false) {
   if (!SESSION.test(sessionId)) return { code: 'CHAT_NOT_AVAILABLE' };
   const sessionSnap = await boundedRead(db.collection('chat_sessions').doc(sessionId).get());
-  const session = sessionSnap.exists ? publicWebchatSession(sessionSnap.id, sessionSnap.data(), nowMs) : null;
+  const session = sessionSnap.exists ? publicWebchatSession(sessionSnap.id, sessionSnap.data(), nowMs, aiRests) : null;
   if (!session) return { code: 'CHAT_NOT_AVAILABLE' };
   const messagesSnap = await boundedRead(db.collection('chat_sessions').doc(sessionId).collection('messages').orderBy('ts', 'desc').limit(MAX + 1).get());
   const mapped = messagesSnap.docs.slice(0, MAX).map(doc => publicWebchatMessage(doc.id, doc.data(), nowMs));
@@ -136,7 +161,8 @@ export async function commitAdminWebchatReply({ db, actorUid, input, nowMs }) {
     if (saved) return saved;
     if (session.lastMessageAtMs !== input.expectedLastMessageAtMs) return { code: 'STALE_THREAD' };
     const message = { id: messageRef.id, from: 'admin', text: input.text, truncated: false, language: session.language, ts: nowMs };
-    const nextSession = { ...session, lastMessageAtMs: nowMs, lastMessageFrom: 'admin' };
+    // 영수증에는 예약 손님의 이름과 차례를 남기지 않는다. 화면은 갖고 있던 값에 이 답을 겹친다.
+    const nextSession = { ...publicSessionShape(session, nowMs), lastMessageAtMs: nowMs, lastMessageFrom: 'admin' };
     const response = { session: nextSession, requestId: input.requestId, translated: false, message };
     // Both documents were read in this transaction. `set` is therefore safe
     // here: a concurrent receipt/session change retries and re-checks first.
@@ -144,7 +170,7 @@ export async function commitAdminWebchatReply({ db, actorUid, input, nowMs }) {
     const { text: _text, ...messageFacts } = message;
     tx.set(receiptRef, { version: 1, actorUid, sessionId: input.sessionId, fingerprint: fingerprintValue, response: { ...response, message: messageFacts }, createdAtMs: nowMs });
     tx.set(messageRef, { from: 'admin', text: input.text, language: session.language, ts: new Date(nowMs) });
-    tx.update(sessionRef, { lastMessageAt: new Date(nowMs), lastMessageFrom: 'admin' });
+    tx.update(sessionRef, { lastMessageAt: new Date(nowMs), lastMessageFrom: 'admin', ...staffReplyFields(input.sessionId, messageRef.id, nowMs) });
     return { ok: true, data: response };
   });
   return result;

@@ -30,6 +30,7 @@ import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-
 import { bookedSwap } from './_shared/closed-days.js';
 import { asGuestSees } from './_shared/refund-request.js';
 import { dispatchRefusal } from './_shared/dispatch-eligibility.js';
+import { chatDoors } from './_shared/guest-messenger.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -186,6 +187,9 @@ export default async function handler(req, res) {
     // 2026-12-29: 켜져 있으면 PDF 받기 대신 보기 전용 화면(/booking/view)을 여는 단추. 못 읽으면 꺼짐 = PDF.
     const linkOn = await getFailClosedRuntimeFlag(db, BOOKING_LINK_FLAG); // 캐시 없이 — 끄면 바로 꺼진다
 
+    // 2026-12-29: 예약 손님 메신저가 열려 있으면 그 예약에만 { unread }. 꺼져 있으면 칸이 없다.
+    const doors = await chatDoors(db, [...snap.docs.map(d => ({ id: d.id, booking: d.data() || {} })), ...cartDocs.map(c => ({ id: c.id, booking: c.data }))]);
+
     const now = new Date();
     const shape = (id, stored, cartReadOnly) => {
       const data = asGuestSees(stored);
@@ -251,6 +255,7 @@ export default async function handler(req, res) {
         planId: (!cartReadOnly && planIdByBookingId.get(id)) || null,
         // cart 줄 = 보기 전용(취소·변경·바우처 없음). 위 정책 값은 cart 줄에서 계산하지 않아 false/0/null.
         ...(cartReadOnly ? { cartReadOnly: true } : {}),
+        ...(doors.has(id) ? { chat: doors.get(id) } : {}),
         ...(linkOn && !cartReadOnly ? { viewToken: viewTokenFor(stored, id) } : {}),
       };
     };

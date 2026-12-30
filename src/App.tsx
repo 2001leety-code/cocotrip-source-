@@ -104,6 +104,7 @@ const MapPage = lazy(() => import('@/pages/MapPage'));
 const FoodMapPage = lazy(() => import('@/pages/FoodMapPage')); // 맛집·카페 지도 (2026-12-23, 런타임 플래그 food_map_enabled)
 // /assistant AI 어시스턴트 전면 화면 — ChatWidget 과 useChatSession 코어 공유.
 const AssistantPage = lazy(() => import('@/pages/AssistantPage'));
+const BookingChatPage = lazy(() => import('@/pages/BookingChatPage')); // 예약 손님 메신저 (2026-12-29, 런타임 플래그 guest_messenger_enabled)
 const DriverHome = lazy(() => import('@/pages/DriverHome')); // 배차 바로가기 (2026-12-25, 런타임 플래그 dispatch_app_enabled)
 // MOOD B2B 선불 예약 포털 — 숨은 내부 모듈. 공개 네비/프리렌더에 절대 추가 금지.
 // 접근은 로그인 + mood_config/allowlist 게이트로만 (페이지 자체가 권한 검증).
@@ -231,8 +232,8 @@ function GlobalWidgets() {
   //   버튼 하나를 누르고 끝나야 하는데 하단탭 6개가 그 자리를 두고 경쟁한다.
   //   (쿠키배너는 GDPR 이라 여기서도 유지 — 공유 플랜과 같은 규칙.)
   const isLinkHub = isLinkHubPath(location.pathname);
-  // Keep the consent step free of competing navigation/coupon prompts; CookieBanner stays. /booking/view 는 기사님께 보여 주는 화면.
-  const isBareLanding = isSharedPlan || isCommunity || isLinkHub || /^\/(whatsapp-support|booking\/view)$/.test(location.pathname);
+  // Keep the consent step free of competing navigation/coupon prompts; CookieBanner stays. /booking/view 는 기사님께 보여 주는 화면, /messages 는 쓰는 칸이 맨 아래에 있다.
+  const isBareLanding = isSharedPlan || isCommunity || isLinkHub || /^\/(whatsapp-support|booking\/view)$/.test(location.pathname) || /^\/messages(\/|$)/.test(location.pathname);
 
   return (
     <>
@@ -672,6 +673,7 @@ function AnimatedRoutes() {
           <Route path="/tours/korea-multicity-3d2n" element={<Navigate to="/charter" replace />} />
           <Route path="/tours/:slug" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><TourDetailPage /></Suspense>} />
           {/* SNS 링크 허브. seoRoutes 목록에 없으므로 noindex — 검색 노출 대상이 아니다. */}
+          <Route path="/messages/:chatId?" element={<Suspense fallback={ROUTE_FALLBACK}><BookingChatPage /></Suspense>} />
           <Route path="/links" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><LinksPage /></Suspense>} />
           <Route path="/whatsapp-support" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><WhatsAppSupportPage /></Suspense>} />
           {/* 커뮤니티 UI 껍데기 — 실제 DB·번역·신고·moderation 연결은 Claude handoff 범위. */}
@@ -882,6 +884,7 @@ function NonMoodChrome() {
     location.pathname.startsWith('/community') ||
     location.pathname === '/whatsapp-support' ||
     location.pathname === '/booking/view' ||
+    /^\/messages(\/|$)/.test(location.pathname) || // 한 화면짜리 대화: 배너가 쓰는 칸을 밀어낸다
     isLinkHubPath(location.pathname)
   ) return null;
   return (
