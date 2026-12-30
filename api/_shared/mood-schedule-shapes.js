@@ -1,7 +1,7 @@
 /** 배차 글 전체가 맞을 때만 결과를 준다. 부분 결과나 원문을 오류에 담지 않는다. */
 import {
   ADDRESS_DETAIL, dateMarks, expandPlaceShorthand, isAirportText, isExactAddress, isInText, lacksWhere, rangeDates,
-  pickupRouteRange, readScheduleDate, readScheduleTime, saysCancelled, settleDayTimes, splitTimeRange, timeTokens,
+  addressWriting, pickupRouteRange, readScheduleDate, readScheduleTime, sameAddress, saysCancelled, settleDayTimes, splitTimeRange, timeTokens, writtenAddress,
 } from './mood-schedule-read.js';
 import { withoutPhones } from './mood-schedule-phone.js';
 
@@ -142,7 +142,7 @@ export function bracketPassengers(line, row, places) {
     const after = tight(line.slice(match.index + match[0].length));
     const detail = match[1].replace(/\s*(?:픽업(?:해서)?|출발|드랍|드롭|drop|out)$/i, '').trim();
     // AI가 지점까지 이름에 넣어 보냈더라도 괄호 바깥의 상호부터 다시 대조한다.
-    const base = [row.addressHint, row.personOrPlace].filter(Boolean)
+    const base = [!isExactAddress(row.addressHint) && row.addressHint, row.personOrPlace].filter(Boolean)
       .flatMap(s => [tight(s), tight(s).replace(/[()]/g, '').split(tight(detail))[0]])
       .find(s => s && (before.endsWith(s) || after.startsWith(s)));
     const person = row.personOrPlace;
@@ -180,7 +180,7 @@ function people(s, book) {
 
 const ACTIONS = [
   ['pickup', /(?:에서\s*)?(?:픽업(?:해서)?|출발|out)$/i],
-  ['dropoff', /(?:드랍|드롭|drop|(?:에서\s*|최종)종료)$/i],
+  ['dropoff', /(?:드랍|드롭|하차|drop|(?:에서\s*|최종)종료)$/i],
   ['arrive', /도착$/],
 ];
 
@@ -438,21 +438,55 @@ function shapeOf(body) {
 
 const lineOf = stop => stop.lines ? stop.lines[0] : stop.sourceLine;
 
-// 먼저 모든 줄과 정차를 양방향으로 대조한다. 하나를 골랐다고 다른 정차의 후보를 지우지 않는다.
-export function pickupLinks(route, indices) {
-  // AI가 '도착'을 하차로 읽었어도 그 자리에서 다시 태울 수 있다.
-  const eligible = route.filter(stop => stop.action !== 'dropoff' || /도착/.test(stop.sourcePiece));
-  const owners = new Map(indices.map(i => [i, eligible.filter(stop => Math.abs(lineOf(stop) - i) === 1)]));
-  return route.flatMap(stop => {
-    const options = indices.filter(i => owners.get(i).includes(stop));
-    const unique = options.length === 1 && owners.get(options[0]).length === 1;
-    return options.length ? [{ stop, options, unique }] : [];
+// 별도 시각에 주소 자체가 정차인 경우를 제외하고 하루 전체에서 한 번만 배정한다.
+export function attachPickupAddresses(route, source, indices, places) {
+  const lines = stop => stop.lines || stop.sourceLines;
+  const labels = indices.filter(i => pickupAddressLine(source[i]) && !route.some(s => lines(s).includes(i)));
+  if (!labels.length) return;
+  const book = placeIndex(places);
+  const back = indices.find(i => /\[돌아올때\]/.test(source[i]));
+  const turn = route.findLast(stop => lineOf(stop) < back);
+  const candidates = route.map(stop => {
+    const key = stop.branchKey || stop.placeKey;
+    const name = tight((!isExactAddress(stop.addressHint) && stop.addressHint) || stop.personOrPlace);
+    const found = book.filter(p => key ? p.key === key : name && (p.name === name || p.name.replace(/(?:댁|집|자택)$/, '') === name));
+    const saved = found.every(p => p.key === found[0].key) && found[0];
+    const text = lines(stop).map(i => i === stop.sourceLine && stop.sourcePiece || source[i]).join(' ');
+    // 대기 끝에서 돌아오는 길로 이어지면 그곳에서 다시 출발한다.
+    const pickup = /픽업|출발|탑승|승차|\bout\b/i.test(text) || (stop === turn && (stop.until || splitTimeRange(stop.timeHint)[1]));
+    return { stop, saved, pickup, found, text };
   });
+  const pickups = candidates.filter(c => c.pickup);
+  const single = labels.length === 1 && pickups.length === 1 && pickups[0];
+  const alone = single && !route.some(s => s !== single.stop && lines(s).some(i => lines(single.stop).includes(i)));
+  const pending = new Set(pickups.map(c => c.stop));
+  let unclear = false;
+  for (const i of labels) {
+    const address = writtenAddress(source[i]);
+    const matches = candidates.filter(({ saved }) => saved && sameAddress(address, saved.address)
+      && addressWriting(address) === addressWriting(saved.address));
+    const owner = matches.length === 1 ? matches[0] : alone && single;
+    const own = owner && (owner.stop.lines ? owner.stop.addressHint : writtenAddress(owner.text));
+    if (!address || !owner || (own && !sameAddress(address, own))
+      || owner.found.some(p => p.address && !sameAddress(address, p.address))) {
+      unclear = true;
+      continue;
+    }
+    const { stop, saved } = owner;
+    pending.delete(stop);
+    if (stop.action === 'via' && (stop.until || splitTimeRange(stop.timeHint)[1])) stop.picksUp = true;
+    else stop.action = 'pickup';
+    stop.addressHint = address;
+    if (saved) stop.confirmedKey = saved.key;
+    lines(stop).push(i);
+  }
+  if (!unclear) return;
+  if (!pending.size) pending.add(route.at(-1));
+  for (const stop of pending) stop.pickupUnclear = true;
 }
 
 function readDay(day, flights) {
   const { rows, book, memos, dateHint } = day;
-  const pickupLines = new Map();
   day.directionWords = [];
   const stops = [];
   let returnAt = 0, flight, flightStop, direction;
@@ -570,13 +604,13 @@ function readDay(day, flights) {
         i++;
         continue;
       }
-      if (!hint && pickupAddressLine(body) && (previous || /픽업|출발/.test(next?.body))) {
+      if (!hint && pickupAddressLine(body)) {
         const extra = address(body.replace(LABEL, ''));
         requireShape(extra && extra.personOrPlace === extra.addressHint);
-        pickupLines.set(row.i, extra.addressHint);
         if (body.endsWith('(주차장)')) memos.push(body);
         continue;
       }
+      if (!hint && /^주소\s*:/.test(body)) requireShape(previous);
       if (!hint && previous && !returnAt && (LABEL.test(body) || address(body))) {
         const labelled = /^주소\s*:\s*/;
         const extra = address(body.replace(labelled, ''));
@@ -631,13 +665,6 @@ function readDay(day, flights) {
   const range = stops[0].lines[0] === stops.at(-1).lines[0]
     && pickupRouteRange(stops[0].rawText, rows.map(row => row.raw), stops.length);
   if (range) [stops[0].timeHint, stops[1].timeHint] = range;
-  for (const { stop, options, unique } of pickupLinks(stops, [...pickupLines.keys()])) {
-    if (!unique) continue; // 주소록을 대조하는 단계에서 판단한다.
-    requireShape(!stop.addressHint);
-    stop.addressHint = pickupLines.get(options[0]);
-    stop.lines.push(options[0]);
-    if (stop === stops.at(-1)) stop.action = 'pickup';
-  }
   // 뒤에 적힌 하차지도 포함해 그날 실제로 들르는 주소록 장소만 허용한다.
   for (const word of day.directionWords) {
     requireShape(!timeTokens(word).length && book.every(p =>
@@ -662,10 +689,10 @@ export function returnLineDays(lines, marks, routes) {
     if (!RETURN_WORD.test(line)) return;
     const here = marks.filter(m => m.line === i);
     const named = new Set([...here.map(m => m.iso), ...rangeDates(text, here)]);
-    const ordinals = [...line.matchAll(/(?<![\d/.:])(\d{1,2})(?:\s*일\s*차|(?=(?:\s*[,，·&~∼～–-]\s*\d{1,2})+\s*일\s*차))/g)];
+    const ordinals = [...line.matchAll(/(?<!\d)(\d{1,2})(?:\s*일\s*차|(?=(?:\s*[,，·&~∼～–-]\s*\d{1,2})+\s*일\s*차))/g)];
     for (const [n, mark] of ordinals.entries()) {
       const prev = ordinals[n - 1];
-      const range = prev && /^\s*(?:[~∼～–-]|부터)\s*$/.test(line.slice(prev.index + prev[0].length, mark.index));
+      const range = prev && /^\s*(?:[~∼～]|부터)\s*$/.test(line.slice(prev.index + prev[0].length, mark.index));
       const last = Number(mark[1]);
       const first = range ? Number(prev[1]) : last;
       days.forEach((key, index) => {
@@ -743,6 +770,8 @@ export function readByShape(text, { todayIso, places = [] } = {}) {
         const own = returns.has(n) ? returns.get(n).includes(day.iso) : n >= day.start && (!days[i + 1] || n < days[i + 1].start);
         return own ? [n] : [];
       });
+      attachPickupAddresses(route, lines, indices, places);
+      if (route.some(s => s.pickupUnclear)) missing.add('destination');
       requireShape(!needsReturnStop(lines, indices, route));
       if (!day.dateHint) missing.add('date');
       for (const field of missingEndpoints(route)) missing.add(field);

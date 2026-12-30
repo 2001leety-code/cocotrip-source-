@@ -329,10 +329,32 @@ export function writtenTimeRange(piece) {
   return range[1] ? range : null;
 }
 
+// 연결어로 이어 쓴 대기와 번지도 각 이름 곁에서 읽는다. 띄어쓰기와 괄호는 위치만 보존한다.
+function splitNamedStops(part, names) {
+  if (names.length < 2 || !(/[~∼～–-]|부터/.test(part) || isExactAddress(part))) return [part];
+  const letters = [...part.matchAll(/[^\s()]/g)];
+  const compact = s => s.replace(/[\s()]/g, '').toLowerCase();
+  const text = compact(part), cuts = [0];
+  let end = 0;
+  for (const name of names.map(compact)) {
+    const at = name ? text.indexOf(name, end) : -1;
+    if (at < 0) continue;
+    if (end) {
+      const from = letters[end - 1].index + 1, to = letters[at].index;
+      const gap = part.slice(from, to);
+      const prefix = [...gap.matchAll(TIME_TOKEN)].find(t => /(?:후|뒤|하고|해서|다음|대기|픽업|도착|출발)\s*$/.test(gap.slice(0, t.index)));
+      cuts.push(prefix ? from + prefix.index : to);
+    }
+    end = at + name.length;
+  }
+  return cuts.map((start, i) => part.slice(start, cuts[i + 1]));
+}
+
 // 괄호 속 명단과 한 범위의 두 시각은 나누지 않는다.
-export function routePieces(line) {
+export function routePieces(line, names = []) {
   const pieces = [];
-  for (const part of digitHours(line).split(/(?:[-=]?>|→|[,，])(?![^()]*\))/)) {
+  const parts = digitHours(line).split(/(?:[-=]?>|→|[,，])(?![^()]*\))/);
+  for (const part of parts.flatMap(p => splitNamedStops(p, names))) {
     let start = 0, end = 0;
     for (const token of part.matchAll(TIME_TOKEN)) {
       if (end && !/^\s*(?:[~∼～–-]|부터)\s*$/.test(part.slice(end, token.index))) {
@@ -576,6 +598,53 @@ export function lacksWhere(name, kind) {
 
 // 도로명·번지 뒤에 직접 적은 동과 출입문도 주소의 일부다.
 export const ADDRESS_DETAIL = /(?:\d+|[A-Z가나다라마바사아자차카타파하])\s*동|(?:제\s*)?(?:\d+|[A-Z])\s*번?\s*(?:출입구|입구|출구|게이트|문)|(?:게이트|gate)\s*(?:\d+|[A-Z])|[정후동서남북쪽옆]문|[동서남북]쪽\s*(?:출입구|입구)/i;
+
+const ADDRESS_NUMBER = /[가-힣0-9·.]+(?:로|길|동|리|가|면|읍)\s*(?:산\s*)?\d+(?:-\d+)?(?!\d|번?길|시|분|:)/;
+const ADDRESS_TAIL = new RegExp('^(?:[ ,]*(?:' + ADDRESS_DETAIL.source + '|\\d+\\s*(?:층|호|F)|본관|별관|신관)){0,4}', 'i');
+
+// AI가 같은 줄의 주소를 생략하거나 구·번지를 줄인 경우에도 원문을 먼저 대조한다.
+export function writtenAddress(line) {
+  const source = line.replace(/로\s+(\d+번?길)/g, '로$1');
+  const core = source.match(ADDRESS_NUMBER);
+  if (!core) return '';
+  const tail = source.slice(core.index + core[0].length);
+  const detail = tail.match(ADDRESS_TAIL)[0];
+  if (ADDRESS_NUMBER.test(tail.slice(detail.length))) return '';
+  const area = source.slice(0, core.index).match(/(?:^|[\s(])((?:(?:[가-힣]{2}|[가-힣]{1,6}[시군구도읍면동])\s+){1,4})$/);
+  return (area?.[1] || '') + core[0] + detail;
+}
+
+// 같은 도로명·번지라도 양쪽에 적힌 행정구역이 다르면 다른 곳이다.
+function addressParts(text) {
+  const address = String(text || '').replace(/로\s+(\d+번?길)/g, '로$1');
+  const core = address.match(ADDRESS_NUMBER);
+  if (!core) return null;
+  const parts = { number: core[0].replace(/\s+/g, '') };
+  for (const [detail] of address.slice(core.index + core[0].length).matchAll(new RegExp(ADDRESS_DETAIL, 'gi'))) {
+    parts[detail.endsWith('동') ? 'building' : 'gate'] = detail.replace(/\s/g, '').toLowerCase();
+  }
+  for (const token of address.slice(0, core.index).split(/[\s,(]+/)) {
+    const area = token.match(/^([가-힣]+?)(?:특별자치|특별|광역)?([시군구도읍면동])$/);
+    if (area) {
+      if (area[2] === '구' && parts.구) parts.region = parts.구 + '구';
+      parts[area[2]] = area[1];
+    } else if (/^[가-힣]{2}$/.test(token)) parts.region = token;
+  }
+  return parts;
+}
+
+// 같은 번지로 좌표를 재사용해도 원문에 없는 동·층·건물명 등은 확인한다.
+export function addressWriting(address) {
+  return address.replace(/^(?:(?:서울|인천|부산|대구|대전|광주|울산|세종|경기|강원|충[남북]|전[남북]|경[남북]|제주|[가-힣]{1,8}[시군구도])\s+)+/, '').replace(/\s/g, '');
+}
+
+export function sameAddress(written, saved) {
+  const a = addressParts(written), b = addressParts(saved);
+  if (!a || !b) return false;
+  const region = p => p.region || p.도 || p.시;
+  if (region(a) && region(b) && region(a) !== region(b) && !(a.시 && a.시 === b.시)) return false;
+  return Object.keys(a).every(key => !b[key] || a[key] === b[key]);
+}
 
 /** 건물 번호까지 적힌 주소인가. "강남", "인천 강화군 불은면"은 넓은 곳이다. */
 export function isExactAddress(text) {
