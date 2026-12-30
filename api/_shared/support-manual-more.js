@@ -325,11 +325,11 @@ export const MANUAL_MORE = [
     '首尔市中心大部分地区、停战线附近以及机场周边都是无人机禁飞区，飞行需要许可。宫殿和国立公园未经许可也不能飞。参加DMZ坡州行程请不要携带无人机。',
     ['국토교통부 드론 안내'], { recheck: '2027-06-25' }),
   more('INFO-22', 'travel', 'N서울타워 전망대가 열려 있나요?',
-    'N서울타워 전망대는 새로 꾸미는 공사 때문에 2027년 1월부터 3월까지 쉽니다. 남산과 타워 아래 광장은 그대로 갈 수 있습니다.',
-    'The N Seoul Tower observatory is closed for renovation from January to March 2027. Namsan and the plaza at the foot of the tower stay open.',
-    'Nソウルタワーの展望台は、改装工事のため2027年1月から3月まで休業します。南山とタワー下の広場は利用できます。',
-    'N首尔塔观景台因翻修于2027年1月至3月关闭。南山和塔下广场照常开放。',
-    ['src/data/tours.ts', 'nseoultower.co.kr'], { until: '2027-03-31' }),
+    'N서울타워 광장·5층·유료 전망대는 2027년 1~3월 공사로 쉽니다. 1~4층 식당과 카페는 영업합니다. 4월 재개일은 미정입니다. 케이블카 이용과 외관 관람은 당일 운행 및 현장 접근 상황에 따라 달라집니다.',
+    'From January through March 2027, N Seoul Tower’s plaza, 5th floor and paid observatory are closed for renovation. Restaurants and cafés on floors 1–4 remain open. The April reopening date is unconfirmed. Cable car rides depend on service that day. Exterior visits depend on local access.',
+    'Nソウルタワーの広場・5階・有料展望台は2027年1〜3月、工事のため休業します。1〜4階の飲食店とカフェは営業します。4月の再開日は未定です。ケーブルカーの利用は当日の運行状況、外観の見学は現地の通行状況によります。',
+    'N首尔塔广场、5楼和收费观景台将于2027年1月至3月因施工关闭。1至4楼的餐厅和咖啡厅照常营业。4月具体重开日期未定。能否乘坐缆车取决于当天的运行情况，能否参观外观取决于现场通行情况。',
+    ['seoultower.co.kr/intro/notice', 'src/components/tours/seoulTowerNotice.ts'], { checked: '2026-12-31', until: '2027-03-31' }),
   // 2026-12-26 에 더한 답
   ...MANUAL_WIDE,
   // 2026-12-29: 사고와 문제가 났을 때의 첫 말
