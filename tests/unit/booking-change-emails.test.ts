@@ -91,6 +91,15 @@ describe('buildChangeVoucherInput — stored booking shape → voucher fields', 
 });
 
 describe('sendBookingChangeEmail', () => {
+  it('예약 번호가 비면 변경 메일과 바우처 모두 문서 번호로 서울 투어 일정을 고른다', async () => {
+    const booking = { ...STORED, bookingRef: '', productType: 'charter_seoul_city', memo: 'Tour: Seoul City Full-Day Tour' };
+    const bookingID = 'CT-20261229-123';
+    await sendBookingChangeEmail({ booking, bookingID, label: 'Seoul', oldDate: 'a', newDate: 'b', language: 'en' });
+    expect(voucherSpy.mock.calls[0][0].bookingRef).toBe(bookingID);
+    expect(sendEmailSpy.mock.calls[0][0].text).toContain(bookingID);
+    expect(sendEmailSpy.mock.calls[0][0].text).toContain('10.5 hours');
+  });
+
   it('바우처 언어 = 메일 언어: 넘긴 언어 먼저, 없으면 예약에 저장된 언어 (2026-12-15)', async () => {
     const base = { booking: STORED, bookingID: 'ORD-77', label: 'Gyeongbok', oldDate: '2099-11-01', newDate: '2099-11-05', manageUrl: MANAGE };
     await sendBookingChangeEmail({ ...base, language: 'ko' });

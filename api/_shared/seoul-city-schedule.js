@@ -23,8 +23,9 @@ const PREVIOUS = {
   },
 };
 
-/** 배차표는 상품 코드만 있어도 시간을 추정한다. 손님과 기사에게 코스를 알릴 때는 같은 코드의 자유 전세차를 제외한다. */
-export function seoulCitySchedule(booking, estimate = false) {
+/** 배차표에서 상품 코드만 남은 예약은 투어로 추정한다. */
+export function seoulCitySchedule(booking, estimate = false, fromMs = SEOUL_CITY_9H_FROM_MS) {
+  if (!booking) return null;
   const product = booking.product || booking.productType;
   if (product && product !== 'charter_seoul_city') return null;
   const original = Array.isArray(booking.modifications) && booking.modifications
@@ -32,15 +33,16 @@ export function seoulCitySchedule(booking, estimate = false) {
   const memo = original ? original.changes.memo.from : booking.memo;
   const fixed = booking.tourId === 'tour-seoul-city' || booking.slotBooking?.tourId === 'tour-seoul-city'
     || (typeof memo === 'string' && /^(?:✈ [^|]* \| )?Tour: Seoul City Full-Day Tour(?: \| |$)/.test(memo));
-  if (!fixed && !(estimate && product === 'charter_seoul_city')) return null;
+  const codeOnly = product === 'charter_seoul_city' && !memo && !booking.itineraryData?.wizard;
+  if (!fixed && !(estimate && codeOnly)) return null;
 
-  // QR 입금 확인은 신청보다 늦을 수 있다. charter-plan-perk-policy와 같이 신청 번호의 날짜도 확인한다.
+  // QR 신청 시각은 pending_bookings.createdAt에만 남고, 확정 문서의 createdAt은 입금 확인 시각이다.
   const ref = /^CT-(\d{4})(\d{2})(\d{2})-/.exec(booking.bookingRef || booking.id || '');
   const at = booking.createdAt || booking.bookedAt;
   const seconds = at?.seconds || at?._seconds;
   const ms = typeof at?.toMillis === 'function' ? at.toMillis()
     : typeof at === 'string' ? Date.parse(at)
     : typeof seconds === 'number' ? seconds * 1000 : Number(at || NaN);
-  const requested = ref && Date.parse(`${ref[1]}-${ref[2]}-${ref[3]}T00:00:00+09:00`);
-  return ms < SEOUL_CITY_9H_FROM_MS || (ref && requested < SEOUL_CITY_9H_FROM_MS) ? PREVIOUS : SEOUL_CITY_DAY;
+  const dayEnd = ref ? Date.parse(`${ref[1]}-${ref[2]}-${ref[3]}T23:59:59.999+09:00`) : NaN;
+  return ms < fromMs || dayEnd < fromMs ? PREVIOUS : SEOUL_CITY_DAY;
 }

@@ -1,6 +1,7 @@
 import { seoulCitySchedule } from '../../api/_shared/seoul-city-schedule.js';
 import { bookingPickupTime } from '../../api/_shared/pickup-time.js';
 import { concertVanName } from '@/lib/concertVanAdmin';
+import { DAILY_TOUR_PRICES } from '@/data/charterPricing';
 
 export interface ScheduleBooking {
   productType?: string;
@@ -22,12 +23,14 @@ const USUAL: [string, number, number][] = [
   ['kpop', 18, 4], ['ai_planner', 9, 12], ['charter_ski', 7, 12], ['charter_yongpyong', 7, 12], ['charter_high1', 7, 12], ['charter_vivaldi', 7, 12],
   // 정해진 코스 — 출발 시각과 길이는 src/data/tours.ts startTime·durationHours 와 같다.
   ['charter_seoraksan', 7.5, 11.5], ['charter_gyeongju_busan', 9, 10], ['charter_winter_snow', 10, 10],
-  ['charter_seoul_city', 9, 9], ['charter_danyang', 7, 12.5], ['charter_nami_chuncheon', 8, 12], ['charter_gyeongju_seoul', 6, 16], ['charter_busan', 9, 10],
+  ['charter_danyang', 7, 12.5], ['charter_nami_chuncheon', 8, 12], ['charter_gyeongju_seoul', 6, 16], ['charter_busan', 9, 10],
+  ['charter_seoul_city', 9, DAILY_TOUR_PRICES['seoul-city'].hours], // 자유 전세차
   ['charter', 9, 9], ['combo', 8, 10],
 ];
 
 /** 예약이 차지하는 시간. 공항 이동인데 시각이 없으면 null (아무 시간에나 그리지 않는다). */
-export function bookingRange(booking: ScheduleBooking): ScheduleRange | null {
+export function bookingRange(booking: ScheduleBooking | null | undefined): ScheduleRange | null {
+  if (!booking) return null;
   const productType = booking.productType || '';
   // 공연 전용 밴: 시작은 예약에 적힌 호텔 픽업(왕복) 또는 공연 시작(귀가만)부터, 끝은 화면 끝(공연 뒤 귀가)까지. 겹침 검사가 저녁을 비었다고 보지 않게.
   if (concertVanName(productType)) {

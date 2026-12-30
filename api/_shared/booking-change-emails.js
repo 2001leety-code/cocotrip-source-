@@ -162,12 +162,13 @@ export async function sendBookingChangeEmail({
   const to = b.userEmail || b.payerEmail;
   if (!to) return { sent: false, voucherAttached: false, error: 'NO_RECIPIENT' };
 
+  const voucher = buildChangeVoucherInput(b, bookingID, newDate);
   let pdf = null;
   if (!viewUrl) try { // 링크가 나가면 PDF 를 만들지 않는다
     // 동적 import — 메모·공항 변경처럼 메일을 안 보내는 호출이 Chromium 모듈을 싣지 않게.
     const { generateVoucherPDF } = await import('../_generate-voucher.js');
     // 바우처도 아래 메일과 같은 언어.
-    pdf = await generateVoucherPDF({ ...buildChangeVoucherInput(b, bookingID, newDate), language: language || b.language });
+    pdf = await generateVoucherPDF({ ...voucher, language: language || b.language });
   } catch (err) {
     console.warn('[booking-change-email] voucher generation failed — sending without attachment:', err && err.message);
   }
@@ -175,8 +176,8 @@ export async function sendBookingChangeEmail({
   const { subject, html, text } = buildBookingChangeEmail({
     // 명시 언어 우선(호출자가 요청 언어를 넘긴다) — 없으면 저장된 예약 언어, 그것도 없으면 en(pickLang).
     language: language || b.language,
-    bookingRef: b.bookingRef || bookingID,
-    label: [label, seoulCitySchedule(b)?.label[pickLang(language || b.language)]].filter(Boolean).join(' · '),
+    bookingRef: voucher.bookingRef,
+    label: [label, seoulCitySchedule(voucher)?.label[pickLang(language || b.language)]].filter(Boolean).join(' · '),
     oldDate,
     newDate,
     // 새 바우처 PDF 와 같은 시각(_shared/pickup-time.js — 문서 pickupTime·tourTime·memo 꼴).

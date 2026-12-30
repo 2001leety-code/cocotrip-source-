@@ -69,8 +69,35 @@ describe('서울 시티 종일 투어', () => {
     expect(buildVoucherHtml(current, '')).toMatch(/9 hours.*Gwangjang Market.*6 PM/);
   });
 
-  it('QR 신청일, 직렬화된 생성 시각과 처음 예약한 코스를 보존한다', () => {
-    expect(seoulCitySchedule({ ...current, bookingRef: 'CT-20261229-ABC' })!.hours).toBe(10.5);
+  it('전환 당일 번호가 같아도 신청 시각에 따라 일정을 구분한다', () => {
+    // 실제 전환은 한국 자정이므로 같은 날의 전후를 시험할 때만 정오로 둔다.
+    const noon = Date.parse('2026-12-31T12:00:00+09:00');
+    const sameDay = { ...booking, bookingRef: 'CT-20261231-123' };
+    expect(seoulCitySchedule({ ...sameDay, createdAt: noon - 1 }, false, noon)!.hours).toBe(10.5);
+    expect(seoulCitySchedule({ ...sameDay, createdAt: noon + 1 }, false, noon)!.hours).toBe(9);
+  });
+
+  it('전날 신청한 QR은 전환 뒤 입금을 확인해도 이전 코스를 유지한다', () => {
+    const confirmed = { ...current, bookingRef: 'CT-20261230-123', createdAt: '2026-12-31T10:00:00+09:00' };
+    expect(seoulCitySchedule(confirmed)!.hours).toBe(10.5);
+  });
+
+  it('서울 자유 전세차는 예약 시간이나 기본 8시간으로 배차한다', () => {
+    const charter = { ...old, memo: 'Charter: Hotel → Seoul | 2 pax | Vehicle: staria' };
+    expect(bookingRange(charter)!.end).toBe(17);
+    expect(bookingRange({ ...charter, tourDuration: 6 })!.end).toBe(15);
+    expect(bookingRange({ ...current, memo: 'Phone: 123 | Pickup address: Hotel' })!.end).toBe(17);
+    expect(bookingRange({ productType: booking.productType, itineraryData: { wizard: { pickupTime: '10:30' } } })!.end).toBe(18.5);
+  });
+
+  it('예약이 없으면 일정도 없다', () => {
+    for (const empty of [null, undefined]) {
+      expect(seoulCitySchedule(empty)).toBeNull();
+      expect(bookingRange(empty)).toBeNull();
+    }
+  });
+
+  it('직렬화된 생성 시각과 처음 예약한 코스를 보존한다', () => {
     expect(bookingRange({ ...booking, createdAt: { _seconds: Math.floor(before / 1000) } })!.end).toBe(19.5);
     const changed = { ...old, memo: 'Changed', modifications: [{ changes: { memo: { from: booking.memo } } }] };
     expect(tourStops(changed)).toHaveLength(7);
