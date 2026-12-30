@@ -205,7 +205,24 @@
 .cg-number small { margin-left: 2px; font-size: 13px; font-weight: 500; color: var(--cg-soft); }
 
 /* 키가 작은 폰(주소창이 있는 때도)에서도 한 화면이 되게, 읽는 데 없어도 되는 것부터 줄인다. 글자는 줄이지 않는다. */
-@media (max-width: 639px) and (max-height: 780px) {
+/* admin-shell이 100dvh에서 아래 메뉴와 안전 영역을 뺀 높이를 준다.
+   긴 내용은 문서에서 그대로 스크롤되도록 마지막 줄 뒤에도 메뉴 자리를 둔다. */
+@media (max-width: 639px) {
+  .cg {
+    --cg-menu-height: calc(56px + env(safe-area-inset-bottom));
+    container: glance / size;
+    height: calc(100dvh - var(--cg-menu-height));
+    padding-top: env(safe-area-inset-top);
+  }
+  .cg-page {
+    flex-shrink: 0;
+    padding-block: 2px calc(4px + var(--cg-menu-height));
+    margin-bottom: calc(-1 * var(--cg-menu-height));
+  }
+}
+
+/* 좁은 폰에서는 줄바꿈 한 줄만큼 더 일찍 간격을 줄인다. */
+@container glance (max-height: 764px) or ((max-width: 374px) and (max-height: 788px)) {
   .cg-card { min-height: 0; padding-block: 13px 10px; }
   .cg-card .mt-auto { padding-top: 9px; }
   .cg-bars { min-height: 28px; }
@@ -214,7 +231,7 @@
   .cg-trips { padding: 4px 0; }
   .cg-sales { min-height: 140px; padding-block: 8px 5px; }
 }
-@media (max-width: 639px) and (max-height: 700px) {
+@container glance (max-height: 716px) or ((max-width: 374px) and (max-height: 740px)) {
   .cg-days { display: none; }
   .cg-sales { min-height: 102px; padding-block: 3px 1px; }
   .cg-lane { height: 25px; } .cg-lane::before { height: 10px; } .cg-lane-ahead, .cg-lane-driven { bottom: 4px; } .cg-van { bottom: 4px; }

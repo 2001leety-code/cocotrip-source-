@@ -132,7 +132,7 @@ export default function AdminProducts() {
         onRefresh={reload}
         refreshing={loading}
         actions={
-          <button type="button" onClick={() => navigate('/admin/products/new')} className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl bg-violet-500/25 px-3 text-sm font-semibold text-white hover:bg-violet-500/40">
+          <button type="button" onClick={() => navigate('/admin/products/new')} className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl bg-[#ffc917] px-3 text-sm font-bold text-[#23211f] hover:bg-[#ffd64a]">
             <Plus className="h-4 w-4" aria-hidden="true" />새 상품
           </button>
         }

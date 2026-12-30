@@ -181,7 +181,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
                 type="button"
                 onClick={() => onChange({ guide_type: checked ? undefined : g.value })}
                 className={`px-3 min-h-[44px] rounded-full text-xs ${
-                  checked ? 'bg-[#7C5CFC] text-white' : 'bg-white/[0.04] text-slate-300 border border-white/15'
+                  checked ? 'bg-[#f4efe7] text-[#23211f]' : 'bg-white/[0.04] text-slate-300 border border-white/15'
                 }`}
               >
                 {g.label}

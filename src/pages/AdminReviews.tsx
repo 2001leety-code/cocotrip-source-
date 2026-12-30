@@ -223,7 +223,7 @@ export default function AdminReviews() {
               onClick={() => changeFilter(f)}
               className={`min-h-[44px] px-4 rounded-xl text-[13px] font-semibold transition-all ${
                 filter === f
-                  ? 'bg-[#7C5CFC] text-white'
+                  ? 'bg-[#f4efe7] text-[#23211f]'
                   : 'bg-white/5 text-white/50 hover:bg-white/10'
               }`}
             >
@@ -278,7 +278,7 @@ export default function AdminReviews() {
                     {review.authorPhotoURL ? (
                       <img src={review.authorPhotoURL} alt={review.authorName || 'Reviewer'} className="w-8 h-8 rounded-full" />
                     ) : (
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#7C5CFC] to-[#EA537E] flex items-center justify-center text-white text-xs font-bold">
+                      <div className="w-8 h-8 rounded-full bg-[#3a3733] flex items-center justify-center text-white text-xs font-bold">
                         {(review.authorName || 'A')[0].toUpperCase()}
                       </div>
                     )}

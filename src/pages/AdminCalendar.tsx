@@ -664,7 +664,7 @@ export default function AdminCalendar() {
         title={<>예약 캘린더{loading && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-slate-400" />}</>}
         actions={<>
           <button onClick={() => openAddModal('block')} className={HEADER_BUTTON}>막기</button>
-          <button onClick={() => openAddModal('booking')} className={short ? 'cs-new gap-1' : `${HEADER_BUTTON} bg-violet-500/25`}><Plus className="h-4 w-4" />예약</button>
+          <button onClick={() => openAddModal('booking')} className={short ? 'cs-new gap-1' : `${HEADER_BUTTON} !bg-[#ffc917] !text-[#23211f]`}><Plus className="h-4 w-4" />예약</button>
         </>}
       />
       <div className={short ? 'cs-cal mx-auto max-w-6xl px-3 sm:px-4' : 'mx-auto max-w-6xl px-3 pb-6 pt-3 sm:px-4'}>
@@ -1161,7 +1161,7 @@ export default function AdminCalendar() {
 
                   <button type="submit" disabled={submitting} className={`w-full py-3 rounded-lg font-bold mt-2 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 min-h-[44px] ${
                     modalMode === 'block'
-                      ? 'bg-red-500 hover:bg-red-600 text-white'
+                      ? 'bg-[#b3261e] hover:bg-[#c5352c] text-white'
                       : 'bg-violet-500 hover:bg-violet-400 text-white'
                   }`}>
                     {submitting && <Loader2 className="w-4 h-4 animate-spin" />}

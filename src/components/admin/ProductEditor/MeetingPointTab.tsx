@@ -55,7 +55,7 @@ export function MeetingPointTab({ draft, tourId, onChange }: Props) {
               type="button"
               onClick={() => update({ kind: opt.v })}
               className={`px-4 min-h-[44px] rounded-lg text-xs font-semibold ${
-                mp.kind === opt.v ? 'bg-[#7C5CFC] text-white' : 'bg-white/[0.04] text-slate-300 border border-white/15'
+                mp.kind === opt.v ? 'bg-[#f4efe7] text-[#23211f]' : 'bg-white/[0.04] text-slate-300 border border-white/15'
               }`}
             >
               {opt.label}
