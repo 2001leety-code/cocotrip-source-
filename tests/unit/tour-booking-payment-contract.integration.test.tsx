@@ -185,7 +185,7 @@ function chooseCalendarDate(view: ReturnType<typeof render>, verifyBlackout = tr
 beforeEach(() => {
   vi.stubEnv('VITE_FEATURE_DISCOUNT_V2', 'false');
   vi.stubEnv('FEATURE_DISCOUNT_V2', 'false');
-  vi.setSystemTime(new Date('2030-01-01T12:00:00'));
+  vi.setSystemTime(new Date('2030-01-01T12:00:00Z'));
   paypalButtons = vi.fn(() => ({ render: vi.fn(), isEligible: () => true }));
   Object.defineProperty(window, 'paypal', { configurable: true, value: { Buttons: paypalButtons, FUNDING: {} } });
   serverState.snapshotWrites.length = 0;

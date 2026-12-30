@@ -17,8 +17,12 @@ vi.mock('@/lib/intent-classifier-logs', () => ({ fetchWeeklyStats: async () => l
 const { default: AdminQualityDashboard } = await import('../../src/pages/AdminQualityDashboard');
 const { default: AdminIntentClassifier } = await import('../../src/pages/AdminIntentClassifier');
 
-const later = (ms = 40) => act(() => new Promise<void>((done) => { setTimeout(done, ms); }));
-const back = async () => { window.history.back(); await later(); };
+const later = () => act(() => new Promise<void>((done) => { setTimeout(done, 400); }));
+const back = async (check?: () => void) => {
+  window.history.back();
+  if (check) await waitFor(check);
+  else await later(); // 창이 그대로 남아야 할 때는 뒤로 가기가 처리될 시간을 준다.
+};
 const marked = () => Boolean((window.history.state as { sheetBack?: boolean } | null)?.sheetBack);
 const visits: string[] = [];
 
@@ -41,7 +45,7 @@ const start = async () => {
   window.history.pushState(null, '', '/before');
   window.history.pushState(null, '', '/list');
   render(<BrowserRouter><Routes><Route path="/list" element={<List />} /><Route path="/before" element={<p>앞 화면</p>} /><Route path="/other" element={<p>다른 화면이에요</p>} /></Routes></BrowserRouter>);
-  await later();
+  await screen.findByText('목록');
 };
 const press = async (name: string) => { fireEvent.click(screen.getByRole('button', { name })); await later(); };
 
@@ -57,21 +61,18 @@ describe('뒤로 단추', () => {
     await start();
     await press('가 열기');
     expect(screen.getByRole('dialog', { name: '가' })).toBeTruthy();
-    await back();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await back(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('목록')).toBeTruthy();
     expect(new Set(visits).size).toBe(1);
-    await back();
-    expect(screen.getByText('앞 화면')).toBeTruthy();
+    await back(() => expect(screen.getByText('앞 화면')).toBeTruthy());
   });
 
   it('닫기로 닫은 뒤에는 뒤로 단추를 두 번 누르지 않아도 된다', async () => {
     await start();
     await press('가 열기');
-    await press('닫기');
-    expect(marked()).toBe(false);
-    await back();
-    expect(screen.getByText('앞 화면')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(marked()).toBe(false));
+    await back(() => expect(screen.getByText('앞 화면')).toBeTruthy());
   });
 
   it('창에서 다른 창으로 바꿔도 뒤로 한 번에 닫힌다', async () => {
@@ -79,8 +80,7 @@ describe('뒤로 단추', () => {
     await press('가 열기');
     await press('나로 바꾸기');
     expect(screen.getByRole('dialog', { name: '나' })).toBeTruthy();
-    await back();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await back(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('목록')).toBeTruthy();
     expect(marked()).toBe(false);
   });
@@ -93,8 +93,7 @@ describe('뒤로 단추', () => {
     fireEvent.click(screen.getByRole('button', { name: '가 열기' }));
     await later();
     expect(screen.getByRole('dialog', { name: '가' })).toBeTruthy();
-    await back();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await back(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('목록')).toBeTruthy();
   });
 
@@ -102,13 +101,12 @@ describe('뒤로 단추', () => {
     await start();
     await press('가 열기');
     fireEvent.click(screen.getByRole('link', { name: '다른 화면' }));
-    await later();
-    expect(screen.getByText('다른 화면이에요')).toBeTruthy();
-    await back();
-    expect(screen.getByText('목록')).toBeTruthy();
-    expect(marked()).toBe(false);
-    await back();
-    expect(screen.getByText('앞 화면')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('다른 화면이에요')).toBeTruthy());
+    await back(() => {
+      expect(screen.getByText('목록')).toBeTruthy();
+      expect(marked()).toBe(false);
+    });
+    await back(() => expect(screen.getByText('앞 화면')).toBeTruthy());
   });
 
   it('보내는 중이라 닫지 않는 창은 뒤로를 눌러도, 폰이 억지로 닫아도 남는다', async () => {
@@ -118,8 +116,7 @@ describe('뒤로 단추', () => {
     const dialog = screen.getByRole<HTMLDialogElement>('dialog', { name: '바쁨' });
     expect(marked()).toBe(true);
     dialog.close();
-    await later();
-    expect(dialog.open).toBe(true);
+    await waitFor(() => expect(dialog.open).toBe(true));
     await back();
     expect(screen.getByText('목록')).toBeTruthy();
     expect(dialog.open).toBe(true);
@@ -129,9 +126,10 @@ describe('뒤로 단추', () => {
     await start();
     await press('가 열기');
     screen.getByRole<HTMLDialogElement>('dialog', { name: '가' }).close();
-    await later();
-    expect(screen.queryByText('나로 바꾸기')).toBeNull();
-    expect(marked()).toBe(false);
+    await waitFor(() => {
+      expect(screen.queryByText('나로 바꾸기')).toBeNull();
+      expect(marked()).toBe(false);
+    });
   });
 });
 
@@ -148,11 +146,9 @@ describe('예전 창(달력, 무드)의 뒤로 단추', () => {
     render(<Old />);
     await press('날짜');
     await press('더하기');
-    await back();
-    expect(screen.queryByText('예약 쓰기')).toBeNull();
+    await back(() => expect(screen.queryByText('예약 쓰기')).toBeNull());
     expect(screen.getByText('그날 일정')).toBeTruthy();
-    await back();
-    expect(screen.queryByText('그날 일정')).toBeNull();
+    await back(() => expect(screen.queryByText('그날 일정')).toBeNull());
     expect(window.location.pathname).toBe('/calendar');
     expect(marked()).toBe(false);
   });

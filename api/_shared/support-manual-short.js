@@ -60,15 +60,15 @@ export const MANUAL_SHORT = {
     'ソウルのホテル出発：慶州は午前6時から午後10時ごろ、丹陽は午前7時から午後7:30ごろ、雪岳山・束草は午前7:30から午後7時ごろ、南怡島・春川は午前8時から午後6時ごろ（春川のタッカルビまで行かれる場合は8時ごろ）、ソウルシティは午前9時から午後7:30ごろ、DMZ・坡州、水原華城・韓国民俗村、江華は午前9時から午後6時ごろ、馬場湖は午前9時から午後5時ごろまで。釜山のホテル出発：釜山シティと慶州は午前9時から午後7時ごろまでです。戻りの時刻は交通状況により多少前後します。',
     '从首尔酒店出发：庆州上午6点至晚上10点左右，丹阳上午7点至晚上7:30左右，雪岳山束草上午7:30至下午7点左右，南怡岛春川上午8点至下午6点左右（如在春川吃辣炒鸡排则8点左右），首尔城市上午9点至晚上7:30左右，DMZ坡州、水原华城韩国民俗村和江华上午9点至下午6点左右，马场湖上午9点至下午5点左右。从釜山酒店出发：釜山城市和庆州上午9点至下午7点左右。返回时间会因交通略有变化。'),
   'TOUR-47': t(
-    '비, 추위, 더위만으로 투어를 취소하지는 않습니다. 날씨 때문에 닫힌 곳은 다른 곳으로 바뀔 수 있습니다. 폭우, 폭설, 태풍처럼 다니기에 위험하면 담당자가 연락드려 함께 정합니다. 날씨 때문에 바꾸거나 취소하고 싶으시면 투어 이름과 날짜를 적어 주세요. 담당자가 확인하겠습니다.',
-    'Rain, cold or heat alone does not cancel a tour. A stop that is closed because of the weather can be replaced with another one. If it is dangerous to travel, such as in a typhoon or very heavy rain or snow, our team contacts you and we decide together. To change or cancel because of the weather, tell us your tour and its date, and our team will check.',
-    '雨や寒さ、暑さだけでツアーを中止することはありません。天候で閉まった場所は別の場所に変わることがあります。大雨、大雪、台風など移動が危険な場合は、担当者がご連絡し、一緒に決めます。天候を理由に変更やキャンセルをご希望の場合は、ツアー名と日付をお知らせください。担当者が確認します。',
-    '仅因下雨、寒冷或炎热不会取消行程。因天气关闭的景点可能换成其他地方。如遇暴雨、暴雪、台风等出行危险的情况，工作人员会联系您，一起决定。如想因天气更改或取消，请告诉我们行程名称和日期，由工作人员确认。'),
+    '네, 비가 오거나 춥거나 더워도 투어는 합니다. 날씨 때문에 닫힌 곳은 다른 곳으로 바뀔 수 있습니다. 폭우, 폭설, 태풍처럼 다니기에 위험하면 담당자가 연락드려 함께 정합니다.',
+    'Yes, our tours run in the rain, the cold and the heat. A stop that is closed because of the weather can be replaced with another one. If it is dangerous to travel, such as in a typhoon or very heavy rain or snow, our team contacts you and we decide together.',
+    'はい、雨の日も、寒い日や暑い日も、ツアーは行います。天候で閉まった場所は別の場所に変わることがあります。大雨、大雪、台風など移動が危険な場合は、担当者がご連絡し、一緒に決めます。',
+    '是的，下雨、寒冷或炎热时行程也照常进行。因天气关闭的景点可能换成其他地方。如遇暴雨、暴雪、台风等出行危险的情况，工作人员会联系您，一起决定。'),
   'TOUR-48': t(
-    '오늘 투어가 그대로 출발하는지는 담당자와 기사가 길 상황을 보고 알려 드립니다. 눈이 온다고 바로 취소하지는 않지만, 길이 위험하면 시각이나 들르는 곳이 바뀔 수 있습니다. 연락을 받으실 때까지 따뜻한 곳에서 기다려 주시고, 예약하신 이름과 투어 이름을 여기에 적어 주세요.',
-    'Our team and the driver check the roads and tell you whether today\'s tour leaves as planned. Snow alone does not cancel a tour, but if the roads are dangerous, the time or the stops can change. Please wait somewhere warm until you hear from us, and write here the name on the booking and the tour.',
-    '本日のツアーが予定どおり出発するかは、担当者とドライバーが道路状況を見てお知らせします。雪だけで中止にはなりませんが、道が危険な場合は時刻や立ち寄り先が変わることがあります。ご連絡するまで暖かい場所でお待ちいただき、ご予約のお名前とツアー名をこちらにお書きください。',
-    '今天的行程是否照常出发，由工作人员和司机查看路况后告诉您。仅因下雪不会取消，但如果道路危险，时间或景点可能改变。请在暖和的地方等候我们的联系，并在这里写下预订人姓名和行程名称。'),
+    '오늘 투어가 그대로 출발하는지는 담당자와 기사가 길 상황을 보고 알려 드립니다. 눈이 와도 대부분 출발하지만, 길이 위험하면 시각이나 들르는 곳이 바뀔 수 있습니다. 연락을 받으실 때까지 따뜻한 곳에서 기다려 주시고, 예약하신 이름과 투어 이름을 여기에 적어 주세요.',
+    'Our team and the driver check the roads and tell you whether today\'s tour leaves as planned. Most tours leave in the snow too, but if the roads are dangerous, the time or the stops can change. Please wait somewhere warm until you hear from us, and write here the name on the booking and the tour.',
+    '本日のツアーが予定どおり出発するかは、担当者とドライバーが道路状況を見てお知らせします。雪の日もほとんど出発しますが、道が危険な場合は時刻や立ち寄り先が変わることがあります。ご連絡するまで暖かい場所でお待ちいただき、ご予約のお名前とツアー名をこちらにお書きください。',
+    '今天的行程是否照常出发，由工作人员和司机查看路况后告诉您。下雪天大多照常出发，但如果道路危险，时间或景点可能改变。请在暖和的地方等候我们的联系，并在这里写下预订人姓名和行程名称。'),
   'TOUR-49': t(
     '서울에서 단양까지는 약 170km, 막히지 않으면 차로 2시간쯤입니다. 패러글라이딩은 단양 투어에 들어 있지 않고 저희가 예약해 드리지 않으니 업체에 직접 예약해 주세요. 예약하신 시각과 장소를 알려 주시면 투어나 차터로 맞출 수 있는지 담당자가 확인하겠습니다.',
     'Danyang is about 170 km from Seoul, around 2 hours by car without traffic. Paragliding is not part of our Danyang tour and we do not book it, so please book directly with an operator. Tell us your flight time and the place, and our team will check whether a tour or a charter can fit around it.',
@@ -95,10 +95,10 @@ export const MANUAL_SHORT = {
     `コンサート専用バンは、往復はホテルお迎えの${C}時間以上前、公演後のお帰りのみは開演の${C}時間以上前まで、ご予約と無料キャンセルができます。ご予約済みの公演が中止・日程変更になった場合、このキャンセル期限は適用されません。新しいご予約の締め切りは変わりません。天候、欠航、病気などの緊急の事情は当社にお知らせください。担当者が確認します。`,
     `演唱会专车往返为酒店接客前${C}小时或更早、仅散场返回为开演前${C}小时或更早，可预订并免费取消。如果您已预订的演出取消或改期，不受此取消期限限制。新预订的截止时间不变。因天气、航班取消或生病等紧急情况，请告诉我们，由工作人员确认。`),
   'CAR-9': t(
-    '차량 보험이 어디까지 보상되는지는 담당자가 확인한 뒤 여기로 알려 드리겠습니다. 예약하신 이름과 날짜를 적어 주세요. 개인 여행자 보험은 포함되지 않습니다. 필요하시면 따로 준비해 주세요.',
-    'For what the vehicle insurance covers, our team will check and let you know here. Please write the name on the booking and the date. Personal travel insurance is not included, so please arrange your own.',
-    '車両の保険でどこまで補償されるかは、担当者が確認のうえ、こちらでお知らせします。ご予約のお名前と日付をお書きください。個人の旅行保険は含まれませんので、各自でご用意ください。',
-    '车辆保险的保障范围，由工作人员确认后在这里告诉您。请写下预订人姓名和日期。费用不含个人旅行保险，请您自行购买。'),
+    '네, 저희 차량은 보험에 들어 있습니다. 개인 여행자 보험은 포함되지 않습니다.',
+    'Yes, our vehicles are insured. Personal travel insurance is not included.',
+    'はい、当社の車両は保険に加入しています。個人の旅行保険は含まれません。',
+    '是的，我们的车辆都有保险。不含个人旅行保险。'),
   'CAR-14': t(
     '네, 당일 투어와 차터에서는 다니시는 동안 캐리어를 차에 두셔도 됩니다. 기사가 차를 비우는 때도 있으니 여권, 현금, 카드, 전자기기는 꼭 가지고 내려 주세요. 캐리어 개수와 크기는 예약할 때 적어 주세요. 여럿이 함께 타는 서울 나이트투어는 먼저 알려 주시면 담당자가 확인하겠습니다.',
     'Yes, on day tours and charters you can leave your suitcases in the vehicle while you look around. The driver is not always in it, so please take your passport, cash, cards and electronics with you. Enter the number and sizes of your suitcases when you book. For the Seoul Night Tour, which is shared, please ask first and our team will check.',
