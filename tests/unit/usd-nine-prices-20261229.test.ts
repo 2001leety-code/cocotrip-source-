@@ -35,7 +35,7 @@ const DECIDED: Record<string, [number, number, number]> = {
   'tour-ganghwa': [403_000, 299, 284], 'tour-dmz': [403_000, 299, 284], 'tour-majang-lake': [403_000, 299, 284],
   'tour-nami-chuncheon': [404_000, 299, 284], 'tour-suwon-folk-village': [404_000, 299, 284],
   'tour-winter-snow': [417_000, 309, 293], 'tour-busan-day': [457_000, 339, 322], 'tour-danyang': [484_000, 359, 341],
-  'tour-gyeongju-busan': [485_000, 359, 341], 'tour-seoraksan-sokcho': [565_000, 419, 398], 'tour-gyeongju': [633_000, 469, 445],
+  'tour-gyeongju-busan': [485_000, 359, 341], 'tour-seoraksan-sokcho': [565_000, 419, 398], 'tour-gyeongju': [741_000, 549, 521],
   'tour-seoul-city': [350_000, 259, 246], // 그대로
 };
 const order = async (body: Record<string, unknown>) => {
@@ -69,6 +69,19 @@ describe('투어 페이지: 보이는 달러 = PayPal 달러', () => {
     const paid = await order({ productType, expectedUSD: withCoupon, tourPage: id, couponDocId: 'WELCOME-1', couponUserId: 'synthetic-uid' });
     expect(paid.status, JSON.stringify(paid.json)).toBe(200);
     expect(made.at(-1)).toBe(`${withCoupon}.00`);
+  });
+
+  it('서울 출발 경주 구가로는 주문을 만들지 않고 새로고침을 안내한다', async () => {
+    const tour = { productType: 'charter_gyeongju_seoul', tourPage: 'tour-gyeongju' };
+    const oldPrice = await order({ ...tour, expectedUSD: 469 });
+    vi.stubEnv('FEATURE_DISCOUNT_V2', 'true');
+    coupon.on = true;
+    const oldCouponPrice = await order({ ...tour, expectedUSD: 445, couponDocId: 'WELCOME-1', couponUserId: 'synthetic-uid' });
+    for (const out of [oldPrice, oldCouponPrice]) {
+      expect(out).toMatchObject({ status: 409, json: { code: 'AMOUNT_MISMATCH' } });
+      expect(out.json.error).toContain('refresh');
+    }
+    expect(made).toEqual([]);
   });
 
   it('값이 오르기 전에 연 투어 화면(254달러)은 어느 값으로도 결제되지 않고 새로고침을 안내한다', async () => {

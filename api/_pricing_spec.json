@@ -608,8 +608,8 @@
     "gyeongju-day": {
       "name_ko": "경주 당일 투어 (서울 출발)",
       "name_en": "Gyeongju Day Tour from Seoul",
-      "priceKRW": 633000,
-      "priceUSD": 469,
+      "priceKRW": 741000,
+      "priceUSD": 549,
       "hours": 10,
       "spots": ["경주", "불국사", "석굴암"],
       "keywords": []

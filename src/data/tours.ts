@@ -939,7 +939,7 @@ const TOURS_RAW: Tour[] = [
       ja: '仏国寺と石窟庵で新羅の仏教遺産に触れ、慶州韓定食の昼食後、大陵苑・天馬塚と東宮と月池を順に訪れます。',
       zh: '在佛国寺和石窟庵了解新罗佛教遗产，享用庆州韩定食午餐后，再依次参观大陵苑·天马冢和东宫与月池。',
     },
-    priceFrom: 260,
+    priceFrom: 549, // fallback only — spec daily_tour_prices.gyeongju-day overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 16,
