@@ -94,7 +94,7 @@ async function fetchAllBookings(user: { getIdToken(): Promise<string> }): Promis
   return json.data;
 }
 
-// 출처별 라벨 + 색 (DESIGN.md: 코코트립=보라 #7C5CFC, 무드=핑크 그라데이션 계열).
+// 출처별 라벨 + 색 (DESIGN.md: 코코트립=크림, 무드=핑크. 보라 이름은 control-skin.css 가 크림으로 바꾼다).
 const SOURCE_META: Record<Source, { label: string; badgeClass: string }> = {
   cocotrip: { label: '코코트립', badgeClass: 'bg-[#7C5CFC]/18 text-[#B9A4FF] border-[#7C5CFC]/40' },
   mood: { label: '무드', badgeClass: 'bg-pink-500/15 text-pink-300 border-pink-500/40' },

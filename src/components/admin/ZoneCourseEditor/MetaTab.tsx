@@ -133,7 +133,7 @@ export function MetaTab({ draft, onChange }: Props) {
               onClick={() => onChange({ status: opt.v as ZoneCourseStatus })}
               className={`flex-1 px-3 min-h-[44px] rounded-lg text-xs font-semibold ${
                 (draft.status || 'draft') === opt.v
-                  ? 'bg-[#7C5CFC] text-white'
+                  ? 'bg-[#f4efe7] text-[#23211f]'
                   : 'bg-white/[0.04] text-slate-300 border border-white/15'
               }`}
             >
