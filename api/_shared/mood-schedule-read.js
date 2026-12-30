@@ -329,12 +329,29 @@ export function writtenTimeRange(piece) {
   return range[1] ? range : null;
 }
 
-// 첫 장소의 픽업 앞에 쓴 범위만 운행 전체에 적용한다.
-export function pickupRouteRange(line) {
-  const source = digitHours(line).replace(/^[\s>•-]+/, '');
-  const pickup = source.search(/픽업.*[>→]/);
-  if (pickup < 0 || pickup > source.search(/[>→]/) || timeTokens(source.slice(pickup)).length) return null;
-  return writtenTimeRange(source.slice(0, pickup));
+// 괄호 속 명단과 한 범위의 두 시각은 나누지 않는다.
+export function routePieces(line) {
+  const pieces = [];
+  for (const part of digitHours(line).split(/(?:[-=]?>|→|[,，])(?![^()]*\))/)) {
+    let start = 0, end = 0;
+    for (const token of part.matchAll(TIME_TOKEN)) {
+      if (end && !/^\s*(?:[~∼～–-]|부터)\s*$/.test(part.slice(end, token.index))) {
+        pieces.push(part.slice(start, token.index).trim());
+        start = token.index;
+      }
+      end = token.index + token[0].length;
+    }
+    pieces.push(part.slice(start).trim());
+  }
+  return pieces.filter(Boolean);
+}
+
+// 그날 다른 정차나 시각이 없는 두 장소의 동선에만 범위를 나눠 준다.
+export function pickupRouteRange(line, dayLines, stopCount) {
+  if (stopCount !== 2 || dayLines.flatMap(timeTokens).length !== 2) return null;
+  const pieces = routePieces(line);
+  if (pieces.length !== 2 || !pieces[0].includes('픽업')) return null;
+  return writtenTimeRange(pieces[0].split('픽업')[0]);
 }
 
 // 시각을 따로 적거나 두 장소에 나눠 붙여도 그날 원문의 범위를 모두 본다.

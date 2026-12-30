@@ -47,13 +47,14 @@ import { geocodeAddress } from './_shared/mood-route.js';
 import { naverCoordToWgs84, resolveCredentialCandidates } from './place-search.js';
 import {
   ADDRESS_DETAIL, addIsoDays, expandPlaceShorthand, isAirportText, isExactAddress, isInText, joinSamePlace, lacksWhere,
-  minutesOfDay, timeTokens, pickupRouteRange, writtenTimeRange, readScheduleDate, readScheduleTime, settleDayTimes, splitTimeRange, reviewTimeRanges,
+  minutesOfDay, timeTokens, pickupRouteRange, routePieces, writtenTimeRange, readScheduleDate, readScheduleTime, settleDayTimes, splitTimeRange, reviewTimeRanges,
   dateAbove, dateMarks, rangeDates, squash, dayPartAbove, findLeftovers, dropNextDayWords, isDateInText, isTimeInText, sourceLineOf, saysCancelled, cancelledInLine,
 } from './_shared/mood-schedule-read.js';
 
 import { findSignals } from './_shared/mood-schedule-signals.js';
 import {
-  bracketPassengers, EVERY_DAY, mentionsDropoff, missingEndpoints, needsReturnStop, readByShape, RETURN_WORD, sharedReturnLines,
+  bracketPassengers, mentionsDropoff, missingEndpoints, needsReturnStop, PICKUP_ADDRESS, pickupAddressLine, pickupLinks,
+  readByShape, RETURN_WORD, returnLineDays,
 } from './_shared/mood-schedule-shapes.js';
 import { withoutPhones } from './_shared/mood-schedule-phone.js';
 
@@ -98,7 +99,7 @@ RULES:
 - addressHint: a fuller address if present in the text (e.g. "인천 강화군 ...", "서울 강남구 테헤란로 ..."). Empty string if none.
 - action: one of "pickup" (손님/사람 태움), "dropoff" (내려줌), "arrive" (목적지 도착), "via" (경유/들름). If unclear, use "via".
 - timeHint: the time copied exactly as written, with any word such as 오전/오후/저녁/밤/새벽 (e.g. "9:30", "저녁 7시", "1시"). Never turn "1시" into "13:00". Empty string if none.
-- A range on a route line ("10:00~18:00 A → B → A") means the first stop starts at 10:00 and the last stop ends at 18:00.
+- Keep a time range with the place where it is written. Only split it across a pickup and drop-off when they are the only two stops and there are no other times that day.
 - Arrival and departure lines for the same place are two stops. Greetings, phone numbers, costs, parking or gate notes are not stops.
 - "귀가" / "복귀" without a place is a stop with personOrPlace "귀가".
 - cancelled: true if the text says this stop was cancelled (취소, 캔슬), otherwise false. Still list it.
@@ -536,6 +537,37 @@ function sameAddress(written, saved) {
   return Object.keys(a).every(key => !b[key] || a[key] === b[key]);
 }
 
+// 겹치는 줄은 사람의 이름과 주소(동·문 포함)가 모두 맞아야 쓴다.
+function attachPickupAddresses(route, source, indices, places) {
+  const labels = indices.filter(i => pickupAddressLine(source[i]) && !route.some(row => row.sourceLine === i));
+  if (!labels.length) return false;
+  const addresses = new Map(labels.map(i => [i, writtenAddress(source[i])]));
+  const used = new Set();
+  let unclear = false;
+  for (const { stop: row, options, unique } of pickupLinks(route, labels)) {
+    const saved = places.filter(p => squash(p.nameNorm) === squash(row.personOrPlace));
+    const person = saved.every(p => p.key === saved[0].key) && saved[0];
+    const match = unique ? options[0] : options.find(i => person && sameAddress(addresses.get(i), person.address)
+      && addressWriting(addresses.get(i)) === addressWriting(person.address));
+    row.sourceLines = row.sourceLines.filter(i => !labels.includes(i));
+    if (!addresses.get(match)) {
+      if (labels.length > 1) {
+        row.ambiguousAddress = true;
+        unclear = true;
+      }
+      if (options.some(i => isInText(row.addressHint, source[i]))) row.addressHint = '';
+      continue;
+    }
+    used.add(match);
+    if (!unique) row.confirmedKey = person.key;
+    row.addressHint = addresses.get(match);
+    row.sourceLines.push(match);
+    row.sourceLines.sort((a, b) => a - b);
+    if (row === route.at(-1)) row.action = 'pickup';
+  }
+  return unclear || used.size !== labels.length;
+}
+
 /**
  * stop 1건의 주소록 매칭 — 명시 장소(addressHint)가 사람 이름보다 우선 (2026-07-03).
  *
@@ -577,6 +609,61 @@ export function guessService(hasAirport, hasDirector) {
 /** "10시->11시"를 통째로 주면 바뀐 쪽만 본다. */
 const afterArrow = (hint) => (/\d.*(?:→|->|=>).*\d/.test(hint) ? hint.split(/→|->|=>/).pop().trim() : hint);
 
+// 한 줄을 여러 정차가 공유해도 괄호, 주소, 대기 시각은 원문의 한 조각에서만 읽는다.
+function locatePieces(route, lines) {
+  for (const [i, group] of Map.groupBy(route, row => row.sourceLine)) {
+    const parts = routePieces(lines[i]);
+    const matches = (row, part) => isInText(row.personOrPlace || row.addressHint, part);
+    const ordered = parts.length === group.length && group.every((row, n) => matches(row, parts[n]));
+    for (const [n, row] of group.entries()) {
+      const possible = parts.filter(part => matches(row, part));
+      const timed = possible.filter(part => isTimeInText(readScheduleTime(row.hint), part));
+      const same = group.filter(other => other.personOrPlace === row.personOrPlace);
+      const name = squash(row.personOrPlace);
+      let own;
+      if (timed.length === 1 && same.every(other => other === row || !isTimeInText(readScheduleTime(other.hint), timed[0]))) own = timed[0];
+      else if (ordered || (group.length === 1 && parts.length === 1)) own = parts[n];
+      else if (possible.length === 1 && same.length === 1) own = possible[0];
+      // 시각 하나만으로 같은 조각 안에 반복된 상호까지 구분할 수는 없다.
+      if (name && own?.includes('(') && squash(own).split(name).length > 2) own = undefined;
+      if (!own && possible.some(part => part.includes('('))) row.ambiguousAddress = true;
+      row.sourcePiece = own;
+      if (PICKUP_ADDRESS.test(row.sourcePiece)) row.action = 'pickup';
+      if (row.addressHint && !isExactAddress(row.addressHint) && !isInText(row.addressHint, row.sourcePiece)
+        && !row.sourceLines.some(k => k !== i && isInText(row.addressHint, lines[k]))) row.addressHint = '';
+    }
+  }
+}
+
+function placeTimeRanges(route, lines, dayLines) {
+  const first = route[0];
+  const range = first.sourceLine === route.at(-1).sourceLine
+    && pickupRouteRange(lines[first.sourceLine], dayLines, route.length);
+  if (range) {
+    Object.assign(first, { hint: range[0], until: '' });
+    Object.assign(route[1], { hint: range[1], until: '' });
+    return;
+  }
+  // AI가 대기 시각을 다른 정차에 복사했다면 그곳에도 실제로 적힌 시각만 남긴다.
+  const localTimes = new Set();
+  for (const row of route.slice(0, -1)) {
+    const wait = writtenTimeRange(row.sourcePiece);
+    if (!wait) continue;
+    // 별도 시각 없이 동선 전체 앞에 쓴 이용 범위는 장소의 대기로 옮기지 않는다.
+    if (row === first && !/픽업/.test(row.sourcePiece) && route.every(r => r.sourceLine === first.sourceLine)
+      && dayLines.flatMap(timeTokens).length === 2 && !isInText(row.personOrPlace || row.addressHint, row.sourcePiece.split(wait[0])[0])) continue;
+    [row.hint, row.until] = wait;
+    for (const t of wait) localTimes.add(readScheduleTime(t));
+  }
+  if (!localTimes.size) return;
+  for (const row of route) {
+    for (const key of ['hint', 'until']) {
+      const time = readScheduleTime(row[key]);
+      if (localTimes.has(time) && !isTimeInText(time, row.sourcePiece)) row[key] = '';
+    }
+  }
+}
+
 /**
  * AI 가 준 stops 를 원문과 맞춰 정리한다: 순서, 날짜, 시각, 취소, 글에 없는 말 (2026-12-29).
  * AI 답은 초안이다. 원문에 없는 주소는 쓰지 않고, 분명하지 않은 것은 표시해서 화면이 사람에게 묻게 한다.
@@ -610,7 +697,8 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
       if (name.length < 2) return undefined;
       const candidates = pieces.flatMap((line, i) => line.includes(name)
         && (!date || !allMarks.length || allMarks.findLast(mark => mark.line <= i)?.iso === date) ? [i] : []);
-      return candidates.length === 1 ? candidates[0] : undefined;
+      const timed = candidates.filter(i => isTimeInText(readScheduleTime(s?.timeHint), allLines[i]));
+      return candidates.length === 1 ? candidates[0] : timed.length === 1 ? timed[0] : undefined;
     }
     if (hits.length === 1) return hits[0];
     const mine = date ? hits.filter((i) => allMarks.findLast((mark) => mark.line <= i)?.iso === date) : [];
@@ -670,7 +758,7 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
     const nextDate = Boolean(date) && (saysNext || (Boolean(before) && date !== before) || (sameAsLast && Boolean(rows[rows.length - 1]?.nextDate)));
     const at = sourceIndex(s, date, dateText);
     const line = allLines[at] || '';
-    const prevLine = allLines[at - 1] || '';
+    const prevLine = pickupAddressLine(allLines[at - 1]) ? '' : allLines[at - 1] || '';
     const nextLine = allLines[at + 1] || '';
     const nextAddress = dateLines[at + 1] === nextLine && !timeTokens(nextLine).length && !/픽업/.test(nextLine) ? nextLine : '';
     const aloneInLine = Boolean(line) && list.filter((other) => lineOf(other) === line).length === 1;
@@ -711,7 +799,7 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
     const beside = (k) => {
       const other = allLines[k] || '';
       if (!other.trim() || list.some((o) => o !== s && squash(str(o?.rawText)) && squash(other).includes(squash(str(o?.rawText))))) return false;
-      if (k === at + 1 && aloneInLine && /픽업\s*위치\s*주소/.test(other) && !timeTokens(other).length) return true;
+      if (pickupAddressLine(other)) return false;
       const names = [written, k === at + 1 && !nextAddress ? '' : addressHint].filter((one) => one && !isInText(one, line) && isInText(one, other));
       const when = readScheduleTime(hint);
       return names.length > 0 || (Boolean(when) && !timeTokens(line).length && timeTokens(other).some((t) => (minutesOfDay(readScheduleTime(t)) - minutesOfDay(when)) % 720 === 0));
@@ -728,10 +816,6 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
       row.timeUnclear = Boolean(s.timeUnclear);
     } else {
       row.sourceLines = at === undefined ? [] : [at - 1, at, at + 1].filter((k) => k === at || beside(k));
-      if (row.sourceLines.some(i => allLines[i].split(/[>→]/).some((part, _, parts) =>
-        /픽업\s*위치\s*주소/.test(part) && (parts.length === 1 || isInText(written, part) || isInText(addressHint, part))))) {
-        row.action = 'pickup';
-      }
     }
     if (s?.cancelled === true && (saysCancelled(rawText) || saysCancelled(line))) cancelled.push({ label: row.personOrPlace || addressHint || rawText, time: readScheduleTime(row.hint), piece: rawText || row.personOrPlace || addressHint });
     else rows.push(row);
@@ -786,42 +870,43 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
     row.context = dayPartAbove(row.rawText, text, marks, row.date, same.indexOf(row));
   });
 
-  // 한 줄에 이용 범위와 동선을 쓴 경우 AI가 두 시각을 모두 픽업에 붙이기도 한다.
-  if (!byShape) {
-    for (const row of rows) {
-      const line = allLines[row.sourceLine];
-      if (!/[>→]/.test(line)) continue;
-      const route = rows.filter(r => r.dayKey === row.dayKey && r.sourceLine === row.sourceLine);
-      if (route.length < 2 || route[0] !== row) continue;
-      const pieces = line.split(/(?:->|→|>)(?![^()]*\))/).filter(s => s.trim());
-      const waits = new Map(pieces.slice(1, -1).map(piece => [piece, writtenTimeRange(piece)]));
-      const localTimes = [...waits.values()].filter(Boolean).flat().map(readScheduleTime);
-      // 같은 상호를 여러 번 들러도 괄호와 시간은 해당 구간에서만 읽는다.
-      for (const [i, stop] of route.entries()) {
-        const matches = s => isInText(stop.personOrPlace || stop.addressHint, s);
-        const own = pieces.length === route.length && matches(pieces[i]) ? [pieces[i]] : pieces.filter(matches);
-        if (own.length === 1) stop.sourcePiece = own[0];
-        const local = waits.get(stop.sourcePiece);
-        if (local) Object.assign(stop, { hint: local[0], until: local[1] });
-        else if (localTimes.length) {
-          for (const key of ['hint', 'until']) {
-            const time = readScheduleTime(stop[key]);
-            if (localTimes.includes(time) && !isTimeInText(time, stop.sourcePiece)) stop[key] = '';
-          }
-        }
-      }
-      const range = pickupRouteRange(line);
-      if (!range) continue;
-      Object.assign(row, { hint: range[0], until: '' });
-      Object.assign(route.at(-1), { hint: range[1], until: '' });
+  // "1/3~1/5 매일" 아래의 줄은 사흘 모두에 속한다. 주소, 누락 검사, 확인 화면에서 같이 쓴다.
+  const headings = new Map();
+  for (const mark of marks) headings.set(mark.line, [...(headings.get(mark.line) || []), mark]);
+  const ordinals = new Map(rows.filter(r => !r.date && r.dateText).map(r => [squash(r.dateText), r.dayKey]));
+  let current = [];
+  const lineDays = allLines.map((line, i) => {
+    const titles = headings.get(i);
+    if (!titles) {
+      const heading = line.match(/^\s*(\d+\s*일\s*차)/)?.[1];
+      const key = heading && ordinals.get(squash(heading));
+      if (key) current = [key];
+      return current;
     }
+    // 한 줄에 서로 다른 운행을 나란히 쓴 경우 그 줄은 장소별로, 다음 줄부터는 마지막 날짜로 본다.
+    const last = titles[titles.length - 1];
+    if (titles.length > 1 && timeTokens(text.slice(titles[0].index, last.index)).length) {
+      current = [last.iso];
+      return [];
+    }
+    current = [...new Set([...titles.map((m) => m.iso), ...rangeDates(text, titles)])];
+    return current;
+  });
+  const tokens = timeTokens(text);
+  const intro = marks.length ? allLines.slice(0, marks[0].line) : [];
+  const sharedTimes = intro.flatMap((line, i) => timeTokens(line).length >= 2 ? [i] : []);
+  for (const [key, route] of Map.groupBy(rows, row => row.dayKey)) {
+    const own = allLines.filter((_, i) => !manyDays || sharedTimes.includes(i)
+      || lineDays[i].includes(key) || route.some(r => r.sourceLines.includes(i)));
+    if (!byShape) {
+      locatePieces(route, allLines);
+      placeTimeRanges(route, allLines, own);
+    }
+    Object.assign(route[0], reviewTimeRanges(route[0].hint, own));
   }
 
   // 시각은 하루치씩 앞뒤를 맞춰 읽는다. 날짜가 없는 줄은 바로 앞 줄의 날로 본다. "9~18시"는 온 시각과 떠난 시각이다.
   // AI 가 "2시"를 "02:00"으로 고쳐 주고 줄도 안 주면, 원문의 "2시"를 보고 오후일 수 있다는 것을 안다.
-  const tokens = timeTokens(text);
-  const intro = marks.length ? allLines.slice(0, marks[0].line) : [];
-  const sharedTimes = intro.flatMap((line, i) => timeTokens(line).length >= 2 ? [i] : []);
   const spoken = (hint, date) => {
     // 다른 날에 적힌 시각을 끌어오지 않는다. 그날 것 가운데 똑같은 시각이 먼저다.
     const own = date && marks.length > 1 ? timeTokens([
@@ -878,41 +963,10 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
     i = end - 1;
   }
 
-  // "1/3~1/5 매일" 아래의 줄은 사흘 모두에 속한다. 주소, 누락 검사, 확인 화면에서 같이 쓴다.
-  const headings = new Map();
-  for (const mark of marks) headings.set(mark.line, [...(headings.get(mark.line) || []), mark]);
-  let current = [];
-  const lineDays = allLines.map((_, i) => {
-    const titles = headings.get(i);
-    if (!titles) return current;
-    // 한 줄에 서로 다른 운행을 나란히 쓴 경우 그 줄은 장소별로, 다음 줄부터는 마지막 날짜로 본다.
-    const last = titles[titles.length - 1];
-    if (titles.length > 1 && timeTokens(text.slice(titles[0].index, last.index)).length) {
-      current = [last.iso];
-      return [];
-    }
-    current = [...new Set([...titles.map((m) => m.iso), ...rangeDates(text, titles)])];
-    return current;
-  });
-  const common = sharedReturnLines(allLines, allMarks, rows);
-  const reviewed = new Set();
-  for (const row of rows) {
-    if (reviewed.has(row.dayKey)) continue;
-    reviewed.add(row.dayKey);
-    const own = allLines.filter((_, i) => !manyDays || sharedTimes.includes(i) || lineDays[i].includes(row.writtenDate) || row.sourceLines.includes(i));
-    Object.assign(row, reviewTimeRanges(row.hint, own));
-  }
+  const returns = returnLineDays(allLines, allMarks, Map.groupBy(rows, row => row.dayKey));
   const linesOf = (iso) => lineDays.flatMap((dates, i) => {
-    if (common.includes(i)) {
-      const ordinal = !EVERY_DAY.test(allLines[i]) && allLines[i].match(/\d+\s*일차/)?.[0];
-      const named = ordinal && rows.find(r => !r.date && r.dateText === ordinal);
-      return !named || named.dayKey === iso ? [i] : [];
-    }
+    if (returns.has(i)) return returns.get(i).includes(iso) ? [i] : [];
     if (sharedTimes.includes(i)) return [i];
-    if (RETURN_WORD.test(allLines[i])) {
-      const named = allMarks.filter(m => m.line === i);
-      if (named.length === 1) return named[0].iso === iso ? [i] : [];
-    }
     return dates.includes(iso) ? [i] : [];
   });
 
@@ -1075,25 +1129,27 @@ export default async function handler(req, res) {
     // 어느 공항인지 (금액 영향 — GMP 8만 / ICN 11만). 김포 신호가 하나라도 있으면 GMP.
     let airportCodeGuess = null;
 
+    const uncertainPickup = new Set();
+    const routes = Map.groupBy(rows, row => row.dayKey);
+    for (const [key, route] of routes) {
+      const indices = routes.size === 1 ? source.map((_, i) => i) : linesOf(key);
+      if (attachPickupAddresses(route, source, indices, placebook)) uncertainPickup.add(key);
+    }
+
     const placed = await Promise.all(
       rows.map(async (row) => {
         const { personOrPlace, order } = row;
-        const line = row.sourcePiece || source[row.sourceLine];
+        const line = shape.ok ? source[row.sourceLine] : row.sourcePiece;
         if (!shape.ok) {
           const names = bracketPassengers(line, row, placebook);
           if (names.length) Object.assign(row, { people: names, unconfirmedPeople: names });
         }
         let addressHint = !isExactAddress(row.addressHint) && isExactAddress(personOrPlace) ? personOrPlace : row.addressHint;
         if (!shape.ok && !row.otherAddress && line) {
-          const pieces = line.split(/[>→]/);
-          const own = row.sourcePiece ? [line] : pieces.length > 1
-            ? pieces.filter(piece => isInText(addressHint, piece) || isInText(personOrPlace, piece))
-            : rows.every(other => other === row || other.sourceLine !== row.sourceLine) ? [line] : [];
-          // 같은 장소가 한 줄에 두 번 나오면 한쪽 주소를 다른 쪽에 붙이지 않는다.
-          let original = writtenAddress(own.length === 1 ? own[0] : '');
+          let original = writtenAddress(line);
           if (!original) {
-            const nearby = row.sourceLines.filter(i => i !== row.sourceLine && writtenAddress(source[i])
-              && (isInText(addressHint, source[i]) || /픽업\s*위치\s*주소/.test(source[i])));
+            const nearby = row.sourceLines.filter(i => i !== row.sourceLine && !pickupAddressLine(source[i])
+              && writtenAddress(source[i]) && isInText(addressHint, source[i]));
             // 위아래 중 다른 정차의 유일한 주소는 빼고, 그래도 갈리면 묻는다.
             const mine = nearby.filter(i => !rows.some(r => r !== row && r.sourceLines.length === 2 && r.sourceLines.includes(i)));
             const addresses = [...new Set(mine.map(i => writtenAddress(source[i])))];
@@ -1105,7 +1161,7 @@ export default async function handler(req, res) {
             || squash(original).includes(squash(addressHint)))) addressHint = original;
         }
 
-        const key = row.branchKey || (!isExactAddress(addressHint) && row.placeKey);
+        const key = row.confirmedKey || row.branchKey || (!isExactAddress(addressHint) && row.placeKey);
         const direct = key && placebook.find(p => p.key === key);
         if (direct && isExactAddress(addressHint) && !sameAddress(addressHint, direct.address)) row.ambiguousAddress = true;
         const match = direct ? { matched: direct, directorSignal: direct.isDirector }
@@ -1254,9 +1310,9 @@ export default async function handler(req, res) {
         if (roundTrip) stop.roundTrip = true;
         if (!stop.sourceLines.some(i => mentionsDropoff(source[i]))) stop.noDropWord = true;
       }
-      if (!shape.ok && !fields.includes('destination')) {
-        const read = day ? rows.filter(r => r.dayKey === day.key) : rows;
-        if (needsReturnStop(source, indices, read)) fields.push('destination');
+      if (!fields.includes('destination')) {
+        const read = day ? routes.get(day.key) : rows;
+        if (uncertainPickup.has(read[0].dayKey) || (!shape.ok && needsReturnStop(source, indices, read))) fields.push('destination');
       }
       if (day) day.missing = fields;
       for (const field of fields) missing.add(field);

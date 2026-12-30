@@ -114,6 +114,176 @@ describe('확인되지 않은 배차 정보', () => {
   const lastQuestions = (lines: string[]) => lines.filter(line => /내리는 곳이 글에|왕복이라고|마지막 장소/.test(line));
   const viaShop = ['08:40 루비댁 픽업', '09:10 레몬샵 도착', '10:30 레몬샵 픽업', '11:20 물결관 도착'];
   const branch = { id: 'river', name: '레몬샵 여의도', address: '들꽃로 57' };
+  describe('줄 배치가 달라도 같은 근거로 확인', () => {
+    const base = '새솔시 나래구 나래로 10 ';
+    const addresses = [base + '101동', base + '102동'];
+    const homes = ['08:40 루비댁 픽업', '09:00 하나댁 픽업', '12:30 물결관 하차'];
+    const labels = addresses.map(address => '픽업위치주소: ' + address);
+    const text = (above: boolean) => ['2/11', ...homes.slice(0, 2).flatMap((home, i) =>
+      above ? [labels[i], home] : [home, labels[i]]), homes[2]].join('\n');
+    const saved = [{ id: 'ruby', name: '루비댁', address: addresses[0] },
+      { id: 'hana', name: '하나댁', address: addresses[1] }, book[2]];
+
+    it.each([true, false])('1. 이름 위·아래 두 동은 주소록과 일치한 줄만 연결한다 · 위 %s', async above => {
+      load(saved);
+      h.mock.mockReturnValue(true);
+      for (const hints of [[], addresses, [...addresses].reverse()]) {
+        respond(mockStops(homes).map((stop, i) => ({ ...stop, addressHint: hints[i] || '' })));
+        const body = await parse(text(above));
+        expect(body.stops).toMatchObject([
+          { address: addresses[0], matchedFromPlacebook: true, sourceLines: [1, 2], notInText: false },
+          { address: addresses[1], matchedFromPlacebook: true, sourceLines: [3, 4], notInText: false },
+          { action: 'dropoff', sourceLines: [5] },
+        ]);
+        expect(questions(body)).toEqual([]);
+      }
+    });
+    it.each([true, false])('1. 겹친 주소 줄은 AI가 동까지 적어도 주소록 근거 없이는 쓰지 않는다 · 위 %s', async above => {
+      h.mock.mockReturnValue(true);
+      respond(mockStops(homes).map((stop, i) => ({ ...stop, addressHint: addresses[i] })));
+      const body = await parse(text(above));
+      expect(body.stops.slice(0, 2)).toMatchObject([
+        { geocodeOk: false, ambiguousAddress: true }, { geocodeOk: false, ambiguousAddress: true },
+      ]);
+      expect(questions(body).filter(q => q.includes('어느 주소'))).toHaveLength(2);
+      expect(lastQuestions(questions(body))).toHaveLength(1);
+    });
+    it('1. 두 주소가 각각 한 사람에게만 닿으면 주소록이 없어도 묻지 않는다', async () => {
+      respond(mockStops(homes));
+      const body = await parse(['2/11', labels[0], homes[0], homes[1], labels[1], homes[2]].join('\n'));
+      expect(body.stops).toMatchObject([{ address: addresses[0] }, { address: addresses[1] }, { action: 'dropoff' }]);
+      expect(questions(body)).toEqual([]);
+    });
+    it.each([true, false])('1. 규칙으로 읽어도 두 주소를 이름의 위아래에서 찾는다 · 위 %s', async above => {
+      load(saved);
+      const body = await parse(text(above).replace('하차', '드롭'));
+      expect(body.readBy).toBe('shape');
+      expect(body.stops).toMatchObject([{ address: addresses[0], sourceLines: [1, 2] },
+        { address: addresses[1], sourceLines: [3, 4] }, { action: 'dropoff' }]);
+      expect(questions(body)).toEqual([]);
+    });
+    it('1. 일차로 구분한 날에도 번지만 맞는 주소록은 동을 고를 근거가 아니다', async () => {
+      load([{ ...saved[0], address: base.trim() }, ...saved.slice(1)]);
+      respond([...mockStops(homes, '1일차'), ...mockStops(outward, '2일차')]);
+      const body = await parse([text(true).replace('2/11', '1일차'), '2일차', ...outward].join('\n'));
+      expect(body.stops[0]).toMatchObject({ ambiguousAddress: true, geocodeOk: false });
+      expect(body.stops[1]).toMatchObject({ address: addresses[1], matchedFromPlacebook: true });
+      expect(lastQuestions(questions(body, 1))).toEqual([]);
+    });
+
+    it.each(['→', ', ', '\n'])('2. 앞줄에 출발이 있으면 대기 끝은 하차 시각이 아니다 · %s', async separator => {
+      const wait = '레몬샵 13:00~16:00 픽업', end = '물결관 드롭';
+      for (const ai of [true, false]) {
+        if (!ai && separator.startsWith(',')) continue;
+        h.mock.mockReturnValue(ai);
+        respond([{ ...mockStops(['11:00 루비댁 출발'])[0], action: 'pickup' },
+          { rawText: wait, personOrPlace: shop.name, action: 'pickup', timeHint: '13:00', dateHint: '2/11' },
+          { rawText: end, personOrPlace: '물결관', action: 'dropoff', timeHint: '16:00', dateHint: '2/11' }]);
+        const body = await parse(['2/11', '11:00 루비댁 출발', wait + separator + end].join('\n'));
+        expect(body.readBy).toBe(ai ? 'ai' : 'shape');
+        expect(body.stops).toMatchObject([{ timeHint: '11:00' }, { timeHint: '13:00', leaveTime: '16:00' }, { timeHint: '' }]);
+        expect(questions(body)).toContainEqual(expect.stringContaining('끝나는 시각'));
+      }
+    });
+    it('2. 같은 날 뒤쪽에 다른 정차가 있어도 앞의 범위는 대기다', async () => {
+      const body = await parse('2/11\n레몬샵 13:00~16:00 픽업 → 물결관 드롭\n해든관 드롭');
+      expect(body.stops).toMatchObject([{ leaveTime: '16:00' }, { timeHint: '' }, { timeHint: '' }]);
+    });
+    it('2. 다른 날 시각은 분명한 운행 범위에 간섭하지 않는다', async () => {
+      const body = await parse('2/11\n10:00~18:00 레몬샵 픽업 → 물결관 드롭\n2/12\n' + outward.join('\n'));
+      expect(body.stops.slice(0, 2)).toMatchObject([{ timeHint: '10:00', leaveTime: '' }, { timeHint: '18:00' }]);
+      expect(questions(body)).toEqual([]);
+    });
+
+    it.each([', ', ' → ', ' ', '\n'])('3. 같은 상호의 앞·뒤 지점을 조각별로 읽는다 · %s', async sep => {
+      load([...book, branch]);
+      h.mock.mockReturnValue(true);
+      const route = ['08:40 레몬샵 픽업', '10:00 물결관 도착', '13:00 레몬샵 하차'];
+      for (const at of [0, 2]) {
+        const lines = route.map((line, i) => i === at ? line.replace('레몬샵', '레몬샵(여의도)') : line);
+        for (const hint of ['', branch.name]) {
+          respond(mockStops(route).map((s, i) => ({ ...s, rawText: sep === '\n' ? lines[i] : lines.join(sep),
+            addressHint: i === 1 ? '' : hint })));
+          const body = await parse('2/11\n' + lines.join(sep));
+          expect(body.stops[at].address).toBe(branch.address);
+          expect(body.stops[2 - at].address).toBe(shop.address);
+          expect(questions(body)).toEqual([]);
+        }
+      }
+    });
+    it('3. 같은 이름을 어느 조각에 붙일지 알 수 없으면 지점을 정하지 않는다', async () => {
+      load([...book, branch]);
+      for (const start of ['', '08:40 ']) {
+        const rawText = start + '레몬샵 픽업 물결관 도착 레몬샵(여의도) 하차';
+        respond(mockStops([...outward, '13:00 레몬샵 하차']).map(s => ({ ...s, rawText })));
+        const body = await parse('2/11\n' + rawText);
+        expect(questions(body)).toContainEqual(expect.stringContaining('어느 주소'));
+        expect(body.stops[0].geocodeOk).toBe(false);
+      }
+    });
+
+    const second = ['09:20 레몬샵 픽업', '13:30 해든관 도착'];
+    it.each(['1일차~2일차', '1일차, 2일차', '1, 2일차', '2/11, 2/12'])('4. 요청에 적힌 날에만 왕복을 묻는다 · %s', async request => {
+      const [a, b, c] = request.includes('/') ? ['2/11', '2/12', '2/13'] : ['1일차', '2일차', '3일차'];
+      respond([...mockStops(outward, a), ...mockStops(second, b), ...mockStops(outward, c)]);
+      const body = await parse([request + ' 왕복 부탁드립니다', a, ...outward, b, ...second, c, ...outward].join('\n'));
+      expect([0, 1, 2].map(i => lastQuestions(questions(body, i)))).toEqual([[noDestination], [noDestination], []]);
+    });
+    it.each([0, 1])('4. 돌아올때 표시는 해당 동선 안에만 남긴다 · %i', async index => {
+      const back = [outward[0], '11:20~14:20 물결관 도착', '[돌아올때]', '16:00 루비댁 드롭'];
+      const routes = [0, 1].map(i => i === index ? back : second);
+      for (const ai of [false, true]) {
+        h.mock.mockReturnValue(ai);
+        respond(routes.flatMap((route, i) => mockStops(route.filter(l => !l.startsWith('[')), '2/1' + (i + 1))));
+        const body = await parse(['2/11', ...routes[0], '2/12', ...routes[1]].join('\n'));
+        expect(body.readBy).toBe(ai ? 'ai' : 'shape');
+        expect(lastQuestions(questions(body, index))).toEqual([expect.stringContaining('왕복이라고')]);
+        expect(lastQuestions(questions(body, 1 - index))).toEqual([]);
+      }
+    });
+
+    it.each([' → ', ', ', ' '])('5. 같은 줄의 두 곳과 픽업 주소 뒤 행사 종료는 하차지가 아니다 · %s', async sep => {
+      const route = ['08:40 레몬샵 탑승', outward[1]];
+      for (const address of ['안개로 8', '다래로 47']) {
+        const label = '픽업위치주소: ' + address;
+        for (const action of ['arrive', 'dropoff']) {
+          const [first, last] = mockStops(route);
+          respond([first, { ...last, action }]);
+          for (const lines of [[route.join(sep), label], [label, route.join(sep)]]) {
+            const body = await parse(['2/11', ...lines, '14:00 행사 종료'].join('\n'));
+            expect(lastQuestions(questions(body))).toHaveLength(1);
+            expect(body.stops[0].address).toBe(shop.address);
+          }
+        }
+      }
+    });
+    it.each([false, true])('6. 괄호 지점보다 서문까지 적힌 이름의 좌표가 먼저다 · AI %s', async ai => {
+      h.mock.mockReturnValue(ai);
+      const mall = { id: 'mall', name: '레몬몰 여의도', address: '다래로 32' };
+      const gate = { id: 'gate', name: '레몬몰 여의도 서문', address: '다래로 34' };
+      h.places.mockResolvedValue([...book, mall, gate].map(p => ({
+        id: p.id, data: () => ({ ...p, lat: p.id === gate.id ? 37.7 : 37.5, lng: 127 }),
+      })));
+      const lines = ['08:40 레몬몰(여의도) 서문 픽업', '12:30 물결관 드롭'];
+      const [start, end] = mockStops(lines);
+      for (const personOrPlace of ['레몬몰', mall.name, gate.name]) {
+        respond([{ ...start, personOrPlace }, end]);
+        const body = await parse(['2/11', ...lines].join('\n'));
+        expect(body.readBy).toBe(ai ? 'ai' : 'shape');
+        expect(body.stops[0]).toMatchObject({ label: gate.name, address: gate.address, lat: 37.7, matchedFromPlacebook: true });
+        expect(questions(body)).toEqual([]);
+      }
+    });
+    it.each([false, true])('지명 이동 뒤 번지는 하차 근거가 아니다 · AI %s', async ai => {
+      h.mock.mockReturnValue(ai);
+      const name = '새솔시 나래구 이동 88';
+      const rawText = '12:30 ' + name;
+      respond([mockStops(outward)[0], { rawText, personOrPlace: name, timeHint: '12:30', action: 'dropoff', dateHint: '2/11' }]);
+      const body = await parse(['2/11', outward[0], rawText].join('\n'));
+      expect(lastQuestions(questions(body))).toEqual(["마지막 장소 '" + name + "'에서 내리는 것이 맞나요?"]);
+    });
+  });
+
   it('같은 번지의 두 집은 각 픽업 아래의 동을 쓴다', async () => {
     const base = '서울 송파구 나래로 10 ';
     const [a, b, end] = mockStops(['08:40 루비댁 픽업', '09:00 하나댁 픽업', '12:30 물결관 하차']);
