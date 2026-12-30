@@ -2,7 +2,8 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitForSheetBack } from '../helpers/waitForSheetBack';
 import type { GlanceData } from '@/lib/controlGlance';
 import { mailDigestView } from '../../api/_shared/mail-sort.js';
 import { openOwnerView, sealOwnerView } from '../../api/_shared/owner-alert-view.js';
@@ -45,6 +46,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function close() { this.open = false; };
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterAll(waitForSheetBack);
 
 async function open(path = '/admin/ai-center?view=glance') {
   await import('@/pages/AdminGlance'); // 화면 파일을 읽는 시간을 findBy 의 기다림에 넣지 않는다

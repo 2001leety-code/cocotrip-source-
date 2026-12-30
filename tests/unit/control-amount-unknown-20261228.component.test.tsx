@@ -6,7 +6,8 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitForSheetBack } from '../helpers/waitForSheetBack';
 import { LanguageProvider } from '../../src/hooks/useLanguage';
 import { salesSummary } from '../../src/lib/controlGlance';
 import { addBooking, allUnknown, recordedUSD } from '../../api/_shared/booking-amount.js';
@@ -61,6 +62,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+afterAll(waitForSheetBack);
 
 describe('what counts as unknown', () => {
   it('a missing amount and a hand-made booking are unknown, a free coupon is 0', () => {

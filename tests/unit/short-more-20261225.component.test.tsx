@@ -3,7 +3,8 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitForSheetBack } from '../helpers/waitForSheetBack';
 import { forgetJobs } from '@/lib/jobs';
 
 void React;
@@ -47,6 +48,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => { cleanup(); forgetJobs(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+afterAll(waitForSheetBack);
 
 describe('전체 메뉴', () => {
   it('지금 메뉴에 있는 곳은 짧은 메뉴에도 하나도 빠지지 않는다', async () => {
