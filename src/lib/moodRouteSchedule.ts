@@ -264,15 +264,18 @@ export function formatMoodRouteScheduleStopSummary(
   stop: MoodRouteScheduleStop | null | undefined,
   index: number,
   total: number,
+  compact = false,
 ): string {
-  if (!stop) return '시간 미입력';
+  if (!stop) return compact ? '' : '시간 미입력';
+  const arrival = index > 0 && stop.arrivalTime;
+  const pickup = index < total - 1 && stop.pickupTime;
+  // 현황 표에서 시각이 하나면 시각만, 둘이면 도착과 재출발을 구분한다.
+  if (compact && !(arrival && pickup)) return pickup || arrival || '';
   const parts: string[] = [];
-  if (index === 0) {
-    if (stop.pickupTime) parts.push(`출발 ${stop.pickupTime}`);
-  } else {
-    if (stop.arrivalTime) parts.push(`도착 ${stop.arrivalTime}`);
-    if (index < total - 1 && stop.pickupTime) parts.push(`재출발 ${stop.pickupTime}`);
-    const wait = index < total - 1 ? getMoodRouteWaitMinutes(stop) : null;
+  if (arrival) parts.push(`도착 ${arrival}`);
+  if (pickup) parts.push(`${index === 0 ? '출발' : arrival ? '재출발' : '픽업'} ${pickup}`);
+  if (arrival && pickup) {
+    const wait = getMoodRouteWaitMinutes(stop);
     if (wait !== null) parts.push(`대기 ${formatMoodRouteWait(wait)}`);
   }
   return parts.join(' · ') || '시간 미입력';

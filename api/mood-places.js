@@ -6,7 +6,7 @@
  *   - isDirector=true 항목은 서비스 판별 기준 (한 명만 존재해야 함).
  *
  * Firestore 컬렉션 `mood_places/{id}`:
- *   { name, address, lat, lng, isDirector, createdAt, updatedAt?, byEmail }
+ *   { name, aliases?, address, lat, lng, isDirector, createdAt, updatedAt?, byEmail }
  *
  * 인증: Authorization: Bearer <Firebase ID token> + email_verified.
  *   - GET(조회): allowlist.emails (운영자 + 광고사 직원) — isAllowedEmail.
@@ -14,10 +14,10 @@
  *
  * 메서드:
  *   - GET:    주소록 전체 목록. { ok, places:[...] }.
- *   - POST:   추가/수정. { name, address, isDirector? }.
+ *   - POST:   추가/수정. { name, address, aliases?, isDirector? }.
  *             address 를 geocode 해서 lat/lng 채움(mood-route geocodeAddress 재사용).
  *             geocode 실패면 400 (엉터리 주소 저장 방지).
- *             문서 ID = name 슬러그(+충돌 시 랜덤 접미). 같은 슬러그면 수정(merge).
+ *             id 또는 같은 이름으로 수정(merge). 별명을 생략하면 기존 값 유지.
  *             isDirector=true 는 한 명만 — 트랜잭션으로 기존 director 를 false 로 내려 유일성 보장.
  *   - DELETE: { id } 또는 { name }. 해당 주소록 항목 삭제.
  *
@@ -81,14 +81,27 @@ function makeDocId(name) {
   return `place-${hashName(nameKey(name))}`;
 }
 
-/**
- * 같은 이름의 기존 문서 id — 있으면 그 문서를 수정 대상으로 삼는다.
- * 랜덤 id 시절에 만들어진 레거시 문서(결정적 해시와 id 가 다름)도 이름으로 찾아 고칠 수 있게
- * 하는 장치. 없으면 null.
- */
-async function findIdByName(db, name) {
-  const snap = await db.collection(COLLECTION).where('name', '==', name).limit(1).get();
-  return snap.empty ? null : snap.docs[0].id;
+// 일정 읽기(mood-schedule-shapes의 tight)와 동일. 문서 ID용 nameKey와는 다르다.
+const lookupKey = (value) => String(value || '').toLowerCase().replace(/\s/g, '');
+const placeAliases = (place) => Array.isArray(place.aliases) ? place.aliases : [];
+
+function parseAliases(input, name) {
+  if (input === undefined) return {};
+  if (!Array.isArray(input) || input.some((item) => typeof item !== 'string')) {
+    return { error: '별명은 글자로 된 목록으로 보내 주세요.' };
+  }
+  const seen = new Set([lookupKey(name)]);
+  const aliases = [];
+  for (const item of input) {
+    const alias = item.trim();
+    if ([...alias].length > 30) return { error: '별명 하나는 30자까지 쓸 수 있어요.' };
+    const key = lookupKey(alias);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    aliases.push(alias);
+    if (aliases.length > 20) return { error: '별명은 20개까지 넣을 수 있어요.' };
+  }
+  return { aliases };
 }
 
 export default async function handler(req, res) {
@@ -112,7 +125,7 @@ export default async function handler(req, res) {
   const auth = await verifyUserToken(req);
   if (!auth.ok) {
     res.writeHead(auth.status, JSON_HEADERS);
-    return res.end(JSON.stringify({ ok: false, error: auth.error }));
+    return res.end(JSON.stringify({ ok: false, error: '인증 실패' }));
   }
   const email = auth.email;
   // 미검증 이메일 토큰 차단 (defense-in-depth — mood-topup 동일).
@@ -153,10 +166,10 @@ export default async function handler(req, res) {
       return await handlePost(db, req, res, JSON_HEADERS, email);
     }
     // DELETE
-    return await handleDelete(db, req, res, JSON_HEADERS, email);
-  } catch (err) {
-    console.error('[mood-places] failed:', err.message);
-    await captureError(err, { route: '/api/mood-places', email, method });
+    return await handleDelete(db, req, res, JSON_HEADERS);
+  } catch {
+    console.error('[mood-places]', method, 'failed');
+    await captureError(new Error('MOOD_PLACES_FAILED'), { route: '/api/mood-places', method });
     res.writeHead(500, JSON_HEADERS);
     return res.end(JSON.stringify({ ok: false, error: '서버 오류' }));
   }
@@ -170,6 +183,7 @@ async function handleGet(db, res, JSON_HEADERS, { redact = false } = {}) {
     return {
       id: d.id,
       name: data.name || '',
+      aliases: placeAliases(data),
       address: data.address || '',
       lat: typeof data.lat === 'number' ? data.lat : null,
       lng: typeof data.lng === 'number' ? data.lng : null,
@@ -204,6 +218,11 @@ async function handlePost(db, req, res, JSON_HEADERS, email) {
     res.writeHead(400, JSON_HEADERS);
     return res.end(JSON.stringify({ ok: false, error: 'address 필수 (200자 이하)' }));
   }
+  const { aliases, error } = parseAliases(body.aliases, name);
+  if (error) {
+    res.writeHead(400, JSON_HEADERS);
+    return res.end(JSON.stringify({ ok: false, error }));
+  }
 
   // ── geocode — 좌표 못 뽑으면 저장 거부 (엉터리 주소 방지) ──────
   const geo = await geocodeAddress(address);
@@ -214,43 +233,48 @@ async function handlePost(db, req, res, JSON_HEADERS, email) {
       ? '지오코딩 미설정 (서버 키)'
       : '주소를 좌표로 변환할 수 없습니다 (주소 확인)';
     res.writeHead(status, JSON_HEADERS);
-    return res.end(JSON.stringify({ ok: false, error: errMsg, code: geo.error }));
+    const code = status === 500 ? 'NCP_NOT_CONFIGURED' : 'GEOCODING_FAILED';
+    return res.end(JSON.stringify({ ok: false, error: errMsg, code }));
   }
 
   const { lat, lng } = geo;
 
-  // 문서 ID — ① 명시적 id(수정) ② 같은 이름의 기존 문서(수정) ③ 이름 기반 새 id.
-  //   ②가 없으면 랜덤 id 시절 만들어진 레거시 문서를 이름으로 못 찾아 중복이 쌓인다.
   const explicitId = String(body.id || '').trim();
-  const docId = explicitId || (await findIdByName(db, name)) || makeDocId(name);
-  const placeRef = db.collection(COLLECTION).doc(docId);
-
-  // director 유일성: isDirector=true 로 저장 시 기존 director 문서들을 미리 조회 →
-  // 트랜잭션 안에서 그들을 false 로 내리고 이 문서만 true 로. (트랜잭션은 read→write 순서 요구.)
-  let existingDirectorIds = [];
-  if (isDirector) {
-    const dirSnap = await db.collection(COLLECTION).where('isDirector', '==', true).get();
-    existingDirectorIds = dirSnap.docs.map((d) => d.id).filter((id) => id !== docId);
-  }
-
+  const places = db.collection(COLLECTION);
+  const revision = db.collection('mood_config').doc('places_revision');
   const now = Date.now();
   const result = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(placeRef);
-    const exists = snap.exists;
-
-    // 기존 director 들을 false 로 (이 문서 제외). 트랜잭션 내에서 각 ref 를 다시 read → write.
-    if (isDirector && existingDirectorIds.length) {
-      // 읽기를 모두 끝낸 뒤에 쓴다. 이사님이 둘 이상이면 읽기와 쓰기가 섞여 늘 실패했다.
-      const refs = existingDirectorIds.map((id) => db.collection(COLLECTION).doc(id));
-      const snaps = [];
-      for (const ref of refs) snaps.push(await tx.get(ref));
-      snaps.forEach((s, index) => {
-        if (s.exists && s.data()?.isDirector === true) tx.update(refs[index], { isDirector: false });
-      });
+    // 빈 주소록에서도 서로 다른 두 신규 문서가 같은 별명을 선점하지 않도록
+    // 새 문서가 추가될 때마다 공통 버전을 바꾼다. 재시도 때 목록도 다시 읽는다.
+    const version = await tx.get(revision);
+    const { docs } = await tx.get(places);
+    const current = docs.find((d) => explicitId ? d.id === explicitId : d.data().name === name);
+    const exists = Boolean(current);
+    // 한글이 다른 두 이름도 영숫자 부분만 남기면 같은 ID가 될 수 있다.
+    const candidate = current?.id || explicitId || makeDocId(name);
+    const placeRef = !exists && docs.some((d) => d.id === candidate) ? places.doc() : places.doc(candidate);
+    const docId = placeRef.id;
+    const savedAliases = aliases || (current ? placeAliases(current.data()) : []);
+    const aliasKeys = new Set(savedAliases.map(lookupKey));
+    const placeKey = lookupKey(name);
+    const renaming = explicitId && current?.data().name !== name;
+    const existingDirectorIds = [];
+    for (const doc of docs) {
+      if (doc.id === docId) continue;
+      const other = doc.data();
+      if (aliasKeys.has(lookupKey(other.name))) return { error: '별명이 다른 장소의 이름과 겹쳐요.' };
+      if (placeAliases(other).map(lookupKey).some((key) => aliasKeys.has(key) || placeKey === key)) {
+        return { error: '이름이나 별명이 다른 장소의 별명과 겹쳐요.' };
+      }
+      if (renaming && placeKey === lookupKey(other.name)) return { error: '다른 장소가 이미 쓰는 이름이에요.' };
+      if (isDirector && other.isDirector === true) existingDirectorIds.push(doc.id);
     }
+
+    for (const id of existingDirectorIds) tx.update(places.doc(id), { isDirector: false });
 
     const docData = {
       name,
+      ...(aliases && { aliases }),
       address,
       lat,
       lng,
@@ -262,17 +286,19 @@ async function handlePost(db, req, res, JSON_HEADERS, email) {
       // 수정 — createdAt 은 보존(merge), 나머지 갱신.
       tx.set(placeRef, docData, { merge: true });
     } else {
+      tx.set(revision, { count: (version.data()?.count || 0) + 1 });
       docData.createdAt = now;
       tx.set(placeRef, docData);
     }
-    return { exists };
+    return { exists, docId, existingDirectorIds, savedAliases };
   });
+  if (result.error) {
+    res.writeHead(400, JSON_HEADERS);
+    return res.end(JSON.stringify({ ok: false, error: result.error }));
+  }
+  const { docId, existingDirectorIds, savedAliases } = result;
 
-  console.log(
-    '[mood-places] POST', email, '→', docId, '|', name,
-    isDirector ? '(director)' : '', result.exists ? '(수정)' : '(신규)',
-    existingDirectorIds.length ? `| 이전 director ${existingDirectorIds.length}건 해제` : ''
-  );
+  console.log('[mood-places] POST', result.exists ? '수정' : '신규');
 
   res.writeHead(200, JSON_HEADERS);
   return res.end(JSON.stringify({
@@ -280,6 +306,7 @@ async function handlePost(db, req, res, JSON_HEADERS, email) {
     data: {
       id: docId,
       name,
+      aliases: savedAliases,
       address,
       lat,
       lng,
@@ -291,7 +318,7 @@ async function handlePost(db, req, res, JSON_HEADERS, email) {
 }
 
 /** DELETE — { id } 또는 { name } 으로 항목 삭제. */
-async function handleDelete(db, req, res, JSON_HEADERS, email) {
+async function handleDelete(db, req, res, JSON_HEADERS) {
   let body = req.body || {};
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
 
@@ -320,7 +347,7 @@ async function handleDelete(db, req, res, JSON_HEADERS, email) {
       res.writeHead(409, JSON_HEADERS);
       return res.end(JSON.stringify({
         ok: false, error: 'AMBIGUOUS_NAME',
-        candidates: snap.docs.map((d) => ({ id: d.id, name: d.data().name, address: d.data().address })),
+        candidates: snap.docs.map((d) => ({ id: d.id })),
       }));
     }
     targetRefs = snap.docs.map((d) => d.ref);
@@ -341,7 +368,7 @@ async function handleDelete(db, req, res, JSON_HEADERS, email) {
     deletedIds.push(ref.id);
   }
 
-  console.log('[mood-places] DELETE', email, '→', deletedIds.join(', '));
+  console.log('[mood-places] DELETE');
 
   res.writeHead(200, JSON_HEADERS);
   return res.end(JSON.stringify({ ok: true, data: { deletedIds } }));

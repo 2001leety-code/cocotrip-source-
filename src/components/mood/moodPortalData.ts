@@ -36,6 +36,7 @@ export interface MoodRouteSnapshot {
 
 export interface MoodBooking {
   id: string;
+  clientId?: string;
   date: string;
   startTime: string;
   durationHours: number;

@@ -75,6 +75,14 @@ const PLAN_WORD = /일정|스케줄|스케쥴|촬영|행사|이동|운행|동일
 const MOVE_WORD = /픽업|드랍|드롭|샌딩|출발|도착/;
 const TALK_WORD = /공유|전달|보내|드립|드려|기준|까지|이후|이전|정산|입금/;
 
+// 날짜를 언급한 문장까지 제목이 되지 않도록 앞뒤를 한 줄 단위로 제한한다.
+function isDispatchTitle(before, after) {
+  if (!before.trim()) return /^\s*(?:_[가-힣a-zA-Z]+|차량\s*요청)\s*$/.test(after) && !TALK_WORD.test(after);
+  return !after.trim() && /^\s*[가-힣]{2,4}\s+$/.test(before)
+    && !/(?:[은는이가]|부터|예정|변경|취소|오늘|내일|지난)$/.test(before.trim())
+    && !/마감|회신|작성|신청|접수/.test(before) && !TALK_WORD.test(before) && !MOVE_WORD.test(before);
+}
+
 /**
  * 원문에 적힌 날짜들을 나온 자리와 함께. head: 그 아래가 그날 일정인 날짜.
  * "5-6명", "2-3시간", "9.5km", "1/2 인원", "3일 뒤", "1/10 귀국" 같은 말도 모양은 날짜라서,
@@ -117,7 +125,8 @@ export function dateMarks(text, todayIso) {
       const soon = dayTitle && date && date > previous && date <= addIsoDays(previous, parseInt(m[0], 10) > 5 ? 20 : 7);
       // "2026년 12월 29일 오후 2:15, 매니저 : …"는 카톡을 복사할 때 붙는 보낸 시각이다.
       const stamp = kind === 'full' && /^\s*(?:오전|오후)\s*\d{1,2}:\d{2}\s*,/.test(tail);
-      const head = clean && Boolean(titled || soon) && !stamp;
+      const dispatch = kind === 'month' && m[0].endsWith('일') && isDispatchTitle(body.slice(0, m.index), tail);
+      const head = dispatch || (clean && Boolean(titled || soon) && !stamp);
       if (!clean && !sure) continue;
       if (!head && !dayTitle && !sure && kind !== 'pair' && kind !== 'dot') continue;
       if (!date) { clean = false; continue; }
@@ -232,6 +241,14 @@ const HALF = '반(?!포|장|찬|납|환|송|월|여|석|지|려|차)';
 const SHORT_RANGE = new RegExp(`(${PART})?(\\s*)(?<![\\d:/.-])(\\d{1,2})\\s*[~∼～–-]\\s*(\\d{1,2})\\s*${HOUR}`, 'g');
 /** 시각을 읽기 좋게 고른다: "두시 반" → "2시 반", "9~18시" → "9시~18시", "오후 2~6시" → "오후 2시~오후 6시". */
 const digitHours = (text) => String(text || '')
+  .replace(/(?<![\d:/.-])(0?[1-9]|1[0-2])([ \t]*[~∼～–-][ \t]*\d{1,2}(?::\d{2})?[ \t]*[ap]m)\b/gi, '$1:00$2')
+  // 끝에 분만 적은 범위. 줄을 넘거나 뒤의 온전한 시각을 분으로 바꾸지 않는다.
+  .replace(/(?<![\d:])(0?[1-9]|1[0-2]):([0-5]\d)[ \t]*[~∼～–-][ \t]*([0-5]\d)[ \t]*([ap]m)(?![a-z\d])/gi,
+    (whole, h, a, b, part) => {
+      // 시로도 쓸 수 있는 숫자는 분으로 고쳐 쓰지 않는다.
+      return Number(b) > 24 && Number(b) > Number(a) ? `${h}:${a}${part}~${h}:${b}${part}` : whole;
+    })
+  .replace(/(?<!\d)([01]?\d|2[0-3])시[ \t]*[~∼～–-][ \t]*([0-5]?\d)분/g, '$1시~$1시 $2분')
   .replace(/(?<=^|[^가-힣]|오전|오후|아침|새벽|낮|점심|저녁|밤)(열한|열두|다섯|여섯|일곱|여덟|아홉|열|한|두|세|네)\s*시(?!\s*간|적|절|작|각|름)/g, (_, w) => `${HOUR_WORDS[w]}시`)
   .replace(SHORT_RANGE, (whole, part, gap, a, b) => (Number(a) > 24 || Number(b) > 24 ? whole
     : `${part || ''}${gap}${a}시~${part && Number(b) >= Number(a) ? `${part} ` : ''}${b}시`));
@@ -241,10 +258,16 @@ export function splitTimeRange(hint) {
   const s = digitHours(hint).trim();
   const m = s.match(/^(.*?\d.*?)\s*(?:[~∼～–]|-(?!>)|부터)\s*(.*\d.*|자정|정오)$/);
   if (!m || !readScheduleTime(m[1]) || !readScheduleTime(m[2])) return [s, ''];
-  const part = (m[1].match(new RegExp(PART)) || [''])[0];
+  if (hasDayPart(m[2])) return [m[1], m[2]];
   const hour = (t) => Number((t.match(/\d{1,2}/) || [0])[0]);
   // "오후 2시~6시"의 6시도 오후다. 거꾸로 작아지면("오후 9시~2시") 앞뒤를 맞춰 읽을 때 정한다.
-  return [m[1], part && !hasDayPart(m[2]) && hour(m[2]) >= hour(m[1]) && hour(m[2]) < 12 ? `${part} ${m[2]}` : m[2]];
+  const ampm = m[1].match(/[ap]m$/i);
+  const start = ampm && hour(m[1]) === 12 ? 0 : hour(m[1]);
+  if (hour(m[2]) < start || hour(m[2]) >= 12) return [m[1], m[2]];
+  // "02:00", "0200"은 24시간 표기다.
+  if (ampm && /^[1-9]\d?(?:\s*[:시]|$)/.test(m[2]) && !NEXT_DAY_WORD.test(m[2])) return [m[1], m[2] + ampm[0]];
+  const part = (m[1].match(new RegExp(PART)) || [''])[0];
+  return [m[1], part ? `${part} ${m[2]}` : m[2]];
 }
 
 /** 오전, 저녁, 새벽처럼 하루 중 언제인지 알려 주는 말이 있는가. */
@@ -290,11 +313,77 @@ export function readScheduleTime(hint) {
 }
 
 const TIME_SOURCE = `(?:(?:오전|오후|아침|새벽|낮|점심|저녁|밤|정오|자정|am|pm)\\s*)?(?:\\d{1,2}\\s*:\\s*\\d{2}|\\d{1,2}\\s*${HOUR}(?:\\s*(?:\\d{1,2}\\s*분|${HALF}))?)(?!\\s*간)(?:\\s*[ap]m)?|정오|자정`;
-const TIME_TOKEN = new RegExp(TIME_SOURCE, 'gi');
+// 9:00-11am처럼 분을 생략한 시각도 같은 토큰으로 검사한다. 500pm의 끝 두 자리는 제외한다.
+const TIME_TOKEN = new RegExp(`${TIME_SOURCE}|(?<![\\d/.:])(?:[01]?\\d|2[0-4])[ \\t]*[ap]m(?![a-z\\d])`, 'gi');
 
 /** 글에 적힌 시각 표현을 나온 순서대로 뽑는다. "3시간"은 시각이 아니다. */
 export function timeTokens(text) {
   return (digitHours(text).match(TIME_TOKEN) || []).map((t) => t.trim());
+}
+
+export function writtenTimeRange(piece) {
+  const source = digitHours(piece);
+  const [a, b, more] = source.matchAll(TIME_TOKEN);
+  if (!b || more || !/^\s*(?:[~∼～–-]|부터)\s*$/.test(source.slice(a.index + a[0].length, b.index))) return null;
+  const range = splitTimeRange(source.slice(a.index, b.index + b[0].length));
+  return range[1] ? range : null;
+}
+
+// 괄호 속 명단과 한 범위의 두 시각은 나누지 않는다.
+export function routePieces(line) {
+  const pieces = [];
+  const parts = digitHours(line).split(/(?:[-=]?>|→|[,，])(?![^()]*\))/);
+  for (const part of parts) {
+    let start = 0, end = 0;
+    for (const token of part.matchAll(TIME_TOKEN)) {
+      if (end && !/^[^()]*\)/.test(part.slice(token.index)) && !/^\s*(?:[~∼～–-]|부터)\s*$/.test(part.slice(end, token.index))) {
+        pieces.push(part.slice(start, token.index).trim());
+        start = token.index;
+      }
+      end = token.index + token[0].length;
+    }
+    pieces.push(part.slice(start).trim());
+  }
+  return pieces.filter(Boolean);
+}
+
+// 그날 다른 정차나 시각이 없는 두 장소의 동선에만 범위를 나눠 준다.
+export function pickupRouteRange(line, dayLines, stopCount) {
+  if (stopCount !== 2 || dayLines.flatMap(timeTokens).length !== 2) return null;
+  const pieces = routePieces(line);
+  if (pieces.length !== 2 || !pieces[0].includes('픽업')) return null;
+  return writtenTimeRange(pieces[0].split('픽업')[0]);
+}
+
+// 시각을 따로 적거나 두 장소에 나눠 붙여도 그날 원문의 범위를 모두 본다.
+export function reviewTimeRanges(hint, lines) {
+  const start = minutesOfDay(readScheduleTime(hint));
+  const result = {};
+  for (const line of lines) {
+    const source = digitHours(line);
+    const times = [...source.matchAll(TIME_TOKEN)];
+    for (let i = 1; i < times.length; i++) {
+      const a = times[i - 1], b = times[i];
+      if (!/^\s*(?:[~∼～–-]|부터)\s*$/.test(source.slice(a.index + a[0].length, b.index))) continue;
+      const conflict = [a[0], b[0]].some(t => {
+        const hour = Number(t.match(/\d+/)?.[0]);
+        return (hasDayPart(t) && (hour > 12 || hour === 0)) || (AM_WORD.test(t) && PM_WORD.test(t));
+      });
+      if (conflict) result.timeConflict = true;
+      if (start === null || hasDayPart(a[0])) continue;
+      const from = minutesOfDay(readScheduleTime(a[0]));
+      const to = minutesOfDay(readScheduleTime(b[0]));
+      if (from === null || from < 60 || from >= 780 || from % NOON !== start % NOON || to === null) continue;
+      const am = from % NOON, pm = am + NOON;
+      const ambiguous = hasDayPart(b[0]) ? to > pm || to <= EARLY
+        : (to > pm || (to > from && to < NOON && !/^0/.test(b[0])));
+      if (conflict || ambiguous) {
+        result.startChoices = [clock(am), clock(pm)];
+        result.timeUnclear = true;
+      }
+    }
+  }
+  return result;
 }
 
 export const minutesOfDay = (hhmm) => {
@@ -486,6 +575,56 @@ export function lacksWhere(name, kind) {
   return kind === 'person' || BARE_PLACE.test(s) || PERSON_TITLE.test(s);
 }
 
+// 도로명·번지 뒤에 직접 적은 동과 출입문도 주소의 일부다.
+export const ADDRESS_DETAIL = /(?:\d+|[A-Z가나다라마바사아자차카타파하])\s*동|(?:제\s*)?(?:\d+|[A-Z])\s*번?\s*(?:출입구|입구|출구|게이트|문)|(?:게이트|gate)\s*(?:\d+|[A-Z])|[정후동서남북쪽옆]문|[동서남북]쪽\s*(?:출입구|입구)/i;
+
+const ADDRESS_NUMBER = /[가-힣0-9·.]+(?:로|길|동|리|가|면|읍)\s*(?:산\s*)?\d+(?:-\d+)?(?!\d|번?길|시|분|:)/;
+const ADDRESS_TAIL = new RegExp('^(?:[ ,]*(?:' + ADDRESS_DETAIL.source + '|\\d+\\s*(?:층|호|F)|본관|별관|신관)){0,4}', 'i');
+
+// AI가 같은 줄의 주소를 생략하거나 구·번지를 줄인 경우에도 원문을 먼저 대조한다.
+export function writtenAddress(line) {
+  const source = line.replace(/로\s+(\d+번?길)/g, '로$1');
+  const core = source.match(ADDRESS_NUMBER);
+  if (!core) return '';
+  const tail = source.slice(core.index + core[0].length);
+  const detail = tail.match(ADDRESS_TAIL)[0];
+  if (ADDRESS_NUMBER.test(tail.slice(detail.length))) return '';
+  const area = source.slice(0, core.index).match(/(?:^|[\s(])((?:(?:[가-힣]{2}|[가-힣]{1,6}[시군구도읍면동])\s+){1,4})$/);
+  return (area?.[1] || '') + core[0] + detail;
+}
+
+// 같은 도로명·번지라도 양쪽에 적힌 행정구역이 다르면 다른 곳이다.
+function addressParts(text) {
+  const address = String(text || '').replace(/로\s+(\d+번?길)/g, '로$1');
+  const core = address.match(ADDRESS_NUMBER);
+  if (!core) return null;
+  const parts = { number: core[0].replace(/\s+/g, '') };
+  for (const [detail] of address.slice(core.index + core[0].length).matchAll(new RegExp(ADDRESS_DETAIL, 'gi'))) {
+    parts[detail.endsWith('동') ? 'building' : 'gate'] = detail.replace(/\s/g, '').toLowerCase();
+  }
+  for (const token of address.slice(0, core.index).split(/[\s,(]+/)) {
+    const area = token.match(/^([가-힣]+?)(?:특별자치|특별|광역)?([시군구도읍면동])$/);
+    if (area) {
+      if (area[2] === '구' && parts.구) parts.region = parts.구 + '구';
+      parts[area[2]] = area[1];
+    } else if (/^[가-힣]{2}$/.test(token)) parts.region = token;
+  }
+  return parts;
+}
+
+// 같은 번지로 좌표를 재사용해도 원문에 없는 동·층·건물명 등은 확인한다.
+export function addressWriting(address) {
+  return address.replace(/^(?:(?:서울|인천|부산|대구|대전|광주|울산|세종|경기|강원|충[남북]|전[남북]|경[남북]|제주|[가-힣]{1,8}[시군구도])\s+)+/, '').replace(/\s/g, '');
+}
+
+export function sameAddress(written, saved) {
+  const a = addressParts(written), b = addressParts(saved);
+  if (!a || !b) return false;
+  const region = p => p.region || p.도 || p.시;
+  if (region(a) && region(b) && region(a) !== region(b) && !(a.시 && a.시 === b.시)) return false;
+  return Object.keys(a).every(key => !b[key] || a[key] === b[key]);
+}
+
 /** 건물 번호까지 적힌 주소인가. "강남", "인천 강화군 불은면"은 넓은 곳이다. */
 export function isExactAddress(text) {
   return /(?:로|길)\s*\d|(?:동|리|가|면|읍)\s*(?:산\s*)?\d|\d+\s*번지|\d+-\d+/.test(String(text || ''));
@@ -595,7 +734,7 @@ export function joinSamePlace(stops) {
     const twoPickups = last && (last.action === 'pickup' || last.picksUp) && stop.action === 'pickup';
     // 취소됐을지 모르는 줄은 따로 둔다. 묶으면 확인할 것이 사라지고 그 시각만 남는다.
     const maybeCancelled = last && (last.cancelWord || stop.cancelWord);
-    const same = last && !first && !twoPickups && !maybeCancelled && bare(last.label) === bare(stop.label)
+    const same = last && !first && !twoPickups && !maybeCancelled && !stop.people?.length && bare(last.label) === bare(stop.label)
       && last.dayKey === stop.dayKey && last.geocodeOk && stop.geocodeOk
       && last.lat === stop.lat && last.lng === stop.lng && squash(last.address) === squash(stop.address);
     const leave = stop.leaveTime || stop.timeHint;
@@ -608,6 +747,7 @@ export function joinSamePlace(stops) {
       leaveTime: leave && leave !== last.timeHint ? leave : last.leaveTime,
       leaveNextDay: leave && leave !== last.timeHint ? stop.nextDay : last.leaveNextDay,
       timeUnclear: last.timeUnclear || stop.timeUnclear,
+      ...(stop.writtenAddress && { writtenAddress: stop.writtenAddress }),
       notInText: last.notInText || stop.notInText,
       overnight: last.overnight || stop.overnight,
       picksUp: stop.action === 'pickup',

@@ -11,6 +11,7 @@ import {
   MOOD_BOOKING_AVAILABILITY_UNAVAILABLE_MESSAGE, formatMoodBookingRestrictionLabel, getMoodBookingDateRestriction,
 } from '@/lib/moodBookingAvailability';
 import { formatKRW } from '@/lib/moodPricing';
+import { formatMoodRouteScheduleStopSummary, normalizeMoodRouteSchedule } from '@/lib/moodRouteSchedule';
 
 const ARROW = (
   <svg width="30" height="86" viewBox="0 0 30 86" aria-hidden="true"><path d="M15 0L30 25H20V86H10V25H0Z" fill="#fff" /></svg>
@@ -29,12 +30,21 @@ export function MoodTicket({ booking, viewer, today, order, torn, onOpen }: {
 }) {
   const flow = bookingFlow(booking, viewer);
   const stops = cleanStops(booking.status === 'completed' && booking.finalBreakdown ? booking.finalBreakdown : booking.breakdown).map(shortPlace);
+  const schedule = normalizeMoodRouteSchedule(booking.routeSchedule, stops.length, booking.startTime);
+  const timed = schedule.slice(1, -1).some((stop) => stop.arrivalTime || stop.pickupTime);
   const hint = booking.influencerName || booking.note;
   const inside = (
     <>
       <span className="mp-when mp-sign-font">{booking.startTime}<small>{dayLabel(booking.date, today)}</small></span>
       <h3><span>{bookingServiceTitle(booking)}</span><span>{formatKRW(bookingAmount(booking))}</span></h3>
-      <p>{stops.length > 1 ? stops.join(' → ') : hint ? hint : '주소 없이 잡은 예약'}</p>
+      {timed ? (
+        <p className="mp-ticket-route">
+          {stops.map((place, index) => {
+            const time = formatMoodRouteScheduleStopSummary(schedule[index], index, stops.length, true);
+            return <span key={index}>{index > 0 && ' → '}{time && <b>{time} </b>}{place}</span>;
+          })}
+        </p>
+      ) : <p>{stops.length > 1 ? stops.join(' → ') : hint ? hint : '주소 없이 잡은 예약'}</p>}
       {flow.label && <span className={`mp-flag ${flow.hot ? 'is-hot' : booking.status === 'completed' ? 'is-ok' : ''}`}>{flow.label}</span>}
     </>
   );

@@ -5,21 +5,32 @@
  * 돈과 바로 이어진다(시급 × 시간, 날짜, 거리). 그래서 글에 없거나 분명하지 않은 것은 조용히 채우지 않고
  * 확인할 것으로 돌려준다. 실제 청구는 언제나 서버가 다시 셈하고, 서비스는 운영자가 확정한다.
  */
+import { withoutPhones } from '../../api/_shared/mood-schedule-phone.js';
+
 export interface PasteStop {
   label: string;
+  people?: string[];
+  unconfirmedPeople?: string[];
   address?: string;
+  writtenAddress?: string;
+  roundTrip?: boolean;
+  noDropWord?: boolean;
   action?: string;
   geocodeOk?: boolean;
   searchGuessed?: boolean;
+  guessedPlaceName?: string;
   matchedFromPlacebook?: boolean;
   vague?: boolean;
   needsWhere?: boolean;
+  ambiguousAddress?: boolean;
   notInText?: boolean;
   cancelWord?: boolean;
   date?: string | null;
   dayKey?: string | null;
   timeHint?: string;
   timeUnclear?: boolean;
+  startChoices?: string[];
+  timeConflict?: boolean;
   nextDay?: boolean;
   leaveTime?: string;
   leaveNextDay?: boolean;
@@ -39,13 +50,14 @@ export interface PasteDay {
   unclear: '' | 'relative' | 'weekday' | 'day-only' | 'unreadable' | 'not-in-text';
   /** 원문에서 이 날에 속한 줄 번호들. 날짜를 못 읽었으면 비어 있다. */
   lines?: number[];
+  missing?: PasteMissing[];
 }
 
 export interface PasteTiming {
   startTime: string | null;
   durationHours: number | null;
   /** 왜 못 읽었나, 또는 무엇을 확인해야 하나. */
-  issue: '' | 'none' | 'start' | 'end' | 'order' | 'midnight' | 'too-long';
+  issue: '' | 'none' | 'start' | 'end' | 'order' | 'midnight' | 'too-long' | 'ambiguous';
   /** "1/8 밤 12시 출발"처럼 첫 시각이 적힌 날의 자정 뒤인가. 그러면 예약 날짜는 다음 날이다. */
   startsNextDay?: boolean;
   /** issue 가 'too-long' 이거나 'end' 일 때 글로 보면 몇 시간인지. */
@@ -57,7 +69,20 @@ export type PasteCheckCode =
   | 'time-guess' | 'time-none' | 'time-start' | 'time-end' | 'time-order' | 'time-midnight' | 'time-long'
   | 'place-vague' | 'place-search' | 'place-not-in-text' | 'place-cancel' | 'leftover' | 'cancelled'
   | 'overnight-joined' | 'overnight-maybe' | 'overnight-wrapped' | 'day-guess' | 'time-short' | 'leftover-date' | 'first-dropoff' | 'written-hours' | 'date-past' | 'overnight-goes-on' | `signal-${Exclude<PasteSignal['kind'], 'hours'>}` | 'truncated'
-  | 'airport-long' | 'airport-other' | 'already-booked' | 'answer-lost';
+  | 'airport-long' | 'airport-other' | 'already-booked' | 'answer-lost'
+  | 'missing-origin' | 'missing-destination' | 'time-estimate' | 'person-guess' | 'time-conflict'
+  | 'round-trip' | 'last-stop' | 'address-difference';
+
+export type PasteMissing = 'origin' | 'destination' | 'date' | 'start';
+
+export function peopleLine(stop: PasteStop): string {
+  if (!stop.people?.length) return '';
+  return `${stop.people.join(', ')} ${stop.action === 'dropoff' ? '내림' : '태움'}`;
+}
+
+export function cleanPasteNote(text: string): string {
+  return withoutPhones(text).slice(0, 500);
+}
 
 /** 원문에 있는데 읽은 결과에 드러나지 않은 말. 서버(mood-schedule-signals.js)가 찾는다. */
 export interface PasteSignal {
@@ -128,15 +153,41 @@ function minutesOf(stop: PasteStop): number[] {
 /** 한 예약의 가장 긴 시간. 이보다 길면 이어진 운행으로 보지 않는다. */
 const LONGEST = 15 * 60;
 
-/** 사람이 고친 출발 시각을 자정 넘김까지 더한 분으로. 밤 10시 출발을 새벽 1시로 미루면 다음 날 1시다. */
-function startAt(stops: PasteStop[], startTime: string): number {
+/** 행사장을 떠나는 시각이 있고 그 뒤가 모두 시각 없는 하차일 때만 길을 잰다. */
+export function dropoffLeg(stops: PasteStop[]) {
+  let at = stops.length - 1;
+  while (at >= 0 && !stops[at].timeHint && !stops[at].leaveTime) at--;
+  const event = stops[at];
+  if (!event?.leaveTime || at === stops.length - 1 || !stops.slice(at + 1).every((s) => s.action === 'dropoff')) return null;
+  const addresses = stops.slice(at).map((s) => (s.address || s.label).trim());
+  if (addresses.some((a) => !a)) return null;
+  const params = new URLSearchParams({ origin: addresses[0], destination: addresses[addresses.length - 1] });
+  if (addresses.length > 2) params.set('waypoints', addresses.slice(1, -1).join('|'));
+  return { query: params.toString(), leave: event.leaveTime, nextDay: event.leaveNextDay };
+}
+
+export function estimateDropoff(leg: NonNullable<ReturnType<typeof dropoffLeg>>, timing: PasteTiming, minutes: number) {
+  const at = toMinutes(leg.leave);
+  const start = toMinutes(timing.startTime);
+  if (at === null || start === null || !Number.isSafeInteger(minutes) || minutes <= 0 || minutes > 1440) return null;
+  const end = at + (leg.nextDay ? 1440 : 0) + minutes - (timing.startsNextDay ? 1440 : 0);
+  if (end <= start) return null;
+  const time = `${String(Math.floor(end / 60) % 24).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+  return { leave: leg.leave, minutes, end: (end >= 1440 ? '다음 날 ' : '') + time, hours: Math.ceil((end - start) / 60) };
+}
+
+/** 출발만 바꾼다. 첫 장소의 행사 종료도 그다음 시각으로 남겨 자정 넘김을 따진다. */
+function stopMinutes(stops: PasteStop[], startTime?: string | null) {
+  const each = stops.map(minutesOf);
+  if (!startTime || !each.length) return each;
   const at = toMinutes(startTime) || 0;
-  if (!stops.length) return at;
-  const [written] = minutesOf(stops[0]);
-  const next = stops.slice(1).flatMap(minutesOf)[0];
+  const written = toMinutes(stops[0].timeHint) === null ? undefined : each[0].shift();
+  const next = each.flat()[0];
   const wasNight = written !== undefined && written >= 18 * 60;
   const tooFar = next !== undefined && next >= 1440 && next - at > LONGEST && at + 1440 <= next;
-  return (written !== undefined && written >= 1440 && at < 12 * 60) || (at < 6 * 60 && wasNight) || tooFar ? at + 1440 : at;
+  const tomorrow = (written !== undefined && written >= 1440 && at < 12 * 60) || (at < 6 * 60 && wasNight) || tooFar;
+  each[0].unshift(tomorrow ? at + 1440 : at);
+  return each;
 }
 
 /**
@@ -149,8 +200,10 @@ export function readPasteTiming(
   /** 사람이 고친 출발 시각. 있으면 글의 첫 시각 대신 이것부터 센다. */
   startOverride?: string | null,
 ): PasteTiming {
-  const each = stops.map(minutesOf);
-  if (each.length && startOverride) each[0] = [startAt(stops, startOverride)];
+  if (!startOverride && stops[0]?.startChoices?.length) {
+    return { startTime: null, durationHours: null, issue: 'ambiguous', spanHours: null };
+  }
+  const each = stopMinutes(stops, startOverride);
   const all = each.flat();
   if (!all.length) return { startTime: null, durationHours: null, issue: 'none', spanHours: null };
   const clock = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -182,7 +235,7 @@ export function readPasteTiming(
  * AI 가 처음 읽은 시각이 남으면 정렬할 때 되돌아가고, 이용 시간도 옛 시각으로 남는다.
  */
 export function editStopTimes<T extends PasteStop>(stops: T[], index: number, came: string, left: string, start?: string): T[] {
-  const before = stops.slice(0, index).flatMap((s, i) => (i === 0 && start ? [startAt(stops, start)] : minutesOf(s)));
+  const before = stopMinutes(stops, start).slice(0, index).flat();
   const previous = before.length ? before[before.length - 1] : -1;
   const from = before.length ? before[0] : -1;
   const wraps = (time: string, after: number) => {
@@ -255,6 +308,8 @@ export function reviewPaste(args: {
   startTime: string;
   durationHours: number;
   timing: PasteTiming;
+  missing?: PasteMissing[];
+  dropoff?: ReturnType<typeof estimateDropoff>;
   service: 'airport' | 'vehicle' | 'manager';
   /** duration: 사람이 이용 시간을 고쳤을 때 글로 본 시간. 그 뒤에 글의 시각이 달라지면 다시 묻는다. */
   touched: { date?: boolean; startTime?: boolean; duration?: boolean; durationFor?: number | null };
@@ -275,8 +330,16 @@ export function reviewPaste(args: {
 }): PasteCheck[] {
   const { stops, day, date, startTime, durationHours, timing, service, touched } = args;
   const out: PasteCheck[] = [];
-  const add = (code: PasteCheckCode, text: string) => { out.push({ code, text }); };
+  const add = (code: PasteCheckCode, text: string) => {
+    if (!out.some(check => check.text === text)) out.push({ code, text });
+  };
   const hourly = service !== 'airport';
+  const missing = args.missing || day?.missing || [];
+  const last = stops[stops.length - 1];
+  if (missing.includes('origin')) add('missing-origin', '타는 곳이 글에 없어요. 맨 앞에 넣어 주세요.');
+  if (missing.includes('destination')) add('missing-destination', '내리는 곳이 글에 없어요. 아래에서 넣어 주세요.');
+  else if (last && stops.some(stop => stop.roundTrip)) add('round-trip', `왕복이라고 적혀 있어요. 마지막에 내려 주는 곳이 '${last.label}'이 맞나요?`);
+  else if (last?.noDropWord) add('last-stop', `마지막 장소 '${last.label}'에서 내리는 것이 맞나요?`);
 
   if (args.alreadyBooked) add('already-booked', `${sayDate(date)}은 이미 예약했어요. 또 누르면 한 건이 더 잡히고 금액도 또 빠져요.`);
   if (args.answerLost) add('answer-lost', `${sayDate(args.answerLost)}${args.lostNote ? ` ${args.lostNote}` : ''} 예약은 보냈는데 답을 못 받았어요. 현황에 이미 있는지 먼저 봐 주세요.`);
@@ -289,7 +352,7 @@ export function reviewPaste(args: {
     add('date-midnight', `${night} ${sayTime(startTime)} 출발로 봤어요. 날짜가 맞는지 봐 주세요.`);
   }
   if (!touched.date) {
-    if (!day) add('date-missing', `날짜가 글에 없어요. 지금은 ${sayDate(date)}로 되어 있어요.`);
+    if (!day || missing.includes('date')) add('date-missing', `날짜가 글에 없어요. 지금은 ${sayDate(date)}로 되어 있어요.`);
     else if (day.unclear === 'unreadable') add('date-unreadable', `"${day.text}"${day.text.endsWith('일차') ? '가' : '이(가)'} 며칠인지 몰라요. 지금은 ${sayDate(date)}로 되어 있어요.`);
     else if (day.unclear === 'relative') add('date-relative', `"${day.text}"${/[일]$/.test(day.text) ? '을' : '를'} ${sayDate(day.date || date)}로 봤어요.`);
     else if (day.unclear === 'weekday') add('date-weekday', `글에는 "${day.text}"인데 ${sayDate(day.date || date)}예요. 날짜와 요일 중 하나가 달라요.`);
@@ -297,28 +360,58 @@ export function reviewPaste(args: {
     else if (day.unclear === 'day-only') add('date-day-only', `"${day.text}"에 달이 없어서 ${sayDate(day.date || date)}로 봤어요.`);
   }
 
-  const guessed = stops.filter((s) => s.timeUnclear && s.timeHint);
-  if (guessed.length) {
+  const guessed = stops.filter((s, i) => s.timeUnclear && s.timeHint && (i !== 0 || !s.startChoices));
+  if (timing.issue === 'ambiguous') add('time-guess', '시작 시각이 오전인지 오후인지 골라 주세요.');
+  else if (guessed.length) {
     add('time-guess', `글의 시각이 분명하지 않아서 이렇게 봤어요: ${guessed.slice(0, 4).map((s) => `${s.label} ${sayTime(s.timeHint || '')}`).join(', ')}.`);
   }
+  if (stops.some(s => s.timeConflict)) add('time-conflict', '오전·오후 표시와 숫자가 맞지 않아요. 시작과 끝 시각을 확인해 주세요.');
   if (timing.issue === 'order') add('time-order', '글의 시각이 뒤죽박죽이에요. 가는 순서가 맞는지 봐 주세요.');
-  if (!touched.startTime && (timing.issue === 'none' || timing.issue === 'start')) {
+  if (!startTime && timing.issue !== 'ambiguous') add('time-start', '시작 시각을 입력해 주세요.');
+  else if (startTime && !touched.startTime && (missing.includes('start') || timing.issue === 'none' || timing.issue === 'start')) {
     add('time-start', `출발 시각이 글에 없어요. 지금은 ${sayTime(startTime)}로 되어 있어요.`);
   }
-  if (hourly && !touched.duration) {
+  if (hourly && args.dropoff) {
+    const { leave, minutes, end, hours } = args.dropoff;
+    const short = hours > durationHours ? ` 약 ${hours}시간이 걸려요. 이용 시간을 봐 주세요.` : '';
+    add('time-estimate', `행사 종료 ${leave}, 내려 주는 길 약 ${minutes}분. ${end}쯤 끝나요. 이용 시간은 ${durationHours}시간이에요.${short}`);
+  } else if (hourly && touched.duration && timing.issue === 'end' && timing.spanHours !== null && timing.spanHours > durationHours) {
+    add('time-short', `마지막으로 적힌 시각까지만 해도 ${timing.spanHours}시간이 필요한데 이용 시간은 ${durationHours}시간이에요.`);
+  } else if (hourly && !touched.duration && timing.issue !== 'ambiguous') {
     if (timing.issue === 'midnight') add('time-midnight', `자정을 넘기는 일정 같아요. 이용 시간은 지금 ${durationHours}시간이에요.`);
     else if (timing.issue === 'too-long') add('time-long', `글로는 ${timing.spanHours}시간인데 한 예약은 ${durationHours}시간까지예요. 나눠서 예약해 주세요.`);
     else if (timing.durationHours === null) add('time-end', `끝나는 시각을 글에서 못 읽었어요. 이용 시간은 지금 ${durationHours}시간이에요.`);
+    else if (durationHours >= 12 && durationHours === timing.durationHours) add('time-long', `이용 시간이 ${durationHours}시간으로 읽혔어요. 맞나요?`);
   }
   // 이용 시간이 적힌 시각보다 짧으면 요금이 모자란다. 사람이 이 일정을 보고 스스로 줄인 것이면 다시 묻지 않는다.
   if (hourly && timing.durationHours !== null && durationHours < timing.durationHours && !(touched.duration && touched.durationFor === timing.durationHours)) {
     add('time-short', `장소의 시각으로는 ${timing.durationHours}시간인데 이용 시간은 ${durationHours}시간이에요.`);
   }
 
+  const askedPeople = new Set<string>();
+  for (const stop of stops) {
+    if (stop.ambiguousAddress && !stop.geocodeOk) add('address-difference', `'${stop.label}'에 갈 때 어느 주소를 쓸까요? 검색해서 선택해 주세요.`);
+    if (stop.writtenAddress && stop.address) {
+      add('address-difference', `글에는 '${stop.writtenAddress}', 주소록에는 '${stop.address}'로 적혀 있어요. 주소록 주소로 갈까요?`);
+    }
+    for (const name of stop.unconfirmedPeople || []) {
+      if (askedPeople.has(name)) continue;
+      askedPeople.add(name);
+      const action = stop.action === 'dropoff' ? '내리는' : '타는';
+      const who = josa("'" + name, "'을", "'를");
+      add('person-guess', `${who} ${action} 사람 이름으로 읽었어요. 지점이나 동네 이름이면 장소를 고쳐 주세요.`);
+    }
+  }
   const vague = stops.filter((s) => s.geocodeOk && s.vague);
   if (vague.length) add('place-vague', `${josa(names(vague), '은', '는')} 넓은 곳이에요. 정확한 주소로 바꿔야 거리 요금이 맞아요.`);
   const searched = stops.filter((s) => s.geocodeOk && s.searchGuessed);
-  if (searched.length) add('place-search', `${josa(names(searched), '은', '는')} 이름으로 찾은 곳이에요. 주소가 맞는지 봐 주세요.`);
+  if (searched.length) {
+    const questions = searched.filter(s => s.guessedPlaceName)
+      .map(s => `‘${s.label}’에 주소록의 ‘${s.guessedPlaceName}’ 주소(${s.address})를 썼어요. 맞나요?`);
+    const others = searched.filter(s => !s.guessedPlaceName);
+    if (others.length) questions.push(`${josa(names(others), '은', '는')} 이름으로 찾은 곳이에요. 주소가 맞는지 봐 주세요.`);
+    add('place-search', questions.join(' '));
+  }
   const strange = stops.filter((s) => s.notInText);
   if (strange.length) add('place-not-in-text', `${josa(names(strange), '은', '는')} 글에 그대로 적힌 말이 아니에요. 맞는지 봐 주세요.`);
   const maybeCancelled = stops.filter((s) => s.cancelWord);

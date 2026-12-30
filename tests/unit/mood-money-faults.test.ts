@@ -53,7 +53,7 @@ function memoryDb() {
     async runTransaction(work: (tx: any) => Promise<any>) {
       const writes: Array<() => void> = [];
       const result = await work({
-        get: async (r: any) => { if (writes.length) throw new Error('READ_AFTER_WRITE'); return snap(r.path); },
+        get: async (r: any) => { if (writes.length) throw new Error('READ_AFTER_WRITE'); return r.get(); },
         set: (r: any, value: any, options?: any) => { writes.push(() => docs.set(r.path, options?.merge ? { ...docs.get(r.path), ...structuredClone(value) } : structuredClone(value))); },
         update: (r: any, value: any) => { writes.push(() => docs.set(r.path, { ...docs.get(r.path), ...structuredClone(value) })); },
       });

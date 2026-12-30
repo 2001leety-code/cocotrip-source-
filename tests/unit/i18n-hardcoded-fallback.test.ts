@@ -31,6 +31,7 @@ const SRC = fileURLToPath(new URL('../../src', import.meta.url));
  * 아닌가" 를 한 번 확인하라 — 이 목록에 넣는 순간 문구 검사에서 영원히 빠진다.
  */
 const NOT_I18N = new Set([
+  'components/mood/MoodAiBooking.tsx::one.status', // 한국어 전용 MOOD 직원 화면의 날짜별 예약 진행 문구
   'components/mood/MoodBookingChangeModal.tsx::json.error', // MOOD API error response
   'pages/MoodPortal.tsx::json.error',                       // MOOD API error response
   'pages/AdminCalendar.tsx::booking.pickup',       // 예약 문서의 픽업 장소(자유 입력)

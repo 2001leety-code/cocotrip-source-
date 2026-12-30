@@ -13,7 +13,7 @@ import {
   SERVICE_LABEL, clockLabel, formatBalance, moodDateParts, shortPlace, sketchRoute, type MoodRoute,
 } from '@/components/mood/moodPortalData';
 import { MOOD_BOOKING_AVAILABILITY_UNAVAILABLE_MESSAGE, type MoodBookingBlockStatus, type MoodBookingDateRestriction } from '@/lib/moodBookingAvailability';
-import { formatMoodRouteScheduleStopSummary, type MoodRouteScheduleStop } from '@/lib/moodRouteSchedule';
+import { formatMoodRouteScheduleStopSummary, normalizeMoodRouteSchedule, type MoodRouteScheduleStop } from '@/lib/moodRouteSchedule';
 import {
   MOOD_AIRPORT_CODES, MOOD_AIRPORT_LABEL, MOOD_AIRPORT_PRICE_KRW, MOOD_MAX_DURATION_HOURS, MOOD_MIN_DURATION_HOURS, MOOD_RATES, MOOD_SURCHARGE_PER_KM,
   formatKRW, type MoodAirportCode, type MoodServiceType, type MoodTotalBreakdown,
@@ -128,6 +128,12 @@ export function MoodBookingFlow({
 }) {
   const airport = form.serviceType === 'airport';
   const addresses = [form.origin, ...form.waypoints, form.destination];
+  const schedule = normalizeMoodRouteSchedule(form.schedule, addresses.length, form.startTime);
+  const { setScheduleOpen } = form;
+  const hasWaypoints = form.waypoints.length > 0;
+  useEffect(() => {
+    if (step === 2 && hasWaypoints) setScheduleOpen(true);
+  }, [step, hasWaypoints, setScheduleOpen]);
   const names = [
     form.originAC?.name || shortPlace(form.origin),
     ...form.waypoints.map((w, i) => form.waypointsAC[i]?.name || shortPlace(w)),
@@ -317,7 +323,7 @@ export function MoodBookingFlow({
                   <div id="mood-manual-route-schedule" className="mp-fold-in">
                     <p className="mp-dim" style={{ fontSize: 13, fontWeight: 600 }}>일정 시각은 운영·공유용입니다. 수정해도 이용시간과 금액은 자동으로 바뀌지 않습니다.</p>
                     {addresses.map((_, index) => {
-                      const stop = form.schedule[index] || { arrivalTime: null, pickupTime: null };
+                      const stop = schedule[index];
                       const isOrigin = index === 0; const isDestination = index === addresses.length - 1; const isWaypoint = !isOrigin && !isDestination;
                       const role = isOrigin ? '출발지' : isDestination ? '도착지' : `경유지 ${index}`;
                       return (
@@ -352,6 +358,16 @@ export function MoodBookingFlow({
                   <div style={{ minWidth: 0 }}><h3>{bothEnds ? `${names[0]} → ${names[names.length - 1]}` : what}</h3><p>{clockLabel(form.startTime)}{airport ? '' : `부터 ${form.durationHours}시간`}, {airport ? what : form.serviceType === 'vehicle' ? '차와\u00a0기사님' : '매니저'}</p></div>
                 </div>
                 {done && <MoodStamp className="mp-stamp-mid">예약 완료</MoodStamp>}
+                {addresses.some((address) => address.trim()) && (
+                  <ol className="mp-stops mp-stub-route">
+                    {addresses.map((address, index) => address.trim() && (
+                      <li key={index}>
+                        <small>{formatMoodRouteScheduleStopSummary(schedule[index], index, addresses.length)}</small>{' '}
+                        {names[index] || address}
+                      </li>
+                    ))}
+                  </ol>
+                )}
                 <div className="mp-perf" />
                 <label className="mp-in"><span>타는 분</span><input value={form.influencerName} onChange={(event) => form.setInfluencerName(event.target.value)} maxLength={100} placeholder="이름 또는 활동명" aria-label="탑승 인플루언서" /></label>
                 <label className="mp-in is-tall"><span>기사님께<br />한마디</span><textarea value={form.note} onChange={(event) => form.setNote(event.target.value)} maxLength={500} rows={2} placeholder="항공편, 짐, 만날 곳" aria-label="예약·전달 메모" aria-describedby="mood-note-hint" /></label>

@@ -1176,7 +1176,19 @@ function Portal() {
             <div className="mp-pane">
             {portalTab === 'ai' && (
               <Suspense fallback={paneWait}>
-                <MoodAiBooking clientId={data?.clientId || ''} bookingAvailability={bookingAvailability} onBooked={() => { void loadData(data?.clientId); }} onViewStatus={() => setPortalTab('status')} keeper={pasteKeeper} />
+                <MoodAiBooking
+                  key={data?.clientId}
+                  clientId={data?.clientId || ''}
+                  bookings={bookings}
+                  truncated={data?.truncated}
+                  balanceKRW={data?.client.balanceKRW}
+                  isAdmin={data?.isAdmin}
+                  canApprove={data?.canApproveSettlement}
+                  bookingAvailability={bookingAvailability}
+                  onBooked={() => { void loadData(data?.clientId); }}
+                  onViewStatus={() => setPortalTab('status')}
+                  keeper={pasteKeeper}
+                />
               </Suspense>
             )}
             {/* 업체별 견적서는 실제 예약·잔액·결제와 분리된 관리자 전용 도구다. 프론트 숨김은 UX이고 API도 관리자 권한을 재검증한다. */}
