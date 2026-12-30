@@ -1,8 +1,12 @@
+import { seoulCitySchedule } from '../../api/_shared/seoul-city-schedule.js';
 import { bookingPickupTime } from '../../api/_shared/pickup-time.js';
 import { concertVanName } from '@/lib/concertVanAdmin';
 
 export interface ScheduleBooking {
   productType?: string;
+  createdAt?: unknown;
+  bookedAt?: unknown;
+  bookingRef?: string;
   tourTime?: string;
   pickupTime?: string;
   memo?: string;
@@ -18,7 +22,7 @@ const USUAL: [string, number, number][] = [
   ['kpop', 18, 4], ['ai_planner', 9, 12], ['charter_ski', 7, 12], ['charter_yongpyong', 7, 12], ['charter_high1', 7, 12], ['charter_vivaldi', 7, 12],
   // 정해진 코스 — 출발 시각과 길이는 src/data/tours.ts startTime·durationHours 와 같다.
   ['charter_seoraksan', 7.5, 11.5], ['charter_gyeongju_busan', 9, 10], ['charter_winter_snow', 10, 10],
-  ['charter_seoul_city', 9, 10.5], ['charter_danyang', 7, 12.5], ['charter_nami_chuncheon', 8, 12], ['charter_gyeongju_seoul', 6, 16], ['charter_busan', 9, 10],
+  ['charter_seoul_city', 9, 9], ['charter_danyang', 7, 12.5], ['charter_nami_chuncheon', 8, 12], ['charter_gyeongju_seoul', 6, 16], ['charter_busan', 9, 10],
   ['charter', 9, 9], ['combo', 8, 10],
 ];
 
@@ -31,7 +35,7 @@ export function bookingRange(booking: ScheduleBooking): ScheduleRange | null {
   }
   const airport = productType.startsWith('airport');
   const [, usualStart, usualHours] = USUAL.find(([prefix]) => productType.startsWith(prefix)) || ['', 9, 9];
-  const hours = airport ? 2 : Number(booking.tourDuration) > 0 ? Number(booking.tourDuration) : usualHours;
+  const hours = airport ? 2 : Number(booking.tourDuration) > 0 ? Number(booking.tourDuration) : seoulCitySchedule(booking, true)?.hours || usualHours;
   const time = bookingPickupTime(booking);
   if (time) {
     const [h, m] = time.split(':').map(Number);

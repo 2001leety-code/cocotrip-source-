@@ -8,6 +8,7 @@
  * 조각 꼴은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem 이 쓰는 것과 같다.
  */
 import { airportDetails, memoHasCustomerRequest, markGuestMemo, productCode, splitGuestText, withCurrentAirport } from './booking-details.js';
+import { seoulCitySchedule } from './seoul-city-schedule.js';
 import { customerServiceLabel } from './customer-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { customerDropoffLabel } from './place-labels.js';
@@ -62,6 +63,8 @@ export function rideNotes(booking, { hotel, hidden }) {
     for (const [re, line] of RIDE_PARTS) { const m = re.exec(part.trim()); if (m) return line(m[1]); }
     return '';
   }).filter(Boolean);
+  const schedule = seoulCitySchedule(booking);
+  if (schedule) lines.push(schedule.label.ko);
   // 아는 머리가 아니면(운영자나 다른 창이 적은 메모) 요청일 수 있다
   const loose = memo.split(' | ').some((p) => p.trim() && !KNOWN_PART.test(p.trim()));
   const options = [

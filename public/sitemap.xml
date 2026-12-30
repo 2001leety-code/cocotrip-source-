@@ -43,7 +43,7 @@
 
   <!-- 투어 상세 (src/data/tours.ts) -->
   <url><loc>https://cocotripkr.com/tours/all-in-one-pass</loc><lastmod>2026-12-24</lastmod></url>
-  <url><loc>https://cocotripkr.com/tours/seoul-city-full-day</loc><lastmod>2026-12-29</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/seoul-city-full-day</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://cocotripkr.com/tours/seoul-night-tour</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://cocotripkr.com/tours/danyang-day-tour</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://cocotripkr.com/tours/incheon-ganghwa-tour</loc><lastmod>2026-12-30</lastmod></url>
@@ -58,7 +58,7 @@
   <url><loc>https://cocotripkr.com/tours/majang-lake-north-korea-view-tour</loc><lastmod>2026-12-30</lastmod></url>
 
   <!-- 지역 (src/sections/Regions.tsx) -->
-  <url><loc>https://cocotripkr.com/region/seoul</loc><lastmod>2026-12-29</lastmod></url>
+  <url><loc>https://cocotripkr.com/region/seoul</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://cocotripkr.com/region/chuncheon</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://cocotripkr.com/region/paju</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://cocotripkr.com/region/ganghwa</loc><lastmod>2026-12-30</lastmod></url>

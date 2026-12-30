@@ -10,6 +10,7 @@
  */
 
 import { escapeHtml } from './escape.js';
+import { seoulCitySchedule } from './seoul-city-schedule.js';
 import { customerServiceLabel } from './customer-labels.js';
 import { REFUND_DAYS } from '../../src/lib/refundDays.js';
 import { refundAmountText } from '../../src/lib/refundAmount.js';
@@ -280,7 +281,8 @@ export function buildManualPaymentEmail(kind, booking) {
   if (!t) throw new Error(`[manual-payment-emails] unknown kind: ${kind}`);
   const subject = t.subject(booking.bookingRef);
   // 2026-12-13: 상품 칸 = 내부 코드 대신 손님 언어 이름(이스케이프해서 넣는다).
-  const productType = escapeHtml(customerServiceLabel({ productType: booking.productType, memo: booking.memo, tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed }, lang));
+  const service = customerServiceLabel({ productType: booking.productType, memo: booking.memo, tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed }, lang);
+  const productType = escapeHtml([service, seoulCitySchedule(booking)?.label[lang]].filter(Boolean).join(' · '));
   const guest = escapeHtml(String(booking.bookerName || '').trim().slice(0, 80)); // 손님이 예약 칸에 적은 이름만. 대신 결제한 사람의 이름은 쓰지 않는다
   const bodyHtml = t.body({ ...booking, productType, hello: HELLO[lang](guest) });
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8">${commonStyles()}</head><body><div class="container"><h1>${t.title}</h1>${bodyHtml}<div class="footer">${FOOTERS[lang] || FOOTERS.en}</div></div></body></html>`;

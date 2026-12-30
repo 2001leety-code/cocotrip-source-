@@ -9,6 +9,7 @@
 import { escapeHtml, escapeAttr } from './escape.js';
 import { sendEmail } from '../_send-email.js';
 import { isNotificationSuppressed } from './preview-notification-policy.js';
+import { seoulCitySchedule } from './seoul-city-schedule.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { bookingGuestName } from './booking-contact.js';
 import { isMeetingPointBooking, MEETING_POINT } from './booking-details.js';
@@ -175,7 +176,7 @@ export async function sendBookingChangeEmail({
     // 명시 언어 우선(호출자가 요청 언어를 넘긴다) — 없으면 저장된 예약 언어, 그것도 없으면 en(pickLang).
     language: language || b.language,
     bookingRef: b.bookingRef || bookingID,
-    label,
+    label: [label, seoulCitySchedule(b)?.label[pickLang(language || b.language)]].filter(Boolean).join(' · '),
     oldDate,
     newDate,
     // 새 바우처 PDF 와 같은 시각(_shared/pickup-time.js — 문서 pickupTime·tourTime·memo 꼴).

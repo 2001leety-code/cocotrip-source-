@@ -26,12 +26,12 @@ describe('public tour timing', () => {
     );
 
     const summary = screen.getByTestId('tour-route-summary');
-    expect(within(summary).getByText('10.5시간')).toBeTruthy();
-    expect(within(summary).queryByText('09:30–18:00')).toBeNull();
+    expect(within(summary).getByText('9시간')).toBeTruthy();
+    expect(within(summary).queryByText('09:30–16:45')).toBeNull();
     expect(within(summary).getByText('픽업·복귀 장소 및 교통 상황에 따라 세부 시간은 예약 전에 확인')).toBeTruthy();
     expect(within(summary).getByText('방문 순서')).toBeTruthy();
     expect(screen.queryByText('09:30')).toBeNull();
-    expect(screen.queryByText('18:00')).toBeNull();
+    expect(screen.queryByText('16:45')).toBeNull();
     expect(screen.queryByText('도보 12분')).toBeNull();
   });
 
@@ -82,7 +82,7 @@ describe('public tour timing', () => {
     };
 
     render(<TourRouteSummary tour={malformed} language="en" />);
-    expect(screen.queryByText('09:30–18:00')).toBeNull();
+    expect(screen.queryByText('09:30–16:45')).toBeNull();
     expect(screen.getByText(/confirm detailed times before booking/i)).toBeTruthy();
     cleanup();
 
@@ -95,7 +95,7 @@ describe('public tour timing', () => {
   it('fails closed when an editorial tour is changed to a multi-day duration', () => {
     const seoul = tour('tour-seoul-city');
     render(<TourRouteSummary tour={{ ...seoul, durationDays: 2 }} language="en" />);
-    expect(screen.queryByText('09:30–18:00')).toBeNull();
+    expect(screen.queryByText('09:30–16:45')).toBeNull();
     expect(screen.getByText(/confirm detailed times before booking/i)).toBeTruthy();
   });
 

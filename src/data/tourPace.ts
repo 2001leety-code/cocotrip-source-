@@ -9,7 +9,7 @@ export type TripPace = 'relaxed' | 'balanced' | 'active';
 
 // 8개 실투어 pace (근거 주석). 운영자 검수 대상.
 export const TOUR_PACE: Record<string, TripPace> = {
-  'tour-seoul-city': 'balanced',   // 10.5h 도심 궁궐·마을 도보, 표준 관광
+  'tour-seoul-city': 'balanced',   // 9h 도심 궁궐·마을 도보, 표준 관광
   'tour-seoul-night': 'relaxed',   // 4.5h 저녁·야경 위주, 차량 이동 많고 도보 적음
   'tour-danyang': 'active',        // 12.5h 산·동굴·잔도 등 야외 활동 비중 큼
   'tour-ganghwa': 'balanced',      // 9h 섬·유적, 보통 강도

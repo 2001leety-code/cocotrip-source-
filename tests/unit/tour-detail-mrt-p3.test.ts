@@ -51,7 +51,7 @@ function tourRecordSlice(id: string): string {
 // public/ 에 인사동·익선동 실사진이 없다 — 경주와 같은 원칙으로 채우지 않고 비운다.
 const SCENE_COUNTS: Record<string, number> = {
   'tour-dmz': 3, // 임진각·곤돌라·오두산 (새 코스 2026-12-23). 오두산은 사진 칸 없음
-  'tour-seoul-city': 4,
+  'tour-seoul-city': 3, // 광장시장에서 마무리
   'tour-gyeongju': 4,
 };
 

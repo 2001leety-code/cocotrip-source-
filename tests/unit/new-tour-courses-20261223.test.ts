@@ -204,7 +204,7 @@ it('팔지 않는 입장권 묶음을 있다고 하지 않는다 (가격표에 �
 
 describe('떠나는 시각을 정한 여섯 투어 (운영자 2026-12-29)', () => {
   it.each([
-    ['tour-seoul-city', '09:00', '9 AM', '7:30 PM'], ['tour-ganghwa', '09:00', '9 AM', '6 PM'], ['tour-busan-day', '09:00', '9 AM', '7 PM'],
+    ['tour-seoul-city', '09:00', '9 AM', '6 PM'], ['tour-ganghwa', '09:00', '9 AM', '6 PM'], ['tour-busan-day', '09:00', '9 AM', '7 PM'],
     ['tour-nami-chuncheon', '08:00', '8 AM', '8 PM'], ['tour-danyang', '07:00', '7 AM', '7:30 PM'], ['tour-gyeongju', '06:00', '6 AM', '10 PM'],
   ])('%s: 화면, 만나는 곳 글, 정류장, 배차 화면이 같은 시각', (id, startTime, leave, back) => {
     const tour = TOURS.find((t) => t.id === id)!;

@@ -8,6 +8,7 @@
 // 메신저·메모는 선택 입력. * 표가 붙은 이름·전화·이메일·타는 곳은 늘 필수(2026-12-29).
 // 미설정(OFF/기본) = 메신저·메모도 필수.
 
+import { SEOUL_CITY_DAY } from '../../../api/_shared/seoul-city-schedule.js';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -789,6 +790,9 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             {tour.startTime && (
               <p className="text-[12px] leading-5 mt-1.5 text-white/65" data-testid="tour-start-time">
                 {labels.startsAt.replace('{time}', tour.startTime)}
+                {tour.id === 'tour-seoul-city' && tour.durationHours === SEOUL_CITY_DAY.hours && (
+                  <span className="block">{SEOUL_CITY_DAY.label[language]}</span>
+                )}
               </p>
             )}
           </div>

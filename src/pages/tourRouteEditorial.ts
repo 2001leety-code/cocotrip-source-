@@ -65,10 +65,10 @@ export const TOUR_ROUTE_LABELS: Record<string, I18nString> = {
 const TOUR_ROUTE_EDITORIAL: Record<string, TourRouteEditorial> = {
   'tour-seoul-city': {
     context: {
-      ko: '서울 도심 안에서 궁궐과 한옥 골목을 시작으로 쇼핑 거리, 남산, 전통시장, 한강까지 순서대로 이동합니다.',
-      en: 'This route stays within central Seoul, moving from a palace and hanok lanes through shopping, Namsan, a traditional market, and the Han River.',
-      ja: 'ソウル都心で、宮殿と韓屋の路地からショッピング街、南山、伝統市場、漢江へと順に巡ります。',
-      zh: '路线集中在首尔市中心，从宫殿与韩屋小巷依次前往购物街、南山、传统市场和汉江。',
+      ko: '서울 도심 안에서 궁궐과 한옥 골목을 시작으로 명동과 남산을 거쳐 광장시장까지 순서대로 이동합니다.',
+      en: 'This route stays within central Seoul, moving from a palace and hanok lanes to Myeongdong and Namsan before finishing at Gwangjang Market.',
+      ja: 'ソウル都心で、宮殿と韓屋の路地から明洞、南山へと進み、最後に広蔵市場を訪れます。',
+      zh: '路线集中在首尔市中心，从宫殿与韩屋小巷依次前往明洞、南山，最后到广藏市场。',
     },
     links: [
       {

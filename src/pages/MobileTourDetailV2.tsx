@@ -64,7 +64,7 @@ export default function MobileTourDetailV2() {
         {/* 칩 3개 */}
         <div className="mt-3 flex flex-wrap gap-1.5">
           <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-2.5 py-1 text-xs font-medium text-white/80">
-            <Clock size={12} className="text-purple-300" /> 8 hours
+            <Clock size={12} className="text-purple-300" /> 9 hours
           </span>
           <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-2.5 py-1 text-xs font-medium text-white/80">
             <Users size={12} className="text-purple-300" /> 1-7 people

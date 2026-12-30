@@ -8,6 +8,7 @@
  * - 정한 동작(2026-12-23): 쉬는 요일은 글로만 보인다. 가는 날짜와 견주지 않고, 쉬는 날이어도 배차를 막거나 되묻지 않는다.
  * 읽는 곳: dispatch-helpers.js(배차 글), telegram-webhook-driver.js(수락 뒤), driver-offer.js(기사님 링크 화면, 수락 뒤).
  */
+import { seoulCitySchedule } from './seoul-city-schedule.js';
 import { STOP_NOTES } from './stop-notes-data.js';
 import { productCode } from './booking-details.js';
 import { bookedSwap, tripDayCheck } from './closed-days.js';
@@ -21,7 +22,7 @@ const NOTE_FIELDS = Object.freeze([['check', '먼저 확인'], ['parking', '주�
  * 사이트 일정(src/data/tours.ts)이 바뀌었는데 여기가 그대로면 시험(stop-notes-20261223)이 막는다.
  */
 export const TOUR_STOPS = Object.freeze({
-  'Seoul City Full-Day Tour': ['gyeongbokgung', 'bukchon', 'insadong', 'myeongdong', 'n-seoul-tower', 'gwangjang-market', 'banpo-hangang'],
+  'Seoul City Full-Day Tour': ['gyeongbokgung', 'bukchon', 'insadong', 'myeongdong', 'n-seoul-tower', 'gwangjang-market'],
   'Seoul Night Tour': ['banpo-hangang', 'itaewon-night'],
   'Danyang Nature Day Tour': ['dodamsambong', 'danyang-jando', 'mancheonha', 'gosu-cave'],
   'Incheon & Ganghwa Island Tour': ['jeondeungsa', 'gwangseongbo', 'dongmak-beach'],
@@ -92,7 +93,10 @@ export function tourStops(booking) {
   if (!booking) return [];
   const trip = { productType: productCode(booking), tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed };
   const swap = bookedSwap(trip); // 오두산이 쉬는 날, 손님이 다른 길에 동의한 DMZ 투어
-  const ids = (swap && swap.stopIds) || own(TOUR_STOPS, partValue(firstMemo(booking).slice(0, 1), 'Tour')) || own(PRODUCT_STOPS, productCode(booking)) || [];
+  const seoul = seoulCitySchedule(booking);
+  const title = seoul ? 'Seoul City Full-Day Tour' : partValue(firstMemo(booking).slice(0, 1), 'Tour');
+  const route = (swap && swap.stopIds) || own(TOUR_STOPS, title) || own(PRODUCT_STOPS, productCode(booking)) || [];
+  const ids = seoul?.banpo ? [...route, 'banpo-hangang'] : route;
   const shut = tripDayCheck(trip)?.closedStops || []; // 동의 기록이 없으면 길을 바꾸지 않고, 쉬는 곳이라는 것만 알린다
   return ids.map((id) => (shut.includes(id) ? { ...STOP_NOTES[id], check: SHUT_THAT_DAY } : STOP_NOTES[id]));
 }

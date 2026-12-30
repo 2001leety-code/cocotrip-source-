@@ -19,6 +19,7 @@ import { paidUSDShown, refundShown, refundShownUSD, refundWaiting } from './_sha
 import { verifyUserToken } from './_shared/user-auth.js';
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
+import { seoulCitySchedule } from './_shared/seoul-city-schedule.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
@@ -209,7 +210,7 @@ export default async function handler(req, res) {
         seatPending: data.status === 'CONFIRMED' && (data.seatUnconfirmed === true || data.checksPending === true),
         productType: data.productType,
         // 오두산이 쉬는 날 손님이 동의한 다른 길의 이름(4개 언어). 없으면 null — 메일·바우처·예약 관리와 같은 기록.
-        routeLabels: bookedSwap(data)?.label || null,
+        routeLabels: bookedSwap(data)?.label || seoulCitySchedule(data)?.label || null,
         // 2026-12-14: 추정가 예약 정산 배지(MyBookingsTab) — 표식 또는 상품 코드, 취소된 예약은 정산할 운행이 없어 빼기.
         requiresReconciliation: bookingShowsReconciliation(data),
         tourDate,

@@ -341,7 +341,7 @@ describe('투어마다 떠나는 시각과 돌아오는 시각 (운영자 결정
   const entries = loadChatEntries('2026-12-30') as Array<{ id: string; en: string; ko: string; ja: string; zh: string }>;
   const of = (id: string) => entries.find(item => item.id === id)!;
   const TIMES: Array<[string, RegExp[]]> = [
-    ['TOUR-6', [/9 AM.*about 7:30 PM/, /오전 9시.*오후 7시 30분쯤/, /午前9時.*午後7:30ごろ/, /上午9点.*晚上7:30左右/]],
+    ['TOUR-6', [/9 hours.*9 AM.*about 6 PM/, /9시간.*오전 9시.*오후 6시쯤/, /9時間.*午前9時.*午後6時ごろ/, /9小时.*上午9点.*下午6点左右/]],
     ['TOUR-11', [/8 AM.*about 6 PM.*about 8 PM/, /오전 8시.*오후 6시쯤.*저녁 8시쯤/, /午前8時.*午後6時ごろ.*午後8時ごろ/, /上午8点.*下午6点左右.*晚上8点左右/]],
     ['TOUR-12', [/7 AM.*about 7:30 PM/, /오전 7시.*오후 7시 30분쯤/, /午前7時.*午後7:30ごろ/, /上午7点.*晚上7:30左右/]],
     ['TOUR-13', [/Busan hotel at 9 AM.*about 7 PM/, /부산 호텔에서 오전 9시.*오후 7시쯤/, /釜山のホテルを午前9時.*午後7時ごろ/, /上午9点从釜山酒店.*下午7点左右/]],
@@ -353,7 +353,7 @@ describe('투어마다 떠나는 시각과 돌아오는 시각 (운영자 결정
   });
   it('시각을 묻는 답은 모든 투어를 말하고, 담당자에게 미루지 않는다', () => {
     const all = of('TOUR-19');
-    for (const name of ['Gyeongju 6 AM', 'Danyang 7 AM', 'Seoraksan & Sokcho 7:30 AM', 'Nami Island & Chuncheon 8 AM', 'Majang Lake 9 AM', 'Busan City and Gyeongju 9 AM to about 7 PM']) expect(all.en).toContain(name);
+    for (const name of ['Seoul City 9 AM to about 6 PM', 'Gyeongju 6 AM', 'Danyang 7 AM', 'Seoraksan & Sokcho 7:30 AM', 'Nami Island & Chuncheon 8 AM', 'Majang Lake 9 AM', 'Busan City and Gyeongju 9 AM to about 7 PM']) expect(all.en).toContain(name);
     for (const id of ['TOUR-19', 'TOUR-54']) {
       const answer = composeChatReply({ raw: `CHECK | status=answer | lang=en | money=no | urgent=no | entries=${id}`, entries, customerText: 'What time does the Gyeongju tour leave?', earlier: [], brief: true });
       expect(answer.escalate).toBe(false);

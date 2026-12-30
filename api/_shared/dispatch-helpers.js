@@ -30,6 +30,7 @@ import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriver
 import { bookingGuestName } from './booking-contact.js';
 import { concertVanDriverLines } from './concert-van.js';
 import { productDisplayLabel } from './pricing.js';
+import { seoulCitySchedule } from './seoul-city-schedule.js';
 import { STOP_NOTES_CHECKED, stopBriefLines, stopFullBlocks, tourStops } from './stop-notes.js';
 import { DISPATCH_AREA_UNKNOWN, dispatchAreaText } from './dispatch-area.js';
 import { planPlaces } from './driver-ride-notes.js';
@@ -71,6 +72,7 @@ export function acceptedBookingLines(stored) {
   return [
     `날짜: ${booking.tourDate}`,
     pickupTime ? `시간: ${pickupTime}` : '',
+    seoulCitySchedule(stored)?.label.ko || '',
     booking.paxCount ? `인원: ${booking.paxCount}명` : '',
     meeting ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})` : !van.length && stored.pickupLocation ? `픽업: ${booking.pickupLocation || '운영자에게 확인해 주세요'}` : '',
     booking.dropoffLocation && !van.length ? `드롭오프: ${booking.dropoffLocation}` : '',
@@ -93,6 +95,7 @@ export function acceptedBookingLines(stored) {
 export function buildDispatchText(orderID, stored, stops = tourStops(stored)) {
   const booking = driverView(stored);
   // 한 통 한도를 넘으면 배차 글이 아예 안 나간다. 넘치는 곳은 수락한 뒤 글에만 적는다.
+  const schedule = seoulCitySchedule(stored);
   const brief = [];
   let room = 1500;
   for (const line of stopBriefLines(stops).map(esc)) {
@@ -113,6 +116,7 @@ export function buildDispatchText(orderID, stored, stops = tourStops(stored)) {
     `상품: ${esc(booking.product || booking.productType ? productDisplayLabel(booking.product || booking.productType) : '-')}\n` +
     `날짜: ${esc(booking.tourDate || '-')}\n` +
     (pickupTime ? `시간: ${pickupTime}\n` : '') +
+    (schedule ? `${schedule.label.ko}\n` : '') +
     `인원: ${esc(booking.paxCount || '?')}명\n` +
     // 집합 장소 상품(서울 나이트투어): 손님 메일·바우처와 같은 집합 장소·시각 — 손님 호텔로 가지 않게(2026-12-14).
     (isMeetingPointBooking(booking)

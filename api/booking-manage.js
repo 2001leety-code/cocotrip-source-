@@ -8,6 +8,7 @@
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { evaluateRefundPolicy } from './_refund-policy.js';
+import { seoulCitySchedule } from './_shared/seoul-city-schedule.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
@@ -66,6 +67,11 @@ export default async function handler(req, res) {
     if (!matchGuestBooking(booking, token.payload).ok) return denyAuth(res);
 
     const productType = String(booking.productType || '');
+    const schedule = seoulCitySchedule(booking);
+    const service = (lang) => [
+      customerServiceLabel({ productType, memo: booking.memo, tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed }, lang),
+      schedule?.label[lang],
+    ].filter(Boolean).join(' · ');
     const now = new Date();
     const policy = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: refundStartTime(booking), tier: 'Bronze', now });
     const closesIn = policy.canRefund || policy.canModify ? Date.parse(policy.finalCancelUntil) - now.getTime() : NaN;
@@ -98,8 +104,8 @@ export default async function handler(req, res) {
         bookingRef: booking.bookingRef || token.payload.oid,
         productType,
         // 2026-12-13: 손님 화면 = 손님 언어 이름(운영용 한국어 이름·내부 코드 아님). 화면이 지금 언어로 고른다.
-        label: customerServiceLabel({ productType, memo: booking.memo, tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed }, 'en'),
-        labels: Object.fromEntries(['ko', 'en', 'ja', 'zh'].map((l) => [l, customerServiceLabel({ productType, memo: booking.memo, tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed }, l)])),
+        label: service('en'),
+        labels: Object.fromEntries(['ko', 'en', 'ja', 'zh'].map((l) => [l, service(l)])),
         tourDate: booking.tourDate || '',
         tourTime: booking.tourTime || '',
         // 2026-12-16: 손님이 보는 픽업 시각 — 메일·바우처와 같은 읽기(pickupTime 우선, 운행 없는 예약은 '').

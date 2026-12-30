@@ -23,9 +23,9 @@ const LANGUAGES: Language[] = ['ko', 'en', 'ja', 'zh'];
 const EXPECTED = {
   'tour-seoul-city': {
     slug: 'seoul-city-full-day',
-    durationHours: 10.5,
-    stopCount: 7,
-    localSchedule: '09:30–18:00',
+    durationHours: 9,
+    stopCount: 6,
+    localSchedule: '09:30–16:45',
     hrefs: ['/region/seoul', '/guide/how-to-rent-hanbok-explore-seoul'],
   },
   'tour-ganghwa': {

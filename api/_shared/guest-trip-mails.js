@@ -8,6 +8,7 @@
  */
 import { escapeHtml } from './escape.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './mail-theme.js';
+import { seoulCitySchedule } from './seoul-city-schedule.js';
 import { customerServiceLabel, customerVehicleLabel } from './customer-labels.js';
 import { customerPickupLabel } from './place-labels.js';
 import { bookingPickupTime } from './pickup-time.js';
@@ -118,7 +119,10 @@ export function tripFacts(booking, lang) {
   const guests = Number(booking.paxCount);
   return {
     ref: line(booking.bookingRef || booking.orderID, 60),
-    product: line(customerServiceLabel({ productType: booking.productType, memo: booking.memo, tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed }, lang), 120),
+    product: line([
+      customerServiceLabel({ productType: booking.productType, memo: booking.memo, tourDate: booking.tourDate, courseSwapAgreed: booking.courseSwapAgreed }, lang),
+      seoulCitySchedule(booking)?.label[pickLang(lang)],
+    ].filter(Boolean).join(' · '), 120),
     date: line(booking.tourDate, 10),
     time: back ? '' : (meet ? MEETING_POINT_TIME : bookingPickupTime(booking) || ''),
     placeLabel: meet ? MEETING_POINT[pickLang(lang)].label : t.pickup,

@@ -41,7 +41,8 @@ describe('반포 분수 — 3월 중순부터 10월까지만 돈다', () => {
       ...['seoul_hangang_bike_banpo_standard', 'seoul_night_experience_standard', 'seoul_packed_action'].map((id) => `src/data/zone_courses/${id}.json`)];
     for (const file of files) {
       const lines = readFileSync(file, 'utf8').split('\n').filter((line) => /분수|fountain|噴水|喷泉/i.test(line));
-      expect(lines.length, file).toBeGreaterThan(0);
+      if (file.endsWith('tourSceneData.ts')) expect(lines, file).toHaveLength(0);
+      else expect(lines.length, file).toBeGreaterThan(0);
       expect(lines.join('\n'), file).not.toMatch(/4월?\s*[~-]\s*10월|4월부터 10월|Apr(il)?( to |[–-])Oct|4月?\s*[〜~–-]\s*10月|4月(から|到)10月/);
     }
   });
@@ -101,14 +102,12 @@ describe('소개 글과 일정', () => {
     }
     expect([night.description.ko, night.description.en, night.description.ja, night.description.zh].every((t, i) => t.includes(['맑은 날', 'clear days', '晴れた日', '晴天'][i]))).toBe(true);
   });
-  it('서울 하루 투어(18~19시 한강)는 분수 공연도 일 년 내내 노을도 약속하지 않는다', () => {
+  it('서울 하루 투어는 광장시장에서 끝나며 한강이나 분수 공연을 약속하지 않는다', () => {
     const seoul = tour('tour-seoul-city');
-    const river = seoul.stops!.find((s) => s.time === '18:00')!;
-    const scene = getTourScenes('tour-seoul-city').slice(-1)[0];
-    const promises = [river.name, river.description, seoul.description, scene.title, ...seoul.highlights.map((h) => h.text)].flatMap((m) => Object.values(m)).join(' ');
-    expect(promises).not.toMatch(/분수|Fountain|噴水|喷泉|일몰|노을|sunset|夕日|日落/i);
-    expect(scene.body.en).toContain('start after this tour leaves');
-    for (const lang of LANGS) expect(scene.body[lang], lang).toMatch(/3월 중순부터 10월|mid-March to October|3月中旬〜10月|3月中旬至10月/);
+    const scenes = getTourScenes(seoul.id);
+    expect(seoul.stops!.at(-1)!.name.en).toBe('Gwangjang Market');
+    expect(scenes.at(-1)!.title.en).toContain('Gwangjang Market');
+    expect(JSON.stringify([seoul, scenes])).not.toMatch(/반포|한강|Banpo|Han River|Hangang|盤浦|漢江|盘浦|汉江|분수|Fountain|噴水|喷泉|일몰|노을|sunset|夕日|日落/i);
   });
   it('DMZ 표를 현장에서만 판다고 하지 않는다', () => {
     const tips = Object.values(tour('tour-dmz').stops![0].tip!).join(' ');

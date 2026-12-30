@@ -19,6 +19,7 @@
 import nodemailer from 'nodemailer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
+import { seoulCitySchedule } from './_shared/seoul-city-schedule.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
@@ -510,6 +511,8 @@ function confirmationFacts(booking, lang) {
   // 처리기가 memo 앞에 붙인 공항 안내 줄을 떼고 읽는다(Astra 2) — 상품 이름도 같은 memo 로.
   const tourMemo = memoWithoutAirportNote(booking.memo, booking.airport);
   const details = [];
+  const seoul = seoulCitySchedule(booking);
+  if (seoul) details.push([L.service, seoul.label[lang]]);
   // 2026-12-13 (총괄 멈춤 규칙): 손님 브라우저가 쓴 memo 에서 읽던 줄(요청 추가 선택·한복·요청 기사 언어)은 메일에 안 낸다
   //   — memo 읽기 구멍이 네 번 나와 줄째 뺐다. 예약 값(차량·짐)만. 차·기사 없는 상품은 이 둘도 없다(남는 줄 없으면 요약 덩어리째 없음).
   if (!noRide) {

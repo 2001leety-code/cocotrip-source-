@@ -13,6 +13,7 @@ import { asGuestSees } from './_shared/refund-request.js';
 import { dispatchRefusal } from './_shared/dispatch-eligibility.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
+import { seoulCitySchedule } from './_shared/seoul-city-schedule.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { concertVanGuestRows, isConcertVanReturn } from './_shared/concert-van.js';
@@ -60,7 +61,7 @@ function words(booking, lang) {
     : noHotelPickup ? []
       : [PICKUP_NOTES[lang].ready, isAirport ? '' : PICKUP_NOTES[lang].sign];
   return {
-    service: customerServiceLabel(booking, lang),
+    service: [customerServiceLabel(booking, lang), seoulCitySchedule(booking)?.label[lang]].filter(Boolean).join(' · '),
     pickup: meetAt ? MEETING_POINT[lang].place : customerPickupLabel(rawPickup, lang) || (isAirport || rawPickup ? '' : PICKUP_NOTES[lang].hotelLobby),
     dropoff: customerDropoffLabel(str(booking.dropoffLocation), lang),
     extra: concertVanGuestRows(booking, lang),

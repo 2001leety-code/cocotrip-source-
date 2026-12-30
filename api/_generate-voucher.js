@@ -25,6 +25,7 @@ import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { isCustomEstimateProduct } from './_shared/pricing.js';
 import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { bookingPickupTime, isTourWindowMemo } from './_shared/pickup-time.js';
+import { seoulCitySchedule } from './_shared/seoul-city-schedule.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
@@ -74,8 +75,9 @@ export function buildVoucherHtml(booking, qrDataUrl) {
   const pickupTimeRow = pickupTime
     ? `\n      <tr><td class="label">Pickup / Start Time</td><td class="value">${pickupTime} (Korea time)</td></tr>`
     : '';
+  const seoul = seoulCitySchedule(booking);
   const rideRows = noRide ? '' : `
-      ${meetAt
+      ${seoul ? `<tr><td class="label">Itinerary</td><td class="value">${escapeHtml(seoul.label.en)}</td></tr>\n      ` : ''}${meetAt
         ? `<tr><td class="label">Meeting Point</td><td class="value">${MEETING_POINT.en.place}</td></tr>`
         : pickupLocation && `<tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>`}
       ${dropoffLocation && `<tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>`}${concertVanGuestRows(booking, 'en').map(([k, v]) => `
