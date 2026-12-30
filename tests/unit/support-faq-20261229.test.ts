@@ -92,6 +92,11 @@ describe('a plain question is answered without the AI', () => {
       if (id !== 'refund') expect(answer.reply, `${lang} ${id}`).not.toMatch(/cancel|취소|キャンセル|取消/i);
     }
   });
+  it.each(LANGS)('safe sends only CAR-9 without staff (%s)', (lang) => {
+    const { q } = BUTTONS.find((one) => one.lang === lang && one.id === 'safe')!;
+    const insured = loadChatEntries().find((entry) => entry.id === 'CAR-9')!;
+    expect(faqAnswer({ text: q })).toMatchObject({ reply: insured[lang], escalate: false });
+  });
   it('a person is still told of what a person has to see', async () => {
     const staff = [...new Set(BUTTONS.filter(({ q }) => faqAnswer({ text: q, beforeTrip: true })!.escalate).map(({ id }) => id))];
     expect(staff).toEqual(expect.arrayContaining(['group', 'food', 'refund', 'pickup']));
