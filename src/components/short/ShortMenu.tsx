@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, BellRing, BookOpen, Calculator, CalendarDays, CalendarX, ChartColumn, ChartPie, CirclePlus, ClipboardCheck, CreditCard, FileText, Fingerprint, Flag, Footprints, Gauge, Inbox, KeyRound, Languages, ListFilter, ListTodo, MailWarning, Map as MapIcon, MapPin, MessageCircleQuestion, Newspaper, Package, Percent, Route, Search, Send, Star, Table, Ticket, TriangleAlert, Users, Wallet } from 'lucide-react';
+import { Bell, BellRing, BookOpen, Calculator, CalendarDays, CalendarX, ChartColumn, ChartPie, CirclePlus, ClipboardCheck, CreditCard, FileText, Fingerprint, Flag, Footprints, Gauge, GraduationCap, Inbox, KeyRound, Languages, ListFilter, ListTodo, MailWarning, Map as MapIcon, MapPin, MessageCircleQuestion, Newspaper, Package, Percent, Route, Search, Send, Star, Table, Ticket, TriangleAlert, Users, Wallet } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ReadSheet } from '@/components/glance/Sheet';
 import { ShortTabs, ShortWarn } from '@/components/short/ShortParts';
@@ -30,6 +30,7 @@ export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetVi
       { icon: MessageCircleQuestion, name: '리뷰와 문의', note: '예약 손님 문의', href: '/admin/ops?tab=review' }, { icon: Star, name: '후기 관리', note: '공개할지 고르기', href: '/admin/reviews' },
       { icon: Flag, name: '커뮤니티', note: '신고된 글', href: '/admin/community' }, { icon: BellRing, name: '배차 바로가기', note: '알림 받을 기사님', press: open.drivers },
       ...(quotes ? [{ icon: FileText, name: '견적과 보증금', note: '만들기, 잔금 받기', href: QUOTES_PAGE }] : []),
+      { icon: GraduationCap, name: '봇 가르치기', note: '못 답한 질문', href: '/admin/teach' },
     ],
     money: [
       { icon: ChartColumn, name: '매출', note: '기간별, 상품별', href: '/admin/sales' }, { icon: CreditCard, name: '결제', note: '입금 확인, 환불', href: '/admin/payments' },

@@ -56,9 +56,11 @@ export async function recordInquiryMessage({ telegramMessageId, sessionId, langu
  * @param {boolean} [args.staffNeeded] — 챗봇이 담당자에게 넘긴 답인지
  * @param {boolean} [args.urgent] — 넘긴 답이 사고나 기사 문제인지. 밤에도 답이 늦으면 다시 알린다
  * @param {number} [args.replyStartedAtMs] — 담당자 답장을 받은 때. 번역하고 저장하는 사이 들어온 질문은 이 답이 답한 것이 아니다
- * @returns {Promise<string|boolean>} 저장했으면 true, gap 이 있으면 그 글의 문서 번호
+ * @param {boolean} [args.returnId] 나중에 담당자에게 넘길 수 있도록 손님 글 번호를 돌려준다.
+ * @param {Function} [args.acceptLearned] 배운 답의 마지막 확인과 사용 횟수 기록을 메시지 저장과 함께 한다.
+ * @returns {Promise<string|boolean>} 저장했으면 true, gap 이나 returnId가 있으면 그 글의 문서 번호
  */
-export async function saveChatMessage({ sessionId, from, text, adminName, originalText, language, translationFailed, ownerFields, gap, staffNeeded, urgent, replyStartedAtMs }) {
+export async function saveChatMessage({ sessionId, from, text, adminName, originalText, language, translationFailed, ownerFields, gap, staffNeeded, urgent, replyStartedAtMs, returnId = false, acceptLearned }) {
   if (!sessionId || !from || !text) return false;
   const db = initAdminDb('chat-relay');
   if (!db) return false;
@@ -79,6 +81,13 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
   if (staffNeeded === true && urgent === true) payload.urgent = true;
   if (replyStartedAtMs) payload.replyStartedAtMs = replyStartedAtMs;
 
+  // 채팅과 예약 메신저는 메시지를 저장하는 순간 손님에게 보인다.
+  if (acceptLearned) return db.runTransaction(async tx => {
+    if (!await acceptLearned(db, tx)) return false;
+    tx.set(msgRef, payload);
+    tx.set(sessionRef, { lastMessageAt: FieldValue.serverTimestamp(), lastMessageFrom: from, ...(ownerFields || {}) }, { merge: true });
+    return true;
+  });
   // 담당자의 답장은 글을 먼저 남긴다: 대화에 "답장함"이 적힌 때에는 그 글이 반드시 있다(booking-chat.js 가 봤는지 가른다).
   if (from === 'admin') await msgRef.set(payload);
   await Promise.all([
@@ -99,7 +108,7 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
       ...(ownerFields || {}),
     }, { merge: true }),
   ]);
-  return gap ? msgRef.id : true;
+  return gap || returnId ? msgRef.id : true;
 }
 
 /** 손님 글의 한국어 번역을 그 글과 같은 문서에 둔다: 함께 보이고 함께 지워진다. */
