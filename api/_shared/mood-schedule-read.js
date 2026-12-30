@@ -321,15 +321,20 @@ export function timeTokens(text) {
   return (digitHours(text).match(TIME_TOKEN) || []).map((t) => t.trim());
 }
 
-// 한 줄에 쓴 이용 범위만 나눈다. 한 장소의 대기 시간이나 따로 쓴 시각은 그대로 둔다.
-export function pickupRouteRange(line) {
-  const source = digitHours(line);
-  const pickup = source.search(/픽업.*[>→]/);
-  if (pickup < 0) return null;
+export function writtenTimeRange(piece) {
+  const source = digitHours(piece);
   const [a, b, more] = source.matchAll(TIME_TOKEN);
-  if (!b || more || b.index >= pickup || !/^\s*(?:[~∼～–-]|부터)\s*$/.test(source.slice(a.index + a[0].length, b.index))) return null;
+  if (!b || more || !/^\s*(?:[~∼～–-]|부터)\s*$/.test(source.slice(a.index + a[0].length, b.index))) return null;
   const range = splitTimeRange(source.slice(a.index, b.index + b[0].length));
   return range[1] ? range : null;
+}
+
+// 첫 장소의 픽업 앞에 쓴 범위만 운행 전체에 적용한다.
+export function pickupRouteRange(line) {
+  const source = digitHours(line).replace(/^[\s>•-]+/, '');
+  const pickup = source.search(/픽업.*[>→]/);
+  if (pickup < 0 || pickup > source.search(/[>→]/) || timeTokens(source.slice(pickup)).length) return null;
+  return writtenTimeRange(source.slice(0, pickup));
 }
 
 // 시각을 따로 적거나 두 장소에 나눠 붙여도 그날 원문의 범위를 모두 본다.

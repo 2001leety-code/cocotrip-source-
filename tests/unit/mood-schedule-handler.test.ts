@@ -113,6 +113,59 @@ describe('확인되지 않은 배차 정보', () => {
   const noDestination = '내리는 곳이 글에 없어요. 아래에서 넣어 주세요.';
   const lastQuestions = (lines: string[]) => lines.filter(line => /내리는 곳이 글에|왕복이라고|마지막 장소/.test(line));
   const viaShop = ['08:40 루비댁 픽업', '09:10 레몬샵 도착', '10:30 레몬샵 픽업', '11:20 물결관 도착'];
+  const branch = { id: 'river', name: '레몬샵 여의도', address: '들꽃로 57' };
+  it('같은 번지의 두 집은 각 픽업 아래의 동을 쓴다', async () => {
+    const base = '서울 송파구 나래로 10 ';
+    const [a, b, end] = mockStops(['08:40 루비댁 픽업', '09:00 하나댁 픽업', '12:30 물결관 하차']);
+    load([...book, { id: 'second', name: '하나댁', address: base + '102동' }]);
+    respond([{ ...a, addressHint: '나래로 10' }, { ...b, addressHint: '나래로 10' }, end]);
+    const above = '주소: ' + base + '101동', below = '주소: ' + base + '102동';
+    const body = await parse(['2/11', a.rawText, above, b.rawText, below, end.rawText].join('\n'));
+    expect(body.stops[0].address).toBe(base + '101동');
+    expect(body.stops[1]).toMatchObject({ address: base + '102동', matchedFromPlacebook: true, sourceLines: [3, 4] });
+    const reversed = await parse(['2/11', above, a.rawText, below, b.rawText, end.rawText].join('\n'));
+    expect(reversed.stops[0].address).toBe(base + '101동');
+    expect(reversed.stops[1].address).toBe(base + '102동');
+    respond([{ ...b, addressHint: '나래로 10' }, end]);
+    const unclear = await parse(['2/11', above, b.rawText, below, end.rawText].join('\n'));
+    expect(unclear.stops[0].geocodeOk).toBe(false);
+    expect(questions(unclear)).toContainEqual(expect.stringContaining('어느 주소'));
+  });
+  it.each(['양일', '이틀 모두', '매일', '두 날 다', ''])('공통 왕복은 날짜와 일차 모두 묻는다 · %s', async word => {
+    const second = ['09:20 레몬샵 픽업', '13:30 해든관 도착'];
+    for (const [a, b] of [['2/11', '2/12'], ['1일차', '2일차']]) {
+      respond([...mockStops(outward, a), ...mockStops(second, b)]);
+      const request = (word + ' 왕복 부탁드립니다').trim();
+      const body = await parse([...(a === '1일차' ? [request, a] : [a, request]), ...outward, b, ...second].join('\n'));
+      for (const i of [0, 1]) expect(lastQuestions(questions(body, i))).toEqual([noDestination]);
+    }
+  });
+  it('일차가 적힌 왕복은 그날에만 묻는다', async () => {
+    respond([...mockStops(outward, '1일차'), ...mockStops(outward, '2일차')]);
+    const body = await parse(['1일차만 왕복', ...outward, '2일차', ...outward].join('\n'));
+    expect(lastQuestions(questions(body))).toEqual([noDestination]);
+    expect(lastQuestions(questions(body, 1))).toEqual([]);
+    const both = await parse(['1일차 양일 왕복', ...outward, '2일차', ...outward].join('\n'));
+    expect(lastQuestions(questions(both, 1))).toEqual([noDestination]);
+  });
+  it('같은 상호가 반복돼도 중간 지점과 대기 시간은 그곳에만 붙인다', async () => {
+    load([...book, branch]);
+    const rawText = '레몬샵 출발 → 레몬샵(여의도) 13:00~16:00 픽업 → 레몬샵 하차';
+    respond(['pickup', 'pickup', 'dropoff'].map(action => ({ rawText, personOrPlace: shop.name, action })));
+    const { stops } = await parse('2/11\n' + rawText);
+    expect(stops).toMatchObject([{ address: shop.address, timeHint: '' },
+      { address: branch.address, timeHint: '13:00', leaveTime: '16:00' }, { address: shop.address, timeHint: '' }]);
+  });
+  it('괄호 지점과 적힌 주소가 다르면 어느 주소인지 묻는다', async () => {
+    load([...book, branch]);
+    const rawText = '08:40 레몬샵(여의도) 픽업';
+    respond([{ rawText, personOrPlace: shop.name, addressHint: shop.address, timeHint: '08:40', action: 'pickup' },
+      ...mockStops(['12:30 물결관 하차'])]);
+    for (const end of ['드롭', '하차']) {
+      const body = await parse(['2/11', rawText, '주소: ' + shop.address, '12:30 물결관 ' + end].join('\n'));
+      expect(checks(body.stops).some(c => c.code === 'address-difference')).toBe(true);
+    }
+  });
   describe.each(['shape', 'ai'])('원문으로 다시 확인 · %s', readBy => {
     async function read(lines: string[], stops: unknown[]) {
       h.mock.mockReturnValue(readBy === 'ai');
@@ -121,6 +174,40 @@ describe('확인되지 않은 배차 정보', () => {
       expect(body.readBy).toBe(readBy);
       return body;
     }
+    it('중간 장소의 대기 시간은 양끝에 쓰지 않는다', async () => {
+      const rawText = '루비댁 출발 → 레몬샵 13:00~16:00 픽업 → 물결관 드롭';
+      const body = await read(['2/11', rawText], [
+        { rawText, personOrPlace: '루비댁', timeHint: '13:00', action: 'pickup' },
+        { rawText, personOrPlace: '레몬샵', timeHint: '13:00~16:00', action: 'pickup' },
+        { rawText, personOrPlace: '물결관', timeHint: '16:00', action: 'dropoff' },
+      ]);
+      expect(body.stops).toMatchObject([{ timeHint: '' }, { timeHint: '13:00', leaveTime: '16:00' }, { timeHint: '' }]);
+      expect(readPasteTiming(body.stops, { minHours: 3, maxHours: 15 }).durationHours).toBeNull();
+      expect(checks(body.stops).map(c => c.code)).toEqual(expect.arrayContaining(['time-start', 'time-end']));
+    });
+    it('앞뒤 괄호로 확인한 지점 주소를 쓴다', async () => {
+      load([...book, branch]);
+      for (const place of ['(여의도) 레몬샵', '레몬샵(여의도)']) {
+        const lines = ['08:40 ' + place + ' 픽업', readBy === 'ai' ? '12:30 물결관 하차' : '12:30 물결관 드롭'];
+        const [start, end] = mockStops(lines);
+        const body = await read(['2/11', ...lines], [{ ...start, personOrPlace: shop.name }, end]);
+        expect(body.stops[0]).toMatchObject({ address: branch.address, matchedFromPlacebook: true, people: [] });
+      }
+    });
+    it('픽업 주소 뒤에 행사 종료가 와도 하차지를 묻는다', async () => {
+      const body = await read(['2/11', ...outward, '픽업위치주소: 안개로 8', '14:00 행사 종료'], mockStops(outward));
+      expect(body.stops[1].action).toBe('pickup');
+      expect(lastQuestions(questions(body))).toEqual([noDestination]);
+    });
+    it('지명 속 이동과 목록 기호는 하차 근거가 아니다', async () => {
+      for (const place of ['새솔시 나래구 방이동 88', '새솔시 이동면 77', '> 물결관', '- 물결관', '• 물결관']) {
+        const name = place.replace(/^[>•-] /, '');
+        const rawText = place.replace(name, '12:30 ' + name);
+        const body = await read(['2/11', outward[0], rawText], [mockStops(outward)[0],
+          { rawText, personOrPlace: name, action: 'dropoff', timeHint: '12:30' }]);
+        expect(lastQuestions(questions(body))).toEqual(["마지막 장소 '" + name + "'에서 내리는 것이 맞나요?"]);
+      }
+    });
     it('A. 귀가가 다 읽혔어도 왕복이라고 쓴 날만 마지막 장소를 확인한다', async () => {
       const body = await read(['2/11 왕복 일정', ...viaShop, '2/12', ...outward],
         [...mockStops(viaShop), ...mockStops(outward, '2/12')]);

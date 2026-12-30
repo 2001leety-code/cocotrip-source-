@@ -47,13 +47,13 @@ import { geocodeAddress } from './_shared/mood-route.js';
 import { naverCoordToWgs84, resolveCredentialCandidates } from './place-search.js';
 import {
   ADDRESS_DETAIL, addIsoDays, expandPlaceShorthand, isAirportText, isExactAddress, isInText, joinSamePlace, lacksWhere,
-  minutesOfDay, timeTokens, pickupRouteRange, readScheduleDate, readScheduleTime, settleDayTimes, splitTimeRange, reviewTimeRanges,
+  minutesOfDay, timeTokens, pickupRouteRange, writtenTimeRange, readScheduleDate, readScheduleTime, settleDayTimes, splitTimeRange, reviewTimeRanges,
   dateAbove, dateMarks, rangeDates, squash, dayPartAbove, findLeftovers, dropNextDayWords, isDateInText, isTimeInText, sourceLineOf, saysCancelled, cancelledInLine,
 } from './_shared/mood-schedule-read.js';
 
 import { findSignals } from './_shared/mood-schedule-signals.js';
 import {
-  bracketPassengers, mentionsDropoff, missingEndpoints, needsReturnStop, readByShape, RETURN_WORD, sharedReturnLines,
+  bracketPassengers, EVERY_DAY, mentionsDropoff, missingEndpoints, needsReturnStop, readByShape, RETURN_WORD, sharedReturnLines,
 } from './_shared/mood-schedule-shapes.js';
 import { withoutPhones } from './_shared/mood-schedule-phone.js';
 
@@ -711,6 +711,7 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
     const beside = (k) => {
       const other = allLines[k] || '';
       if (!other.trim() || list.some((o) => o !== s && squash(str(o?.rawText)) && squash(other).includes(squash(str(o?.rawText))))) return false;
+      if (k === at + 1 && aloneInLine && /픽업\s*위치\s*주소/.test(other) && !timeTokens(other).length) return true;
       const names = [written, k === at + 1 && !nextAddress ? '' : addressHint].filter((one) => one && !isInText(one, line) && isInText(one, other));
       const when = readScheduleTime(hint);
       return names.length > 0 || (Boolean(when) && !timeTokens(line).length && timeTokens(other).some((t) => (minutesOfDay(readScheduleTime(t)) - minutesOfDay(when)) % 720 === 0));
@@ -719,6 +720,7 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
     if (byShape) {
       row.sourceLines = s.lines;
       row.placeKey = s.placeKey;
+      row.branchKey = s.branchKey;
       row.searchGuessed = s.searchGuessed;
       row.people = s.people;
       row.unconfirmedPeople = s.unconfirmedPeople;
@@ -788,10 +790,28 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
   if (!byShape) {
     for (const row of rows) {
       const line = allLines[row.sourceLine];
-      const range = pickupRouteRange(line);
-      if (!range) continue;
+      if (!/[>→]/.test(line)) continue;
       const route = rows.filter(r => r.dayKey === row.dayKey && r.sourceLine === row.sourceLine);
       if (route.length < 2 || route[0] !== row) continue;
+      const pieces = line.split(/(?:->|→|>)(?![^()]*\))/).filter(s => s.trim());
+      const waits = new Map(pieces.slice(1, -1).map(piece => [piece, writtenTimeRange(piece)]));
+      const localTimes = [...waits.values()].filter(Boolean).flat().map(readScheduleTime);
+      // 같은 상호를 여러 번 들러도 괄호와 시간은 해당 구간에서만 읽는다.
+      for (const [i, stop] of route.entries()) {
+        const matches = s => isInText(stop.personOrPlace || stop.addressHint, s);
+        const own = pieces.length === route.length && matches(pieces[i]) ? [pieces[i]] : pieces.filter(matches);
+        if (own.length === 1) stop.sourcePiece = own[0];
+        const local = waits.get(stop.sourcePiece);
+        if (local) Object.assign(stop, { hint: local[0], until: local[1] });
+        else if (localTimes.length) {
+          for (const key of ['hint', 'until']) {
+            const time = readScheduleTime(stop[key]);
+            if (localTimes.includes(time) && !isTimeInText(time, stop.sourcePiece)) stop[key] = '';
+          }
+        }
+      }
+      const range = pickupRouteRange(line);
+      if (!range) continue;
       Object.assign(row, { hint: range[0], until: '' });
       Object.assign(route.at(-1), { hint: range[1], until: '' });
     }
@@ -883,7 +903,12 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
     Object.assign(row, reviewTimeRanges(row.hint, own));
   }
   const linesOf = (iso) => lineDays.flatMap((dates, i) => {
-    if (common.includes(i) || sharedTimes.includes(i)) return [i];
+    if (common.includes(i)) {
+      const ordinal = !EVERY_DAY.test(allLines[i]) && allLines[i].match(/\d+\s*일차/)?.[0];
+      const named = ordinal && rows.find(r => !r.date && r.dateText === ordinal);
+      return !named || named.dayKey === iso ? [i] : [];
+    }
+    if (sharedTimes.includes(i)) return [i];
     if (RETURN_WORD.test(allLines[i])) {
       const named = allMarks.filter(m => m.line === i);
       if (named.length === 1) return named[0].iso === iso ? [i] : [];
@@ -1053,29 +1078,39 @@ export default async function handler(req, res) {
     const placed = await Promise.all(
       rows.map(async (row) => {
         const { personOrPlace, order } = row;
+        const line = row.sourcePiece || source[row.sourceLine];
         if (!shape.ok) {
-          const names = bracketPassengers(source[row.sourceLine], row, placebook);
+          const names = bracketPassengers(line, row, placebook);
           if (names.length) Object.assign(row, { people: names, unconfirmedPeople: names });
         }
         let addressHint = !isExactAddress(row.addressHint) && isExactAddress(personOrPlace) ? personOrPlace : row.addressHint;
-        const line = source[row.sourceLine];
         if (!shape.ok && !row.otherAddress && line) {
           const pieces = line.split(/[>→]/);
-          const own = pieces.length > 1
+          const own = row.sourcePiece ? [line] : pieces.length > 1
             ? pieces.filter(piece => isInText(addressHint, piece) || isInText(personOrPlace, piece))
             : rows.every(other => other === row || other.sourceLine !== row.sourceLine) ? [line] : [];
           // 같은 장소가 한 줄에 두 번 나오면 한쪽 주소를 다른 쪽에 붙이지 않는다.
-          const nearby = row.sourceLines.find(i => i !== row.sourceLine && isInText(addressHint, source[i]));
-          const original = writtenAddress(own.length === 1 ? own[0] : '')
-            || (nearby !== undefined && writtenAddress(source[nearby]));
+          let original = writtenAddress(own.length === 1 ? own[0] : '');
+          if (!original) {
+            const nearby = row.sourceLines.filter(i => i !== row.sourceLine && writtenAddress(source[i])
+              && (isInText(addressHint, source[i]) || /픽업\s*위치\s*주소/.test(source[i])));
+            // 위아래 중 다른 정차의 유일한 주소는 빼고, 그래도 갈리면 묻는다.
+            const mine = nearby.filter(i => !rows.some(r => r !== row && r.sourceLines.length === 2 && r.sourceLines.includes(i)));
+            const addresses = [...new Set(mine.map(i => writtenAddress(source[i])))];
+            if (nearby.length && addresses.length !== 1) row.ambiguousAddress = true;
+            else if (mine.length < nearby.length) row.sourceLines = row.sourceLines.filter(i => !nearby.includes(i) || mine.includes(i));
+            original = addresses[0];
+          }
           if (original && (!isExactAddress(addressHint) || !sameAddress(original, addressHint)
             || squash(original).includes(squash(addressHint)))) addressHint = original;
         }
 
-        const direct = !isExactAddress(addressHint) && row.placeKey && placebook.find((p) => p.key === row.placeKey);
+        const key = row.branchKey || (!isExactAddress(addressHint) && row.placeKey);
+        const direct = key && placebook.find(p => p.key === key);
+        if (direct && isExactAddress(addressHint) && !sameAddress(addressHint, direct.address)) row.ambiguousAddress = true;
         const match = direct ? { matched: direct, directorSignal: direct.isDirector }
           : matchStopPlaces(personOrPlace, addressHint, placebook);
-        const matched = row.otherAddress ? null : match.matched;
+        const matched = row.otherAddress || row.ambiguousAddress ? null : match.matched;
         const directorSignal = match.directorSignal || Boolean(row.people?.some((name) => matchPlacebook(name, placebook)?.isDirector));
         if (directorSignal) hasDirector = true;
 
@@ -1091,7 +1126,7 @@ export default async function handler(req, res) {
         }
 
         // 직접 고른 곳은 원문에 적힌 출입문까지 남긴다.
-        const label = (direct && personOrPlace) || matched?.name || personOrPlace || addressHint || row.rawText || `장소 ${order}`;
+        const label = (!row.branchKey && direct && personOrPlace) || matched?.name || personOrPlace || addressHint || row.rawText || `장소 ${order}`;
 
         // ③ 좌표 결정
         let lat = null;
@@ -1102,7 +1137,7 @@ export default async function handler(req, res) {
         let vague = false;
         let address = '';
         // 사람 이름이나 "집", "스튜디오"만 있으면 찾지 않는다. 검색하면 이름이 같은 엉뚱한 가게가 예약된다.
-        const needsWhere = !matched && !addressHint && lacksWhere(personOrPlace, row.kind);
+        const needsWhere = row.ambiguousAddress || (!matched && !addressHint && lacksWhere(personOrPlace, row.kind));
 
         if (matched && matched.lat !== null && matched.lng !== null) {
           // 주소록에 저장된 좌표 재사용
@@ -1167,6 +1202,7 @@ export default async function handler(req, res) {
           ...(guessedPlaceName && { guessedPlaceName }),
           vague,
           needsWhere,
+          ...(row.ambiguousAddress && { ambiguousAddress: true }),
           notInText: row.notInText,
           cancelWord: row.cancelWord,
           dayGuess: Boolean(row.dayGuess), // 날이 바뀌는 자리에서 날짜가 빠져 앞 줄의 날로 두었다
@@ -1203,7 +1239,7 @@ export default async function handler(req, res) {
     const days = [];
     for (const row of rows) {
       if (row.dayKey && !days.some((d) => d.key === row.dayKey)) {
-        days.push({ key: row.dayKey, date: row.date, text: row.dateText, unclear: row.dateUnclear, lines: row.date ? linesOf(row.date) : [] });
+        days.push({ key: row.dayKey, date: row.date, text: row.dateText, unclear: row.dateUnclear, lines: linesOf(row.dayKey) });
       }
     }
 

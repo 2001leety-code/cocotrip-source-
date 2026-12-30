@@ -22,6 +22,7 @@ export interface PasteStop {
   matchedFromPlacebook?: boolean;
   vague?: boolean;
   needsWhere?: boolean;
+  ambiguousAddress?: boolean;
   notInText?: boolean;
   cancelWord?: boolean;
   date?: string | null;
@@ -389,6 +390,7 @@ export function reviewPaste(args: {
 
   const askedPeople = new Set<string>();
   for (const stop of stops) {
+    if (stop.ambiguousAddress && !stop.geocodeOk) add('address-difference', `'${stop.label}'에 갈 때 어느 주소를 쓸까요? 검색해서 선택해 주세요.`);
     if (stop.writtenAddress && stop.address) {
       add('address-difference', `글에는 '${stop.writtenAddress}', 주소록에는 '${stop.address}'로 적혀 있어요. 주소록 주소로 갈까요?`);
     }
