@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { staffReplyFields } from './guest-messenger.js';
 
 export const TELEGRAM_REPLY_RECEIPTS = 'telegram_chat_reply_receipts';
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -46,7 +47,7 @@ export async function commitTelegramReply({ db, identity, sessionId, targetLang,
     const existing = await transaction.get(messageRef);
     if (existing.exists) throw failure('RELAY_RECEIPT_CONFLICT');
     transaction.set(messageRef, payload);
-    transaction.set(sessionRef, { lastMessageAt: timestamp(), lastMessageFrom: 'admin' }, { merge: true });
+    transaction.set(sessionRef, { lastMessageAt: timestamp(), lastMessageFrom: 'admin', ...staffReplyFields(sessionId, messageRef.id) }, { merge: true });
     transaction.set(receiptRef, { version: 1, status: 'delivered', fingerprint: identity.fingerprint,
       sessionId, targetLang, translated: outcome.translated, translationFailed: outcome.translationFailed,
       deliveredAt: timestamp(), confirmation: 'pending', confirmationAttempts: 0 });

@@ -124,6 +124,8 @@ export const NOINDEX_ROUTES: readonly string[] = [
   '/driver',
   // 견적 손님 한 사람의 보증금 링크
   '/quote',
+  // 예약 손님의 메시지 화면 — 예약한 손님만 연다
+  '/messages',
 ];
 
 /** 끝 슬래시 차이로 판정이 갈리지 않게 정규화. 빈 값은 '/'. */

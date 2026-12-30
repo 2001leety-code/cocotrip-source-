@@ -23,6 +23,8 @@ import { initAdminDb } from './firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { translate } from './translator.js';
 import { telegramReplyIdentity, readTelegramReplyReceipt, commitTelegramReply, sendTelegramReplyConfirmation } from './telegram-reply-delivery.js';
+import { guestCanRead, isBookingChat, staffReplyFields } from './guest-messenger.js';
+import { handToWaitUntil } from './after-response.js';
 
 /**
  * 인쿼리 메시지 → 세션 매핑 저장.
@@ -77,8 +79,10 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
   if (staffNeeded === true && urgent === true) payload.urgent = true;
   if (replyStartedAtMs) payload.replyStartedAtMs = replyStartedAtMs;
 
+  // 담당자의 답장은 글을 먼저 남긴다: 대화에 "답장함"이 적힌 때에는 그 글이 반드시 있다(booking-chat.js 가 봤는지 가른다).
+  if (from === 'admin') await msgRef.set(payload);
   await Promise.all([
-    msgRef.set(payload),
+    ...(from === 'admin' ? [] : [msgRef.set(payload)]),
     // 매뉴얼로 답하지 못한 질문: 자리만 적는다. 손님 글은 옮기지 않는다(manual-gaps.js).
     ...(gap ? [db.collection('manual_gaps').doc(msgRef.id).set({ schemaVersion: 1, sessionId, entries: gap.entries, createdAtMs: Date.now() })] : []),
     sessionRef.set({
@@ -89,6 +93,7 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
         ownerNotificationEligible: true,
         ownerNotificationAt: FieldValue.serverTimestamp(),
       } : {}),
+      ...(from === 'admin' ? staffReplyFields(sessionId, msgRef.id) : {}),
       // 담당자에게 넘긴 때. 답이 늦으면 inquiry-wait-reminder 가 운영자에게 다시 알린다.
       ...(staffNeeded === true ? { staffNeededAtMs: Date.now(), ...(urgent === true ? { staffUrgentAtMs: Date.now() } : {}) } : {}),
       ...(ownerFields || {}),
@@ -115,6 +120,7 @@ export async function saveChatMessageKorean({ sessionId, messageId, textKo }) {
  *
  * @returns {Promise<{
  *   relayed: boolean,
+ *   guestCannotRead?: boolean, 메신저가 꺼졌거나 예약이 없어 저장하지 않았다
  *   sessionId?: string,
  *   targetLang?: string,
  *   translated?: boolean,
@@ -145,6 +151,8 @@ export async function relayAdminReply({ replyToMessageId, text, adminName, botNa
 
   const { sessionId, language } = mapDoc.data();
   const targetLang = ['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en';
+
+  if (!await guestCanRead(db, sessionId)) return { relayed: false, guestCannotRead: true };
 
   // 운영자는 한국어로 답장 → 고객 언어가 한국어가 아니면 번역해서 보여줌
   let displayText = text;
@@ -184,6 +192,16 @@ export async function relayAdminReply({ replyToMessageId, text, adminName, botNa
     replyStartedAtMs,
   });
   return { relayed: saved === true, sessionId, targetLang, translated, translationFailed };
+}
+
+/** 텔레그램에서 답했는데 손님이 읽을 수 없을 때 담당자에게 보내는 글. */
+export const GUEST_CANNOT_READ_TEXT = '⚠️ <b>이 답장은 손님께 가지 않았어요.</b>\n지금은 손님이 이 대화를 열 수 없어요. 예약에 적힌 연락처로 답해 주세요.';
+
+/** 담당자의 답장을 저장한 뒤 부른다. 예약 손님 메신저면 손님께 알리고, 첫 화면 채팅이면 아무것도 하지 않는다. 기다리지 않는다. */
+export function tellGuestLater(sessionId) {
+  if (!isBookingChat(sessionId)) return;
+  handToWaitUntil(import('./guest-reply-alert.js').then(({ tellGuest }) => tellGuest(initAdminDb('guest-reply'), sessionId))
+    .catch(error => { console.warn('[guest-reply] alert failed:', error?.message); }));
 }
 
 export async function confirmAdminReply({ replyToMessageId, text, adminName, botNamespace, updateId, send }) {

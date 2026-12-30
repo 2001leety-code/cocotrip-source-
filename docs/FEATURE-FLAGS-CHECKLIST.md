@@ -33,6 +33,16 @@
 - 매출 화면에는 보증금만 잡힌다. 현장 잔금을 매출에 더하는 일은 받는 방법을 정한 뒤 함께 한다.
 - 보증금이 안 들어온 견적은 여행 마지막 날과 마지막으로 만진 날 가운데 늦은 날부터 1개월 뒤 지운다(`privacy-retention-sweep.js`).
 
+## 2026-12-29 추가 — 예약 손님 메신저 (`api/booking-chat.js`, `/messages`)
+
+| 키 | 종류 | 기본값(미설정) | 뜻 |
+|---|---|---|---|
+| `guest_messenger_enabled` | 런타임 플래그(어드민 조종석, 🌐Firestore `admin_config/runtime_flags`) | false | 켜면 예약한 손님의 예약 화면에 "메시지" 단추가 생기고 여행이 끝나고 7일까지 우리와 이야기한다. 담당자가 답하면 알림과 메일이 간다. 꺼져 있거나 못 읽으면 단추도 길도 없다 |
+| `chat_ai_rest_enabled` | 런타임 플래그(어드민 조종석, 🌐Firestore `admin_config/runtime_flags`) | false | 켜면 홈 화면 채팅도 담당자가 답한 뒤 24시간 동안 AI 가 쉰다. 예약 손님 대화는 이 값과 상관없이 늘 그렇다 |
+
+- 🔴 운영에서는 `guest_messenger_enabled` 를 켜도 `api/_shared/guest-messenger.js` 의 `MESSENGER_OPEN_DATE` 가 비어 있으면 열리지 않는다. 처리방침에 이 메신저가 적히고 그 시행일이 정해지면 그 날짜를 넣는다.
+- 켜기 전 확인: 처리방침 시행일, 알림 열쇠(VAPID), 회사 메일 발송.
+
 ## 2026-12-25 추가 — 답장을 한국어로 먼저 보기 (`api/admin-reply-korean.js`)
 
 | 키 | 종류 | 기본값(미설정) | 뜻 |

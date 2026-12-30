@@ -25,6 +25,7 @@ const fetchToHandlers = async (path: any, init: any) => {
 };
 
 vi.mock('@/lib/authFetch', () => ({ authFetch: vi.fn() }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null, loading: false }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en, changeLanguage: vi.fn() }) }));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: vi.fn() }));
 vi.mock('@/sections/Header', () => ({ Header: () => <div /> }));

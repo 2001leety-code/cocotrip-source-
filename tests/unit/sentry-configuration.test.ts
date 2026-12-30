@@ -88,6 +88,22 @@ describe('Sentry initialization gating', () => {
     expect(module.scrubManageToken('/tours?distay=keep&stay_x=keep')).toBe('/tours?distay=keep&stay_x=keep');
   });
 
+  it.each(['chatToken', 'payToken'])('redacts %s in text and structured request data', async (key) => {
+    vi.stubEnv('PROD', true);
+    vi.stubEnv('VITE_SENTRY_DSN', 'https://public@example.invalid/1');
+    mockSentrySdk();
+    const module = await import('../../src/lib/sentry');
+    module.initSentry();
+    const options = sdk.init.mock.calls[0][0];
+
+    expect(module.scrubManageToken(`${key}=secret&keep=1`)).toBe(`${key}=[redacted]&keep=1`);
+    const event = options.beforeSend(
+      { request: { data: { [key]: 'secret', keep: 1 } } },
+      { originalException: new Error('ordinary') },
+    );
+    expect(event.request.data).toEqual({ [key]: '[redacted]', keep: 1 });
+  });
+
   it.each(['init', 'capture'])('contains SDK %s failures', async (failure) => {
     vi.stubEnv('PROD', true);
     vi.stubEnv('VITE_SENTRY_DSN', 'https://public@example.invalid/1');

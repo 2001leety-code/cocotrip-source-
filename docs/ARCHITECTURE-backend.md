@@ -59,8 +59,9 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `api/shared-tour-dates.js` | 같이 타는 투어(나이트투어)의 48시간 안 날짜 중 이미 3명이 확정돼 예약을 받는 날. 인원 수는 내보내지 않는다. 한 팀이 3명 이상이면 그 밖의 날도 받는다. 규칙 = `_shared/shared-tour.js`(createPaypalOrder·createCartOrder·modifyBooking 이 같은 검사로 거절). |
 | `api/reviews.js` | Create / list / moderate reviews. |
 | `api/notify-claim.js` | "Already booked → free plan" claim notification. |
-| `api/chat.js` | One-shot AI chat. Answers only from the guest manual (`_shared/support-manual.js` via `_shared/support-chat.js`): the model picks entry ids, code sends the exact sentences, anything else goes to the team. |
+| `api/chat.js` | One-shot chat. Order: fixed answer (`_shared/support-faq.js`: the whole message is one frequent question, no AI call) > AI > team. Answers only from the guest manual (`_shared/support-manual.js` via `_shared/support-chat.js`): the model picks entry ids, code sends the exact sentences, anything else goes to the team. |
 | `api/chat-poll.js` | Customer ChatWidget poll (avoids exposing Firestore). |
+| `api/booking-chat.js` | Booked guest messenger (`/messages`): `open`, `poll`, `send`, `person`, `alerts`. Answer hours shown here come from `_shared/messenger-hours.js` (only the messenger). Off (404) unless `guest_messenger_enabled`. Opens only with the owner's login, the manage link, the link in our reply mail, or this browser's cookie for that one conversation (`_shared/guest-messenger.js`). |
 | `api/place-photo.js` | 과거 클라이언트 호환용 정적 SVG fallback. 외부 호출 없음. Vercel은 `/brand/icon.svg`로 먼저 redirect. |
 | `api/og-image.js` | OG image renderer. `maxDuration=30`, `memory=256`. |
 | `api/pdf/generate.js` | Server-side PDF (uses `_data/*.afm` fonts). |
@@ -97,6 +98,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `30 23 * * *` | `morning-briefing` | `api/_crons/morning-briefing.js` — the single daily operator digest (08:30 KST): today's departures, yesterday's numbers, to-do counts, pending decisions. Zero rows are omitted, failed lookups are always listed. |
 | `0 23 * * *` | `refund-reminder` | `api/_crons/refund-reminder.js` — Scans `bookings` due-soon refunds, Telegram alert. |
 | `*/5 * * * *` | `dispatch-timeout-sweep` | `api/_crons/dispatch-timeout-sweep.js` (calls `_shared/dispatch-sweep.js`) — Re-broadcasts unanswered dispatches. |
+| `*/5 * * * *` | `guest-reply-mail` | `api/_crons/guest-reply-mail.js` (calls `_shared/guest-reply-alert.js`) — Tells a booked guest by email that an answer from our team is waiting, once, if they have not seen it. Does nothing unless `guest_messenger_enabled`. |
 
 `cron-runner.js` `maxDuration=60`. Disabled (commented-out) crons in `_crons/`: `traffic-alert`, `content-generator`, `competitor-monitor`, `retarget-scheduler`, `review-scheduler`, `reddit-monitor`, `weather-check`, `blog-publisher` — files exist but unwired since 2026-04-10.
 
@@ -143,6 +145,8 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `driver-guest-text.js` | Text a guest typed (name, phone, messenger, places, lodging) reaches the driver only when the operator ticked it while making the link: `guestTexts` lists it with a hash, the ticked hashes are stored on the offer (`shown`), and a text edited later no longer matches, so it is hidden. Nothing is filtered by pattern, because the guest's price must not leak. |
 | `dispatch-wipe.js` | Removes guest details from drivers' Telegram messages (`wipePending`), retried until Telegram confirms; stale-button check. |
 | `chat-relay.js` | Two-way bridge `chat_sessions` ↔ Telegram inquiry bot. |
+| `guest-messenger.js` | Booked guest messenger: who may open a conversation, when it closes (7 days after the trip), whose turn it is (the AI rests 24 hours after our answer). |
+| `guest-reply-alert.js` | Alert and mail to the guest when our team answers. Neither holds a name or a word of the message. |
 | `response.js` | Standard JSON response shape. |
 | `sentry.js` | Sentry init + `captureError(err, context)` helper. |
 | `log.js` | Production-aware logger. |
@@ -209,6 +213,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `driver_pay_rates/current` | server-only | Driver pay table: Incheon Airport to an area, one way, fuel and tolls included. Edited only through `api/admin-driver-offers.js`; never put amounts in this public repo. |
 | `driver_pay_records/{offerId}` | server-only | Pay the driver saw and accepted. Written once, except `tourDate` (the ride's last day), which the daily check moves with the booking while the link is kept; deleted by `dispatch-timeout-sweep` from April 1 of the sixth year after the ride's year (5 years after that year's tax filing deadline). Not on `bookings`: guests can read their own booking document. |
 | `chat_sessions/{sessionId}/messages/{msgId}` | admin-only / server | Two-way customer chat. |
+| `chat_sessions/{sess_b…}` | server-only | One conversation per booking (`kind: 'booking'`, id = hash of the booking id). `staffTurnAtMs` = our team is answering, `staffReplyAtMs`/`guestSeenAtMs` = unread, `guestMailDueAtMs` = reply mail to send, `guestPhones` = browsers that turned reply alerts on (up to 5). Deleted by `privacy-retention-sweep` a month after the later of the end of the trip (`keepFromMs`) and the last message. |
 | `inquiry_messages/{telegramMsgId}` | server-only | Telegram message_id ↔ session mapping. |
 | `availability/{date}` | server-only | Slot inventory. |
 | `reservations/{id}` | server-only | Slot holds. |

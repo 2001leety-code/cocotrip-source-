@@ -218,7 +218,7 @@ export function createFakeFirestore(seed = {}, options = {}) {
       } };
     },
     where: (field, op, value) => {
-      if (!['==', '<=', '>=', '<', 'in', 'array-contains'].includes(op)) throw new Error(`fake-firestore: unsupported operator ${op}`);
+      if (!['==', '<=', '>=', '<', '>', 'in', 'array-contains'].includes(op)) throw new Error(`fake-firestore: unsupported operator ${op}`);
       return collectionApi(col, [...filters, { field, op, value }], order, max, after);
     },
     orderBy: (field, direction = 'asc') => collectionApi(col, filters, { field, direction }, max, after),
@@ -237,7 +237,7 @@ export function createFakeFirestore(seed = {}, options = {}) {
           if (f.op === 'array-contains') return Array.isArray(v) && v.includes(f.value);
           if (f.op === '==') return v === f.value;
           if (v === undefined || v === null) return false;
-          return f.op === '<=' ? v <= f.value : f.op === '>=' ? v >= f.value : v < f.value;
+          return f.op === '<=' ? v <= f.value : f.op === '>=' ? v >= f.value : f.op === '>' ? v > f.value : v < f.value;
         }));
       if (order) {
         const sign = order.direction === 'desc' ? -1 : 1;
