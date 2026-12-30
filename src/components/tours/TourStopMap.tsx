@@ -17,7 +17,8 @@ import { pinPhotoPath } from '@/lib/maps/mapRules';
 // CourseMiniMap 은 Leaflet 을 자체 chunk 로 로드한다 → lazy 로 감싸 투어 상세 초기 번들 무영향.
 const CourseMiniMap = lazy(() =>
   import('@/pages/PlannerPage/components/courseBuilder/CourseMiniMap')
-    .then((m) => ({ default: m.CourseMiniMap })),
+    .then((m) => ({ default: m.CourseMiniMap }))
+    .catch(() => ({ default: () => null })),
 );
 
 function txt(field: I18nString | undefined, lang: Language): string {

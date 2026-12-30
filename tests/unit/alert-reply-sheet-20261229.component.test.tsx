@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitForSheetBack } from '../helpers/waitForSheetBack';
 import { AlertReplySheet } from '@/components/admin/AlertReplySheet';
 import { alertWork } from '@/lib/alertReply';
 
@@ -51,6 +52,7 @@ beforeEach(() => {
   }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterAll(waitForSheetBack);
 
 const open = (over: Partial<React.ComponentProps<typeof AlertReplySheet>> = {}) => {
   const onClose = vi.fn();
