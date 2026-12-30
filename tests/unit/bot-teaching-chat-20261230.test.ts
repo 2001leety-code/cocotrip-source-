@@ -17,11 +17,11 @@ const answer = { ko: '네, 차에 우산이 2개 있어요.', en: 'Yes, there ar
 const seed = (on: boolean) => ({ 'admin_config/runtime_flags': { learned_answers_enabled: on, whatsapp_auto_reply_enabled: true, guest_messenger_enabled: true },
   [`learned_answers/${ID}`]: { kind: 'answer', on: true, ask: '차에 우산이 있나요?', askEn: 'Is there an umbrella in the car?', answer, used: 0 } });
 const said = (text: string) => ({ response: { text: () => text, candidates: [{ finishReason: 'STOP' }] } });
-const think = (system: string) => said(/You match one guest question/.test(system) ? `LEARN | fits=yes | id=${ID}` : 'CHECK | status=handoff | lang=en | money=no | urgent=no | entries=none');
+const think = (system: string) => said(/You match one guest question/.test(system) ? `LEARN | fits=yes | id=${ID}` : 'CHECK | status=handoff | lang=en | money=no | urgent=no | cancel=no | entries=none');
 const Q = 'Is there an umbrella in the car?';
 
 // 학습을 넣기 전 같은 입력에 대한 각 채널의 전체 답문.
-const web = 'Our team will check this and get back to you. They reply on weekdays, 10:00 to 18:00 Korea time. In an emergency, please call 119 or 112 first.\n\nIf you have a tour or vehicle booking with us, you can cancel it for a full refund until 24 hours before the start (Korea time).';
+const web = 'Our team will check this and get back to you. They reply on weekdays, 10:00 to 18:00 Korea time. In an emergency, please call 119 or 112 first.';
 const messenger = web.replace('on weekdays, 10:00 to 18:00', 'every day, 9:00 to 21:00');
 const whatsapp = web + "\n\nThis is CocoTrip's AI chat. To talk to a person, send HUMAN. To end the chat, send STOP.";
 beforeEach(() => {
@@ -47,12 +47,16 @@ describe('채팅과 예약 손님 메신저', () => {
   it('메신저에서도 같다', async () => { expect((await ask(true, 'sess_b' + 'a'.repeat(43))).reply).toBe(answer.en); });
   it('꺼져 있으면 AI를 한 번만 부르고 전과 똑같이 넘기며, 가르칠 질문으로 남는다', async () => {
     const off = await ask(false);
-    expect(off.reply).toBe(web);
+    expect(off).toMatchObject({ reply: web, escalated: true });
+    expect(s.notify).toHaveBeenCalledExactlyOnceWith('inquiry', expect.stringContaining(web));
     expect(s.generate).toHaveBeenCalledTimes(1);
     expect(gaps()).toHaveLength(1);
   });
   it('꺼진 예약 메신저도 안내 시간까지 전과 같다', async () => {
-    expect((await ask(false, 'sess_b' + 'a'.repeat(43))).reply).toBe(messenger);
+    expect(await ask(false, 'sess_b' + 'a'.repeat(43))).toMatchObject({ reply: messenger, escalated: true });
+    expect(s.notify).toHaveBeenCalledExactlyOnceWith('inquiry', expect.stringContaining(messenger));
+    expect(s.generate).toHaveBeenCalledTimes(1);
+    expect(gaps()).toHaveLength(1);
   });
   it.each([false, true])('알리는 사이에 꺼지거나 고친 답은 저장하지 않고 담당자에게 넘긴다 (메신저 %s)', async booking => {
     for (const patch of [null, { on: false }, { ask: '가방이 있나요?' }, { revision: 1 }, { answer: { ...answer, en: 'No.' } }]) {
@@ -112,7 +116,7 @@ describe('왓츠앱', () => {
   });
   it('꺼져 있으면 전과 똑같다: 태윤 님을 부르고 못 답한 질문으로 남는다', async () => {
     const { sent, alerts, rows, prompts } = await guest(false, [Q]);
-    expect(sent[0]).toBe(whatsapp);
+    expect(sent).toEqual([whatsapp]);
     expect(alerts).toHaveLength(1);
     expect(rows[0]).toMatchObject({ gap: true, needsStaff: true });
     expect(prompts).toHaveLength(2);

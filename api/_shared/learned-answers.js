@@ -85,7 +85,7 @@ export async function countLearned(db, tx, picked, nowMs) {
  *   trying = 관리 화면의 "물어보기": 스위치가 꺼져 있어도 찾아보고, 쓴 것으로 세지 않는다. 손님께는 아무것도 가지 않는다
  */
 export async function withLearned(answer, { db, question, earlier = [], earlierForAi = earlier, createModel, recordUsage = () => undefined, names = [], trying = false }) {
-  if (!answer || answer.gap !== true || answer.urgent || answer.personal || answer.help || answer.onTheDay || answer.saysAi || answer.pause) return answer;
+  if (!answer || answer.gap !== true || answer.cancel || answer.urgent || answer.personal || answer.help || answer.onTheDay || answer.saysAi || answer.pause) return answer;
   try {
     const before = earlier.filter(filled);
     const context = [...new Set([...before, ...earlierForAi.filter(filled)])];
@@ -96,7 +96,7 @@ export async function withLearned(answer, { db, question, earlier = [], earlierF
     if (!items.length) return answer;
     const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
     // 매뉴얼이 일부는 답했으면 그 문장도 함께 나간다. 그 문장이 담당자를 불러야 하는 것이면 배운 답을 붙이지 않는다.
-    const known = answer.entries.length ? composeChatReply({ raw: `CHECK | status=answer | lang=${language} | money=no | urgent=no | entries=${answer.entries.join(',')}`,
+    const known = answer.entries.length ? composeChatReply({ raw: `CHECK | status=answer | lang=${language} | money=no | urgent=no | cancel=no | entries=${answer.entries.join(',')}`,
       entries: loadChatEntries(), customerText: question, earlier: before, brief: true }) : null;
     if (known && (known.escalate || !known.reply || inputBlocks([known.reply], names).length)) return answer;
     const model = await createModel({ model: 'gemini-2.5-flash', systemInstruction: buildLearnedInstruction(items),

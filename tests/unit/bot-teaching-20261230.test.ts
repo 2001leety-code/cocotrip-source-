@@ -113,7 +113,7 @@ describe('배우면 안 되는 것은 글을 보고 막는다', () => {
 
 // ── 봇이 배운 답을 쓰는 때 ──
 const entries = loadChatEntries();
-const fromManual = (status: string, ids = 'none', text = 'Is there an umbrella in the car?', lang = 'en') => composeChatReply({ raw: `CHECK | status=${status} | lang=${lang} | money=no | urgent=no | entries=${ids}`, entries, customerText: text, brief: true });
+const fromManual = (status: string, ids = 'none', text = 'Is there an umbrella in the car?', lang = 'en', cancel = 'no') => composeChatReply({ raw: `CHECK | status=${status} | lang=${lang} | money=no | urgent=no | cancel=${cancel} | entries=${ids}`, entries, customerText: text, brief: true });
 const row = (extra = {}) => ({ schemaVersion: 1, kind: 'answer', on: true, ...ITEM, taughtBy: { uid: 'u1' }, taughtAtMs: 1, updatedAtMs: 1, used: 0, lastUsedAtMs: null, log: [], ...extra });
 const ID = 'LEARN-AAAA1111';
 const store = (on = true, extra = {}) => createFakeFirestore({ 'admin_config/runtime_flags': { learned_answers_enabled: on }, [`${LEARNED_ANSWERS}/${ID}`]: row(extra) });
@@ -138,6 +138,19 @@ describe('매뉴얼에 답이 없을 때만 배운 답이 나간다', () => {
     for (const question of ['Can I cancel?', '보험이 되나요?', 'my son is missing', 'I have a peanut allergy', 'Is there an umbrella today?', '환불돼요?']) expect(await run(gap, store(), YES, question, {}, seen), question).toBe(gap);
     for (const flag of ['urgent', 'personal', 'help', 'onTheDay', 'saysAi', 'pause']) { const one = { ...gap, [flag]: true }; expect(await run(one, store(), YES, 'umbrella?', {}, seen)).toBe(one); }
     expect(await run(gap, store(), YES, 'umbrella?', { earlier: ['We had an accident'] }, seen)).toBe(gap);
+    expect(seen).toEqual([]);
+  });
+  it.each([
+    ['Can you release our spots?', 'yes'],
+    ['We cannot come. Is there an umbrella in the car?', 'no'],
+    ['Can we cancel?', 'no'],
+    ['Can we get a refund?', 'no'],
+    ['Can we move to another day?', 'no'],
+  ])('취소 관련 안내와 직원 인계를 배운 답으로 덮지 않는다 — %s', async (question, cancel) => {
+    const seen: string[] = [];
+    const manual = fromManual('handoff', 'none', question, 'en', cancel);
+    expect(manual.escalate).toBe(true);
+    expect(await run(manual, store(), YES, question, {}, seen)).toBe(manual);
     expect(seen).toEqual([]);
   });
   it('스위치가 꺼졌거나, 답이 꺼졌거나, 한 언어가 비었거나, 매뉴얼 고칠 것이면 전처럼 넘어간다', async () => {
@@ -315,7 +328,7 @@ describe('/api/admin-teach', () => {
   });
 
   const save = { action: 'save', draftId: DRAFT, key: 'chat:m1', item: ITEM, ticks: [], use: 'answer' };
-  // 질문 두 언어, 답 네 언어, 저장 가능 여부, 필요한 확인, 두 언어 모두 검색 여부
+  // 질문 두 언어, 답 네 언어, 저장 가능 여부, 필요한 확인, 배운 답 검색 여부 또는 먼저 답하는 매뉴얼 번호
   const examples = [
     ['우산 빌릴 수 있나요?', 'Can I borrow an umbrella?', '네, 차에 우산 2개가 있어요.', 'Yes, there are 2 umbrellas in the van.', 'はい、車に傘が2本あります。', '可以，车上有2把雨伞。', true, [], true],
     ['차에 와이파이가 있나요?', 'Is there Wi-Fi in the van?', '네, 차 안에서 와이파이를 쓸 수 있어요.', 'Yes, you can use Wi-Fi in the van.', 'はい、車内でWi-Fiが使えます。', '有，车内可以使用Wi-Fi。', true, [], true],
@@ -340,7 +353,7 @@ describe('/api/admin-teach', () => {
     ['한복 빌리는 곳에 데려다주시나요?', 'Can you take us to a hanbok rental shop?', '네, 가는 길에 들를 수 있어요.', 'Yes, we can stop there on the way.', 'はい、途中で寄れます。', '可以，途中可以停。', true, [], true],
     ['휴대폰 충전이 되나요?', 'Can I charge my phone?', '네, 충전선이 있어요.', 'Yes, we have charging cables.', 'はい、充電ケーブルがあります。', '可以，车上有充电线。', true, [], true],
     ['짐은 몇 개까지 되나요?', 'How many suitcases can we bring?', '큰 가방은 4개까지 돼요.', 'Up to 4 large suitcases.', '大きいスーツケースは4個までです。', '大行李箱最多4个。', true, [], true],
-    ['비가 와도 투어를 하나요?', 'Does the tour run in the rain?', '네, 비가 와도 해요.', 'Yes, the tour runs rain or shine.', 'はい、雨でも行います。', '是的，下雨也照常进行。', true, [], true],
+    ['비가 와도 투어를 하나요?', 'Does the tour run in the rain?', '네, 비가 와도 해요.', 'Yes, the tour runs rain or shine.', 'はい、雨でも行います。', '是的，下雨也照常进行。', true, [], 'TOUR-47'],
   ] as const;
   it('두 묶음은 서로 다른 일반 문답 24건이다', () => {
     expect(new Set(examples.map(([ask]) => ask)).size).toBe(24);
@@ -369,16 +382,22 @@ describe('/api/admin-teach', () => {
       const seen: string[] = [];
       const id = saved.data.taught?.id || ID;
       const result = await run(fromManual('handoff', 'none', question, lang), canSave ? db : store(), `LEARN | fits=yes | id=${id}`, question, {}, seen);
-      expect(seen.length > 0).toBe(search);
-      if (search) expect(result).toMatchObject({ learned: id, reply: item.answer[lang] });
+      // 비 질문은 저장할 수 있지만 매뉴얼에서 이미 전부 답한다.
+      const manual = typeof search === 'string' ? entries.find((entry: { id: string }) => entry.id === search)![lang] : '';
+      expect(seen.length > 0).toBe(search === true);
+      if (manual) expect(result).toMatchObject({ entries: [search], reply: manual, gap: false, escalate: false });
+      else if (search) expect(result).toMatchObject({ learned: id, reply: item.answer[lang] });
       if (search) {
         const createModel = vi.fn(async ({ systemInstruction }: { systemInstruction: string }) => ({
           generateContent: async () => ({ response: { text: () => systemInstruction.includes('You match one guest')
-            ? `LEARN | fits=yes | id=${id}` : `CHECK | status=handoff | lang=${lang} | money=no | urgent=no | entries=none`, candidates: [] } }),
+            ? `LEARN | fits=yes | id=${id}` : `CHECK | status=handoff | lang=${lang} | money=no | urgent=no | cancel=no | entries=none`, candidates: [] } }),
         }));
         const tried = await call(db, { body: confirmedTry(question) }, { createModel: createModel as never });
         // 공용 상담에서 먼저 사람에게 넘기면 배운 답을 찾지 않는다.
-        if (['Is there Wi-Fi in the van?', 'Where can I buy a T-money card?', 'Do we need passports for the DMZ tour?'].includes(question)) {
+        if (manual) {
+          expect(tried.data).toMatchObject({ from: 'manual', reply: manual });
+          expect(createModel).toHaveBeenCalledTimes(1);
+        } else if (['Is there Wi-Fi in the van?', 'Where can I buy a T-money card?', 'Do we need passports for the DMZ tour?'].includes(question)) {
           expect(tried.data, question).toMatchObject({ from: 'person' });
           expect(createModel).not.toHaveBeenCalled();
         } else {
@@ -691,7 +710,7 @@ describe('/api/admin-teach', () => {
   });
   it('물어보기는 어디서 나온 답인지 말하고 아무것도 남기지 않는다', async () => {
     const db = store(false); const before = JSON.stringify(db.__dump());
-    const createModel = vi.fn(async (config: { systemInstruction: string }) => ({ modelId: 'fake', generateContent: async () => ({ response: { text: () => (/You match one/.test(config.systemInstruction) ? YES : 'CHECK | status=handoff | lang=en | money=no | urgent=no | entries=none'), candidates: [] } }) }));
+    const createModel = vi.fn(async (config: { systemInstruction: string }) => ({ modelId: 'fake', generateContent: async () => ({ response: { text: () => (/You match one/.test(config.systemInstruction) ? YES : 'CHECK | status=handoff | lang=en | money=no | urgent=no | cancel=no | entries=none'), candidates: [] } }) }));
     expect((await call(db, { body: confirmedTry(ITEM.askEn) }, { createModel: createModel as never })).data).toEqual({ from: 'learned', reply: ANSWER.en, korean: ANSWER.ko });
     expect(JSON.stringify(db.__dump())).toBe(before);
   });

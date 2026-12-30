@@ -595,7 +595,7 @@ function findHelp({ text, ids, danger, unwell, waiting, calm, back, lost, recent
  *   earlier = the customer's former messages, read only to put an allergy and the food together; onTheSpot = the guest most likely stands there now and waits for the driver;
  *   maybeWaiting = the same words, also beside "booked", a flight or another day: only sentences with an "if" follow from it
  *   language = the caller knows it better than the words do ("HUMAN" after a Korean message)
- * @returns {{ reply: string, korean: string, undelivered: string, undeliveredKorean: string, escalate: boolean, urgent?: boolean, language: string, note: string, entries: string[], gap: boolean }}
+ * @returns {{ reply: string, korean: string, undelivered: string, undeliveredKorean: string, escalate: boolean, urgent?: boolean, language: string, note: string, entries: string[], gap: boolean, cancel?: boolean }}
  *   korean = the same reply in Korean for the operator; note = why it was handed over; entries = the ids the model picked;
  *   gap = the manual did not answer all of it (listed for the operator: manual-gaps.js)
  */
@@ -627,7 +627,10 @@ function composeAnswer({ raw, entries, customerText, earlier = [], onTheSpot = f
   const asked = mayReadCancelRule(text, choice);
   const say = (parts, lang, escalate, note, chosen, gap, deadline, wholeRule) => {
     const left = asked ? parts : withoutCancelRule(parts, TAX_WORDS.test(text));
-    return answerFrom(left.length ? left : [HANDOFF_REPLY], lang, escalate, note, chosen, gap, asked ? deadline : null, wholeRule);
+    const answer = answerFrom(left.length ? left : [HANDOFF_REPLY], lang, escalate, note, chosen, gap, asked ? deadline : null, wholeRule);
+    // Keep the gap for staff, but never fill it with a learned answer over the cancellation rule.
+    if (gap && asked) answer.cancel = true;
+    return answer;
   };
   const dietary = DIETARY.test(text);
   const givenMoney = namesGivenMoney(text, choice);
