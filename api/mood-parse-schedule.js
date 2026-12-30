@@ -532,9 +532,11 @@ export function guessService(hasAirport, hasDirector) {
 const afterArrow = (hint) => (/\d.*(?:→|->|=>).*\d/.test(hint) ? hint.split(/→|->|=>/).pop().trim() : hint);
 
 // 한 줄을 여러 정차가 공유해도 괄호, 주소, 대기 시각은 원문의 한 조각에서만 읽는다.
-function locatePieces(route, lines) {
+function locatePieces(route, lines, dayLines) {
+  const first = route[0];
+  const localTimes = new Set();
   for (const [i, group] of Map.groupBy(route, row => row.sourceLine)) {
-    const parts = routePieces(lines[i], group.map(row => row.personOrPlace || row.addressHint));
+    const parts = routePieces(lines[i]);
     const matches = (row, part) => isInText(row.personOrPlace || row.addressHint, part);
     const ordered = parts.length === group.length && group.every((row, n) => matches(row, parts[n]));
     for (const [n, row] of group.entries()) {
@@ -546,49 +548,50 @@ function locatePieces(route, lines) {
       if (timed.length === 1 && same.every(other => other === row || !isTimeInText(readScheduleTime(other.hint), timed[0]))) own = timed[0];
       else if (ordered || (group.length === 1 && parts.length === 1)) own = parts[n];
       else if (possible.length === 1 && same.length === 1) own = possible[0];
-      // "이사님, 하늘샵에서 픽업"의 쉼표는 사람과 타는 곳 사이에 있다.
+      // 한 조각을 공유하면 괄호나 대기를 어느 한쪽에 배정하지 않는다.
+      const shared = own && (group.some(other => !same.includes(other) && matches(other, own))
+        || (name && squash(own).split(name).length > 2));
+      if (shared || (!own && possible.some(part => part.includes('(') || writtenTimeRange(part)))) {
+        const [token] = timeTokens(own);
+        const wait = writtenTimeRange(own);
+        if (possible.some(part => part.includes('(') || (name && isExactAddress(part)))) row.ambiguousAddress = true;
+        // '시각 A'와 'A 시각~시각 대기 후 B'처럼 주인이 분명한 표기만 남긴다.
+        const starts = token && name && same.length === 1 && !wait && squash(own).startsWith(squash(token) + name);
+        const waiting = wait && name && !row.ambiguousAddress && squash(own.split(token)[0]) === name && /대기\s*후/.test(own);
+        row.hint = starts ? token : '';
+        row.until = '';
+        if (!waiting) own = row.hint;
+      }
+      if (PICKUP_ADDRESS.test(own) && !mentionsDropoff(own)) row.action = 'pickup';
+      // 같은 줄의 쉼표 뒤에 주소나 탑승 장소를 따로 적기도 한다.
       const next = parts[parts.indexOf(own) + 1];
-      if (own && isInText(row.addressHint, next) && /에서\s*픽업/.test(next)
+      if (own && !shared && isInText(row.addressHint, next) && (/에서\s*픽업/.test(next) || isExactAddress(row.addressHint))
         && !timeTokens(next).length && !group.some(other => other !== row && matches(other, next))) own += ' ' + next;
-      // 시각 하나만으로 같은 조각 안에 반복된 상호까지 구분할 수는 없다.
-      if (name && own?.includes('(') && squash(own).split(name).length > 2) own = undefined;
-      if (!own && possible.some(part => part.includes('('))) row.ambiguousAddress = true;
       row.sourcePiece = own;
-      if (PICKUP_ADDRESS.test(row.sourcePiece)) row.action = 'pickup';
       if (row.addressHint && !isInText(row.addressHint, row.sourcePiece)
+        && !((group.length === 1 || !name) && isExactAddress(row.addressHint) && isInText(row.addressHint, lines[i]))
         && !row.sourceLines.some(k => k !== i && isInText(row.addressHint, lines[k]))) row.addressHint = '';
     }
-  }
-}
-
-function placeTimeRanges(route, lines, dayLines) {
-  const first = route[0];
-  const range = first.sourceLine === route.at(-1).sourceLine
-    && pickupRouteRange(lines[first.sourceLine], dayLines, route.length);
-  if (range) {
-    Object.assign(first, { hint: range[0], until: '' });
-    Object.assign(route[1], { hint: range[1], until: '' });
-    return;
-  }
-  // AI가 대기 시각을 다른 정차에 복사했다면 그곳에도 실제로 적힌 시각만 남긴다.
-  const localTimes = new Set();
-  const waitLines = new Set();
-  for (const row of route) {
-    const wait = writtenTimeRange(row.sourcePiece);
-    if (!wait) continue;
-    // 별도 시각 없이 동선 전체 앞에 쓴 이용 범위는 장소의 대기로 옮기지 않는다.
-    if (row === first && !/픽업/.test(row.sourcePiece) && route.every(r => r.sourceLine === first.sourceLine)
-      && dayLines.flatMap(timeTokens).length === 2 && !isInText(row.personOrPlace || row.addressHint, row.sourcePiece.split(wait[0])[0])) continue;
-    [row.hint, row.until] = wait;
-    waitLines.add(row.sourceLine);
-    for (const t of wait) localTimes.add(readScheduleTime(t));
-  }
-  if (!localTimes.size) return;
-  for (const row of route) {
-    if (waitLines.has(row.sourceLine) && !writtenTimeRange(row.sourcePiece)) {
-      row.hint = timeTokens(row.sourcePiece)[0] || '';
-      row.until = '';
+    const spans = parts.filter(part => timeTokens(part).length > 1);
+    if (!spans.length) continue;
+    const whole = group.length === route.length;
+    const range = whole && ordered && pickupRouteRange(lines[i], dayLines, route.length);
+    if (range) {
+      Object.assign(first, { hint: range[0], until: '' });
+      Object.assign(route[1], { hint: range[1], until: '' });
+      return;
     }
+    // 별도 시각 없이 동선 전체 앞에 쓴 이용 범위는 장소의 대기로 옮기지 않는다.
+    const wait = whole && writtenTimeRange(first.sourcePiece);
+    if (wait && !/픽업/.test(first.sourcePiece) && dayLines.flatMap(timeTokens).length === 2
+      && !matches(first, first.sourcePiece.split(wait[0])[0])) continue;
+    for (const t of spans.flatMap(part => writtenTimeRange(part) || timeTokens(part))) localTimes.add(readScheduleTime(t));
+    for (const row of group) {
+      if (row.sourcePiece) [row.hint, row.until] = writtenTimeRange(row.sourcePiece) || [timeTokens(row.sourcePiece)[0] || '', ''];
+    }
+  }
+  // AI가 대기 시각을 다른 정차에 복사했으면 그곳에 직접 적힌 시각만 남긴다.
+  for (const row of route) {
     for (const key of ['hint', 'until']) {
       const time = readScheduleTime(row[key]);
       if (localTimes.has(time) && !isTimeInText(time, row.sourcePiece)) row[key] = '';
@@ -832,10 +835,7 @@ export function readRawStops(rawStops, pasted, todayIso, rawFlights = [], byShap
   for (const [key, route] of Map.groupBy(rows, row => row.dayKey)) {
     const own = allLines.filter((_, i) => !manyDays || sharedTimes.includes(i)
       || lineDays[i].includes(key) || route.some(r => r.sourceLines.includes(i)));
-    if (!byShape) {
-      locatePieces(route, allLines);
-      placeTimeRanges(route, allLines, own);
-    }
+    if (!byShape) locatePieces(route, allLines, own);
     Object.assign(route[0], reviewTimeRanges(route[0].hint, own));
   }
 
@@ -1100,9 +1100,11 @@ export default async function handler(req, res) {
         const key = row.confirmedKey || row.branchKey || (!isExactAddress(addressHint) && row.placeKey);
         const direct = key && placebook.find(p => p.key === key);
         if (direct && isExactAddress(addressHint) && !sameAddress(addressHint, direct.address)) row.ambiguousAddress = true;
-        const match = direct ? { matched: direct, directorSignal: direct.isDirector }
+        const match = direct ? { matched: direct, directorSignal: direct.isDirector || Boolean(matchPlacebook(personOrPlace, placebook)?.isDirector) }
           : matchStopPlaces(personOrPlace, addressHint, placebook);
-        const matched = row.otherAddress || row.ambiguousAddress ? null : match.matched;
+        const losesDetail = isExactAddress(addressHint) && match.matched?.address
+          && !addressWriting(match.matched.address).startsWith(addressWriting(addressHint));
+        const matched = row.otherAddress || row.ambiguousAddress || losesDetail ? null : match.matched;
         const directorSignal = match.directorSignal || Boolean(row.people?.some((name) => matchPlacebook(name, placebook)?.isDirector));
         if (directorSignal) hasDirector = true;
 
@@ -1127,7 +1129,7 @@ export default async function handler(req, res) {
         let geocodeOk = false;
         let searchGuessed = false;
         let vague = false;
-        let address = row.pickupUnclear && match.matched?.address || '';
+        let address = isExactAddress(addressHint) ? addressHint : row.ambiguousAddress && match.matched?.address || '';
         // 사람 이름이나 "집", "스튜디오"만 있으면 찾지 않는다. 검색하면 이름이 같은 엉뚱한 가게가 예약된다.
         const needsWhere = row.ambiguousAddress || (!matched && !addressHint && lacksWhere(personOrPlace, row.kind));
 

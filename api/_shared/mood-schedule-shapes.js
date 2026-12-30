@@ -1,7 +1,7 @@
 /** 배차 글 전체가 맞을 때만 결과를 준다. 부분 결과나 원문을 오류에 담지 않는다. */
 import {
   ADDRESS_DETAIL, dateMarks, expandPlaceShorthand, isAirportText, isExactAddress, isInText, lacksWhere, rangeDates,
-  addressWriting, pickupRouteRange, readScheduleDate, readScheduleTime, sameAddress, saysCancelled, settleDayTimes, splitTimeRange, timeTokens, writtenAddress,
+  pickupRouteRange, readScheduleDate, readScheduleTime, saysCancelled, settleDayTimes, splitTimeRange, timeTokens, writtenAddress,
 } from './mood-schedule-read.js';
 import { withoutPhones } from './mood-schedule-phone.js';
 
@@ -444,45 +444,44 @@ export function attachPickupAddresses(route, source, indices, places) {
   const labels = indices.filter(i => pickupAddressLine(source[i]) && !route.some(s => lines(s).includes(i)));
   if (!labels.length) return;
   const book = placeIndex(places);
-  const back = indices.find(i => /\[돌아올때\]/.test(source[i]));
-  const turn = route.findLast(stop => lineOf(stop) < back);
+  const addresses = labels.map(i => source[i].split(PICKUP_ADDRESS)[1].replace(/^\s*[:)]?\s*/, '').trim());
   const candidates = route.map(stop => {
     const key = stop.branchKey || stop.placeKey;
     const name = tight((!isExactAddress(stop.addressHint) && stop.addressHint) || stop.personOrPlace);
     const found = book.filter(p => key ? p.key === key : name && (p.name === name || p.name.replace(/(?:댁|집|자택)$/, '') === name));
     const saved = found.every(p => p.key === found[0].key) && found[0];
     const text = lines(stop).map(i => i === stop.sourceLine && stop.sourcePiece || source[i]).join(' ');
-    // 대기 끝에서 돌아오는 길로 이어지면 그곳에서 다시 출발한다.
-    const pickup = /픽업|출발|탑승|승차|\bout\b/i.test(text) || (stop === turn && (stop.until || splitTimeRange(stop.timeHint)[1]));
-    return { stop, saved, pickup, found, text };
+    const own = isExactAddress(stop.addressHint) ? stop.addressHint : !stop.lines && writtenAddress(text);
+    const pickup = /픽업|출발|탑승|승차|\bout\b/i.test(text);
+    return { stop, saved, found, own, pickup };
   });
-  const pickups = candidates.filter(c => c.pickup);
-  const single = labels.length === 1 && pickups.length === 1 && pickups[0];
-  const alone = single && !route.some(s => s !== single.stop && lines(s).some(i => lines(single.stop).includes(i)));
-  const pending = new Set(pickups.map(c => c.stop));
-  let unclear = false;
-  for (const i of labels) {
-    const address = writtenAddress(source[i]);
-    const matches = candidates.filter(({ saved }) => saved && sameAddress(address, saved.address)
-      && addressWriting(address) === addressWriting(saved.address));
-    const owner = matches.length === 1 ? matches[0] : alone && single;
-    const own = owner && (owner.stop.lines ? owner.stop.addressHint : writtenAddress(owner.text));
-    if (!address || !owner || (own && !sameAddress(address, own))
-      || owner.found.some(p => p.address && !sameAddress(address, p.address))) {
-      unclear = true;
-      continue;
-    }
+  const assigned = new Set();
+  for (const [n, i] of labels.entries()) {
+    const address = addresses[n];
+    const same = s => tight(s) === tight(address);
+    if (!writtenAddress(address) || addresses.filter(same).length !== 1) continue;
+    const matches = candidates.filter(c => (c.own && same(c.own)) || c.found.some(p => same(p.address)));
+    if (matches.length > 1 || (matches.length && !matches[0].saved)) continue;
+    const between = route.length === 2 && labels.length === 1 && route[0].action === 'pickup' && candidates[0].pickup
+      && lines(route[0]).at(-1) < i && i < lines(route[1])[0];
+    const owner = matches[0] || (between && candidates[0]);
+    if (!owner || owner.own || owner.found.some(p => p.address && !same(p.address))) continue;
     const { stop, saved } = owner;
-    pending.delete(stop);
+    if (stop.action === 'dropoff' || (stop === route[0] && arrived(stop))) continue;
+    assigned.add(stop);
     if (stop.action === 'via' && (stop.until || splitTimeRange(stop.timeHint)[1])) stop.picksUp = true;
     else stop.action = 'pickup';
     stop.addressHint = address;
     if (saved) stop.confirmedKey = saved.key;
     lines(stop).push(i);
   }
-  if (!unclear) return;
-  if (!pending.size) pending.add(route.at(-1));
-  for (const stop of pending) stop.pickupUnclear = true;
+  if (assigned.size === labels.length) return;
+  const pending = candidates.filter(({ stop, pickup }) => !assigned.has(stop)
+    && (pickup || stop.action === 'pickup' || stop.picksUp || stop.until || splitTimeRange(stop.timeHint)[1]
+      || (stop === route[0] && !arrived(stop))
+      || (stop === route.at(-1) && indices.some(i => i > lineOf(stop) && timeTokens(source[i]).length))));
+  if (!pending.length) route.at(-1).pickupUnclear = true;
+  for (const { stop } of pending) stop.pickupUnclear = true;
 }
 
 function readDay(day, flights) {
@@ -692,7 +691,7 @@ export function returnLineDays(lines, marks, routes) {
     const ordinals = [...line.matchAll(/(?<!\d)(\d{1,2})(?:\s*일\s*차|(?=(?:\s*[,，·&~∼～–-]\s*\d{1,2})+\s*일\s*차))/g)];
     for (const [n, mark] of ordinals.entries()) {
       const prev = ordinals[n - 1];
-      const range = prev && /^\s*(?:[~∼～]|부터)\s*$/.test(line.slice(prev.index + prev[0].length, mark.index));
+      const range = prev && /^\s*(?:[~∼～–-]|부터)\s*$/.test(line.slice(prev.index + prev[0].length, mark.index));
       const last = Number(mark[1]);
       const first = range ? Number(prev[1]) : last;
       days.forEach((key, index) => {
@@ -749,7 +748,7 @@ export function missingEndpoints(route, ai = false) {
   const first = route[0];
   const last = route.at(-1);
   const needsOrigin = first.action === 'arrive' || first.action === 'dropoff' || (ai && route.length === 1 && first.action !== 'pickup');
-  if (needsOrigin) missing.push('origin');
+  if (needsOrigin || first.pickupUnclear || first.ambiguousAddress) missing.push('origin');
   if (needsOrigin || !first.timeHint) missing.push('start');
   if ((!needsOrigin && route.length === 1) || last.action === 'pickup' || last.picksUp) missing.push('destination');
   return missing;

@@ -329,35 +329,14 @@ export function writtenTimeRange(piece) {
   return range[1] ? range : null;
 }
 
-// 연결어로 이어 쓴 대기와 번지도 각 이름 곁에서 읽는다. 띄어쓰기와 괄호는 위치만 보존한다.
-function splitNamedStops(part, names) {
-  if (names.length < 2 || !(/[~∼～–-]|부터/.test(part) || isExactAddress(part))) return [part];
-  const letters = [...part.matchAll(/[^\s()]/g)];
-  const compact = s => s.replace(/[\s()]/g, '').toLowerCase();
-  const text = compact(part), cuts = [0];
-  let end = 0;
-  for (const name of names.map(compact)) {
-    const at = name ? text.indexOf(name, end) : -1;
-    if (at < 0) continue;
-    if (end) {
-      const from = letters[end - 1].index + 1, to = letters[at].index;
-      const gap = part.slice(from, to);
-      const prefix = [...gap.matchAll(TIME_TOKEN)].find(t => /(?:후|뒤|하고|해서|다음|대기|픽업|도착|출발)\s*$/.test(gap.slice(0, t.index)));
-      cuts.push(prefix ? from + prefix.index : to);
-    }
-    end = at + name.length;
-  }
-  return cuts.map((start, i) => part.slice(start, cuts[i + 1]));
-}
-
 // 괄호 속 명단과 한 범위의 두 시각은 나누지 않는다.
-export function routePieces(line, names = []) {
+export function routePieces(line) {
   const pieces = [];
   const parts = digitHours(line).split(/(?:[-=]?>|→|[,，])(?![^()]*\))/);
-  for (const part of parts.flatMap(p => splitNamedStops(p, names))) {
+  for (const part of parts) {
     let start = 0, end = 0;
     for (const token of part.matchAll(TIME_TOKEN)) {
-      if (end && !/^\s*(?:[~∼～–-]|부터)\s*$/.test(part.slice(end, token.index))) {
+      if (end && !/^[^()]*\)/.test(part.slice(token.index)) && !/^\s*(?:[~∼～–-]|부터)\s*$/.test(part.slice(end, token.index))) {
         pieces.push(part.slice(start, token.index).trim());
         start = token.index;
       }

@@ -129,7 +129,7 @@ describe('배차 글 전체를 한 번에 읽기', () => {
     expect(stops[1].placeKey).toBe('shop');
     expect(stops[1].searchGuessed).toBe(true);
     expect(splitTimeRange(stops[2].timeHint).map(readScheduleTime)).toEqual(['13:40', '14:00']);
-    expect(stops[2].lines).toEqual([3, 4]);
+    expect(stops[2]).toMatchObject({ lines: [3], addressHint: '', pickupUnclear: true });
     expect(stops[3].action).toBe('dropoff');
   });
 
