@@ -190,18 +190,18 @@ const CODE_MAIL = /(?:로그인|인증) ?(?:코드|번호)\D{0,6}\d{4,8}$|(?:log
 const AWAY = /^(?:automatic reply|auto(?:matic)?[- ]?(?:reply|response)|out of (?:the )?office|부재중 ?자동|자동 ?(?:회신|응답|답장))/i;
 
 /** 묻거나 부탁하는 말. 하나라도 있으면 사람이 쓴 메일을 조용히 하지 않는다. */
-const INQUIRY = /[?？ぁ-んァ-ヶ一-龥]|차량|기사|승합|(?:^|[^가-힣])밴(?:[^가-힣]|[을이은도으]|$)|버스|택시|대절|픽업|공항|투어|관광|여행|예약|견적|요금|가격|비용|얼마|취소|환불|변경|문의|일정|인원|손님|고객|단체|방문|도착|부탁|필요하|나요|까요|가요|습니까|주세요|주실|싶어요|싶습니다|배차|셔틀|행사|이동|모시|모셔|가이드|통역|숙소|호텔|할인|인승|운행|탑승|출발|요청|영수증|발급|증빙|서류|구합|구해|찾(?:고|습|아)|늦(?:어|을|습|게)|지연|연착|결항|잃어버|분실|두고 ?내|\d+ ?(?:명|대)(?![가-힣])|\d+ ?(?:명|대)[를을은는이가로씩]|(?:오전|오후|새벽|내일|모레|오늘) ?\d{1,2}시|\d{1,2}월 ?\d{1,2}일|\bplease\b(?! (?:do not|don['’]t|note|contact|visit|see|find|click|log))|\b(?:need|visit(?:ing)?|arriv\w*|stay(?:ing)?|guests?|clients?|hotel|vans?|cars?|vehicles?|bus(?:es)?|coach(?:es)?|drivers?|pick(?:ed)?[- ]?up|airport|transfers?|tours?|trips?|travel(?:l?ing)?|prices?|rates?|fares?|quot(?:e|es|ation|ing)|rfq|costs?|how much|book(?:ed|ing|ings)?|reserv(?:e|ed|ation|ations)|cancel\w*|refunds?|reschedul\w*|itinerary|pax|passengers?|people|delay\w*|late|lost|left (?:my|our)|flights?|landed|seats?|seater|luggage|charter|shuttles?|hire|event|receipt)\b/i;
+const INQUIRY = /[?？ぁ-んァ-ヶ一-龥]|차량|기사|승합|(?:^|[^가-힣])밴(?:[^가-힣]|[을이은도으]|$)|버스|택시|대절|픽업|공항|투어|관광|여행|예약|견적|요금|가격|비용|얼마|취소|환불|변경|문의|일정|인원|손님|고객|단체|방문|도착|부탁|필요하|나요|까요|가요|습니까|주세요|주실|싶어요|싶습니다|배차|셔틀|행사|이동|모시|모셔|가이드|통역|숙소|호텔|할인|인승|운행|탑승|출발|요청|영수증|발급|증빙|서류|구합|구해|찾(?:고|습|아)|늦(?:어|을|습|게)|지연|연착|결항|잃어버|분실|두고 ?내|\d+ ?(?:명|대)(?![가-힣])|\d+ ?(?:명|대)[를을은는이가로씩]|(?:오전|오후|새벽|내일|모레|오늘) ?\d{1,2}시|\d{1,2}월 ?\d{1,2}일|\bplease\b(?! (?:do not|don['’]t|note|contact|visit|see|find|click|log))|\b(?:need|visit(?:ing)?|arriv\w*|stay(?:ing)?|guests?|clients?|hotel|(?:mini ?)?vans?|cars?|vehicles?|(?:mini ?)?bus(?:es)?|coach(?:es)?|drivers?|pick(?:ed)?[- ]?up|airport|transfers?|tours?|trips?|travel(?:l?ing)?|prices?|rates?|fares?|quot(?:e|es|ation|ing)|rfq|costs?|how much|book(?:ed|ing|ings)?|reserv(?:e|ed|ation|ations)|cancel\w*|refunds?|reschedul\w*|itinerary|pax|passengers?|people|delay\w*|late|lost|left (?:my|our)|flights?|landed|seats?|seater|luggage|charter|shuttles?|hire|event|receipt)\b/i;
 /** 관공서나 회사의 공용 주소(info@)에서 사람이 배차를 물을 때의 말. 안내 메일에 흔한 말(변경, 요금)은 넣지 않는다. */
 const TRADE = /차량|배차|버스|승합|대절|인승|픽업|공항|기사님|견적|투어|카시트|예약 ?(?:부탁|가능|하고|문의)|\b(?:vans?|minibus|coach|drivers?|pick-?up|airport|quote|quotation|itinerary|charter|tour (?:guide|booking|group))\b/i;
 /** 손님이 문의 양식에 쓴 글을 옮겨 준 메일의 제목. */
-const FORM_REPLY = /\b(?:response|submission|entry|entries|answer|reply|replied|submitted|filled)(?:s|ed)?\b|응답|답변|제출/i;
+const FORM_REPLY = /回答|回复|回覆|答复|提交|返信|\b(?:response|submission|entry|entries|answer|reply|replied|submitted|filled)(?:s|ed)?\b|응답|답변|제출/i;
 const FORM_MAIL = /\bsurvey\b|\bform\b|설문|응답|\b(?:new|contact)\b.{0,20}\b(?:submission|entry|response|inquiry|enquiry|lead|message)\b|(?:문의|신청|응답|답변|설문)[가-힣 ]{0,8}(?:접수|도착|등록|제출)|새 ?(?:문의|응답|신청|메시지)/i;
 /** 뉴스레터 틀로 온 메일에서도 손님일 수 있는 말. 여행 광고에도 흔한 낱말(tour, price)은 뺐다. */
 /** 뉴스레터 틀로 와도 손님일 수 있는 지연·분실 연락. */
-const LATE = /늦(?:어|을|습|게|은|었)|지연|연착|결항|비행기|두고 ?(?:내|왔)|잃어버|분실|못 ?(?:가|갈|타)|\b(?:be|running|arrive|arriving|hours?|minutes?|mins?) late\b|\bdelay(?:ed|s)?\b|\blanded\b|\bmissed (?:my|our|the)\b|\bleft (?:my|our)\b|\bbe there (?:at|by|in|around)\b|\bcancel(?:l?ed|l?ing|lation)?\b.{0,30}\b(?:flight|trip|booking|tour|van)\b|\b(?:flight|trip|booking|tour|van)\b.{0,30}\bcancel/i;
+const LATE = /늦(?:어|을|습|게|은|었)|지연|연착|결항|비행기|항공(?:편|기)(?:이|가|은|는)? ?취소(?:되|된|됐|돼)|두고 ?(?:내|왔)|잃어버|분실|못 ?(?:가|갈|타)|\b(?:be|running|arrive|arriving|hours?|minutes?|mins?) late\b|\bdelay(?:ed|s)?\b|\blanded\b|\bmissed (?:my|our|the)\b|\bleft (?:my|our)\b|\bbe there (?:at|by|in|around)\b|\bcancel(?:l?ed|l?ing|lation)?\b.{0,30}\b(?:flight|trip|booking|tour|van)\b|\b(?:flight|trip|booking|tour|van)\b.{0,30}\bcancel/i;
 /** 자기 이야기를 하는 글. 안내와 광고는 "나"라고 하지 않는다. */
 const PERSON = /\b(?:my|me|mine|I|I['’](?:m|ve|d|ll)|we are|we['’](?:re|ll)|we (?:will|need|want|have|just|can(?:no|['’])t))\b/i;
-const ASKS = /\b(?:quot(?:e|ation)|rfq|how much|refund|itinerary)\b|\bcancel (?:my|our|the)\b|\b(?:my|our) (?:booking|reservation|trip|tour|flight|group)\b|\bpick(?:ed)? ?(?:me |us )?up (?:from|at|on)\b|견적|예약 ?(?:취소|변경|가능|문의|하고)|환불|얼마|차량|셔틀|배차|기사님|픽업|(?:시간|날짜|일정|인원|장소) ?변경|재발급|\bpick-?up (?:time|place|location|point|date)|\bshuttle\b|\bchange (?:the |our |my )?(?:time|date|pick-?up)|문의(?! ?(?:처|사항|하기|하세요|하시|전화|센터|메일|는|:|：))|행사 ?(?:차량|버스|셔틀)|비행기|지연|연착|\bflight (?:delay|is delayed|was cancel)|[ぁ-んァ-ヶ]|[一-龥]{2}/i;
+const ASKS = /\b(?:quot(?:e|ation)|rfq|how much|refund|itinerary)\b|\bcancel (?:my|our|the|this)\b|\b(?:my|our) (?:booking|reservation|trip|tour|flight|group)\b|\bpick(?:ed)? ?(?:me |us )?up (?:from|at|on)\b|견적|예약 ?(?:취소|변경|가능|문의|하고)|환불|얼마|차량|셔틀|배차|기사님|픽업|(?:시간|날짜|일정|인원|장소) ?변경|재발급|\bpick[- ]?up (?:time|place|location|point|date)|\bshuttle\b|\bchange (?:the |our |my )?(?:time|date|pick[- ]?up)|\b(?:rent|hire|charter) (?:an?|the|one|two|three|\d+) (?:[\w-]+ ){0,2}(?:mini ?bus|bus|mini ?van|van|coach|car|vehicle)|매출 ?전표|(?:영수증|증빙|계산서)[^\n]{0,20}(?:보내|발급|부탁|필요|요청)|문의(?! ?(?:처|사항|하기|하세요|하시|전화|센터|메일|는|:|：))|행사 ?(?:차량|버스|셔틀)|비행기|지연|연착|\bflight (?:delay|is delayed|was cancel)|[ぁ-んァ-ヶ]|[一-龥]{2}/i;
 /** 우리에게 팔려는 글. 단체 발송 표시가 있고 묻는 말(INQUIRY)이 하나도 없을 때만 미룬다. */
 const PITCH = /제휴 ?제안|입점 ?(?:제안|안내)|솔루션 ?제안|마케팅 (?:활용|대행)|사업 ?공고|(?:정책 ?자금|지원 ?금|지원 ?사업|안정 ?자금)[^\n]{0,40}(?:안내|공고|상담|신청|모집|제안)|looking for partner agencies|\b(?:introduce|present) our (?:company|product|service|platform|solution)|i own the domain|domain name .{0,30}(?:sale|sell|buy)|\be-?sim provider\b|guest post|sponsored post|backlinks?\b|\bSEO (?:service|agency|expert|audit|package)/i;
 /** 단체 발송 표시가 없어도 영업 글이라고 볼 수 있는 제목. 글 속 낱말은 보지 않는다. */
@@ -295,7 +295,9 @@ function sortOne({ subject, text, labels, flags, address, now }) {
     const sorted = fromService(service, mail);
     // info@, help@ 은 사람이 쓰기도 한다. 뉴스레터 틀이 아니고 묻는 말이 있으면, Gmail 이 광고로 나눴어도 조용히 하지 않는다.
     // opendata@ 은 활용 조사도 보내고 담당자가 문의도 보낸다. 조사·소식 제목일 때만 단체 발송으로 본다.
-    const massSender = BULK_SENDER.test(address) && !(/^opendata@/.test(address) && !NEWS.test(subject));
+    // 관공서의 email@ 은 담당자가 함께 쓰는 주소이기도 하다. 뉴스레터 틀이나 광고로 온 것만 단체 발송으로 본다.
+    const shared = /^opendata@/.test(address) || (/^email@/.test(address) && service.people === true && !listed && !promo);
+    const massSender = BULK_SENDER.test(address) && !(shared && !NEWS.test(subject));
     const asked = !robot && !listed && !massSender && sorted.ring !== 'now' && (service.shop || service.people ? INQUIRY : TRADE).test(full);
     // 기계 주소나 뉴스레터 틀로 온 것도, 손님이 쓴 것 같은 말이 있으면 조용히 하지 않는다.
     const quiet = sorted.ring !== 'now';

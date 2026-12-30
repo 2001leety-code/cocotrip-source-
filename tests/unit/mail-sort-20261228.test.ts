@@ -335,6 +335,24 @@ describe('들어온 돈과 서비스 소식', () => {
   ])('%s %s %s', (ring, sender, subject, text, labels) => expect(sort(sender, subject, text, labels).ring).toBe(ring));
 });
 
+describe('2026-12-29 검사에서 나온, 조용해지던 손님 연락', () => {
+  const LISTED = { listHeader: true };
+  it.each([
+    [GUEST, 'Airport transfer coupon', 'Please change the pick up time to 9 AM.', PROMO, LISTED],
+    [GUEST, 'Coupon', 'Please cancel this reservation.', PROMO, LISTED],
+    [GUEST, '지원금 신청용 카드 매출전표', '카드 매출전표를 메일로 보내 주시기 바랍니다.', PROMO, {}],
+    [GUEST, 'Looking for partner agencies', 'We would like to rent a minibus in Seoul for two days.', PROMO, {}],
+    ['가짜 주무관 <email@sample.go.kr>', '단체 할인', '단체 할인 되나요?', INBOX, {}],
+    ['x <noreply@portal.example>', '도착 일정', '항공편이 취소됐습니다.', PROMO, LISTED],
+    ['Google Forms <forms-receipts-noreply@google.com>', '新しい回答がありました', '飛行機が遅れています。', PROMO, {}],
+  ])('%s %s', (sender, subject, text, labels, reply) => expect(sort(sender, subject, text, labels, reply).ring).toBe('now'));
+  it('광고와 소식은 그대로 조용하다', () => {
+    expect(sort('x <email@news.sample.go.kr>', '여름 축제 할인 소식', '방문해 보세요', PROMO, LISTED).ring).toBe('list');
+    expect(sort('Fake Shop <hello@shop.example>', 'Coupon: 50% off', 'Get your receipts scanned today', PROMO, LISTED).ring).toBe('list');
+    expect(sort('Fake Air <no-reply@air.example>', '특가 할인', '항공편 취소 수수료 안내', PROMO, LISTED).ring).toBe('list');
+  });
+});
+
 describe('하루 한 번 모은 알림', () => {
   const later = (line: string) => ({ version: 1, ring: 'later', group: 'service', line });
   const ad = { version: 1, ring: 'list', group: 'ad', line: '광고' };
