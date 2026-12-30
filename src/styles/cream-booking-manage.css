@@ -317,3 +317,21 @@
 }
 .ec-cream:not(#_) :is(.customer-bookings-root, .booking-manage-card):focus-visible,
 .ec-cream:not(#_) .booking-manage-card > [role='status']:focus-visible { outline: none; box-shadow: none; }
+
+/* "Message us" (BookingChatPage.tsx): the one filled button of a booking card. */
+.ec-cream:not(#_) .customer-bookings-root .customer-booking-card .customer-booking-message {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--ec-button-primary-bg);
+  border-radius: var(--ec-button-radius);
+  background: var(--ec-button-primary-bg);
+  color: var(--ec-button-primary-fg);
+  font-size: 16px;
+  font-weight: 700;
+}
+.ec-cream:not(#_) .customer-bookings-root .customer-booking-card .customer-booking-message > :is(svg, span) { color: inherit; }
+.ec-cream:not(#_) .customer-bookings-root .customer-booking-card .customer-booking-message > span { padding: 2px 8px; border: 1px solid currentColor; border-radius: 99px; font-size: 14px; }

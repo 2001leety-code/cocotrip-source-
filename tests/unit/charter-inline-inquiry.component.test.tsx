@@ -87,12 +87,12 @@ afterEach(() => {
 });
 
 describe('실제 노출 차터 카드 가격 정본', () => {
-  it('서울 출발 경주 화면가는 정본 ₩633,000이고 서버 대조 USD도 함께 넘긴다', () => {
+  it('서울 출발 경주 화면가는 정본 ₩741,000이고 서버 대조 USD도 함께 넘긴다', () => {
     render(<CharterInlineAd region="gyeongju" planId="plan-gj" />);
     const option = screen.getByTestId('option-charter_gyeongju_seoul');
     expect(option.getAttribute('data-price')).toBe(String(DAILY_TOUR_PRICES['gyeongju-day'].priceKRW));
-    expect(option.getAttribute('data-price')).toBe('633000');
-    expect(option.getAttribute('data-expected-usd')).toBe(String(charterUsdFromKrw(633000)));
+    expect(option.getAttribute('data-price')).toBe('741000');
+    expect(option.getAttribute('data-expected-usd')).toBe(String(charterUsdFromKrw(741000)));
     expect(screen.getByTestId('inline-subtitle').textContent).toContain('10시간/일');
   });
 

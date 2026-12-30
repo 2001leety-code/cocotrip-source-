@@ -87,6 +87,15 @@ describe('owner webchat inbox', () => {
     expect(screen.getByRole('button', { name: copy.review })).toBeDisabled();
     expect(network.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1);
   });
+  it('says plainly when the guest cannot open the conversation, and keeps the words', async () => {
+    network.mockImplementation(async (url: string, options: RequestInit) => options.method === 'POST' ? failure('GUEST_CANNOT_READ', 409) : ok(url.includes('?') ? fixture : overview));
+    render(<AdminWebchatInbox language="ko" />);
+    await openReply();
+    fireEvent.click(screen.getByRole('button', { name: copy.confirmSend }));
+    expect(await screen.findByText(copy.cannotRead)).toHaveAttribute('role', 'alert');
+    expect(screen.queryByText(copy.saved)).toBeNull();
+    expect(screen.getByLabelText(copy.replyLabel)).toHaveValue('SYNTHETIC OWNER REPLY');
+  });
   it('does not accept a receipt for another request as success', async () => {
     network.mockImplementation(async (url: string, options: RequestInit) => options.method === 'POST'
       ? ok({ ...saved(JSON.parse(String(options.body))), requestId: '11111111-1111-4111-8111-111111111111' }) : ok(url.includes('?') ? fixture : overview));
@@ -161,5 +170,27 @@ describe('owner webchat inbox', () => {
     await screen.findByText(copy.unavailable);
     expect(network.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
     expect(screen.queryByText('PRIVATE_AUTH_ERROR')).toBeNull();
+  });
+  it('shows whose booking it is and hands the turn over without sending the guest anything', async () => {
+    const booked = { ...session, turn: 'ai' as const, trip: { name: 'Synthetic Guest', date: '2027-03-10', pax: 3, service: 'DMZ Tour' } };
+    let failing = true;
+    network.mockImplementation(async (url: string, options: RequestInit) => {
+      if (options.method !== 'POST') return ok(url.includes('?') ? { ...fixture, session: booked } : { ...overview, sessions: [booked] });
+      if (failing) return failure('CHAT_UNAVAILABLE', 503);
+      return ok({ session: { ...booked, turn: JSON.parse(String(options.body)).turn } });
+    });
+    render(<AdminWebchatInbox language="ko" />);
+    fireEvent.click(await screen.findByRole('button', { name: copy.show }));
+    await screen.findByText('SYNTHETIC CUSTOMER BODY');
+    expect(screen.getAllByText(/Synthetic Guest/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`2027-03-10 · DMZ Tour · 3${copy.guests}`).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: copy.takeTurn }));
+    await screen.findByText(copy.turnFailed);
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: copy.takeTurn }));
+    fireEvent.click(await screen.findByRole('button', { name: copy.giveTurn }));
+    await screen.findByRole('button', { name: copy.takeTurn });
+    expect(network.mock.calls.filter(([, options]) => options.method === 'POST').map(([, options]) => JSON.parse(options.body)))
+      .toEqual([{ sessionId: session.sessionId, turn: 'staff' }, { sessionId: session.sessionId, turn: 'staff' }, { sessionId: session.sessionId, turn: 'ai' }]);
   });
 });

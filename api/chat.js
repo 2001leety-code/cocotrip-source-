@@ -17,7 +17,10 @@ import { GUEST_FREE_QUESTIONS } from './_shared/guest-chat-limit.js';
 import { buildChatTelegramMessage } from './_shared/chat-telegram-message.js';
 import { finishedModelText } from './_shared/support-manual-draft.js';
 import { inTrouble, mayWaitForTheDriver, waitsForTheDriver } from './_shared/auto-reply-center.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries } from './_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, soundsHurt } from './_shared/support-chat.js';
+import { aiRestsInSiteChat, isBookingChat } from './_shared/guest-messenger.js';
+import { withMessengerHours } from './_shared/messenger-hours.js';
+import { faqAnswer } from './_shared/support-faq.js';
 
 // ── Firebase Admin (카운터 전용, 공유 헬퍼 사용) ──────────────────────
 const counterDb = initAdminDb('chat');
@@ -125,6 +128,155 @@ async function checkRateLimit(userId, ip, guestSessionId = '') {
   }
 }
 
+/**
+ * 손님 글 하나에 답하고 적고 담당자에게 알린다. 첫 화면 채팅과 예약 손님 메신저(booking-chat.js)가 함께 쓴다.
+ * @param {{ message: string, messages: object[], language: string, apiKey: string, chatSession: { sessionId: string, uid: string|null, ownerFields: object },
+ *   staffAnswering?: boolean, askPerson?: boolean }} turn staffAnswering = 사람이 맡은 대화, askPerson = "사람과 이야기하기"를 누름
+ * @returns {Promise<{ reply: string, escalated: boolean, saved: boolean, staffAnswering: boolean }>} reply 가 '' 이면 AI 는 쉬고 담당자가 답한다
+ */
+/** 급한 글을 담당자에게 넘겼고 담당자가 아직 답하지 않았는가. 못 읽으면 그렇다고 본다: 그때는 AI 가 앞 대화를 보고 답한다. */
+async function hasOpenTrouble(sessionId) {
+  try {
+    const talk = counterDb && (await counterDb.collection('chat_sessions').doc(sessionId).get()).data();
+    return (talk?.staffUrgentAtMs || 0) > (talk?.staffReplyAtMs || 0);
+  } catch { return true; }
+}
+
+export async function answerTurn({ message, messages = [], language, apiKey, chatSession, staffAnswering = false, askPerson = false, beforeTrip = false }) {
+  const { sessionId, uid } = chatSession;
+  // 2026-12-23 운영자 "하나로 합쳐야 돼": 챗봇도 응대 매뉴얼로만 답한다. AI 는 매뉴얼 번호만 고르고,
+  //   손님에게 갈 글은 support-chat.js 가 매뉴얼 문장 그대로 만든다. 답이 없으면 담당자에게 넘긴다.
+  //   손님 안내 사실을 이 파일에 적지 않는다(tests/unit/chat-reads-manual-20261223.test.ts 가 잠금).
+  const earlier = (Array.isArray(messages) ? messages : []).slice(-8).filter(m => m && m.role === 'user').map(m => m.text);
+  // What the message itself says about a guest who waits or is in trouble. It counts also when the AI fails.
+  const signs = { onTheSpot: waitsForTheDriver(message), maybeWaiting: mayWaitForTheDriver(message), maybeUrgent: inTrouble(message) };
+  let answer;
+  // 차례: 정해 둔 답(support-faq.js) > AI > 담당자 (운영자 2026-12-29). 사람이 답하는 중이거나 급한 일이 아직 열려 있으면 정해 둔 답도 끼어들지 않는다.
+  const fixed = staffAnswering || askPerson ? null : faqAnswer({ text: message, earlier, signs, beforeTrip });
+  const isFixed = Boolean(fixed) && !await hasOpenTrouble(sessionId);
+  // 사람이 답하고 있으면 AI 는 끼어들지 않는다. 다쳤거나 기사가 안 온 글에만 119·112 안내를 바로 준다. 손님이 사람을 부르면 AI 를 부르지 않고 바로 넘긴다.
+  const silent = staffAnswering && !askPerson && !soundsHurt(message) && !Object.values(signs).some(Boolean);
+  // 담당자의 답에 "고마워요"만 온 글은 답을 기다리는 글이 아니다.
+  const thanksOnly = /^(?:ok(?:ay)?|great|perfect|got it|thanks?(?: you)?(?: (?:so|very) much| a lot)?|네|넵|감사합니다|고맙습니다|고마워요|(?:どうも)?ありがとう(?:ございます|ございました)?|了解(?:です|しました)?|谢谢(?:你|您)?|謝謝|好的)[\s!.~。！]*$/iu.test(message.trim());
+  if (silent) answer = { reply: '', escalate: true, note: '', korean: '', language };
+  else if (askPerson) answer = { ...chatFailureReply(language, '', [], true), urgent: false, note: '손님이 사람과 이야기하기를 눌렀음' };
+  else if (staffAnswering) answer = { ...chatFailureReply(language, message, earlier, true, signs), note: '급한 글일 수 있음. 담당자가 맡은 대화라 AI 는 119·112 안내만 했음' };
+  else if (isFixed) answer = fixed;
+  else try {
+    const entries = loadChatEntries();
+    // noThinking: Claude 는 속생각도 200토큰에서 쓴다. 속생각이 길어지면 고른 번호가 잘려 그 글이 담당자에게 넘어간다(2026-12-27 운영 실측: 같은 질문이 out=30 이다가 out=200).
+    const model = createLlmModel({
+      model: 'gemini-2.5-flash',
+      systemInstruction: buildChatInstruction(entries),
+      generationConfig: {
+        temperature: 0,
+        maxOutputTokens: 200,
+        thinkingConfig: { thinkingBudget: 0 },
+      },
+    }, { role: 'chat', stage: 'chat', apiKey, noThinking: true });
+    const result = await model.generateContent(buildChatInput(message, messages));
+    // 사용량 실측 기록(비용 가시화 2026-07-09) — fire-and-forget, 실패해도 채팅 흐름 영향 0.
+    import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
+    answer = composeChatReply({ raw: finishedModelText(result), entries, customerText: message, earlier, ...signs, brief: true });
+  } catch (err) {
+    console.error('[chat] AI error:', err.message);
+    await captureError(err, { route: '/api/chat', userId: uid, language });
+    answer = chatFailureReply(language, message, earlier, true, signs);
+  }
+  if (isBookingChat(sessionId)) {
+    // 메신저는 답하는 시간이 다르다. 전달하지 못했을 때의 글과 담당자가 보는 한국어도 손님이 본 글과 같게 한다.
+    const manual = loadChatEntries();
+    for (const key of ['reply', 'korean', 'undelivered', 'undeliveredKorean']) if (answer[key]) answer[key] = withMessengerHours(answer[key], manual);
+  }
+  const { escalate } = answer;
+  let customerReply = answer.reply;
+  let delivered = false; // 담당자가 받았고, 담당자의 답장이 이 손님에게 돌아올 길도 저장됐는가
+
+  // 1. Firestore에 고객 메시지 저장 (양방향 채팅 이력). AI 메시지는 전달 결과를 안 뒤 아래 3에서 저장한다.
+  let messageId = '';
+  try {
+    messageId = await saveChatMessage({ sessionId, from: 'customer', text: message, ownerFields: chatSession.ownerFields,
+      // AI 가 쉬는 동안의 글은 그 글 자체가 담당자를 기다린다(답 늦음 알림이 이 표시를 본다).
+      ...(silent && !thanksOnly ? { staffNeeded: true } : {}),
+      ...(answer.gap ? { gap: { entries: answer.entries } } : {}) });
+  } catch (err) {
+    console.warn('[chat] saveChatMessage failed (continuing):', err.message);
+  }
+
+  // 2. Telegram inquiry 채널로 발송 + message_id 매핑 저장
+  //    escalate=true면 🚨 헤더 + 우선순위 강조. 담당자가 reply하면 고객에 전달됨
+  //
+  //    번역(PR-Q): 고객 메시지가 한국어가 아니면 Gemini로 한글 번역 추가.
+  //    AI답변도 한국어가 아니면 운영자 가독성 위해 한글로 함께 표시.
+  //    inquiry_messages 매핑에 detected language 저장 → 운영자 reply 시 그 언어로 자동 번역.
+  let customerKo = null;
+  try {
+    const kst = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+    // 고객 메시지 번역 (Korean target).
+    let detectedLang = answer.language || language;
+    let customerTranslationFailed = false;
+    // 정해 둔 답이고 담당자가 볼 일이 없으면 번역도 부르지 않는다: 알림에는 번역 대신 "문의 종류"를 적는다.
+    // 담당자가 볼 문의(단체 견적, 음식, 환불, 픽업 장소, 보험)는 인원 같은 말이 빠지지 않게 손님 글을 그대로 번역한다.
+    if (!isFixed || (escalate && detectedLang !== 'ko')) try {
+      const det = await detectAndTranslate(message, 'ko');
+      if (!isFixed) detectedLang = det.sourceLang || detectedLang;
+      if (!det.isOriginal) {
+        customerKo = det.translation;
+        if (customerKo === null) customerTranslationFailed = true;
+      }
+    } catch (e) {
+      console.warn('[chat] customer translate failed:', e.message);
+      customerTranslationFailed = true;
+    }
+
+    // AI 답변(고객 노출용)도 한글이 아니면 운영자용 한글 추가 — 같은 매뉴얼 항목의 한국어 문장이라 번역을 부르지 않는다.
+    const aiKo = answer.language === 'ko' ? null : answer.korean;
+
+    const telegramMsg = buildChatTelegramMessage({
+      escalate: escalate && !silent,
+      staffAnswering: silent,
+      fixed: isFixed,
+      kind: isFixed && answer.language !== 'ko' ? answer.asks : '',
+      sessionId,
+      detectedLang,
+      customerMessage: message,
+      customerTranslation: customerKo,
+      customerTranslationFailed,
+      customerReply,
+      internalReply: [answer.note, aiKo].filter(Boolean).join('\n'),
+      aiTranslation: aiKo,
+      kst,
+    });
+    const result = await notify('inquiry', telegramMsg);
+    if (result.ok && result.messageId) {
+      // 운영자 reply 시 detectedLang으로 번역 → 정확한 언어 매핑이 중요.
+      delivered = await recordInquiryMessage({ telegramMessageId: result.messageId, sessionId, language: detectedLang });
+    }
+  } catch (err) {
+    console.warn('[chat] Telegram failed (continuing):', err.message);
+  }
+
+  // 못 답한 질문 목록은 한국어를 먼저 보인다(운영자 2026-12-25). 위에서 한 번역을 그 글 옆에 둔다.
+  if (answer.gap && messageId && customerKo) {
+    try { await saveChatMessageKorean({ sessionId, messageId, textKo: customerKo }); } catch (err) { console.warn('[chat] Korean text not saved (continuing):', err.message); }
+  }
+
+  if (silent) return { reply: '', escalated: true, saved: Boolean(messageId), staffAnswering: true };
+
+  // 3. 담당자가 하겠다고 말하는 답인데 전달되지 않았으면, 그 약속을 빼고 WhatsApp 연락처를 준다(Astra 2026-12-23).
+  if (!delivered && answer.undelivered) {
+    customerReply = answer.undelivered;
+    await captureError(new Error('chat hand-over not delivered'), { route: '/api/chat', language }).catch(() => {});
+  }
+  try {
+    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields, staffNeeded: escalate, urgent: escalate && answer.urgent === true });
+  } catch (err) {
+    console.warn('[chat] saveChatMessage failed (continuing):', err.message);
+  }
+
+  return { reply: customerReply, escalated: escalate && delivered, saved: Boolean(messageId), staffAnswering };
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -192,113 +344,15 @@ export default wrapHandler(async function handler(req, res) {
     return res.end(JSON.stringify(_err(cfgErr.message, 'CONFIG_ERROR')));
   }
 
-  // 2026-12-23 운영자 "하나로 합쳐야 돼": 챗봇도 응대 매뉴얼로만 답한다. AI 는 매뉴얼 번호만 고르고,
-  //   손님에게 갈 글은 support-chat.js 가 매뉴얼 문장 그대로 만든다. 답이 없으면 담당자에게 넘긴다.
-  //   손님 안내 사실을 이 파일에 적지 않는다(tests/unit/chat-reads-manual-20261223.test.ts 가 잠금).
-  const earlier = (Array.isArray(messages) ? messages : []).slice(-8).filter(m => m && m.role === 'user').map(m => m.text);
-  // What the message itself says about a guest who waits or is in trouble. It counts also when the AI fails.
-  const signs = { onTheSpot: waitsForTheDriver(message), maybeWaiting: mayWaitForTheDriver(message), maybeUrgent: inTrouble(message) };
-  let answer;
-  try {
-    const entries = loadChatEntries();
-    // noThinking: Claude 는 속생각도 200토큰에서 쓴다. 속생각이 길어지면 고른 번호가 잘려 그 글이 담당자에게 넘어간다(2026-12-27 운영 실측: 같은 질문이 out=30 이다가 out=200).
-    const model = createLlmModel({
-      model: 'gemini-2.5-flash',
-      systemInstruction: buildChatInstruction(entries),
-      generationConfig: {
-        temperature: 0,
-        maxOutputTokens: 200,
-        thinkingConfig: { thinkingBudget: 0 },
-      },
-    }, { role: 'chat', stage: 'chat', apiKey, noThinking: true });
-    const result = await model.generateContent(buildChatInput(message, messages));
-    // 사용량 실측 기록(비용 가시화 2026-07-09) — fire-and-forget, 실패해도 채팅 흐름 영향 0.
-    import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
-    answer = composeChatReply({ raw: finishedModelText(result), entries, customerText: message, earlier, ...signs, brief: true });
-  } catch (err) {
-    console.error('[chat] AI error:', err.message);
-    await captureError(err, { route: '/api/chat', userId: uid, language });
-    answer = chatFailureReply(language, message, earlier, true, signs);
-  }
-  const { escalate } = answer;
-  let customerReply = answer.reply;
-  let delivered = false; // 담당자가 받았고, 담당자의 답장이 이 손님에게 돌아올 길도 저장됐는가
-
-  // 1. Firestore에 고객 메시지 저장 (양방향 채팅 이력). AI 메시지는 전달 결과를 안 뒤 아래 3에서 저장한다.
-  let messageId = '';
-  try {
-    messageId = await saveChatMessage({ sessionId, from: 'customer', text: message, ownerFields: chatSession.ownerFields,
-      ...(answer.gap ? { gap: { entries: answer.entries } } : {}) });
-  } catch (err) {
-    console.warn('[chat] saveChatMessage failed (continuing):', err.message);
-  }
-
-  // 2. Telegram inquiry 채널로 발송 + message_id 매핑 저장
-  //    escalate=true면 🚨 헤더 + 우선순위 강조. 담당자가 reply하면 고객에 전달됨
-  //
-  //    번역(PR-Q): 고객 메시지가 한국어가 아니면 Gemini로 한글 번역 추가.
-  //    AI답변도 한국어가 아니면 운영자 가독성 위해 한글로 함께 표시.
-  //    inquiry_messages 매핑에 detected language 저장 → 운영자 reply 시 그 언어로 자동 번역.
-  let customerKo = null;
-  try {
-    const kst = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-    // 고객 메시지 번역 (Korean target).
-    let detectedLang = language;
-    let customerTranslationFailed = false;
-    try {
-      const det = await detectAndTranslate(message, 'ko');
-      detectedLang = det.sourceLang || language;
-      if (!det.isOriginal) {
-        customerKo = det.translation;
-        if (customerKo === null) customerTranslationFailed = true;
-      }
-    } catch (e) {
-      console.warn('[chat] customer translate failed:', e.message);
-      customerTranslationFailed = true;
-    }
-
-    // AI 답변(고객 노출용)도 한글이 아니면 운영자용 한글 추가 — 같은 매뉴얼 항목의 한국어 문장이라 번역을 부르지 않는다.
-    const aiKo = answer.language === 'ko' ? null : answer.korean;
-
-    const telegramMsg = buildChatTelegramMessage({
-      escalate,
-      sessionId,
-      detectedLang,
-      customerMessage: message,
-      customerTranslation: customerKo,
-      customerTranslationFailed,
-      customerReply,
-      internalReply: [answer.note, aiKo].filter(Boolean).join('\n'),
-      aiTranslation: aiKo,
-      kst,
-    });
-    const result = await notify('inquiry', telegramMsg);
-    if (result.ok && result.messageId) {
-      // 운영자 reply 시 detectedLang으로 번역 → 정확한 언어 매핑이 중요.
-      delivered = await recordInquiryMessage({ telegramMessageId: result.messageId, sessionId, language: detectedLang });
-    }
-  } catch (err) {
-    console.warn('[chat] Telegram failed (continuing):', err.message);
-  }
-
-  // 못 답한 질문 목록은 한국어를 먼저 보인다(운영자 2026-12-25). 위에서 한 번역을 그 글 옆에 둔다.
-  if (answer.gap && messageId && customerKo) {
-    try { await saveChatMessageKorean({ sessionId, messageId, textKo: customerKo }); } catch (err) { console.warn('[chat] Korean text not saved (continuing):', err.message); }
-  }
-
-  // 3. 담당자가 하겠다고 말하는 답인데 전달되지 않았으면, 그 약속을 빼고 WhatsApp 연락처를 준다(Astra 2026-12-23).
-  if (!delivered && answer.undelivered) {
-    customerReply = answer.undelivered;
-    await captureError(new Error('chat hand-over not delivered'), { route: '/api/chat', language }).catch(() => {});
-  }
-  try {
-    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields, staffNeeded: escalate, urgent: escalate && answer.urgent === true });
-  } catch (err) {
-    console.warn('[chat] saveChatMessage failed (continuing):', err.message);
+  const { reply, escalated, saved, staffAnswering } = await answerTurn({ message, messages, language, apiKey, chatSession: { sessionId, uid, ownerFields: chatSession.ownerFields },
+    staffAnswering: await aiRestsInSiteChat(counterDb, sessionId) });
+  if (!reply && !saved) { // AI 도 답하지 않고 글도 남지 않았다: 받은 것처럼 보이지 않게 다시 보내 달라고 한다
+    res.writeHead(503, JSON_CORS);
+    return res.end(JSON.stringify(_err('Message not saved', 'NOT_SAVED')));
   }
 
   res.writeHead(200, JSON_CORS);
-  res.end(JSON.stringify(_ok({ reply: customerReply, sessionId, escalated: escalate && delivered })));
+  res.end(JSON.stringify(_ok({ reply, sessionId, escalated, ...(staffAnswering ? { staffAnswering } : {}) })));
 
   // ── 비동기 카운터 (응답 후 실행) ──
   if (counterDb) {

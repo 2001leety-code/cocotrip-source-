@@ -26,7 +26,7 @@ import { aggregateAdminSales } from './_shared/adminSalesAggregate.js';
 import { sweepExpiredDispatches } from './_shared/dispatch-sweep.js';
 import { registeredPhone } from './_shared/driver-offer.js';
 import { productDisplayLabel } from './_shared/pricing.js';
-import { relayAdminReply } from './_shared/chat-relay.js';
+import { relayAdminReply, tellGuestLater, GUEST_CANNOT_READ_TEXT } from './_shared/chat-relay.js';
 import { sendEmail } from './_send-email.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { sendDispatchToDriver, broadcastDispatchToDrivers } from './_shared/dispatch-helpers.js';
@@ -40,7 +40,7 @@ import { isClosedBooking, shownStatus } from './_shared/admin-cancelled.js';
 import { toMs } from './_shared/privacy-retention.js';
 import { hoursUntilDeparture } from './_shared/booking-cutoff.js';
 
-export const maxDuration = 15;
+export const maxDuration = 30; // 답장 10초 뒤 예약 손님 폰에 알린다(guest-reply-alert.js)
 export const config = { runtime: 'nodejs' };
 
 const BOT_TAG = 'admin';
@@ -271,6 +271,7 @@ export default async function handler(req, res) {
         adminName: parsed.fromName || '관리자',
       });
       if (result.relayed) {
+        tellGuestLater(result.sessionId);
         const langTag = result.targetLang && result.targetLang !== 'ko' ? ` (${result.targetLang})` : '';
         const transTag = result.translationFailed
           ? '\n⚠️ 번역 실패 — 한국어 원문 그대로 전달됨'
@@ -279,6 +280,11 @@ export default async function handler(req, res) {
             : '';
         await sendBotMessage(botToken, parsed.chatId,
           `✓ 고객에게 전달 완료${langTag}\n세션: <code>${result.sessionId}</code>${transTag}`);
+        res.status(200).json({ ok: true });
+        return;
+      }
+      if (result.guestCannotRead) {
+        await sendBotMessage(botToken, parsed.chatId, GUEST_CANNOT_READ_TEXT);
         res.status(200).json({ ok: true });
         return;
       }

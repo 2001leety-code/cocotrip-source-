@@ -52,6 +52,8 @@ import externalInboxRetentionSweep from './_crons/external-inbox-retention-sweep
 import privacyRetentionSweep from './_crons/privacy-retention-sweep.js';
 // 2026-12-25 — 하루 전 기사님 안내 메일 (🔒 guest_day_before_enabled OFF = 플래그만 읽고 끝).
 import guestDayBefore from './_crons/guest-day-before.js';
+// 2026-12-29 — 안 본 담당자 답장을 손님 메일로 (🔒 guest_messenger_enabled OFF = 플래그만 읽고 끝).
+import guestReplyMail from './_crons/guest-reply-mail.js';
 import { verifyCronRequest } from './_shared/cron-auth.js';
 import { runWithHeartbeat } from './_shared/cron-heartbeat.js';
 
@@ -110,6 +112,7 @@ const JOBS = {
   'external-inbox-retention-sweep': externalInboxRetentionSweep,
   'privacy-retention-sweep':     privacyRetentionSweep,
   'guest-day-before':            guestDayBefore,
+  'guest-reply-mail':            guestReplyMail,
 };
 
 const CORS = {

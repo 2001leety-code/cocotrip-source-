@@ -12,7 +12,7 @@ let sentryInitialized = false;
 
 /**
  * 게스트 예약 관리 토큰 제거 (2026-10-23, ②a) — `/booking/manage#t=<token>` 프래그먼트와
- * 요청 본문의 `manageToken`·`viewToken`(보기 전용 링크, 2026-12-29) 값이 Sentry 이벤트·breadcrumb 에 남지 않게 한다.
+ * 요청 본문의 `manageToken`·`viewToken`(보기 전용 링크, 2026-12-29)·`chatToken`(메신저 `/messages#t=`) 값이 Sentry 이벤트·breadcrumb 에 남지 않게 한다.
  * 숙소 소개 코드 `?stay=` 도 가린다(2026-12-12 검토): main.tsx 가 Sentry 보다 먼저 주소창에서 지우지만,
  * 순서가 바뀌어도 코드가 Sentry 로 가지 않게 하는 두 번째 막이다(처리방침 #1555 "소개비 정산에만 씀").
  */
@@ -20,7 +20,7 @@ export function scrubManageToken(value: string): string {
   return value
     .replace(/([?&]stay=)[^&#\s"']*/gi, '$1[redacted]')
     .replace(/([#&]t=)[^&#\s"']+/g, '$1[redacted]')
-    .replace(/("?(?:manage|view)Token"?\s*[:=]\s*"?)[^"&,}\s]+/g, '$1[redacted]');
+    .replace(/("?(?:manage|view|chat)Token"?\s*[:=]\s*"?)[^"&,}\s]+/g, '$1[redacted]');
 }
 
 function scrubUnknown(value: unknown): unknown {
@@ -29,7 +29,7 @@ function scrubUnknown(value: unknown): unknown {
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      out[k] = k === 'manageToken' || k === 'viewToken' ? '[redacted]' : scrubUnknown(v);
+      out[k] = k === 'manageToken' || k === 'viewToken' || k === 'chatToken' ? '[redacted]' : scrubUnknown(v);
     }
     return out;
   }

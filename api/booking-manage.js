@@ -18,6 +18,7 @@ import { canMoveSeat } from './_shared/slot-capacity.js';
 import { bookingSeatState } from './_shared/tour-closure.js';
 import { AUTH_REQUIRED_MESSAGE, verifyGuestManageToken, matchGuestBooking } from './_shared/booking-access.js';
 import { asGuestSees } from './_shared/refund-request.js';
+import { chatDoors } from './_shared/guest-messenger.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -91,9 +92,11 @@ export default async function handler(req, res) {
       : { kind: 'none' };
     const canModify = inModifyWindow && canMoveSeat(seat, productType);
 
+    const chat = (await chatDoors(db, [{ id: token.payload.oid, booking }])).get(token.payload.oid);
     return send(res, 200, {
       ok: true,
       data: {
+        ...(chat ? { chat } : {}), // 예약 손님 메신저가 열려 있을 때만
         bookingID: token.payload.oid,
         bookingRef: booking.bookingRef || token.payload.oid,
         productType,

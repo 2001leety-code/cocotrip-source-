@@ -7,7 +7,6 @@ import {
   getPushSubscriptionApplicationServerKeyBytes,
   isSameVapidPublicKey,
   phoneName,
-  toArrayBuffer,
 } from '@/lib/pushSubscriptionKey';
 
 type PushState = 'unsupported' | 'denied' | 'default' | 'granted';
@@ -29,28 +28,7 @@ export function usePushSubscription() {
   /** 알림을 허락받고 이 브라우저의 주소를 만든다. 어디에도 적지 않는다: 적는 곳은 부르는 쪽이 정한다(enable, 배차 화면). 안 되면 null. */
   const subscribe = useCallback(async () => {
     if (state === 'unsupported' || !user?.uid) return null;
-    const configured = getConfiguredVapidPublicKey();
-    if (!configured) {
-      console.error('[push] VITE_VAPID_PUBLIC_KEY not set');
-      return null;
-    }
-    const perm = await Notification.requestPermission();
-    setState(perm as PushState);
-    if (perm !== 'granted') return null;
-    const reg = await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toArrayBuffer(configured.bytes) });
-    } else {
-      const existingKey = getPushSubscriptionApplicationServerKeyBytes(sub.options?.applicationServerKey);
-      if (!existingKey) return null;
-      if (!isSameVapidPublicKey(existingKey, configured.bytes)) {
-        if (await sub.unsubscribe() !== true) return null;
-        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toArrayBuffer(configured.bytes) });
-      }
-    }
-    const { endpoint = '', keys = {} } = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-    return { endpoint, keys, vapidPublicKey: configured.value };
+    return (await import('@/lib/phoneAddress')).askForPhone((permission) => setState(permission as PushState));
   }, [state, user]);
 
   const enable = useCallback(async (): Promise<boolean> => {
