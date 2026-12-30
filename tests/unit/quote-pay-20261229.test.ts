@@ -1,7 +1,9 @@
 // 견적 손님의 보증금 결제(api/_shared/quote-pay.js): 한 번만 청구, 모르는 동안 새 주문 없음, 금액은 서버 것만.
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
-import { createQuotePay, newPayKey, quotePayUrl, readPayLink } from '../../api/_shared/quote-pay.js';
+import { createQuotePay, newPayKey, ORDER_GONE, quotePayUrl, readPayLink } from '../../api/_shared/quote-pay.js';
+import { paypalFor } from '../../api/_shared/quote-pay-live.js';
+import * as paypalApi from '../../api/_shared/paypal.js';
 import { createAdminQuotesHandler } from '../../api/admin-quotes.js';
 import { createQuotePayHandler } from '../../api/quote-pay.js';
 import { depositView, openOwnerView, OWNER_VIEW_FIELDS, sealOwnerView } from '../../api/_shared/owner-alert-view.js';
@@ -102,6 +104,76 @@ describe('내기', () => {
     expect(await s.pay.order(LINK, true)).toEqual({ state: 'busy' });
     expect((await s.pay.order(LINK, true)).orderID).not.toBe(orderID);
     expect(s.paypal.create).toHaveBeenLastCalledWith({ id: ID, n: 2, cents: 10_370 });
+  });
+});
+
+describe('PayPal에서 사라진 주문', () => {
+  const old = { n: 3, orderID: 'ORDEROLD00003', state: 'open', createdAtMs: NOW - 14 * 3_600_000 };
+
+  it('실제 조회에서 404와 RESOURCE_NOT_FOUND가 함께 온 때만 새 주문을 만든다', async () => {
+    const s = shop({ pay: old });
+    s.paypal.lookup.mockImplementation(paypalFor('sandbox').lookup);
+    const token = vi.spyOn(paypalApi, 'getPaypalAccessToken').mockResolvedValue({ accessToken: 'test', baseUrl: 'https://paypal.test' });
+    const request = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('timeout'));
+    try {
+      const missing = JSON.stringify({ name: 'RESOURCE_NOT_FOUND' });
+      expect(await s.pay.order(LINK, true)).toEqual({ state: 'busy' });
+      for (const status of [401, 403, 429, 500, 200]) {
+        request.mockResolvedValueOnce(new Response(missing, { status }));
+        expect(await s.pay.order(LINK, true)).toEqual({ state: 'busy' });
+      }
+      for (const body of ['<html>', '{}', '{"name":"OTHER"}']) {
+        request.mockResolvedValueOnce(new Response(body, { status: 404 }));
+        expect(await s.pay.order(LINK, true)).toEqual({ state: 'busy' });
+      }
+      expect(s.paypal.create).not.toHaveBeenCalled();
+      request.mockResolvedValueOnce(new Response(missing, { status: 404 }));
+      const fresh = await s.pay.order(LINK, true);
+      expect(fresh).toEqual({ state: 'open', orderID: expect.any(String) });
+      expect(fresh.orderID).not.toBe(old.orderID);
+      expect(s.quote().pay).toMatchObject({ n: 4, orderID: fresh.orderID });
+    } finally { request.mockRestore(); token.mockRestore(); }
+  });
+  it('150분이 지나지 않았거나 방금 청구했으면 기다린다', async () => {
+    for (const patch of [{ createdAtMs: null }, { createdAtMs: NOW }, { createdAtMs: NOW - 150 * 60_000 }, { chargingAtMs: NOW - 89_999 }]) {
+      const s = shop({ pay: { ...old, ...patch } });
+      s.paypal.lookup.mockResolvedValue(ORDER_GONE);
+      expect(await s.pay.order(LINK, true)).toEqual({ state: 'busy' });
+      expect(s.paypal.create).not.toHaveBeenCalled();
+    }
+  });
+  it('두 창이 같은 새 번호를 받고, 옛 번호로는 청구하지 못해도 늦은 입금은 적힌다', async () => {
+    const s = shop({ pay: { ...old, chargingAtMs: NOW - 90_000 } });
+    s.paypal.lookup.mockResolvedValue(ORDER_GONE);
+    const [a, b] = await Promise.all([s.pay.order(LINK, true), s.pay.order(LINK, true)]);
+    expect(a).toEqual({ state: 'open', orderID: expect.any(String) });
+    expect(b).toEqual(a);
+    expect(s.quote().pay).toMatchObject({ n: 4, orderID: a.orderID });
+    expect(s.orders.size).toBe(1);
+    expect(await s.pay.capture(LINK, old.orderID)).toEqual({ state: 'busy' });
+    await expect(s.pay.settleOrder(old.orderID, ID)).rejects.toThrow('QUOTE_ORDER_NOT_READABLE');
+    s.paypal.lookup.mockResolvedValue(captured(old.orderID));
+    expect(await s.pay.settleOrder(old.orderID, ID)).toBe(true);
+    expect(s.quote().pay.money[`CAP${old.orderID}`]).toMatchObject({ orderID: old.orderID, cents: 10_370 });
+    expect(await s.pay.capture(LINK, a.orderID)).toEqual({ state: 'paid' });
+    expect(s.paypal.capture).not.toHaveBeenCalled();
+  });
+  it('이미 보낸 청구의 결과를 모를 때는 주문이 사라져도 다시 받지 않는다', async () => {
+    const s = shop({ pay: { ...old, state: 'unknown', chargingAtMs: NOW - 120_000 } });
+    s.paypal.lookup.mockResolvedValue(ORDER_GONE);
+    expect(await s.pay.order(LINK, true)).toEqual({ state: 'checking' });
+    expect(s.quote().pay.state).toBe('unknown');
+    expect(s.paypal.create).not.toHaveBeenCalled();
+  });
+  it('조회 중 옛 주문으로 청구가 나갔다 돌아오면 새 번호를 저장하지 않는다', async () => {
+    const s = shop({ pay: old });
+    s.paypal.capture.mockResolvedValueOnce({ status: 422, body: { details: [{ issue: 'INSTRUMENT_DECLINED' }] } } as Any);
+    s.paypal.lookup.mockImplementationOnce(async () => {
+      await s.pay.capture(LINK, old.orderID);
+      return ORDER_GONE;
+    });
+    expect(await s.pay.order(LINK, true)).toEqual({ state: 'busy' });
+    expect(s.quote().pay).toMatchObject({ ...old, tries: 1 });
   });
 });
 

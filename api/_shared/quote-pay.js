@@ -23,6 +23,8 @@ import { allReturned, blocksPayment, isPaid, leftOf, moneyState, putMoney, refun
 import { DEPOSIT_QUOTES, isQuoteId, quoteBookingId, quoteBookings, stepQuote, usdText } from './deposit-quote.js';
 
 export const QUOTE_PAY_FLAG = 'quote_pay_enabled';
+/** 열린 주문을 교체할 때만 구분한다. 청구 확인과 웹훅에서는 그대로 unknown이다. */
+export const ORDER_GONE = Symbol('ORDER_GONE');
 const KEY_RE = /^[A-Za-z0-9_-]{22}$/;
 /** PayPal 이 승인을 기억하는 때(3시간)보다 짧게. 지나면 새 주문을 만든다. */
 const ORDER_LIFE_MS = 150 * 60_000;
@@ -260,10 +262,13 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
     if (agreed !== true) return { state: 'agree' };
     const pay = quote.pay || { n: 0, state: 'dead' };
     if (pay.state === 'open') {
-      const look = classifyOrderLookup(await paypal.lookup(pay.orderID), pay.orderID);
+      const result = await paypal.lookup(pay.orderID).catch(() => null);
+      const look = classifyOrderLookup(result, pay.orderID);
       if (look.state === 'captured') { quote = await settle(found, pay.orderID, look.capture, pay); return { state: payStateOf(quote, today()) }; }
-      if (look.state === 'unknown') return { state: 'busy' }; // 냈는지 모르는 채로 새 주문을 만들지 않는다
-      if (now() - pay.createdAtMs < ORDER_LIFE_MS) return { state: 'open', orderID: pay.orderID };
+      const age = now() - pay.createdAtMs;
+      const expiredAndGone = result === ORDER_GONE && Number.isFinite(pay.createdAtMs) && age > ORDER_LIFE_MS;
+      if (look.state === 'unknown' && !expiredAndGone) return { state: 'busy' };
+      if (age < ORDER_LIFE_MS) return { state: 'open', orderID: pay.orderID };
       if (pay.chargingAtMs && now() - pay.chargingAtMs < CHARGE_LEASE_MS) return { state: 'busy' }; // 방금 보낸 청구가 PayPal 에서 아직 돌고 있을 수 있다
     }
     const n = pay.n + 1;

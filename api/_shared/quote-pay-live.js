@@ -4,7 +4,7 @@ import { getPaypalAccessToken, resolveIsSandbox } from './paypal.js';
 import { notify, within } from './notify.js';
 import { startOwnerAlert } from './owner-alerts.js';
 import { escapeTelegram as esc } from './escape.js';
-import { createQuotePay } from './quote-pay.js';
+import { createQuotePay, ORDER_GONE } from './quote-pay.js';
 import { usdText } from './deposit-quote.js';
 
 const TIMEOUT_MS = 20_000;
@@ -41,6 +41,7 @@ export const paypalFor = (env) => ({
   },
   async lookup(orderID) {
     const { status, body } = await call(env, `/${encodeURIComponent(orderID)}`);
+    if (status === 404 && body?.name === 'RESOURCE_NOT_FOUND') return ORDER_GONE;
     return status >= 200 && status < 300 ? body : null;
   },
   /** 이 돈이 어느 주문의 것인가. PayPal 이 모른다고 하면 null, 잠깐 답이 없으면 던진다(PayPal 이 소식을 다시 보낸다). */
