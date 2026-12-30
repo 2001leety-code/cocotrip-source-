@@ -43,7 +43,7 @@ import { settleAlert } from './_shared/after-response.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { settleWillFollow } from './_shared/payment-settle.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
-import { notify, within } from './_shared/notify.js';
+import { notify } from './_shared/notify.js';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
 import {
@@ -239,23 +239,6 @@ function extractAmountUSD(event) {
 /** 견적의 돈인지 확인하지 못해 PayPal 의 재전송을 기다리는 소식. 운영자에게는 이미 알렸다. */
 const QUOTE_UNSURE = 'quote_check_failed';
 
-// 전송 번호가 바뀐 재시도에서도 이미 보낸 미매칭 알림만 거른다. 견적 확인은 매번 다시 한다.
-const refundAlarmKey = (env, event, captureId) => `${env}:${event.event_type}:${captureId}:${event.resource.id}`;
-async function alertMissingRefund(db, env, event, captureId, text) {
-  if (captureId && event.resource?.id) {
-    try {
-      // 알림 이력을 읽지 못할 때는 누락보다 중복을 택한다.
-      const history = db.collection('paypal_webhook_log')
-        .where('detail.refundAlarm', '==', refundAlarmKey(env, event, captureId)).limit(1).get();
-      const sent = await within(1_000, history, null);
-      if (sent && !sent.empty) return true;
-    } catch (error) {
-      console.warn('[paypal-webhook] 환불 알림 이력 확인 실패:', error.message);
-    }
-  }
-  return alertAdmin(text);
-}
-
 /** 2026-12-29: 견적 손님의 보증금 링크로 받은 돈의 환불 소식(끝남, 처리 중, 실패)이면 견적과 그 예약에 적고 답한다(quote-pay.js). 우리 견적의 돈이 아니면 false. */
 async function answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD, alarm }) {
   // 환불 번호가 없는 소식은 세지 않는다(번호가 다른 전송으로 두 번 오면 두 번 세게 된다). 운영자가 본다.
@@ -274,10 +257,7 @@ async function answerQuoteRefund(res, { adminDb, event, eventId, eventType, veri
     // 견적인지 못 알아봐도 운영자 알림은 먼저 간다(한 번). 견적의 돈이었으면 다시 온 소식이 마저 적는다.
     // 알림이 안 갔으면 알렸다고 적지 않는다. 다시 온 소식이 다시 알린다.
     if (alarm && !await alarm()) return respondRetryable(res, 'quote_refund_not_written', e.message) || true;
-    await logWebhookEvent({
-      db: adminDb, environment: verifiedEnvironment, eventId, eventType, status: QUOTE_UNSURE,
-      detail: { captureId, ...(alarm ? { refundAlarm: refundAlarmKey(verifiedEnvironment, event, captureId) } : {}) },
-    });
+    await logWebhookEvent({ db: adminDb, environment: verifiedEnvironment, eventId, eventType, status: QUOTE_UNSURE, detail: { captureId } });
     respondRetryable(res, 'quote_refund_not_written', e.message);
     return true;
   }
@@ -934,21 +914,6 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify({ ok: true, status: 'confirmed', bookingRef }));
     }
 
-    const ambiguousManual = async (captureId, matches) => {
-      if (priorProcessed) return answerIdempotent();
-      const refundId = event.resource?.id || null;
-      await logWebhookEvent({
-        db: adminDb, environment: verifiedEnvironment, eventId, eventType, status: 'ambiguous',
-        detail: { reason: 'shared_paypalTransactionId', refundId, captureId, candidates: matches.docs.map((d) => d.id) },
-      });
-      const state = eventType === 'PAYMENT.REFUND.FAILED' ? 'FAILED' : refundState(event.resource?.status);
-      await alertAdmin(paymentAlertText('refundManualAmbiguous', {
-        facts: [['환불 소식', { FAILED: '실패', PENDING: '처리 중', COMPLETED: '완료' }[state]]], tech: [refundId, captureId],
-      }));
-      res.writeHead(200, JSON_HEADERS);
-      return res.end(JSON.stringify({ ok: true, status: 'ambiguous' }));
-    };
-
     // ─── PAYMENT.CAPTURE.REFUNDED / PAYMENT.SALE.REFUNDED ───────────
     if (eventType === 'PAYMENT.CAPTURE.REFUNDED' || eventType === 'PAYMENT.SALE.REFUNDED') {
       const captureId = extractRefundedCaptureId(event);
@@ -1032,9 +997,8 @@ export default async function handler(req, res) {
           // Manual QR path — admin-matched paypalTransactionId on pending_bookings.
           const pendingMatch = await budgetedRead(adminDb.collection('pending_bookings')
             .where('paypalTransactionId', '==', captureId)
-            .limit(2).get());
+            .limit(1).get());
           if (pendingMatch === BUDGET_EXHAUSTED) return answerIdempotent();
-          if (pendingMatch.size > 1) return ambiguousManual(captureId, pendingMatch);
           if (!pendingMatch.empty) {
             bookingRef = pendingMatch.docs[0].id;
             // bookingsDocId stays null — pending_bookings update only.
@@ -1044,8 +1008,7 @@ export default async function handler(req, res) {
 
       if (!bookingRef) {
         if (priorProcessed) return answerIdempotent();
-        const alarm = alarmed ? null : () => alertMissingRefund(adminDb, verifiedEnvironment, event, captureId,
-          paymentAlertText('refundNoBooking', { facts: [['환불액', usdText(refundedUSD)]], tech: [captureId, 'CAPTURE_NOT_IN_BOOKINGS'] }));
+        const alarm = alarmed ? null : () => alertAdmin(paymentAlertText('refundNoBooking', { facts: [['환불액', usdText(refundedUSD)]], tech: [captureId, 'CAPTURE_NOT_IN_BOOKINGS'] }));
         if (await answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD, alarm })) return;
         await logWebhookEvent({
           db: adminDb, environment: verifiedEnvironment, eventId, eventType,
@@ -1245,29 +1208,17 @@ export default async function handler(req, res) {
         if (byCapture.size === 1) matched = byCapture.docs[0];
       }
 
-      // 완료 통지처럼 예전 문서 번호와 수기 입금 번호도 견적보다 먼저 찾는다.
-      // 환불 번호로 특정한 장바구니 줄이나 명시된 견적 번호를 덮어쓰지 않는다.
-      let pendingOnly = false;
-      if (!matched && captureId && !isQuoteId(event?.resource?.custom_id)) {
-        const legacy = await adminDb.collection('bookings').doc(captureId).get();
-        if (legacy.exists && !legacy.data().captureID) {
-          matched = legacy;
-        } else {
-          const manual = await adminDb.collection('pending_bookings')
-            .where('paypalTransactionId', '==', captureId).limit(2).get();
-          if (manual.size > 1) return ambiguousManual(captureId, manual);
-          if (manual.size === 1) {
-            matched = manual.docs[0];
-            pendingOnly = true;
-          }
-        }
-      }
-
       if (!matched) {
+        // 옛 예약과 수기 입금은 견적이 아닌지만 확인한다. 예약에는 쓰지 않는다.
+        let belongsToBooking = false;
+        if (captureId && !isQuoteId(event?.resource?.custom_id)) {
+          const legacy = await adminDb.collection('bookings').doc(captureId).get();
+          belongsToBooking = legacy.exists || (await adminDb.collection('pending_bookings')
+            .where('paypalTransactionId', '==', captureId).limit(1).get()).size > 0;
+        }
         // FAILED 는 돈 문제. 매칭 실패도, 견적인지 확인하지 못한 것도 조용히 버리지 않는다.
-        const alarm = isFailed && !alarmed ? () => alertMissingRefund(adminDb, verifiedEnvironment, event, captureId,
-          paymentAlertText('refundFailedNoBooking', { tech: [refundId, captureId, 'REFUND_NOT_IN_BOOKINGS'] })) : null;
-        if (await answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD: extractAmountUSD(event).value, alarm })) return;
+        const alarm = isFailed && !alarmed ? () => alertAdmin(paymentAlertText('refundFailedNoBooking', { tech: [refundId, captureId, 'REFUND_NOT_IN_BOOKINGS'] })) : null;
+        if (!belongsToBooking && await answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD: extractAmountUSD(event).value, alarm })) return;
         await logWebhookEvent({
           db: adminDb, environment: verifiedEnvironment, eventId, eventType,
           status: 'unmatched',
@@ -1279,11 +1230,9 @@ export default async function handler(req, res) {
       }
 
       // 🔴 상태를 바꾸기 직전 환경 검사 — PENDING 기록도 FAILED 되돌리기도 상태 변경이다.
-      const bookingsDocId = pendingOnly ? null : matched.id;
-      const failBookingRef = pendingOnly ? matched.id : matched.data().bookingRef || matched.id;
       const refundEnvOk = await guardWebhookEnvironment({
         db: adminDb, eventId, eventType, environment: verifiedEnvironment,
-        bookingsDocId, bookingRef: failBookingRef, captureId,
+        bookingsDocId: matched.id, bookingRef: matched.data().bookingRef || null, captureId,
       });
       if (!refundEnvOk.ok) {
         if (refundEnvOk.status === ENV_GUARD.STORE_UNAVAILABLE) {
@@ -1296,6 +1245,7 @@ export default async function handler(req, res) {
       // 🔴 2026-07-29: 예약 2벌 + processed 기록을 **하나의 transaction** 으로 묶는다.
       //   이전에는 저장 실패를 catch 로 숨기고 processed 만 남겼다 → 돈이 안 갔는데
       //   예약은 그대로고 PayPal 재전송까지 차단돼 영구히 은폐됐다.
+      const failBookingRef = matched.data().bookingRef || matched.id;
       const statusUpdates = isFailed
         // FAILED — 돈이 고객에게 안 갔다. 종단 상태를 되돌려 은폐를 끊고 운영자를 부른다.
         //   자동 재환불은 하지 않는다(운영자가 원인 확인 후 수동 — 재시도 폭주 방지).
@@ -1314,7 +1264,7 @@ export default async function handler(req, res) {
       try {
         statusOutcome = await applyRefundStatusEvent({
           db: adminDb, FieldValue, eventId, eventType,
-          bookingsDocId, bookingRef: failBookingRef,
+          bookingsDocId: matched.id, bookingRef: failBookingRef,
           refundId, captureId, updates: statusUpdates,
           webhookEnvironment: verifiedEnvironment,
         });

@@ -192,8 +192,6 @@ const ALERTS = {
     todo: ['PayPal 거래 내역에서 어느 손님의 환불인지 찾아 주세요.', `관리자 ${BOOKINGS}에서 그 예약이 아직 확정이면 이 알림을 클로드에게 보내 주세요.`] },
   refundWhichCartItem: { icon: '⚠️', what: '장바구니 예약 가운데 어느 것이 환불됐는지 몰라요', money: refund('PayPal이 환불했다고 알려 왔어요'), guest: UNKNOWN,
     todo: ['PayPal 거래 내역의 환불 금액을 보고 어느 예약인지 골라 주세요.', '고른 예약과 이 알림을 클로드에게 보내 주세요.'] },
-  refundManualAmbiguous: { icon: '⚠️', what: '환불 소식이 왔는데 여러 예약에 같은 입금 번호가 적혀 있어요', money: REFUND_UNKNOWN, guest: UNKNOWN,
-    note: '예약은 그대로 뒀어요.', todo: [SEE_PAYPAL_REFUND, NO_DOUBLE_REFUND] },
   refundNotWritten: { icon: '🚨', what: '환불 소식이 왔는데 예약에 적지 못했어요', money: refund('PayPal이 환불했다고 알려 왔어요'), guest: UNKNOWN,
     note: 'PayPal이 같은 소식을 다시 보내면 그때 다시 적어 봐요.',
     todo: [`조금 뒤 관리자 ${BOOKINGS}에서 이 예약이 환불로 바뀌었는지 봐 주세요.`, '안 바뀌었으면 이 알림을 클로드에게 보내 주세요.'] },
