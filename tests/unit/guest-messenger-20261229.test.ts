@@ -171,6 +171,40 @@ describe('another person’s conversation never opens', () => {
   });
 });
 
+describe('forget guest chats on sign-in', () => {
+  it('expires both guest cookies and unreadable tokens together, keeping the login-bound cookie', async () => {
+    const guest = await ask({ action: 'open', manageToken: manageToken() });
+    const other = await ask({ action: 'open', manageToken: manageToken('GST2') });
+    s.db.__set('bookings/GST3', guestBooking());
+    const mine = await ask({ action: 'open', manageToken: manageToken('GST3') }, { auth: member });
+    const jar = [guest, other, mine].map(r => cookieOf(r.cookie));
+    const result = await ask({ action: 'forget' }, { cookie: [...jar, 'ct_bchat_bad=%zz', 'other=1'].join('; ') });
+    expect(result.status).toBe(200);
+    const expired = result.cookie as unknown as string[];
+    expect(expired).toEqual([jar[0], jar[1], 'ct_bchat_bad='].map(pair =>
+      pair.split('=')[0] + '=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0' + (guest.cookie.endsWith('; Secure') ? '; Secure' : '')));
+    const cookie = jar.filter(pair => !expired.some(line => line.startsWith(pair.split('=')[0] + '='))).join('; ');
+    for (const chatId of [G, chatIdFor('GST2')]) expect((await ask({ action: 'open', chatId }, { cookie })).status).toBe(401);
+    expect((await ask({ action: 'open', chatId: chatIdFor('GST3') }, { cookie, auth: member })).status).toBe(200);
+  });
+  it('bounds the work without claiming a partial cleanup succeeded', async () => {
+    const cookie = Array.from({ length: 257 }, (_, i) => `ct_bchat_${i}=broken`).join('; ');
+    expect(await ask({ action: 'forget' }, { cookie })).toMatchObject({ status: 431, cookie: '' });
+  });
+  it('works without the messenger or cookies, but never for GET or a cross-site POST', async () => {
+    flags({});
+    const cookie = 'ct_bchat_bad=broken';
+    expect(await ask({ action: 'forget' })).toMatchObject({ status: 200, json: { ok: true } });
+    expect(await ask({ action: 'forget' }, { cookie })).toMatchObject({ status: 200, cookie: [expect.stringContaining('Max-Age=0')] });
+    expect(await ask({ action: 'forget' }, { method: 'GET', cookie })).toMatchObject({ status: 405, cookie: '' });
+    const crossSite = (req: any, res: any) => chat({ ...req, headers: { ...req.headers, origin: 'https://other.test' } }, res);
+    expect(await call(crossSite, { action: 'forget' }, { cookie })).toMatchObject({ status: 403, cookie: '' });
+    for (const action of ['open', 'poll', 'send', 'person', 'alerts']) {
+      expect((await ask({ action, text: 'hello' }, { cookie })).status).toBe(404);
+    }
+  });
+});
+
 describe('closed until it is allowed', () => {
   it('off: 404 for everybody, nothing read or written, no button', async () => {
     flags({});

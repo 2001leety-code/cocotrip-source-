@@ -7,13 +7,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 void React;
 const user = vi.hoisted(() => ({ now: null as null | { uid: string } }));
+let report: (value: typeof user.now) => void;
+vi.mock('firebase/auth', () => ({ onAuthStateChanged: (_auth: unknown, next: typeof report) => {
+  report = value => { user.now = value; next(value); };
+  report(user.now);
+  return () => {};
+} }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: user.now, loading: false }) }));
-vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en' }) }));
+vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en' }), LanguageProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: () => {} }));
 vi.mock('@/lib/firebase-auth', () => ({ auth: { get currentUser() { return user.now && { getIdToken: async () => `id-${user.now!.uid}` }; }, authStateReady: async () => {} } }));
 vi.mock('@/components/AuthRequired', () => ({ AuthRequired: () => <p>sign in here</p> }));
 
 const { default: BookingChatPage } = await import('@/pages/BookingChatPage');
+const { RouteLanguageProvider } = await import('@/components/RouteLanguageProvider');
+const { bookingChat } = await import('@/lib/bookingChat');
 const ID = `sess_b${'x'.repeat(43)}`;
 const T = Date.parse('2027-03-01T03:00:00Z');
 const view = (over = {}) => ({ chatId: ID, messages: [], trip: { date: '2027-03-10', service: 'DMZ Tour' }, turn: 'ai', phones: [], ...over });
@@ -24,6 +32,7 @@ const page = (state?: unknown, path = '/messages') => render(
 const flush = () => act(async () => { for (let i = 0; i < 12; i += 1) await Promise.resolve(); await vi.advanceTimersByTimeAsync(1); });
 
 beforeEach(() => {
+  localStorage.clear();
   vi.useFakeTimers({ now: T }); requests.length = 0; user.now = null;
   answers = [() => [200, { ok: true, data: view() }]];
   window.history.replaceState(null, '', '/messages');
@@ -34,6 +43,78 @@ beforeEach(() => {
   }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe('shared browser', () => {
+  const start = () => render(<MemoryRouter><RouteLanguageProvider>{null}</RouteLanguageProvider></MemoryRouter>);
+  const open = () => bookingChat({ chatToken: 'mail.secret' }, { action: 'open', language: 'en' });
+  const actions = () => requests.map(r => r.action);
+  it('never forgets on a guest reload or a login without a chat', async () => {
+    start(); report({ uid: 'B' }); report(null);
+    await open();
+    expect({ ...localStorage }).toEqual({ ct_guest_chat: 'guest' });
+    cleanup(); start();
+    expect(await bookingChat({ chatId: ID }, { action: 'open', language: 'en' })).toMatchObject({ ok: true });
+    expect(actions()).toEqual(['open', 'open']);
+  });
+  it('blocks remembered opens after a failed forget, even after logout, until retry succeeds', async () => {
+    start(); await bookingChat({ chatId: ID }, { action: 'poll', language: 'en' });
+    answers = [() => [503, {}], () => { throw new Error('offline'); }, () => [200, { ok: true, data: view() }]];
+    report({ uid: 'B' }); await flush(); report(null);
+    page(undefined, `/messages/${ID}`); await flush();
+    expect(screen.getByText(/could not load/)).toBeTruthy();
+    expect(actions()).toEqual(['poll', 'forget', 'forget']);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await flush();
+    expect(actions()).toEqual(['poll', 'forget', 'forget', 'forget', 'open']);
+  });
+  it('waits for sign-in cleanup before a mail link can set its new cookie', async () => {
+    start(); await open();
+    let finish!: (res: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    report({ uid: 'B' });
+    expect(localStorage.getItem('ct_guest_chat')).toBe('pending');
+    const link = open(); await flush();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    finish(Response.json({ ok: true }));
+    expect(await link).toMatchObject({ ok: true });
+    expect(requests.at(-1)).toMatchObject({ action: 'open', chatToken: 'mail.secret' });
+    expect(localStorage.getItem('ct_guest_chat')).toBeNull();
+  });
+  it('cleans up a guest link already in flight at first sign-in', async () => {
+    start();
+    let finish!: (res: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const link = open(); await flush();
+    report({ uid: 'B' }); report(null);
+    finish(Response.json({ ok: true, data: view() }));
+    await link; await flush();
+    expect(actions()).toEqual(['forget']);
+    expect(localStorage.getItem('ct_guest_chat')).toBeNull();
+  });
+  it('retries on signed-out startup and skips a stale cleanup queued in another tab', async () => {
+    localStorage.setItem('ct_guest_chat', 'pending');
+    start(); await flush();
+    expect(actions()).toEqual(['forget']);
+    await open();
+    let resume!: () => void;
+    vi.stubGlobal('navigator', { locks: { request: (_key: string, run: () => Promise<boolean>) =>
+      new Promise(resolve => { resume = () => resolve(run()); }) } });
+    report({ uid: 'B' });
+    localStorage.setItem('ct_guest_chat', 'guest'); // Other tab finished, signed out and opened a fresh link.
+    resume(); await flush();
+    expect(actions()).toEqual(['forget', 'open']);
+    expect(localStorage.getItem('ct_guest_chat')).toBe('guest');
+  });
+  it('cleans up on sign-in even when storage is blocked', async () => {
+    vi.stubGlobal('localStorage', { getItem() { throw new Error('private'); } });
+    answers = [() => [503, {}], () => [200, { ok: true, data: view() }]];
+    start(); report({ uid: 'B' }); await flush(); report(null);
+    expect(actions()).toEqual(['forget']);
+    await open();
+    expect(actions()).toEqual(['forget', 'forget', 'open']);
+    report({ uid: 'B' }); await flush();
+    expect(actions().at(-1)).toBe('forget');
+  });
+});
 
 describe('BookingChatPage', () => {
   it('opens from a booking, says who answers and offers a person', async () => {

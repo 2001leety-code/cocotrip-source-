@@ -9,7 +9,7 @@
  * 답은 언제나 { chatId, trip, turn, messages, phones } 한 꼴이다. phones = 알림을 켠 기기의 이름(주소는 내보내지 않는다).
  *
  * 누구의 대화인지는 openChat(_shared/guest-messenger.js) 하나가 정한다. 다른 예약, 틀린 링크, 없는 대화는 모두 같은 401 이다.
- * 🔒 guest_messenger_enabled 가 꺼져 있으면 무엇을 보내도 404 이고, 예약도 대화도 읽지 않는다.
+ * 🔒 guest_messenger_enabled 가 꺼져 있어도 비회원 쿠키만 지우는 forget 은 동작한다.
  */
 import { FieldValue } from 'firebase-admin/firestore';
 import { answerTurn } from './chat.js';
@@ -17,7 +17,7 @@ import { resolveLlmApiKey } from './_shared/llm/index.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { checkChatPollRateLimit } from './_shared/chat-session-auth.js';
 import { checkIpRateLimit } from './_shared/ip-rate-limit.js';
-import { MAX_GUEST_PHONES, chatFields, guestPhone, hasUnseenReply, messengerOpen, openChat, staffIsAnswering } from './_shared/guest-messenger.js';
+import { MAX_GUEST_PHONES, chatFields, forgetGuestChats, guestPhone, hasUnseenReply, messengerOpen, openChat, staffIsAnswering } from './_shared/guest-messenger.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
 import { captureError } from './_shared/sentry.js';
 
@@ -57,6 +57,16 @@ export default async function handler(req, res) {
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
     if (!body || typeof body !== 'object' || Array.isArray(body)) body = {};
     const { action } = body;
+    if (action === 'forget') {
+      const site = req.headers?.['sec-fetch-site'];
+      const origin = req.headers?.origin || req.headers?.Origin;
+      const host = req.headers?.host;
+      if ((site && site !== 'same-origin') || (origin && origin !== `https://${host}` && origin !== `http://${host}`)) {
+        return fail(res, 403, 'FORBIDDEN');
+      }
+      if (!forgetGuestChats(req, res)) return fail(res, 431, 'TOO_MANY_COOKIES');
+      return send(res, 200, { ok: true });
+    }
     if (!['open', 'poll', 'send', 'person', 'alerts'].includes(action)) return fail(res, 400, 'INVALID_REQUEST');
     const text = typeof body.text === 'string' ? body.text.trim() : '';
     if (action === 'send' && (!text || Array.from(text).length > MAX_TEXT)) return fail(res, 400, 'INVALID_TEXT');

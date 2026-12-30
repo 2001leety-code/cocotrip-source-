@@ -84,9 +84,28 @@ function readChatToken(token, nowMs) {
 }
 /** 대화마다 쿠키 하나: 예약이 둘인 손님의 링크 둘이 서로 덮지 않는다. */
 const cookieName = chatId => `ct_bchat_${chatId.slice(6, 22)}`;
-function setChatCookie(res, chatId, token, maxAge) {
+function chatCookie(name, token, maxAge) {
   const secure = process.env.VERCEL || process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `${cookieName(chatId)}=${token}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`);
+  return `${name}=${token}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+}
+
+export function forgetGuestChats(req, res) {
+  const raw = String(req.headers?.cookie || req.headers?.Cookie || '');
+  if (raw.length > 65536) return false;
+  const expired = [];
+  const now = Date.now();
+  let checked = 0;
+  for (const item of raw.split(';')) {
+    const eq = item.indexOf('=');
+    const name = item.slice(0, eq).trim();
+    if (eq < 0 || !/^ct_bchat_[\w.-]{1,64}$/.test(name)) continue;
+    if (++checked > 256) return false;
+    let token = '';
+    try { token = decodeURIComponent(item.slice(eq + 1).trim()); } catch { /* unreadable */ }
+    if (!readChatToken(token, now)?.who) expired.push(chatCookie(name, '', 0));
+  }
+  if (expired.length) res.setHeader('Set-Cookie', expired);
+  return true;
 }
 
 /**
@@ -111,7 +130,7 @@ export async function openChat({ db, req, res, body, nowMs = Date.now() }) {
     const result = await opened(payload.oid, booking, false);
     if (result.ok) {
       const token = createChatToken({ bookingID: payload.oid, booking, nowMs, who: whoIs(await login()) });
-      setChatCookie(res, result.chatId, token, Math.floor((proofEndsAtMs(booking, nowMs) - nowMs) / 1000));
+      res.setHeader('Set-Cookie', chatCookie(cookieName(result.chatId), token, Math.floor((proofEndsAtMs(booking, nowMs) - nowMs) / 1000)));
     }
     return result;
   };
@@ -137,7 +156,7 @@ export async function openChat({ db, req, res, body, nowMs = Date.now() }) {
       const mine = !signedIn ? payload.who === '' : (await login()).ok && (payload.who === whoIs(account) || isMemberBooking(booking, account));
       if (mine && chatTokenFits(booking, payload)) return opened(payload.oid, booking, false);
       // 다른 회원이 로그아웃해도 앞 손님의 쿠키가 다시 통하지 않게 한다.
-      if (!mine && account?.ok && payload.who === '') setChatCookie(res, chatId, '', 0);
+      if (!mine && account?.ok && payload.who === '') res.setHeader('Set-Cookie', chatCookie(cookieName(chatId), '', 0));
     }
   }
   if (!(await login()).ok) return DENIED;
