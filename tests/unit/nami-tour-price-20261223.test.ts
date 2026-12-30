@@ -106,7 +106,7 @@ describe('다른 상품은 그대로', () => {
       'tour-danyang': [484_000, 359, 'charter_danyang'], // 2026-12-24 운영자가 정한 값
       'tour-ganghwa': [403_000, 299, 'charter_seoul_suburb'],
       'tour-dmz': [403_000, 299, 'charter_dmz'],
-      'tour-gyeongju': [633_000, 469, 'charter_gyeongju_seoul'],
+      'tour-gyeongju': [741_000, 549, 'charter_gyeongju_seoul'],
       'tour-busan-day': [457_000, 339, 'charter_busan'],
       // 2026-12-23 새 코스 (값은 운영자가 정함)
       'tour-seoraksan-sokcho': [565_000, 419, 'charter_seoraksan'],
@@ -127,7 +127,7 @@ describe('다른 상품은 그대로', () => {
       'seoul-city': ['charter_seoul_city', 350_000, 8], 'seoul-suburb': ['charter_seoul_suburb', 403_000, 8], dmz: ['charter_dmz', 403_000, 9],
       'danyang-day': ['charter_danyang', 484_000, 11], 'chuncheon-day': ['charter_chuncheon', 436_800, 10], 'sokcho-day': ['charter_sokcho', 560_000, 10],
       'gangneung-day': ['charter_gangneung', 630_000, 10], 'yongpyong-day': ['charter_yongpyong', 520_000, 10], 'high1-day': ['charter_high1', 610_000, 10],
-      'vivaldi-day': ['charter_vivaldi', 416_000, 10], 'gyeongju-day': ['charter_gyeongju_seoul', 633_000, 10], 'jeonju-day': ['charter_jeonju', 600_000, 10],
+      'vivaldi-day': ['charter_vivaldi', 416_000, 10], 'gyeongju-day': ['charter_gyeongju_seoul', 741_000, 10], 'jeonju-day': ['charter_jeonju', 600_000, 10],
       'gyeongju-jeonju': ['charter_gyeongju', 600_000, 10], 'busan-day': ['charter_busan', 457_000, 10],
     };
     expect(Object.keys(DAILY_TOUR_PRICES).sort()).toEqual(Object.keys(before).sort());

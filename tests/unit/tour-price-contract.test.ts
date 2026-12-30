@@ -44,7 +44,7 @@ describe('tour checkout price contract', () => {
     expect(getTourProductType('tour-danyang')).toBe('charter_danyang');
     expect(getTourPriceKRW('tour-danyang', 254)).toBe(484_000);
     expect(getTourProductType('tour-busan-day')).toBe('charter_busan');
-    expect(getTourPriceKRW('tour-gyeongju', 444)).toBe(633_000);
+    expect(getTourPriceKRW('tour-gyeongju', 444)).toBe(741_000);
     expect(getTourPriceKRW('tour-busan-day', 333)).toBe(457_000);
   });
 });
