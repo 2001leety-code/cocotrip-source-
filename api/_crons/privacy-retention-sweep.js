@@ -724,6 +724,8 @@ function wholeDocTargets(run, ctx) {
         : ctx.complainedPlanIds.has(String(d.planId)) ? 'heldComplaint' : null) }],
     // 운영자 11/22: 손님 말(raw_text)·이메일이 든 분류기 기록 = 만든 날 + 1개월. ts 는 ISO 글자라 ISO 글자로 비교한다.
     target('intent_classifier_logs', 'ts', new Date(cutoffMs(run, MONTH)).toISOString(), MONTH, { baseOf: d => d.ts }),
+    // 웹 채팅 답장의 중복 막기 기록. 2026-12-30 전의 것에는 답장의 글이 들어 있다. 대화와 같은 한 달.
+    target('admin_webchat_reply_receipts', 'createdAtMs', cutoffMs(run, MONTH), MONTH, { baseOf: d => d.createdAtMs }),
     // 알림 본문에 예약 번호·이메일이 섞일 수 있는 오류 기록 = 1개월(읽는 곳은 길어야 주간 보고).
     target('error_log', 'createdAt', cutoffMs(run, MONTH), MONTH, { baseOf: d => d.createdAt }),
   ];

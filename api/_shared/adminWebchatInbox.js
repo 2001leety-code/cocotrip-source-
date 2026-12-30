@@ -117,7 +117,9 @@ function fingerprint(actorUid, input) { return createHash('sha256').update(JSON.
 function receiptResult(data, input, actorUid, nowMs) {
   const response = data?.response;
   const session = publicSessionShape(response?.session, nowMs);
-  const message = publicWebchatMessage(response?.message?.id, response?.message, nowMs);
+  // 새 영수증에는 답장의 글이 없다. fingerprint 가 글까지 넣어 만든 값이라, 그것이 같으면 지금 온 글이 그때의 글이다.
+  const stored = response?.message;
+  const message = publicWebchatMessage(stored?.id, stored && !Object.hasOwn(stored, 'text') ? { ...stored, text: input.text } : stored, nowMs);
   if (!data || data.version !== 1 || data.fingerprint !== input.fingerprint || data.sessionId !== input.sessionId
     || data.actorUid !== actorUid || !session || !message || response.requestId !== input.requestId
     || response.translated !== false || message.from !== 'admin' || message.text !== input.text
@@ -164,7 +166,9 @@ export async function commitAdminWebchatReply({ db, actorUid, input, nowMs }) {
     const response = { session: nextSession, requestId: input.requestId, translated: false, message };
     // Both documents were read in this transaction. `set` is therefore safe
     // here: a concurrent receipt/session change retries and re-checks first.
-    tx.set(receiptRef, { version: 1, actorUid, sessionId: input.sessionId, fingerprint: fingerprintValue, response, createdAtMs: nowMs });
+    // 글은 대화에만 남긴다: 대화를 지울 때 함께 지워진다. 영수증은 한 달 뒤 지운다(privacy-retention-sweep.js).
+    const { text: _text, ...messageFacts } = message;
+    tx.set(receiptRef, { version: 1, actorUid, sessionId: input.sessionId, fingerprint: fingerprintValue, response: { ...response, message: messageFacts }, createdAtMs: nowMs });
     tx.set(messageRef, { from: 'admin', text: input.text, language: session.language, ts: new Date(nowMs) });
     tx.update(sessionRef, { lastMessageAt: new Date(nowMs), lastMessageFrom: 'admin', ...staffReplyFields(input.sessionId, messageRef.id, nowMs) });
     return { ok: true, data: response };

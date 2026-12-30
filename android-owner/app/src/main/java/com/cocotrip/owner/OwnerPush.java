@@ -4,11 +4,17 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.RemoteInput;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
+import android.service.notification.StatusBarNotification;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import com.google.android.gms.tasks.Task;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.FirebaseMessaging;
@@ -33,6 +39,7 @@ final class OwnerPush {
   static long answerWaitMs = 2000;
   private static final int NOTIFICATION_ID = 1;
   private static final int MAX_TEXT = 300;
+  private static final String OPENED_TAG = "owner_alert";
 
   private OwnerPush() {}
 
@@ -180,34 +187,144 @@ final class OwnerPush {
         .build();
   }
 
-  /** The same tag replaces the earlier notification and stays quiet, so one event never rings twice. */
+  /** One screen of the operations center, as a tap on a link to it would open it. */
+  static Intent screen(Context context, String page) {
+    return new Intent(Intent.ACTION_VIEW, Uri.parse(page), context, OwnerLauncherActivity.class)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+  }
+
   static void show(Context context, String title, String body, String tag) {
-    NotificationManager manager = context.getSystemService(NotificationManager.class);
+    show(context, title, body, tag, null, null);
+  }
+
+  /**
+   * The same tag replaces the earlier notification and stays quiet, so one event never rings twice.
+   * detail: who wrote and what, from our own server. A locked screen shows the short text instead when the phone hides private
+   * content there. An app cannot decide that for the owner: words kept off every locked screen (a second, secret notification)
+   * left a locked phone with nothing to see at all (virtual phone, 2026-12-29).
+   */
+  static void show(Context context, String title, String body, String tag, String send, OwnerAlertDetail detail) {
+    boolean rich = detail != null && detail.title != null;
+    String page = detail == null ? null : detail.url;
+    Notification.Builder builder = base(context, rich ? detail.title : title, rich ? detail.body : body, tag, page);
+    if (rich) hidden(builder, base(context, title, body, tag, page).build());
+    if (detail != null) {
+      for (OwnerAlertDetail.Action action : detail.actions) {
+        builder.addAction(action.reply && rich && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+            ? replyAction(context, action.label, detail.title, detail.body, tag, send, action.url)
+            : openAction(context, action.label, action.url, tag));
+      }
+    }
+    notify(context, tag, builder);
+  }
+
+  private static void notify(Context context, String tag, Notification.Builder builder) {
+    context.getSystemService(NotificationManager.class).notify(tag, NOTIFICATION_ID, builder.build());
+  }
+
+  /** instead: what a locked screen shows on a phone that hides content. Null = Android's own "content hidden". */
+  private static Notification.Builder hidden(Notification.Builder words, Notification instead) {
+    return words.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(instead);
+  }
+
+  private static Notification shortTextOf(Context context, String tag) {
+    for (StatusBarNotification item : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
+      if (tag.equals(item.getTag())) return item.getNotification().publicVersion;
+    }
+    return null;
+  }
+
+  /** After typing: what was written stays readable in the alert until the reply screen has it. Same words, same button. */
+  static void showTyped(Context context, String title, String body, String tag, String send, String page, String typed, int state) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return; // Nobody can type into an alert there.
+    notify(context, tag, hidden(base(context, title, body, tag, page), shortTextOf(context, tag))
+        .setSubText(context.getString(state))
+        .setRemoteInputHistory(new CharSequence[] {typed})
+        .addAction(replyAction(context, context.getString(R.string.owner_reply), title, body, tag, send, page)));
+  }
+
+  /** Android leaves the alert list open after typing, and an app cannot close it. So the alert itself says that nothing went out yet. */
+  static void showUnsent(Context context, String tag, String page, String typed) {
+    notify(context, tag, hidden(base(context, context.getString(R.string.owner_typed_unsent), context.getString(R.string.owner_typed_words, typed), tag, page),
+        shortTextOf(context, tag))
+        .addAction(openAction(context, context.getString(R.string.owner_typed_check), page, tag)));
+  }
+
+  static void remove(Context context, String tag) {
+    context.getSystemService(NotificationManager.class).cancel(tag, NOTIFICATION_ID);
+  }
+
+  /** Still in the list: the owner has not opened or swept it away meanwhile. */
+  static boolean showing(Context context, String tag) {
+    for (StatusBarNotification item : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
+      if (tag.equals(item.getTag())) return true;
+    }
+    return false;
+  }
+
+  /** A tap on a button does not clear the alert, so the opened screen does (OwnerLauncherActivity). */
+  static void removeOpened(Context context, Intent opened) {
+    String tag = opened.getStringExtra(OPENED_TAG);
+    if (tag != null) remove(context, tag);
+  }
+
+  private static Notification.Action openAction(Context context, String label, String page, String tag) {
+    return new Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_owner_notification), colored(context, label),
+        opening(context, page, tag)).build();
+  }
+
+  /** Two alerts of one guest open the same screen, but each clears only itself. */
+  private static PendingIntent opening(Context context, String page, String tag) {
+    return PendingIntent.getActivity(context, tag.hashCode(), screen(context, page).putExtra(OPENED_TAG, tag),
+        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  /** Newer phones paint button words in a colour of their own (light blue on a dark one) unless the words carry one. */
+  private static CharSequence colored(Context context, String label) {
+    SpannableString words = new SpannableString(label);
+    words.setSpan(new ForegroundColorSpan(context.getColor(R.color.owner_alert_accent)), 0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    return words;
+  }
+
+  private static Notification.Action replyAction(Context context, String label, String title, String body, String tag, String send, String page) {
+    // Android writes the typed text into this intent, so it must be changeable. It names our own activity, which no other app can open.
+    int changeable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0;
+    PendingIntent typed = PendingIntent.getActivity(context, 0, OwnerReplyActivity.intent(context, title, body, tag, send, page),
+        PendingIntent.FLAG_UPDATE_CURRENT | changeable);
+    Notification.Action.Builder action = new Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_owner_notification), colored(context, label), typed)
+        .addRemoteInput(new RemoteInput.Builder(OwnerReplyActivity.TYPED).setLabel(context.getString(R.string.owner_reply_hint)).build());
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) action.setAuthenticationRequired(true); // Nobody writes a reply on a locked phone.
+    return action.build();
+  }
+
+  private static Notification.Builder base(Context context, String title, String body, String tag, String page) {
     Notification.Builder builder;
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      manager.createNotificationChannel(new NotificationChannel(CHANNEL_ID,
+      context.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL_ID,
           context.getString(R.string.owner_urgent_channel), NotificationManager.IMPORTANCE_HIGH));
       builder = new Notification.Builder(context, CHANNEL_ID);
     } else {
       builder = legacyBuilder(context);
     }
-    // Exactly what a tap on the app icon does.
-    Intent open = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
-    if (open != null) {
-      builder.setContentIntent(PendingIntent.getActivity(context, 0, open,
+    // The screen of this alert, or exactly what a tap on the app icon does.
+    Intent home = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+    if (page != null) {
+      builder.setContentIntent(opening(context, page, tag));
+    } else if (home != null) {
+      builder.setContentIntent(PendingIntent.getActivity(context, 0, home,
           PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
     }
     String text = cut(body);
-    manager.notify(tag, NOTIFICATION_ID, builder
+    return builder
         .setSmallIcon(R.drawable.ic_owner_notification)
+        .setColor(context.getColor(R.color.owner_alert_accent))
         .setContentTitle(cut(title))
         .setContentText(text)
         .setStyle(new Notification.BigTextStyle().bigText(text))
         .setCategory(Notification.CATEGORY_EVENT)
         .setAutoCancel(true)
         .setOnlyAlertOnce(true)
-        .setShowWhen(true)
-        .build());
+        .setShowWhen(true);
   }
 
   @SuppressWarnings("deprecation") // Android 7.1 and older have no channels.

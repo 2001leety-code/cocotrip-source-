@@ -30,7 +30,7 @@ const claude = () => {
 async function ask(noThinking: boolean) {
   const { seen, client } = claude();
   const entries = loadChatEntries();
-  const question = 'Is lunch included in the tour?';
+  const question = 'Is there anything for us to drink in the van?';
   const model = createLlmModel({ model: 'gemini-2.5-flash', systemInstruction: buildChatInstruction(entries),
     generationConfig: { temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } },
   { role: 'chat', stage: 'chat', noThinking, env: { LLM_PROVIDER: 'claude' }, _adminDb: null, _client: client });

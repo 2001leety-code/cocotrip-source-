@@ -1,6 +1,6 @@
 /**
  * 2026-12-29: 네 언어가 같은 뜻으로, 담당자가 확인한 뒤 안내할 것은 그렇게 말한다.
- *  - CAR-9: 담당자가 확인해 알려 드린다.
+ *  - CAR-9: 차량은 보험에 들어 있다고 바로 답한다. 금액과 범위(CAR-19)만 담당자가 확인한다.
  *  - 예약 화면: 기사 문제는 저희가 바로 확인한다.
  *  - 1330: 오전 7시부터 자정까지 (정책 잡지 공감 2026-02-19).
  */
@@ -13,12 +13,15 @@ const entries = loadChatEntries() as Array<Record<string, string>>;
 const byId = (id: string) => entries.find((item) => item.id === id)!;
 
 describe('the three lines guests read', () => {
-  it('CAR-9: our team checks first and tells the guest', () => {
-    const checks = { ko: /담당자가 확인한 뒤/, en: /our team will check and let you know/, ja: /担当者が確認のうえ/, zh: /由工作人员确认后/ };
-    const promise = { ko: /가입되어|보상됩니다|보상되지 않|안 됩니다/, en: /has insurance|is insured|are covered|not covered|also covers/i, ja: /加入して|補償されます|補償されません/, zh: /投保了|已投保|不保障|也保障/ };
+  // 운영자 2026-12-29 15:57 "차보험은 그냥 된다고해": 들어 있다고 바로 답하고, 금액과 범위는 약속하지 않는다.
+  it('CAR-9: yes at once, and no promise about amounts or who is covered', () => {
+    const yes = { ko: /^네, 저희 차량은 보험에 들어 있습니다/, en: /^Yes, our vehicles are insured/, ja: /^はい、当社の車両は保険に加入しています/, zh: /^是的，我们的车辆都有保险/ };
+    const promise = { ko: /보상됩니다|모두 보상|전액|손님까지/, en: /(?:are|is|be) covered\b(?<!what exactly is covered)|also covers|fully/i, ja: /補償されます|全額/, zh: /都能赔|全额|会赔/ };
+    const checks = { ko: /금액과 범위는 담당자가 확인/, en: /our team will check/, ja: /担当者が確認/, zh: /工作人员确认/ };
     for (const lang of LANGS) {
-      expect(byId('CAR-9')[lang], lang).toMatch(checks[lang]);
-      expect(byId('CAR-9')[lang], lang).not.toMatch(promise[lang]);
+      for (const id of ['CAR-9', 'CAR-19']) { expect(byId(id)[lang], id).toMatch(yes[lang]); expect(byId(id)[lang], id).not.toMatch(promise[lang]); }
+      expect(byId('CAR-9')[lang], lang).not.toMatch(checks[lang]);
+      expect(byId('CAR-19')[lang], lang).toMatch(checks[lang]);
     }
   });
   it('1330 is not called a 24-hour line', () => {

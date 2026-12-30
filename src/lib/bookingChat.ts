@@ -6,6 +6,7 @@
  */
 import type { Language } from '@/i18n';
 import { authFetch } from '@/lib/authFetch';
+import { closeGuestChats, inCookieOrder, rememberGuestChat } from '@/lib/guestChatCookies';
 
 export type ChatProof = { manageToken: string } | { chatToken: string } | { bookingID: string } | { chatId: string };
 export type ChatMessage = { id: string; from: 'customer' | 'ai' | 'admin'; text: string; ts: number };
@@ -36,14 +37,29 @@ export async function bookingChat(
     referrerPolicy: 'no-referrer',
     body: JSON.stringify({ ...request, ...proof }),
   };
+  const network = { ok: false, status: 0, code: 'NETWORK' } as const;
   try {
     // 로그인이 아직 안 읽혔으면 기다린다: 로그인한 손님을 로그인 안 한 손님으로 보내지 않는다.
-    await (await import('@/lib/firebase-auth')).auth.authStateReady();
-    const res = await authFetch('/api/booking-chat', init);
-    const json = await res.json().catch(() => null);
-    if (res.ok && json?.ok && json.data) return { ok: true, view: json.data as ChatView };
-    return { ok: false, status: res.status, code: String(json?.code || '') };
+    const { auth } = await import('@/lib/firebase-auth');
+    const currentUid = () => auth.currentUser && auth.currentUser.uid;
+    const initialUid = currentUid();
+    await auth.authStateReady();
+    const uid = currentUid();
+    if (initialUid && initialUid !== uid) return network;
+    if (!await closeGuestChats()) return network;
+    const guestRead = uid === null && (request.action === 'open' || request.action === 'poll');
+    const send = async (): Promise<ChatResult> => {
+      if (currentUid() !== uid) return network;
+      if (guestRead && !rememberGuestChat()) return network;
+      const res = await authFetch('/api/booking-chat', init);
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.ok && json.data) {
+        return { ok: true, view: json.data as ChatView };
+      }
+      return { ok: false, status: res.status, code: String(json?.code || '') };
+    };
+    return await (guestRead ? inCookieOrder(send) : send());
   } catch {
-    return { ok: false, status: 0, code: 'NETWORK' };
+    return network;
   }
 }

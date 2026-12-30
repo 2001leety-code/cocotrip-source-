@@ -143,6 +143,32 @@ describe('admin webchat replies are receipt-idempotent and fail closed', () => {
     expect(stored[replyMessages(db)[0][0]]).not.toHaveProperty('tsMs');
   });
 
+  it('keeps the words of the reply in the conversation only, and still replays old receipts that have them', async () => {
+    const db = createFakeFirestore({ [sessionPath]: session() });
+    const first = await commitAdminWebchatReply({ db, actorUid: 'admin-uid', input: input(), nowMs: NOW });
+    const receiptPath = `${WEBCHAT_REPLY_RECEIPTS}/${REQUEST_ID}`;
+    expect(first.data?.message.text).toBe(input().text);
+    // 줄마다 본다: JSON 으로 바꾸면 줄바꿈이 다르게 적혀 글 전체로는 늘 못 찾는다.
+    for (const line of input().text.split('\n')) expect(JSON.stringify(db.__get(receiptPath))).not.toContain(line);
+    const again = () => commitAdminWebchatReply({ db, actorUid: 'admin-uid', input: input(), nowMs: NOW + 1 });
+    expect((await again()).data).toEqual(first.data);
+    const response = db.__get(receiptPath).response;
+    db.__patch(receiptPath, { response: { ...response, message: { ...response.message, text: input().text } } });
+    expect((await again()).data).toEqual(first.data);
+    db.__patch(receiptPath, { response: { ...response, message: { ...response.message, text: '다른 글' } } });
+    expect(await again()).toEqual({ code: 'REQUEST_CONFLICT' });
+    expect(replyMessages(db)).toHaveLength(1);
+  });
+
+  it('does not send the reply twice when its receipt is already deleted', async () => {
+    const db = createFakeFirestore({ [sessionPath]: session() });
+    const send = (nowMs: number) => commitAdminWebchatReply({ db, actorUid: 'admin-uid', input: input(), nowMs });
+    expect((await send(NOW)).ok).toBe(true);
+    await db.collection(WEBCHAT_REPLY_RECEIPTS).doc(REQUEST_ID).delete();
+    expect(await send(NOW + 40 * 86_400_000)).toEqual({ code: 'STALE_THREAD' });
+    expect(replyMessages(db)).toHaveLength(1);
+  });
+
   it('never trusts a malformed stored receipt as a completed delivery', async () => {
     const db = createFakeFirestore({ [sessionPath]: session() });
     await commitAdminWebchatReply({ db, actorUid: 'admin-uid', input: input(), nowMs: NOW });

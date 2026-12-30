@@ -134,8 +134,8 @@ export const SUPPORT_MANUAL = [
     'Water and drinks with a lid are fine in the vehicle. Please eat food at the stops. Smoking is not allowed in the vehicle.', ['운영자 결정 2026-12-23']),
   entry('CAR-8', 'vehicle', '차 안에 WiFi와 충전기가 있나요?', '저희 차량에 휴대폰 충전기는 있고, WiFi는 없습니다.',
     'Our vehicles have phone chargers but no WiFi.', ['운영자 결정 2026-12-23']),
-  entry('CAR-9', 'vehicle', '사고가 나면 보험이 되나요?', '차량 보험이 어디까지 보상되는지는 담당자가 확인한 뒤 여기로 알려 드리겠습니다. 예약하신 이름과 날짜를 적어 주세요. 개인 여행자 보험은 포함되지 않습니다.',
-    'For what the vehicle insurance covers, our team will check and let you know here. Please write the name on the booking and the date. Personal travel insurance is not included.', ['운영자 결정 2026-12-29']),
+  entry('CAR-9', 'vehicle', '차량이 보험에 들어 있나요? 사고가 나면 보험이 되나요?', '네, 저희 차량은 보험에 들어 있습니다. 개인 여행자 보험은 포함되지 않습니다.',
+    'Yes, our vehicles are insured. Personal travel insurance is not included.', ['운영자 결정 2026-12-29 15:57']),
 
   // ── 결제 ──
   entry('PAY-1', 'payment', '어떻게 결제하나요?', '저희 사이트에서 PayPal로 결제하시며, PayPal 화면에서 카드도 쓰실 수 있습니다. 카드 정보는 저희 서버에 저장되지 않습니다.',

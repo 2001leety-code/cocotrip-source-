@@ -26,6 +26,7 @@ public final class OwnerLauncherActivity
 
   @Override
   protected boolean shouldLaunchImmediately() {
+    OwnerPush.removeOpened(this, getIntent());
     OwnerPush.sync(this);
     OwnerPush.catchUp(this);
     if (!linking()) return true;

@@ -110,7 +110,10 @@ describe('guest messenger return', () => {
     expect(await screen.findByText(BOOKING.bookingRef)).toBeTruthy();
     expect(calls('/api/booking-manage').map(([, args]) => args.manageToken)).toEqual(['FIRST', 'FIRST']);
     expect(location.hash).toBe('');
-    expect(storage).not.toHaveBeenCalled();
+    for (const call of storage.mock.calls) {
+      expect(call).toEqual(['ct_guest_chat', 'guest']);
+      expect(call[1]).not.toContain('FIRST');
+    }
     // Exclude the test's initial mail link.
     expect(JSON.stringify([...push.mock.calls, ...replace.mock.calls.slice(1)])).not.toContain('FIRST');
   });
