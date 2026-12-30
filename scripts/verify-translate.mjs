@@ -3,26 +3,21 @@
  * Standalone verification for api/translate-plan.js transit translation.
  * Calls the handler with a mock itinerary (Gangnam -> Jamsil subway leg +
  * one bus leg) and asserts the output contains lineJa/fromJa/wayJa and
- * translatorVersion: 2.
- *
+ * translatorVersion: 3. Offline only, no credentials or external services.
  * Usage: node scripts/verify-translate.mjs [ja|zh]
- * Cost: ~$0.001 per run (1 Gemini Flash call).
- *
- * .mjs because the handler is now ESM (root package.json type:module).
  */
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { once } from 'node:events';
+import { Worker, isMainThread, workerData } from 'node:worker_threads';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-const envPath = path.join(__dirname, '..', '.env');
-if (fs.existsSync(envPath)) {
-  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^([A-Z_][A-Z0-9_]*)=(.*)$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
-  }
+// Firebase initializes on import. Start with an empty credential environment.
+if (isMainThread) {
+  const worker = new Worker(new URL(import.meta.url), {
+    env: { LLM_PROVIDER: 'mock' }, workerData: 'offline', execArgv: [], argv: process.argv.slice(2),
+  });
+  const [code] = await once(worker, 'exit');
+  process.exit(code);
 }
+if (workerData !== 'offline') throw new Error('Run as a standalone script');
 
 const { default: handler } = await import('../api/translate-plan.js');
 
@@ -86,7 +81,7 @@ const mockItinerary = {
   ],
 };
 
-const mockReq = { method: 'POST', body: { plan: mockItinerary, targetLang } };
+const mockReq = { method: 'POST', headers: { 'x-llm-mock': '1' }, body: { plan: mockItinerary, targetLang } };
 const mockRes = {
   _status: null,
   _json: null,
@@ -135,7 +130,7 @@ const mockRes = {
   console.log(`─── elapsed: ${elapsed}ms`);
 
   const assertions = [
-    ['translatorVersion is 2', res.data?.translatorVersion === 2],
+    ['translatorVersion is 3', res.data?.translatorVersion === 3],
     ['lineKo preserved',       step?.lineKo === '2호선'],
     ['from (ko) preserved',    step?.from === '강남'],
     [`line${suffix} populated`, !!step?.[`line${suffix}`]],
@@ -160,7 +155,4 @@ const mockRes = {
     process.exit(1);
   }
   console.log(`[verify] OK: ${assertions.length}/${assertions.length} assertions passed`);
-})().catch(err => {
-  console.error('[verify] FATAL:', err);
-  process.exit(1);
-});
+})();

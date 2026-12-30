@@ -1,20 +1,20 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const generateContent = vi.fn(async () => ({ response: { text: () => 'en' } }));
-vi.mock('@google/generative-ai', () => ({
-  GoogleGenerativeAI: class {
-    getGenerativeModel() { return { generateContent }; }
-  },
+vi.mock('../../api/_shared/llm/index.js', () => ({
+  resolveLlmApiKey: () => 'test',
+  createLlmModel: () => ({ generateContent }),
+}));
+vi.mock('../../api/_shared/apiUsageRecorder.js', () => ({ recordGeminiUsage: vi.fn() }));
+vi.mock('../../api/_shared/place-translation-cache.js', () => ({
+  getCachedTranslation: vi.fn(), setCachedTranslation: vi.fn(),
 }));
 
 // @ts-expect-error — ESM .js, no type decls
 import { _cacheSize, _clearCache, detectAndTranslate, detectLanguage } from '../../api/_shared/translator.js';
 
 describe('translator language detection cache', () => {
-  afterEach(() => { vi.unstubAllEnvs(); });
-
   it('reuses successful long-text detection', async () => {
-    vi.stubEnv('GEMINI_API_KEY', 'test');
     _clearCache();
     generateContent.mockClear();
     const text = 'A'.repeat(240);
@@ -26,7 +26,6 @@ describe('translator language detection cache', () => {
   });
 
   it('shares detection across detectAndTranslate calls and does not cache invalid output', async () => {
-    vi.stubEnv('GEMINI_API_KEY', 'test');
     _clearCache();
     generateContent.mockClear();
     const text = 'B'.repeat(240);
@@ -43,7 +42,6 @@ describe('translator language detection cache', () => {
   });
 
   it('keeps short and CJK detection free', async () => {
-    vi.stubEnv('GEMINI_API_KEY', 'test');
     _clearCache();
     generateContent.mockClear();
     await expect(detectLanguage('short text')).resolves.toBe('en');
@@ -52,7 +50,6 @@ describe('translator language detection cache', () => {
   });
 
   it('retries failed detection and keeps the existing cache bounded', async () => {
-    vi.stubEnv('GEMINI_API_KEY', 'test');
     _clearCache();
     generateContent.mockReset();
     generateContent.mockRejectedValueOnce(new Error('synthetic unavailable'));
