@@ -94,8 +94,15 @@ describe('shared browser', () => {
     const { auth } = await import('@/lib/firebase-auth');
     const current = vi.spyOn(auth, 'currentUser', 'get').mockImplementation(() => user.now as typeof auth.currentUser);
     try {
+      let finish!: (res: Response) => void;
+      vi.mocked(fetch).mockImplementationOnce((_url, init) => new Promise(resolve => {
+        requests.push(JSON.parse(String(init?.body)));
+        finish = resolve;
+      }));
       start(); report({ uid: 'A' });
-      const link = open(); report({ uid: 'B' });
+      const link = open(); await flush();
+      report({ uid: 'B' });
+      finish(Response.json({ ok: true }));
       expect(await link).toEqual({ ok: false, status: 0, code: 'NETWORK' });
       expect(actions()).toEqual(['forget']);
     } finally { current.mockRestore(); }

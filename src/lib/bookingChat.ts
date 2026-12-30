@@ -6,7 +6,6 @@
  */
 import type { Language } from '@/i18n';
 import { authFetch } from '@/lib/authFetch';
-import { auth } from '@/lib/firebase-auth';
 import { closeGuestChats, inCookieOrder, rememberGuestChat } from '@/lib/guestChatCookies';
 
 export type ChatProof = { manageToken: string } | { chatToken: string } | { bookingID: string } | { chatId: string };
@@ -26,8 +25,6 @@ export type ChatAction =
   | { action: 'alerts'; on: boolean; phone: unknown };
 export type ChatResult = { ok: true; view: ChatView } | { ok: false; status: number; code: string };
 
-const currentUid = () => auth.currentUser && auth.currentUser.uid;
-
 export async function bookingChat(
   proof: ChatProof,
   request: ChatAction & { language: Language; after?: number; afterId?: string; seen?: number; seenIds?: string[]; looking?: boolean },
@@ -43,9 +40,12 @@ export async function bookingChat(
   const network = { ok: false, status: 0, code: 'NETWORK' } as const;
   try {
     // 로그인이 아직 안 읽혔으면 기다린다: 로그인한 손님을 로그인 안 한 손님으로 보내지 않는다.
+    const { auth } = await import('@/lib/firebase-auth');
+    const currentUid = () => auth.currentUser && auth.currentUser.uid;
     const initialUid = currentUid();
     await auth.authStateReady();
-    const uid = initialUid || currentUid();
+    const uid = currentUid();
+    if (initialUid && initialUid !== uid) return network;
     if (!await closeGuestChats()) return network;
     const guestRead = uid === null && (request.action === 'open' || request.action === 'poll');
     const send = async (): Promise<ChatResult> => {
