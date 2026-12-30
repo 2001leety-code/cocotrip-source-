@@ -6,6 +6,7 @@
  */
 import type { Language } from '@/i18n';
 import { authFetch } from '@/lib/authFetch';
+import { auth } from '@/lib/firebase-auth';
 import { closeGuestChats, inCookieOrder, rememberGuestChat } from '@/lib/guestChatCookies';
 
 export type ChatProof = { manageToken: string } | { chatToken: string } | { bookingID: string } | { chatId: string };
@@ -25,6 +26,8 @@ export type ChatAction =
   | { action: 'alerts'; on: boolean; phone: unknown };
 export type ChatResult = { ok: true; view: ChatView } | { ok: false; status: number; code: string };
 
+const currentUid = () => auth.currentUser && auth.currentUser.uid;
+
 export async function bookingChat(
   proof: ChatProof,
   request: ChatAction & { language: Language; after?: number; afterId?: string; seen?: number; seenIds?: string[]; looking?: boolean },
@@ -37,24 +40,26 @@ export async function bookingChat(
     referrerPolicy: 'no-referrer',
     body: JSON.stringify({ ...request, ...proof }),
   };
+  const network = { ok: false, status: 0, code: 'NETWORK' } as const;
   try {
     // 로그인이 아직 안 읽혔으면 기다린다: 로그인한 손님을 로그인 안 한 손님으로 보내지 않는다.
-    const { auth } = await import('@/lib/firebase-auth');
+    const initialUid = currentUid();
     await auth.authStateReady();
-    if (!await closeGuestChats()) return { ok: false, status: 0, code: 'NETWORK' };
-    const read = request.action === 'open' || request.action === 'poll';
+    const uid = initialUid || currentUid();
+    if (!await closeGuestChats()) return network;
+    const guestRead = uid === null && (request.action === 'open' || request.action === 'poll');
     const send = async (): Promise<ChatResult> => {
-      const guest = !auth.currentUser;
+      if (currentUid() !== uid) return network;
+      if (guestRead && !rememberGuestChat()) return network;
       const res = await authFetch('/api/booking-chat', init);
       const json = await res.json().catch(() => null);
       if (res.ok && json?.ok && json.data) {
-        if (guest && read) rememberGuestChat();
         return { ok: true, view: json.data as ChatView };
       }
       return { ok: false, status: res.status, code: String(json?.code || '') };
     };
-    return await (read && !auth.currentUser ? inCookieOrder(send) : send());
+    return await (guestRead ? inCookieOrder(send) : send());
   } catch {
-    return { ok: false, status: 0, code: 'NETWORK' };
+    return network;
   }
 }

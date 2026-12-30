@@ -17,39 +17,41 @@ function mark() {
   catch { memory = 'unknown'; return memory; }
 }
 
-function save(value: string) {
-  if (memory) { memory = value || undefined; return; }
-  try {
-    if (value) localStorage.setItem(key, value);
-    else localStorage.removeItem(key);
-  } catch { memory = value || 'unknown'; }
+function save(value: 'guest' | 'pending' | 'clean') {
+  if (memory) { memory = value; return; }
+  try { localStorage.setItem(key, value); }
+  catch { memory = value; }
 }
 
 export function rememberGuestChat() {
   const state = mark();
-  if (!state || state === 'unknown') save('guest');
+  if (state === 'pending') return false;
+  if (state !== 'guest') save('guest');
+  return true;
 }
 
-async function forget(waitingForFirstOpen: boolean) {
-  const state = mark();
+async function forget() {
   // A different tab may have finished while we waited. Leave any newer guest alone.
-  if (waitingForFirstOpen && state === 'guest') save('pending');
-  else if (state !== 'pending') return true;
+  const state = mark();
+  if (state === 'clean' || state === 'guest') return true;
+  if (state !== 'pending') save('pending');
   const res = await fetch('/api/booking-chat', {
     method: 'POST', credentials: 'same-origin', referrerPolicy: 'origin',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'forget' }),
   });
   if (!res.ok || !(await res.json()).ok) return false;
-  save('');
+  save('clean');
   return true;
 }
 
 export function closeGuestChats(signedIn = false) {
   if (closing) return closing;
   const state = mark();
-  if (!signedIn && state !== 'pending') return true;
-  if (state && state !== 'pending') save('pending'); // Survive reload while waiting for the lock or the network.
-  closing = inCookieOrder(() => forget(!state))
+  if (state !== 'pending') {
+    if (!signedIn || state === 'clean') return true;
+    save('pending'); // A missing mark says nothing about HttpOnly cookies.
+  }
+  closing = inCookieOrder(forget)
     .catch(() => false).finally(() => { closing = undefined; });
   return closing;
 }

@@ -172,6 +172,27 @@ describe('another person’s conversation never opens', () => {
 });
 
 describe('forget guest chats on sign-in', () => {
+  it('cannot reopen a live guest cookie after sign-in and sign-out with no storage mark', async () => {
+    const { JSDOM } = await import('jsdom');
+    const { closeGuestChats } = await import('../../src/lib/guestChatCookies');
+    const url = 'https://unit.test/api/booking-chat';
+    const { window, cookieJar } = new JSDOM('', { url });
+    const jar = () => ({ cookie: cookieJar.getCookieStringSync(url) });
+    const reopen = () => ask({ action: 'open', chatId: G }, jar());
+    cookieJar.setCookieSync((await ask({ action: 'open', manageToken: manageToken() })).cookie, url);
+    expect((await reopen()).status).toBe(200);
+    vi.stubGlobal('localStorage', window.localStorage);
+    vi.stubGlobal('navigator', window.navigator);
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      const result = await call(chat, init.body, jar());
+      for (const line of [result.cookie].flat()) cookieJar.setCookieSync(line, url);
+      return new Response(result.body, { status: result.status });
+    });
+    try {
+      expect(await closeGuestChats(true)).toBe(true);
+      expect((await reopen()).status).toBe(401);
+    } finally { vi.unstubAllGlobals(); window.close(); }
+  });
   it('expires both guest cookies and unreadable tokens together, keeping the login-bound cookie', async () => {
     const guest = await ask({ action: 'open', manageToken: manageToken() });
     const other = await ask({ action: 'open', manageToken: manageToken('GST2') });

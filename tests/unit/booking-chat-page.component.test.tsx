@@ -16,7 +16,7 @@ vi.mock('firebase/auth', () => ({ onAuthStateChanged: (_auth: unknown, next: typ
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: user.now, loading: false }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en' }), LanguageProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: () => {} }));
-vi.mock('@/lib/firebase-auth', () => ({ auth: { get currentUser() { return user.now && { getIdToken: async () => `id-${user.now!.uid}` }; }, authStateReady: async () => {} } }));
+vi.mock('@/lib/firebase-auth', () => ({ auth: { get currentUser() { return user.now && { ...user.now, getIdToken: async () => `id-${user.now!.uid}` }; }, authStateReady: async () => {} } }));
 vi.mock('@/components/AuthRequired', () => ({ AuthRequired: () => <p>sign in here</p> }));
 
 const { default: BookingChatPage } = await import('@/pages/BookingChatPage');
@@ -48,13 +48,57 @@ describe('shared browser', () => {
   const start = () => render(<MemoryRouter><RouteLanguageProvider>{null}</RouteLanguageProvider></MemoryRouter>);
   const open = () => bookingChat({ chatToken: 'mail.secret' }, { action: 'open', language: 'en' });
   const actions = () => requests.map(r => r.action);
-  it('never forgets on a guest reload or a login without a chat', async () => {
-    start(); report({ uid: 'B' }); report(null);
+  it('opens for a member restored at auth readiness without a guest mark', async () => {
+    const { auth } = await import('@/lib/firebase-auth');
+    const ready = vi.spyOn(auth, 'authStateReady').mockImplementationOnce(async () => { user.now = { uid: 'M' }; });
+    try {
+      expect(await open()).toMatchObject({ ok: true });
+      expect(actions()).toEqual(['open']);
+      expect(localStorage.getItem('ct_guest_chat')).toBeNull();
+    } finally { ready.mockRestore(); }
+  });
+  it('never forgets on a guest reload', async () => {
+    start();
     await open();
     expect({ ...localStorage }).toEqual({ ct_guest_chat: 'guest' });
     cleanup(); start();
     expect(await bookingChat({ chatId: ID }, { action: 'open', language: 'en' })).toMatchObject({ ok: true });
     expect(actions()).toEqual(['open', 'open']);
+  });
+  it('forgets once when a member has no mark, even across page loads', async () => {
+    start(); report({ uid: 'B' });
+    expect(localStorage.getItem('ct_guest_chat')).toBe('pending');
+    await flush(); cleanup(); start(); await flush();
+    expect(actions()).toEqual(['forget']);
+    expect(localStorage.getItem('ct_guest_chat')).toBe('clean');
+  });
+  it.each(['open', 'poll'] as const)('marks a guest before %s even on 429', async action => {
+    localStorage.setItem('ct_guest_chat', 'clean');
+    answers = [() => {
+      expect(localStorage.getItem('ct_guest_chat')).toBe('guest');
+      return [429, { code: 'TOO_MANY' }];
+    }];
+    expect(await bookingChat({ chatToken: 'mail.secret' }, { action, language: 'en' })).toMatchObject({ status: 429 });
+    expect(localStorage.getItem('ct_guest_chat')).toBe('guest');
+  });
+  it.each(['sign-in', 'pending cleanup'])('drops a queued guest link on %s', async reason => {
+    vi.stubGlobal('navigator', { locks: { request: (_key: string, run: () => Promise<unknown>) => {
+      if (reason === 'sign-in') user.now = { uid: 'B' };
+      else localStorage.setItem('ct_guest_chat', 'pending');
+      return run();
+    } } });
+    expect(await open()).toEqual({ ok: false, status: 0, code: 'NETWORK' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('does not send a link for a different member while waiting for cleanup', async () => {
+    const { auth } = await import('@/lib/firebase-auth');
+    const current = vi.spyOn(auth, 'currentUser', 'get').mockImplementation(() => user.now as typeof auth.currentUser);
+    try {
+      start(); report({ uid: 'A' });
+      const link = open(); report({ uid: 'B' });
+      expect(await link).toEqual({ ok: false, status: 0, code: 'NETWORK' });
+      expect(actions()).toEqual(['forget']);
+    } finally { current.mockRestore(); }
   });
   it('blocks remembered opens after a failed forget, even after logout, until retry succeeds', async () => {
     start(); await bookingChat({ chatId: ID }, { action: 'poll', language: 'en' });
@@ -77,7 +121,7 @@ describe('shared browser', () => {
     finish(Response.json({ ok: true }));
     expect(await link).toMatchObject({ ok: true });
     expect(requests.at(-1)).toMatchObject({ action: 'open', chatToken: 'mail.secret' });
-    expect(localStorage.getItem('ct_guest_chat')).toBeNull();
+    expect(localStorage.getItem('ct_guest_chat')).toBe('clean');
   });
   it('cleans up a guest link already in flight at first sign-in', async () => {
     start();
@@ -88,7 +132,7 @@ describe('shared browser', () => {
     finish(Response.json({ ok: true, data: view() }));
     await link; await flush();
     expect(actions()).toEqual(['forget']);
-    expect(localStorage.getItem('ct_guest_chat')).toBeNull();
+    expect(localStorage.getItem('ct_guest_chat')).toBe('clean');
   });
   it('retries on signed-out startup and skips a stale cleanup queued in another tab', async () => {
     localStorage.setItem('ct_guest_chat', 'pending');
