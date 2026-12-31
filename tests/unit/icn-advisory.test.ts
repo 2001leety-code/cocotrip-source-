@@ -103,8 +103,8 @@ const original = { ...normal, scheduleDateTime: '209906142350', airportCode: 'AA
 const repeat = { ...original, scheduleDateTime: '209906152350' };
 const sibling = { ...original, flightId: 'ZZ082A', scheduleDateTime: '209906150035', terminalId: 'P03', remark: 'Delayed' };
 const dates = ['2099-06-14', '2099-06-15'];
-async function adjacent(daily: object[], weekly: object[], date: string, flightId = 'ZZ82', truncated = false) {
-  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-06-14T11:00:00+09:00'));
+async function adjacent(daily: object[], weekly: object[], date: string, flightId = 'ZZ82', truncated = false, today = '2099-06-14') {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse(today + 'T11:00:00+09:00'));
   vi.stubEnv('AIRPORT_API_KEY', 'synthetic');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const items = url.includes('DSOdp') ? weekly : daily;
@@ -148,4 +148,47 @@ it('does not pick between conflicting origin labels without codes', async () => 
   expect(await adjacent([a], [{ ...a, airport: 'BBB' }], dates[1])).toMatchObject(manual);
   expect(await adjacent([a], [{ ...a, airport: ' aaa ' }], dates[1])).toMatchObject({ found: true });
   expect(await adjacent([{ ...repeat, airport: 'Seoul' }], [{ ...repeat, airport: '서울' }], dates[1])).toMatchObject({ found: true });
+});
+
+// No third row or relative ordering can establish the identity of a relisting.
+async function familyLookup(rows: object[], split: number, date: string, id = 'ZZ82') {
+  return adjacent(rows.slice(0, split), rows.slice(split), date, id, false, date);
+}
+for (const [day, next] of [dates, ['2099-12-31', '2100-01-01']]) {
+  const d = day.replaceAll('-', '');
+  const n = next.replaceAll('-', '');
+  const first = { ...original, scheduleDateTime: d + '2350' };
+  const later = { ...sibling, scheduleDateTime: n + '0035' };
+  for (const booking of [day, next]) {
+    for (const order of [[first, later], [later, first]]) {
+      it.each([0, 1, 2])('two rows ' + booking + ' first ' + order[0].flightId + ' split %i', async split => {
+        expect(await familyLookup(order, split, booking)).toMatchObject(manual);
+      });
+    }
+    it.each(['0005', '0035', '2350'])('regular at %s is not identity evidence ' + booking, async clock => {
+      const regular = { ...repeat, scheduleDateTime: n + clock };
+      expect(await familyLookup([regular, later, first], 1, booking)).toMatchObject(manual);
+    });
+    it('normal repeated flight stays automatic ' + booking, async () => {
+      const regular = { ...repeat, scheduleDateTime: n + '0005' };
+      expect(await familyLookup([first, regular], 1, booking)).toMatchObject({
+        found: true, flight: { terminal: 'T1', date: booking, scheduledTime: booking === day ? '23:50' : '00:05' },
+      });
+    });
+  }
+  it('no automatic substitution in either direction ' + day, async () => {
+    const exact = { ...later, terminalId: 'P01', remark: 'Scheduled' };
+    expect(await familyLookup([first, exact], 1, next, 'ZZ82A')).toMatchObject(manual);
+    expect(await familyLookup([exact], 1, next, 'ZZ82A')).toMatchObject({ found: true, flight: { flightId: 'ZZ082A' } });
+    expect(await familyLookup([first, { ...exact, airportCode: undefined }], 1, day)).toMatchObject(manual);
+  });
+}
+it.each([{ airportCode: 'BBB' }, { arrivalAirportCode: 'GMP' }, { flightId: 'ZY082A' },
+  { flightId: 'ZZ083A' }, { scheduleDateTime: '209906160035' }])('unrelated suffix does not block the original %#', async fields => {
+  expect(await adjacent([original], [{ ...sibling, ...fields }, repeat], dates[0])).toMatchObject({
+    found: true, flight: { terminal: 'T1', date: dates[0], scheduledTime: '23:50' },
+  });
+});
+it('a preceding adjacent suffix also needs confirmation', async () => {
+  expect(await adjacent([original], [{ ...sibling, scheduleDateTime: '209906132355' }], dates[0])).toMatchObject(manual);
 });

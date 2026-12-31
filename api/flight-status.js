@@ -74,19 +74,11 @@ function selectArrival(daily, weekly, flightId, date) {
   const rows = [...daily, ...weekly].filter((row) =>
     canonicalFlightId(row.flightId).replace(/[A-Z]$/, '') === family);
 
-  // Inspect the supplied rows before discarding other dates. A suffix between
-  // consecutive regular arrivals may be a relisting, never a replacement.
-  if (flightId === family) {
-    const tomorrow = addDaysYmd(date, 1).replaceAll('-', '');
-    const next = rows.filter((row) => String(row.scheduleDateTime).startsWith(tomorrow));
-    const repeats = next.filter((row) => canonicalFlightId(row.flightId) === family);
-    if (next.some((row) => canonicalFlightId(row.flightId) !== family
-      && repeats.some((regular) => String(row.scheduleDateTime) < String(regular.scheduleDateTime)))
-      && rows.some((row) => canonicalFlightId(row.flightId) === family && String(row.scheduleDateTime).startsWith(day))) {
-      return uncertain;
-    }
-  }
-
+  // A relisting may be visible without the next regular flight. Check the
+  // booked day and both adjacent calendar dates, independent of feed order.
+  const adjacent = new Set([-1, 1].map((offset) => addDaysYmd(date, offset).replaceAll('-', '')));
+  const alternatives = [];
+  const code = (v) => String(v || '').trim().toUpperCase();
   const label = (row) => String(row.airport || '').trim().toUpperCase();
   let hit;
   for (const row of rows) {
@@ -96,9 +88,19 @@ function selectArrival(daily, weekly, flightId, date) {
       ? scheduled : String(row.estimatedDateTime);
     // HHMM alone cannot establish the arrival day, including a midnight delay.
     if (!valid(scheduled) || !valid(estimate)) return uncertain;
-    if (!scheduled.startsWith(day) && !estimate.startsWith(day)) continue;
+    const onDay = scheduled.startsWith(day) || estimate.startsWith(day);
+    if (id !== flightId) {
+      const destination = code(row.arrivalAirportCode);
+      if (/^[A-Z]{3}$/.test(destination) && destination !== 'ICN') continue;
+      const baseAndSuffix = id === family || flightId === family;
+      if (onDay || (baseAndSuffix && [scheduled, estimate].some((t) => adjacent.has(t.slice(0, 8))))) {
+        alternatives.push(row);
+      }
+      continue;
+    }
+    if (!onDay) continue;
     if (row.arrivalAirportCode && row.arrivalAirportCode !== 'ICN') return uncertain;
-    if (id !== flightId || !scheduled.startsWith(day) || !estimate.startsWith(day)) return uncertain;
+    if (!scheduled.startsWith(day) || !estimate.startsWith(day)) return uncertain;
     const codes = [row.terminalId, row.terminalid].filter((v) => v != null);
     if (!codes.length || codes.some((v) => v !== 'P01')) return uncertain;
     if (row.remark && !/^(scheduled|on time|정상|예정)$/i.test(String(row.remark).trim())) return uncertain;
@@ -107,6 +109,13 @@ function selectArrival(daily, weekly, flightId, date) {
     // Without a shared origin code we cannot assume different names are translations.
     if (hit && !String(row.airportCode || '').trim() && label(hit.row) !== label(row)) return uncertain;
     if (!hit) hit = { row, scheduled, estimate };
+  }
+  // Only distinct, explicit airport codes disprove a possible shared route.
+  // A missing origin or translated name cannot establish separate flights.
+  const origin = code(hit?.row.airportCode);
+  for (const other of alternatives) {
+    const from = code(other.airportCode);
+    if (!/^[A-Z]{3}$/.test(origin) || !/^[A-Z]{3}$/.test(from) || origin === from) return uncertain;
   }
   return hit ? { found: true, source: daily.includes(hit.row) ? 'today' : 'weekly', flight: mapFlight(hit.row) }
     : { found: false, flight: null, reason: 'not_found' };
