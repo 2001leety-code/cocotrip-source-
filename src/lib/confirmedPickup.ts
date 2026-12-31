@@ -72,7 +72,7 @@ function wizardPlace(wizard: Record<string, unknown>, airport: unknown, lang: st
   let place = text(wizard.originName);
   if (!place && code === 'CUSTOM') place = text(wizard.originCustom);
   if (!place && code && code !== 'CUSTOM') place = text(originCodeLabel(code, (LANGS.includes(lang) ? lang : 'en') as Language, code));
-  if (!place || !AIRPORT_CODES.includes(code)) return place;
+  if (!place || code !== 'ICN' || (wizard.service && wizard.service !== 'airport_transfer')) return place;
   const t = terminal(wizard, airport, itinerary);
   return t && !new RegExp(`(?:^|[^A-Z0-9])${t}(?![0-9])`, 'i').test(place) ? `${place} ${t}` : place;
 }

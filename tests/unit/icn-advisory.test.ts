@@ -1,0 +1,100 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import handler from '../../api/flight-status.js';
+import { snapshotPickup } from '../../src/lib/confirmedPickup';
+import { charterGuestMemo } from '../../src/components/charter/charterGuestMemo';
+import * as lookup from '../../src/components/charter/flightLookup';
+import type { WizardState } from '../../src/components/charter/types';
+
+const normal = { flightId: 'ZZ082', scheduleDateTime: '209906152350', terminalId: 'P01' };
+const late = { ...normal, scheduleDateTime: '209906142350', estimatedDateTime: '209906150035', terminalId: 'P03' };
+const relisted = { ...late, flightId: 'ZZ082A' };
+async function check(daily: object[], weekly: object[], date = '2099-06-15', flightId = 'ZZ82') {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-06-15T00:00:00+09:00'));
+  vi.stubEnv('AIRPORT_API_KEY', 'synthetic');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json({ response: { body: {
+    items: url.includes('DSOdp') ? weekly : daily,
+  } } })));
+  return handler({ query: { flightId, date } }, { status: () => ({ json: (x: unknown) => x }) });
+}
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+const manual = { found: false, flight: null, reason: 'ambiguous_arrival' };
+it.each([
+  [[late], [normal]], [[normal], [late]], [[], [normal, late]], [[], [late, normal]],
+  [[relisted], [normal]], [[normal], [relisted]], [[], [normal, relisted]], [[normal, relisted], []],
+  [[{ ...relisted, scheduleDateTime: '209906150035' }], [normal]],
+  [[{ ...normal, scheduleDateTime: '2350', estimatedDateTime: '0035' }], [normal]],
+  [[normal], [{ ...normal, terminalId: 'P03' }]],
+  [[normal], [{ ...normal, scheduleDateTime: '209906151200' }]],
+])('manual for conflicting daily and weekly evidence %#', async (a, b) => {
+  expect(await check(a, b)).toMatchObject(manual);
+});
+it.each([{ terminalId: 'P02' }, { terminalId: 'P03' }, { terminalId: 'T1' }, { terminalId: '', terminalid: 'P01' },
+  { terminalid: 'P03' }, { scheduleDateTime: '209906152460' }, { estimatedDateTime: '209906160035' },
+  { remark: 'Cancelled' }, { scheduleDateTime: '2350' }])('no automatic selection %#', async fields => {
+  expect(await check([{ ...normal, ...fields }], [])).toMatchObject(manual);
+});
+it('keeps an exact P01 when both sources agree', async () => {
+  expect(await check([normal], [normal])).toMatchObject({ found: true, flight: { terminal: 'T1', scheduledTime: '23:50', date: '2099-06-15' } });
+});
+it('does not infer cancellation or use a different flight', async () => {
+  expect(await check([{ ...normal, flightId: 'ZZ083' }], [])).toMatchObject({ found: false, reason: 'not_found', flight: null });
+});
+it('never chooses a suffix for the original number or vice versa', async () => {
+  expect(await check([normal], [relisted], '2099-06-15', 'ZZ82A')).toMatchObject(manual);
+});
+const state: WizardState = { origin: 'ICN', service: 'airport_transfer', paxCount: 2, options: {},
+  startDate: '2099-06-15', pickupTime: '01:30', flightArrivalTime: '00:35', flightArrivalTyped: false,
+  airport: { flightNumber: 'ZZ82', arrival: { scheduledTime: '00:35', lookedUp: true }, terminal: 'T1', terminalLookedUp: true } };
+it('unknown origin at restore is not a change', () => {
+  const restored = { ...state, origin: undefined };
+  expect(lookup.applyScope(restored, restored)).toEqual(restored);
+});
+it.each([{ origin: 'GMP' }, { service: 'transfer' }] as const)('drops scoped automatic data only %#', change => {
+  const next = lookup.applyScope(state, { ...state, ...change });
+  expect(next.airport?.arrival).toBeUndefined();
+  expect(next.airport?.terminal).toBeUndefined();
+  expect(next.flightArrivalTime).toBe('');
+  expect(next).toMatchObject({ startDate: state.startDate, pickupTime: '01:30', airport: { flightNumber: 'ZZ82' } });
+});
+it('preserves manual time and ICN choice without exporting T2 to GMP', () => {
+  const picked: WizardState = { ...state, flightArrivalTyped: true, airport: { ...state.airport, terminal: 'T2', terminalLookedUp: undefined } };
+  const gmp = lookup.applyScope(picked, { ...picked, origin: 'GMP' });
+  expect(gmp.airport?.terminal).toBe('T2');
+  const out = lookup.forBooking(gmp);
+  expect(out.airport?.terminal).toBeUndefined();
+  expect(out.flightArrivalTime).toBe('00:35');
+  expect(charterGuestMemo(out)).not.toContain('T2');
+  expect(lookup.forBooking(picked).airport?.terminal).toBe('T2');
+});
+it('protects the confirmed ICN snapshot and rejects stale terminal fields for GMP', () => {
+  const snap = (origin: string) => snapshotPickup('synthetic', { productType: 'airport_transfer', lang: 'en',
+    itineraryData: { wizard: { origin, airport: { terminal: 'T2' } }, airport: { terminal: 'T2' } } });
+  const old = snap('ICN');
+  expect(snap('GMP')?.place).not.toContain('T2');
+  expect(old?.place).toContain('T2');
+});
+
+it('a delay crossing from today into tomorrow blocks the ordinary next-day flight', async () => {
+  const today = { ...normal, estimatedDateTime: '209906160035', flightId: 'ZZ082A' };
+  const tomorrow = { ...normal, scheduleDateTime: '209906162350' };
+  expect(await check([today], [tomorrow], '2099-06-16')).toMatchObject(manual);
+});
+it('no date, invalid date or unsupported airport cannot authorize an autofill', async () => {
+  expect(await check([normal], [], '')).toMatchObject(manual);
+  expect(await check([normal], [], '2099-02-30')).toMatchObject(manual);
+  expect(await check([{ ...normal, arrivalAirportCode: 'GMP' }], [])).toMatchObject(manual);
+});
+it('keeps the requested future date distinct from a normal earlier flight', async () => {
+  const tomorrow = { ...normal, scheduleDateTime: '209906161025' };
+  expect(await check([normal], [normal, tomorrow], '2099-06-16')).toMatchObject({
+    found: true, flight: { date: '2099-06-16', scheduledTime: '10:25', terminal: 'T1' },
+  });
+});
+it('a GMP draft never persists an ICN terminal or prints a stale automatic time', async () => {
+  const { charterDraft } = await import('../../src/components/charter/charterSnapshotContent');
+  const gmp: WizardState = { ...state, origin: 'GMP', airport: { ...state.airport, terminal: 'T2', terminalLookedUp: undefined } };
+  expect(charterDraft(gmp, 5).state.airport?.terminal).toBeUndefined();
+  expect(charterGuestMemo(gmp)).not.toContain('00:35');
+  expect(charterGuestMemo({ ...gmp, flightArrivalTyped: true })).toContain('00:35');
+});

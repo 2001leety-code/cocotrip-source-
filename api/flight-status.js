@@ -62,10 +62,36 @@ function ymd(s) {
   const t = String(s || '');
   return t.length >= 8 && /^\d{8}/.test(t) ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}` : '';
 }
-// 인천공항 터미널 코드 → 라벨 (P01=제1터미널, P02/P03=제2/탑승동)
-function term(t) {
-  const m = { P01: 'T1', P02: 'T2', P03: 'T1-탑승동' };
-  return m[String(t || '')] || String(t || '');
+// Match only the requested instance. A suffix is evidence of a possible
+// relisting, never permission to substitute one flight for another.
+function selectArrival(daily, weekly, flightId, date) {
+  const uncertain = { found: false, flight: null, reason: 'ambiguous_arrival' };
+  const day = date.replaceAll('-', '');
+  if (!/^(?:[A-Z][A-Z0-9]|[0-9][A-Z])\d{3,4}[A-Z]?$/.test(flightId)) return uncertain;
+  const family = flightId.replace(/[A-Z]$/, '');
+  const valid = (stamp) => /^\d{8}(?:[01]\d|2[0-3])[0-5]\d$/.test(stamp)
+    && Number.isFinite(Date.parse(ymd(stamp))) && new Date(ymd(stamp)).toISOString().startsWith(ymd(stamp));
+  let hit;
+  for (const row of [...daily, ...weekly]) {
+    const id = canonicalFlightId(row.flightId);
+    if (id.replace(/[A-Z]$/, '') !== family) continue;
+    const scheduled = String(row.scheduleDateTime || '');
+    const estimate = row.estimatedDateTime == null || row.estimatedDateTime === ''
+      ? scheduled : String(row.estimatedDateTime);
+    // HHMM alone cannot establish the arrival day, including a midnight delay.
+    if (!valid(scheduled) || !valid(estimate)) return uncertain;
+    if (!scheduled.startsWith(day) && !estimate.startsWith(day)) continue;
+    if (row.arrivalAirportCode && row.arrivalAirportCode !== 'ICN') return uncertain;
+    if (id !== flightId || !scheduled.startsWith(day) || !estimate.startsWith(day)) return uncertain;
+    const codes = [row.terminalId, row.terminalid].filter((v) => v != null);
+    if (!codes.length || codes.some((v) => v !== 'P01')) return uncertain;
+    if (row.remark && !/^(scheduled|on time|정상|예정)$/i.test(String(row.remark).trim())) return uncertain;
+    if (hit && (hit.scheduled !== scheduled || hit.estimate !== estimate
+      || hit.row.airportCode !== row.airportCode || hit.row.gatenumber !== row.gatenumber)) return uncertain;
+    if (!hit) hit = { row, scheduled, estimate };
+  }
+  return hit ? { found: true, source: daily.includes(hit.row) ? 'today' : 'weekly', flight: mapFlight(hit.row) }
+    : { found: false, flight: null, reason: 'not_found' };
 }
 
 function mapFlight(x) {
@@ -75,7 +101,7 @@ function mapFlight(x) {
     scheduledTime: hhmm(x.scheduleDateTime),
     estimatedTime: hhmm(x.estimatedDateTime),
     date: ymd(x.scheduleDateTime),
-    terminal: term(x.terminalId || x.terminalid),
+    terminal: 'T1',
     gate: x.gatenumber || '',
     carousel: x.carousel || '',
     origin: x.airport || '',
@@ -90,9 +116,13 @@ async function fetchJson(url) {
   const j = await r.json();
   const code = j && j.response && j.response.header && j.response.header.resultCode;
   if (code && code !== '00') throw new Error(`api ${code}`);
-  let items = j && j.response && j.response.body && j.response.body.items;
+  const body = j?.response?.body;
+  if (!body || body.items == null) throw new Error('missing arrival data');
+  let items = body.items;
   if (items && !Array.isArray(items)) items = items.item ? [].concat(items.item) : [items];
-  return Array.isArray(items) ? items : [];
+  const rows = Array.isArray(items) ? items : [];
+  if (Number(body.totalCount) > rows.length) throw new Error('incomplete arrival data');
+  return rows;
 }
 
 export default async function handler(req, res) {
@@ -101,35 +131,34 @@ export default async function handler(req, res) {
 
   const flightId = canonicalFlightId(req.query.flightId);
   if (!flightId) return res.status(400).json({ ok: false, error: 'flightId 필요' });
-  const lang = String(req.query.lang || 'E').toUpperCase();
+  const requestedLang = String(req.query.lang || 'E').toUpperCase();
+  const lang = /^[KEJC]$/.test(requestedLang) ? requestedLang : 'E';
 
-  // 예약일 (선택, YYYY-MM-DD) — 프론트 Step5 가 state.startDate 전달. 창 밖이면 API 호출 없이
+  // 예약일 (필수, YYYY-MM-DD) — 프론트 Step5 가 state.startDate 전달. 창 밖이면 API 호출 없이
   // 정직 반환 (무료키 일일쿼터 절약 + "편명 없음" 오답 방지).
   const dateRaw = String(req.query.date || '');
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : null;
   const today = kstTodayYmd();
-  if (date) {
-    const cls = classifyDate(date, today);
-    if (cls === 'past') return res.status(200).json({ ok: true, found: false, flight: null, reason: 'past_date' });
-    if (cls === 'beyond') {
-      return res.status(200).json({
-        ok: true, found: false, flight: null, reason: 'beyond_window',
-        availableFrom: addDaysYmd(date, -6), // 이 날짜부터 자동조회 가능
-      });
-    }
+  if (!date || !Number.isFinite(Date.parse(date)) || !new Date(date).toISOString().startsWith(date)) {
+    return res.status(200).json({ ok: true, found: false, flight: null, reason: 'ambiguous_arrival' });
+  }
+  const cls = classifyDate(date, today);
+  if (cls === 'past') return res.status(200).json({ ok: true, found: false, flight: null, reason: 'past_date' });
+  if (cls === 'beyond') {
+    return res.status(200).json({
+      ok: true, found: false, flight: null, reason: 'beyond_window',
+      availableFrom: addDaysYmd(date, -6), // 이 날짜부터 자동조회 가능
+    });
   }
 
   try {
-    // 1) 당일 다국어 API — 편명 직접 필터 (flight_id 지원). 예약일이 오늘이 아니면 건너뜀 —
-    //    매일 운항편의 '오늘' 인스턴스(오늘 지연·게이트)가 미래 예약 정보를 하이재킹하는 것 방지.
-    if (!date || date === today) {
+    // Today's delayed arrivals can also affect tomorrow's pickup.
+    let todayRows = [];
+    if (date === today || date === addDaysYmd(today, 1)) {
       const u1 = `${BASE}/StatusOfPassengerFlightsOdp/getPassengerArrivalsOdp`
         + `?serviceKey=${key}&flight_id=${encodeURIComponent(flightId)}`
         + `&type=json&lang=${lang}&numOfRows=10&pageNo=1`;
-      const todayRows = await fetchJson(u1);
-      if (todayRows.length) {
-        return res.status(200).json({ ok: true, found: true, source: 'today', flight: mapFlight(todayRows[0]) });
-      }
+      todayRows = await fetchJson(u1);
     }
 
     // 2) 미래(주간 D+0~D+6) — 편명·날짜 필터 미지원(공식문서 15095074: 요청변수 airport_code/type/
@@ -137,18 +166,8 @@ export default async function handler(req, res) {
     const u2 = `${BASE}/StatusOfPassengerFlightsDSOdp/getPassengerArrivalsDSOdp`
       + `?serviceKey=${key}&airport=ICN&type=json&numOfRows=3000&pageNo=1`;
     const weekly = await fetchJson(u2);
-    const matches = weekly.filter((x) => canonicalFlightId(x.flightId) === flightId);
-    // 예약일 지정 시 그 날짜 인스턴스 우선 — 같은 편명이 창 내 여러 날 운항하는 케이스(prod 실증
-    // LO097: 7/22·23·24)에서 무조건 최초 인스턴스를 주던 오답 방지. 미지정 시 기존처럼 최초.
-    const hit = date
-      ? (matches.find((x) => ymd(x.scheduleDateTime) === date) || null)
-      : (matches[0] || null);
-    if (hit) {
-      return res.status(200).json({ ok: true, found: true, source: 'weekly', flight: mapFlight(hit) });
-    }
-
-    return res.status(200).json({ ok: true, found: false, flight: null, reason: 'not_found' });
-  } catch (e) {
-    return res.status(502).json({ ok: false, error: String((e && e.message) || e).slice(0, 160) });
+    return res.status(200).json({ ok: true, ...selectArrival(todayRows, weekly, flightId, date) });
+  } catch {
+    return res.status(502).json({ ok: false, error: 'arrival lookup unavailable' });
   }
 }
