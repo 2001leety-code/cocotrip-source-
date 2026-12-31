@@ -30,6 +30,8 @@ export function detailAdvice(page, date, flightId, now) {
   const arrived = r.remark === '도착';
   const today = kstDay(now);
   const scheduledAt = Date.parse(date + 'T' + scheduled + ':00+09:00');
+  // Either time may precede the other. Reject only when both are still ahead.
+  if (arrived && scheduledAt > now && Date.parse(date + 'T' + changed + ':00+09:00') > now) return null;
   if (date < today || Date.parse(date) > Date.parse(today) + 6 * dayMs
     || (arrived ? date !== today : r.remark !== null || scheduled !== changed || scheduledAt <= now)) return null;
   const hallT1 = ['C', 'D', 'E', 'F'].includes(r.exitnumber);

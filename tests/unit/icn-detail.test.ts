@@ -98,3 +98,27 @@ it('reuses seasonal rows across dates but applies weekday and date checks again'
   await readers.season('2027-01-16', row.flightId);
   expect(season).toHaveBeenCalledTimes(2);
 });
+
+it('returns manual without caching an arrived report before both KST times', async () => {
+  const ms = Date.parse(date + 'T19:00:00+09:00');
+  vi.spyOn(Date, 'now').mockReturnValue(ms);
+  const store = new Map();
+  const detail = async () => page({ ...cx, scheduleDateTime: '202612312350', estimatedDateTime: '202612312355' });
+  const readers = createArrivalReaders({ detail, season: undefined, store, now: () => ms });
+  const result = await flightStatus({ query: { date, flightId: cx.flightId } },
+    { status: () => ({ json: (x: unknown) => x }) }, null, readers);
+  expect(result).toEqual({ ok: true, found: false, flight: null, reason: 'ambiguous_arrival' });
+  expect(store.size).toBe(0);
+});
+it.each([
+  ['2026-12-31T00:00:00+09:00', false],
+  ['2026-12-31T13:53:59+09:00', false],
+  ['2026-12-31T13:54:00+09:00', true],
+  ['2026-12-31T13:55:00+09:00', true],
+  ['2026-12-31T23:59:59+09:00', true],
+  ['2027-01-01T00:00:00+09:00', false],
+])('checks reported arrival against KST at %s without treating the estimate as touchdown', (at, allowed) => {
+  const result = detailAdvice(page(ke), date, ke.flightId, Date.parse(at));
+  if (allowed) expect(result).toMatchObject({ arrived: true, scheduled: '14:05', changed: '13:54' });
+  else expect(result).toBeNull();
+});
