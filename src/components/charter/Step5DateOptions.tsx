@@ -140,6 +140,13 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
   const [flightLoading, setFlightLoading] = useState(false);
   const [flightErr, setFlightErr] = useState('');
   const [schedule, setSchedule] = useState<{ flight: string; date: string; time: string }>();
+  const [detail, setDetail] = useState<{ flight: string; date: string; scheduled: string; changed: string;
+    arrived: boolean; suggestion: 'T1' | 'T2' | null; expiresAt: number }>();
+  useLayoutEffect(() => {
+    if (!detail) return;
+    const timer = window.setTimeout(() => setDetail(undefined), Math.max(0, detail.expiresAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [detail]);
   const apiLang = ({ ko: 'K', en: 'E', ja: 'J', zh: 'C' } as const)[language] || 'E';
   const arr = airport.arrival;
   // 마지막으로 조회한 비행기·날짜와 그 결과. 편명을 고치는 중간 글자(KE085 → KE0 → KE85)나 다른 날짜에서는 결과를 감추고, 같은 비행기·날짜로 돌아오면 되돌린다.
@@ -150,6 +157,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
     const arrival = arrivalFor(airport.flightNumber, date);
     setFlightErr('');
     setSchedule(undefined);
+    setDetail(undefined);
     patch({
       startDate: date,
       ...(arrival !== airport.arrival ? { airport: withArrival(latestAirport.current, arrival) } : {}),
@@ -169,6 +177,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
     setFlightLoading(true);
     setFlightErr('');
     setSchedule(undefined);
+    setDetail(undefined);
     try {
       // 🔧 2026-07-18: 예약일(state.startDate) 전달 — 공공API 조회창(오늘~6일)이 있어서 서버가
       //   예약일 기준으로 창 밖(beyond_window)·과거(past_date)를 정직하게 구분해 준다.
@@ -178,6 +187,17 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
       const r = await fetch(`/api/flight-status?flightId=${encodeURIComponent(fn)}&lang=${apiLang}${dateParam}`);
       const j = await r.json().catch(() => null);
       if (!current()) return;
+      if (r.ok && j?.ok && j.reason === 'detail_advice' && j.found === false && j.flight === null) {
+        const a = j.advice;
+        const clock = (value: unknown) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+        if (a && a.date === state.startDate && typeof a.flightId === 'string' && sameFlight(a.flightId, fn)
+          && clock(a.scheduled) && clock(a.changed) && typeof a.arrived === 'boolean'
+          && [null, 'T1', 'T2'].includes(a.suggestion) && Number.isFinite(a.expiresAt)
+          && a.expiresAt > Date.now() && a.expiresAt <= Date.now() + 300000) {
+          setDetail({ ...a, flight: fn });
+        } else setFlightErr(i18n.flightCheck);
+        return;
+      }
       if (r.ok && j?.ok && j.reason === 'seasonal_schedule' && j.found === false && j.flight === null
         && j.advice?.season === 'W26' && j.advice.date === state.startDate && sameFlight(j.advice.flightId, fn)
         && typeof j.advice.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(j.advice.time)) {
@@ -574,6 +594,17 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
               <p className="charter-funnel-field-help text-[11px] text-white/45 mt-1.5">{i18n.flightLookupHint}</p>
               {/* 조회 오류/결과 안내 — 항상 렌더되는 live region 안에서 내용만 바뀌게 해 스크린리더가 읽는다. */}
               <div aria-live="polite">
+                {detail && detail.date === state.startDate && sameFlight(detail.flight, airport.flightNumber) && (
+                  <p className="charter-funnel-note text-[11px] mt-1">
+                    {detail.arrived && (language === 'ko' ? '도착 처리됨 · ' : language === 'ja' ? '到着済み · ' : language === 'zh' ? '已到达 · ' : 'Reported arrived · ')}
+                    {language === 'ko' ? '예정' : language === 'ja' ? '予定' : language === 'zh' ? '计划' : 'Scheduled'} {detail.scheduled}
+                    {detail.changed !== detail.scheduled && <>
+                      {' · '}{language === 'ko' ? '변경 안내' : language === 'ja' ? '変更情報' : language === 'zh' ? '变更信息' : 'Updated estimate'} {detail.changed}
+                    </>}
+                    {' · '}{detail.suggestion && detail.suggestion + ' — '}
+                    {language === 'ko' ? '픽업 터미널을 직접 확인해 주세요.' : language === 'ja' ? 'お迎えのターミナルをご確認ください。' : language === 'zh' ? '请确认接机航站楼。' : 'Please verify the pickup terminal.'}
+                  </p>
+                )}
                 {schedule && schedule.date === state.startDate && sameFlight(schedule.flight, airport.flightNumber) && (
                   <p className="charter-funnel-note text-[11px] mt-1">
                     {language === 'ko' ? '시즌 예정 시각' : language === 'ja' ? '季節ダイヤの予定時刻' : language === 'zh' ? '航季计划时间' : 'Seasonal schedule'} · {schedule.time}

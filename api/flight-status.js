@@ -159,9 +159,9 @@ export default function handler(req, res) {
 }
 
 // The deployed entry point supplies no seasonal reader. Never enable via query.
-export async function flightStatus(req, res, readSeasonPage) {
+export async function flightStatus(req, res, readSeasonPage, readers = {}) {
   const key = process.env.AIRPORT_API_KEY;
-  if (!key) return res.status(500).json({ ok: false, error: 'AIRPORT_API_KEY 미설정' });
+  if (!key && !readers.detail && !readers.season) return res.status(500).json({ ok: false, error: 'AIRPORT_API_KEY 미설정' });
 
   const flightId = canonicalFlightId(req.query.flightId);
   if (!flightId) return res.status(400).json({ ok: false, error: 'flightId 필요' });
@@ -179,9 +179,9 @@ export async function flightStatus(req, res, readSeasonPage) {
   const cls = classifyDate(date, today);
   if (cls === 'past') return res.status(200).json({ ok: true, found: false, flight: null, reason: 'past_date' });
   if (cls === 'beyond') {
-    if (readSeasonPage) {
+    if (readSeasonPage || readers.season) {
       try {
-        const advice = await seasonalAdvice(date, flightId, readSeasonPage);
+        const advice = readers.season ? await readers.season(date, flightId) : await seasonalAdvice(date, flightId, readSeasonPage);
         if (advice) return res.status(200).json({
           ok: true, found: false, flight: null, reason: 'seasonal_schedule', advice,
         });
@@ -194,6 +194,18 @@ export async function flightStatus(req, res, readSeasonPage) {
       availableFrom: addDaysYmd(date, -6), // 이 날짜부터 자동조회 가능
     });
   }
+
+  if (readers.detail) {
+    let advice;
+    try {
+      advice = await readers.detail(date, flightId);
+    } catch {
+      // Never fall through to another provider or a stale terminal.
+    }
+    return res.status(200).json({ ok: true, found: false, flight: null,
+      ...(advice ? { reason: 'detail_advice', advice } : { reason: 'ambiguous_arrival' }) });
+  }
+  if (readers.season) return res.status(200).json({ ok: true, found: false, flight: null, reason: 'ambiguous_arrival' });
 
   try {
     // Today's delayed arrivals can also affect tomorrow's pickup.

@@ -12,11 +12,18 @@ const validDay = value => {
 
 // Called only beyond D+6. No transport or credentials. A page must be
 // complete before filtering by date: overlapping ranges can alternate days.
-export async function seasonalAdvice(date, flightId, readPage) {
+export function seasonQuery(date, flightId) {
   const day = date.replaceAll('-', '');
   if (!validDay(day) || day < winter.first || day > winter.last
     || !/^(?:[A-Z][A-Z0-9]|[0-9][A-Z])\d{3,4}$/.test(flightId)) return null;
-  const { response } = await readPage({ flightId, season: winter.season, type: 'json', pageNo: 1, numOfRows: 10 });
+  return { flightId, season: winter.season, type: 'json', pageNo: 1, numOfRows: 10 };
+}
+
+export async function seasonalAdvice(date, flightId, readPage) {
+  const query = seasonQuery(date, flightId);
+  if (!query) return null;
+  const day = date.replaceAll('-', '');
+  const { response } = await readPage(query);
   const body = response?.body;
   if (response?.header?.resultCode !== '00' || body?.pageNo !== 1 || body.numOfRows !== 10
     || !Array.isArray(body.items) || body.totalCount !== body.items.length
