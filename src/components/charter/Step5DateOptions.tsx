@@ -144,7 +144,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
   // A request stays invalid even if the guest changes the key back before it resolves.
   const generation = useRef(0);
   const pending = useRef(false);
-  // Draft values outlive the short-lived notice. Never create a confirmed arrival from advice.
+  // Advice fills draft fields only. BookingInfoForm owns arrivalTimeTyped, including intentional clears.
   const [detailTime, setDetailTime] = useState(() =>
     isICN && isAirport && !airport.arrival && state.flightArrivalTyped === false ? state.flightArrivalTime : undefined);
   const [flightLoading, setFlightLoading] = useState(false);
@@ -154,9 +154,15 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
     arrived: boolean; suggestion: 'T1' | 'T2' | null; expiresAt: number }>();
   useLayoutEffect(() => {
     if (!detail) return;
-    const timer = window.setTimeout(() => setDetail(undefined), Math.max(0, detail.expiresAt - Date.now()));
+    const timer = window.setTimeout(() => {
+      setDetail(undefined);
+      setDetailTime(undefined);
+      setFlightErr(i18n.flightCheck);
+      const latest = latestAirport.current;
+      if (latest?.terminalLookedUp && !latest.arrival) patch({ airport: withArrival(latest, undefined) });
+    }, Math.max(0, detail.expiresAt - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [detail]);
+  }, [detail, i18n.flightCheck, patch]);
   const apiLang = ({ ko: 'K', en: 'E', ja: 'J', zh: 'C' } as const)[language] || 'E';
   const arr = airport.arrival;
   // 마지막으로 조회한 비행기·날짜와 그 결과. 편명을 고치는 중간 글자(KE085 → KE0 → KE85)나 다른 날짜에서는 결과를 감추고, 같은 비행기·날짜로 돌아오면 되돌린다.
@@ -186,13 +192,15 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
     const current = () => mounted.current && request === generation.current && sameFlight(latestAirport.current?.flightNumber, airport.flightNumber)
       && latestDate.current === state.startDate;
     const clearResult = () => {
+      setDetailTime(undefined);
+      setDetail(undefined);
       lookedUp.current = { flight: airport.flightNumber, date: state.startDate, arrival: undefined };
       patch({ airport: withArrival(latestAirport.current, undefined) });
     };
     setFlightLoading(true);
     setFlightErr('');
     setSchedule(undefined);
-    setDetail(undefined);
+    // Keep the expiry timer active while the refresh is in flight.
     try {
       // 🔧 2026-07-18: 예약일(state.startDate) 전달 — 공공API 조회창(오늘~6일)이 있어서 서버가
       //   예약일 기준으로 창 밖(beyond_window)·과거(past_date)를 정직하게 구분해 준다.
@@ -202,6 +210,9 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
       const r = await fetch(`/api/flight-status?flightId=${encodeURIComponent(fn)}&lang=${apiLang}${dateParam}`);
       const j = await r.json().catch(() => null);
       if (!current()) return;
+      setFlightErr('');
+      setDetail(undefined);
+      setDetailTime(undefined);
       if (r.ok && j?.ok && j.reason === 'detail_advice' && j.found === false && j.flight === null) {
         const a = j.advice;
         const clock = (value: unknown) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
@@ -210,16 +221,21 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
           && (a.suggestion === 'T1' || a.suggestion === 'T2') && freshDetail(a.expiresAt)) {
           setDetail({ ...a, flight: fn });
           // The provider's changed time is the latest estimate, not a touchdown timestamp.
-          const latest = latestAirport.current;
-          const fields = previousBookingFields.current;
-          if (!fields?.arrivalTime && !fields?.arrivalTimeTyped && !latest?.arrival) setDetailTime(a.changed);
-          if (!latest?.terminal) patchAirport({ terminal: a.suggestion, terminalLookedUp: true });
-        } else setFlightErr(i18n.flightCheck);
+          // Discard any old legacy lookup, but keep explicitly chosen terminals (even the same T1).
+          lookedUp.current = { flight: fn, date: a.date, arrival: undefined };
+          const draft = withArrival(latestAirport.current, undefined);
+          if (!previousBookingFields.current?.arrivalTimeTyped) setDetailTime(a.changed);
+          patch({ airport: draft.terminal ? draft : { ...draft, terminal: a.suggestion, terminalLookedUp: true } });
+        } else {
+          clearResult();
+          setFlightErr(i18n.flightCheck);
+        }
         return;
       }
       if (r.ok && j?.ok && j.reason === 'seasonal_schedule' && j.found === false && j.flight === null
         && j.advice?.season === 'W26' && j.advice.date === state.startDate && sameFlight(j.advice.flightId, fn)
         && typeof j.advice.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(j.advice.time)) {
+        clearResult();
         setSchedule({ flight: fn, date: j.advice.date, time: j.advice.time });
         return;
       }
@@ -622,7 +638,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
               <p className="charter-funnel-field-help text-[11px] text-white/45 mt-1.5">{i18n.flightLookupHint}</p>
               {/* 조회 오류/결과 안내 — 항상 렌더되는 live region 안에서 내용만 바뀌게 해 스크린리더가 읽는다. */}
               <div aria-live="polite">
-                {detail && detail.date === state.startDate && sameFlight(detail.flight, airport.flightNumber) && (
+                {!flightLoading && detail && detail.date === state.startDate && sameFlight(detail.flight, airport.flightNumber) && (
                   <p className="charter-funnel-note text-[11px] mt-1">
                     {detail.arrived && (language === 'ko' ? '도착 처리됨 · ' : language === 'ja' ? '到着済み · ' : language === 'zh' ? '已到达 · ' : 'Reported arrived · ')}
                     {language === 'ko' ? '예정' : language === 'ja' ? '予定' : language === 'zh' ? '计划' : 'Scheduled'} {detail.scheduled}

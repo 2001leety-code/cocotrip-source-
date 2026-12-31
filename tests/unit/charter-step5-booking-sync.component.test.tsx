@@ -424,6 +424,49 @@ describe('ICN arrival lookup → quote and confirmed pickup', () => {
     expect(airportOf().terminal).toBeUndefined();
     expect(lookup()).toBeEnabled();
   });
+  const refresh = async () => { await act(async () => { fireEvent.click(lookup()); }); };
+  it.each(['changed', 'same', 'missing', 'error', 'expired', 'uncertain', 'time', 'cleared', 'same terminal', 'manual error'])(
+    'refreshes automatic fields independently: %s', async mode => {
+      const first = { flightId: 'CX410', scheduled: '13:50', changed: '13:50' };
+      vi.mocked(fetch).mockResolvedValueOnce(detailResponse(first));
+      render(<Harness start={{ ...empty, airport: { flightNumber: first.flightId } }} />);
+      await refresh();
+      expect(timeBox().value).toBe('13:50');
+      expect(airportOf().terminal).toBe('T1');
+      if (mode === 'time' || mode === 'manual error')
+        fireEvent.change(timeBox(), { target: { value: '12:34' } });
+      if (mode === 'cleared') fireEvent.change(timeBox(), { target: { value: '' } });
+      if (mode === 'same terminal' || mode === 'manual error')
+        fireEvent.click(screen.getByRole('button', { name: 'T1' }));
+      const failed = ['missing', 'error', 'expired', 'uncertain', 'manual error'].includes(mode);
+      if (mode.includes('error')) vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'));
+      else if (mode === 'missing') vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ok: true, found: false, flight: null, reason: 'ambiguous_arrival' }));
+      else vi.mocked(fetch).mockResolvedValueOnce(detailResponse(mode === 'same' ? first : {
+        ...first, changed: '14:07', suggestion: mode === 'uncertain' ? null : 'T2',
+        expiresAt: Date.now() + (mode === 'expired' ? -1 : 60000),
+      }));
+      await refresh();
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(timeBox().value).toBe(mode === 'time' || mode === 'manual error' ? '12:34'
+        : failed || mode === 'cleared' ? '' : mode === 'same' ? '13:50' : '14:07');
+      expect(airportOf().terminal).toBe(['same terminal', 'manual error', 'same'].includes(mode) ? 'T1' : failed ? undefined : 'T2');
+      expect(dateBox().value).toBe(sample.date);
+      expect(airportOf().arrival).toBeUndefined();
+    });
+  it('expires automatic detail without erasing a confirmed terminal', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(fetch).mockResolvedValueOnce(detailResponse());
+      render(<Harness start={empty} />);
+      await refresh();
+      expect(timeBox().value).toBe('13:57');
+      fireEvent.click(screen.getByRole('button', { name: 'T1' }));
+      act(() => { vi.advanceTimersByTime(61000); });
+      expect(timeBox().value).toBe('');
+      expect(airportOf().terminal).toBe('T1');
+      expect(screen.getByText(/We couldn’t verify/)).toBeVisible();
+    } finally { vi.useRealTimers(); }
+  });
   it('shows a concourse hall suggestion only and does not replace a chosen terminal', async () => {
     const advice = { flightId: '7C1202', date: '2026-12-31', scheduled: '14:15', changed: '13:57',
       arrived: true, suggestion: 'T1', expiresAt: Date.now() + 60000 };
