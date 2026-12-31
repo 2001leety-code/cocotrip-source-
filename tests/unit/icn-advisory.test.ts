@@ -98,3 +98,54 @@ it('a GMP draft never persists an ICN terminal or prints a stale automatic time'
   expect(charterGuestMemo(gmp)).not.toContain('00:35');
   expect(charterGuestMemo({ ...gmp, flightArrivalTyped: true })).toContain('00:35');
 });
+
+const original = { ...normal, scheduleDateTime: '209906142350', airportCode: 'AAA', remark: 'Scheduled' };
+const repeat = { ...original, scheduleDateTime: '209906152350' };
+const sibling = { ...original, flightId: 'ZZ082A', scheduleDateTime: '209906150035', terminalId: 'P03', remark: 'Delayed' };
+const dates = ['2099-06-14', '2099-06-15'];
+async function adjacent(daily: object[], weekly: object[], date: string, flightId = 'ZZ82', truncated = false) {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-06-14T11:00:00+09:00'));
+  vi.stubEnv('AIRPORT_API_KEY', 'synthetic');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const items = url.includes('DSOdp') ? weekly : daily;
+    return Response.json({ response: { body: { items, totalCount: truncated ? 3001 : items.length } } });
+  }));
+  return handler({ query: { date, flightId } }, { status: (status: number) => ({ json: (body: object) => ({ status, ...body }) }) });
+}
+
+for (const date of dates) {
+  it.each([
+    [[original], [original, sibling, repeat]],
+    [[sibling], [repeat, original]],
+    [[], [repeat, sibling, original]],
+    [[original, sibling], [repeat]],
+    [[original], [{ ...sibling, terminalId: 'P01', remark: 'Scheduled' }, repeat]],
+    [[original], [{ ...sibling, airportCode: undefined }, repeat]],
+  ])('adjacent relisting ' + date + ' split %#', async (daily, weekly) => {
+    expect(await adjacent(daily, weekly, date)).toMatchObject(manual);
+  });
+  it('does not substitute a direct suffix query ' + date, async () => {
+    expect(await adjacent([original], [sibling, repeat], date, 'ZZ82A')).toMatchObject(manual);
+  });
+  it('allows daily repeats without a related suffix ' + date, async () => {
+    const other = [{ ...sibling, flightId: 'YZ082A' }, { ...sibling, flightId: 'ZZ083A' },
+      { ...sibling, scheduleDateTime: '209906170035' }];
+    expect(await adjacent([original], [repeat, ...other], date)).toMatchObject({
+      found: true, flight: { flightId: 'ZZ082', date, scheduledTime: '23:50', terminal: 'T1' },
+    });
+  });
+}
+it('accepts a unique exact suffix and never substitutes it for an absent base flight', async () => {
+  const exact = { ...original, flightId: 'ZZ082A' };
+  expect(await adjacent([exact], [], dates[0], 'ZZ82A')).toMatchObject({ found: true, flight: { flightId: 'ZZ082A' } });
+  expect(await adjacent([exact], [], dates[0])).toMatchObject(manual);
+});
+it('refuses incomplete results even with an otherwise exact match', async () => {
+  expect(await adjacent([original], [repeat], dates[0], 'ZZ82', true)).toMatchObject({ status: 502, ok: false });
+});
+it('does not pick between conflicting origin labels without codes', async () => {
+  const a = { ...normal, airport: 'AAA' };
+  expect(await adjacent([a], [{ ...a, airport: 'BBB' }], dates[1])).toMatchObject(manual);
+  expect(await adjacent([a], [{ ...a, airport: ' aaa ' }], dates[1])).toMatchObject({ found: true });
+  expect(await adjacent([{ ...repeat, airport: 'Seoul' }], [{ ...repeat, airport: '서울' }], dates[1])).toMatchObject({ found: true });
+});

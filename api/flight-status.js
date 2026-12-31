@@ -71,10 +71,26 @@ function selectArrival(daily, weekly, flightId, date) {
   const family = flightId.replace(/[A-Z]$/, '');
   const valid = (stamp) => /^\d{8}(?:[01]\d|2[0-3])[0-5]\d$/.test(stamp)
     && Number.isFinite(Date.parse(ymd(stamp))) && new Date(ymd(stamp)).toISOString().startsWith(ymd(stamp));
+  const rows = [...daily, ...weekly].filter((row) =>
+    canonicalFlightId(row.flightId).replace(/[A-Z]$/, '') === family);
+
+  // Inspect the supplied rows before discarding other dates. A suffix between
+  // consecutive regular arrivals may be a relisting, never a replacement.
+  if (flightId === family) {
+    const tomorrow = addDaysYmd(date, 1).replaceAll('-', '');
+    const next = rows.filter((row) => String(row.scheduleDateTime).startsWith(tomorrow));
+    const repeats = next.filter((row) => canonicalFlightId(row.flightId) === family);
+    if (next.some((row) => canonicalFlightId(row.flightId) !== family
+      && repeats.some((regular) => String(row.scheduleDateTime) < String(regular.scheduleDateTime)))
+      && rows.some((row) => canonicalFlightId(row.flightId) === family && String(row.scheduleDateTime).startsWith(day))) {
+      return uncertain;
+    }
+  }
+
+  const label = (row) => String(row.airport || '').trim().toUpperCase();
   let hit;
-  for (const row of [...daily, ...weekly]) {
+  for (const row of rows) {
     const id = canonicalFlightId(row.flightId);
-    if (id.replace(/[A-Z]$/, '') !== family) continue;
     const scheduled = String(row.scheduleDateTime || '');
     const estimate = row.estimatedDateTime == null || row.estimatedDateTime === ''
       ? scheduled : String(row.estimatedDateTime);
@@ -88,6 +104,8 @@ function selectArrival(daily, weekly, flightId, date) {
     if (row.remark && !/^(scheduled|on time|정상|예정)$/i.test(String(row.remark).trim())) return uncertain;
     if (hit && (hit.scheduled !== scheduled || hit.estimate !== estimate
       || hit.row.airportCode !== row.airportCode || hit.row.gatenumber !== row.gatenumber)) return uncertain;
+    // Without a shared origin code we cannot assume different names are translations.
+    if (hit && !String(row.airportCode || '').trim() && label(hit.row) !== label(row)) return uncertain;
     if (!hit) hit = { row, scheduled, estimate };
   }
   return hit ? { found: true, source: daily.includes(hit.row) ? 'today' : 'weekly', flight: mapFlight(hit.row) }
