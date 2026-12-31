@@ -270,7 +270,10 @@ export function getWizardI18n(language: string): WizardI18n {
     flightNo: get('flightNo'),
     flightPlaceholder: get('flightPlaceholder'),
     flightLookup: get('flightLookup') || (lang === 'ko' ? '도착정보 조회' : lang === 'ja' ? '到着情報照会' : lang === 'zh' ? '查询到达信息' : 'Look up arrival'),
-    flightLookupHint: get('flightLookupHint') || (lang === 'ko' ? '편명을 넣고 누르면 도착시간·터미널이 자동 입력돼요' : lang === 'ja' ? '便名を入力して押すと到着時刻・ターミナルが自動入力されます' : lang === 'zh' ? '输入航班号后点击，自动填入到达时间和航站楼' : 'Enter your flight number to auto-fill arrival time & terminal'),
+    flightLookupHint: lang === 'ko' ? '확인된 도착 정보로 빈 시각과 미선택 터미널만 채워요. 직접 입력한 값은 유지돼요.'
+      : lang === 'ja' ? '到着情報を確認できた場合のみ、未入力の到着時刻と未選択のターミナルを補います。入力済みの内容は変更しません。'
+      : lang === 'zh' ? '仅在到达信息明确时自动填写空白的到达时间和未选择的航站楼。手动填写的内容会保留。'
+      : 'When arrival details are clear, we fill only the blank arrival time and unselected terminal. Your entries stay unchanged.',
     flightCheck: ({
       en: 'We couldn’t verify this arrival. Check the date, time and terminal with your airline and enter them manually. Your booking date has not changed.',
       ko: '도착 정보를 확인할 수 없어요. 항공사에서 날짜·시각·터미널을 확인하고 직접 입력해 주세요. 예약일은 변경되지 않았어요.',

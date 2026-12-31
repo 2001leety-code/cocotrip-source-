@@ -81,6 +81,10 @@ interface Props {
   onGuardianChange?: (g: GuardianConsent) => void;
 }
 
+function freshDetail(expiresAt: number, now = Date.now()) {
+  return Number.isFinite(expiresAt) && expiresAt > now && expiresAt <= now + 300000;
+}
+
 export function Step5DateOptions({ state, patch, language = 'en', quote, dayBlocked = false, footerSlot, termsAgreed, onTermsChange, onMarketingChange, guardian, onGuardianChange }: Props) {
   const i18n = getWizardI18n(language);
   // 2026-10-19: 날짜·픽업시각·복귀일 input 의 접근성 이름 — 보이는 Label(<p>)을 aria-labelledby 로 연결.
@@ -137,6 +141,12 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
   // 항공편명 → 인천공항 공공API 도착정보 자동조회 (data.go.kr, /api/flight-status) — #1012 보존.
   //   편명은 BookingInfoForm 항공편 입력 → handleFieldsChange → state.airport.flightNumber 동기.
   //   조회 버튼·결과는 BookingInfoForm 의 flightLookupSlot 으로 항공편 필드 바로 아래 렌더.
+  // A request stays invalid even if the guest changes the key back before it resolves.
+  const generation = useRef(0);
+  const pending = useRef(false);
+  // Draft values outlive the short-lived notice. Never create a confirmed arrival from advice.
+  const [detailTime, setDetailTime] = useState(() =>
+    isICN && isAirport && !airport.arrival && state.flightArrivalTyped === false ? state.flightArrivalTime : undefined);
   const [flightLoading, setFlightLoading] = useState(false);
   const [flightErr, setFlightErr] = useState('');
   const [schedule, setSchedule] = useState<{ flight: string; date: string; time: string }>();
@@ -154,21 +164,26 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
   const arrivalFor = (flight?: string, date?: string) =>
     ((date || '') === (lookedUp.current.date || '') && sameFlight(flight, lookedUp.current.flight) ? lookedUp.current.arrival : undefined);
   const changeDate = (date: string) => {
+    if (date === state.startDate) return;
+    generation.current++;
+    setDetailTime(undefined);
     const arrival = arrivalFor(airport.flightNumber, date);
     setFlightErr('');
     setSchedule(undefined);
     setDetail(undefined);
     patch({
       startDate: date,
-      ...(arrival !== airport.arrival ? { airport: withArrival(latestAirport.current, arrival) } : {}),
+      ...(arrival !== airport.arrival || airport.terminalLookedUp ? { airport: withArrival(latestAirport.current, arrival) } : {}),
       // 공항 픽업이 아닌 동안에는 아래 폼이 도착 시각을 다루지 않는다 → 조회가 채운 시각은 여기서도 결과와 함께 비운다.
       ...(airport.arrival && !arrival && state.flightArrivalTyped === false ? { flightArrivalTime: '', flightArrivalFor: '' } : {}),
     });
   };
   const lookupFlight = async () => {
     const fn = (airport.flightNumber ?? '').normalize('NFKC').trim().toUpperCase().replace(/\s+/g, '');
-    if (!fn) return;
-    const current = () => mounted.current && sameFlight(latestAirport.current?.flightNumber, airport.flightNumber)
+    if (!fn || pending.current) return;
+    pending.current = true;
+    const request = generation.current;
+    const current = () => mounted.current && request === generation.current && sameFlight(latestAirport.current?.flightNumber, airport.flightNumber)
       && latestDate.current === state.startDate;
     const clearResult = () => {
       lookedUp.current = { flight: airport.flightNumber, date: state.startDate, arrival: undefined };
@@ -192,9 +207,13 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
         const clock = (value: unknown) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
         if (a && a.date === state.startDate && typeof a.flightId === 'string' && sameFlight(a.flightId, fn)
           && clock(a.scheduled) && clock(a.changed) && typeof a.arrived === 'boolean'
-          && [null, 'T1', 'T2'].includes(a.suggestion) && Number.isFinite(a.expiresAt)
-          && a.expiresAt > Date.now() && a.expiresAt <= Date.now() + 300000) {
+          && (a.suggestion === 'T1' || a.suggestion === 'T2') && freshDetail(a.expiresAt)) {
           setDetail({ ...a, flight: fn });
+          // The provider's changed time is the latest estimate, not a touchdown timestamp.
+          const latest = latestAirport.current;
+          const fields = previousBookingFields.current;
+          if (!fields?.arrivalTime && !fields?.arrivalTimeTyped && !latest?.arrival) setDetailTime(a.changed);
+          if (!latest?.terminal) patchAirport({ terminal: a.suggestion, terminalLookedUp: true });
         } else setFlightErr(i18n.flightCheck);
         return;
       }
@@ -233,6 +252,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
       clearResult();
       setFlightErr(i18n.flightLookupError);
     } finally {
+      pending.current = false;
       setFlightLoading(false);
     }
   };
@@ -322,13 +342,21 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
       // 2026-12-15: 수량은 Counter 를 실제로 바꾼 emit 에서만 쓴다. 첫 emit 은 저장값(=initialLuggage seed)의
       //   복원이라 무해 — 레거시 부분 데이터({ large: 5 })도 그대로 둔다. 마지막 캐리어를 0 으로 내리면
       //   luggage 를 지워 차량 안내·결제 요약이 같은 0 을 본다(예전엔 0 이 무시돼 옛 수량이 남았다).
+      const changedFlight = flightInputChanged && !sameFlight(d.flightNo, airport.flightNumber);
+      if (changedFlight) {
+        generation.current++;
+        setDetailTime(undefined);
+        setSchedule(undefined);
+        setDetail(undefined);
+        setFlightErr('');
+      }
       const luggageChanged = !!previous && (d.lugSmall !== previous.lugSmall
         || d.lugMedium !== previous.lugMedium || d.lugLarge !== previous.lugLarge);
       if (flightInputChanged || luggageChanged) {
         next.airport = {
           // 편명이 바뀌면 이전 조회결과 무효화 (사용자가 다시 조회하도록). #1012 동작과 동일.
           //   적는 모양만 고친 것(KE 085 → KE085 → KE85)은 같은 비행기라 그대로 둔다(arrivalFor).
-          ...(flightInputChanged ? withArrival({ ...airport, flightNumber: d.flightNo }, arrivalFor(d.flightNo, state.startDate)) : airport),
+          ...(flightInputChanged && !changedFlight ? { ...airport, flightNumber: d.flightNo } : flightInputChanged ? withArrival({ ...airport, flightNumber: d.flightNo }, arrivalFor(d.flightNo, state.startDate)) : airport),
           ...(luggageChanged
             ? { luggage: lugTotal > 0 ? { small: d.lugSmall, medium: d.lugMedium, large: d.lugLarge } : undefined }
             : {}),
@@ -622,7 +650,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
               </div>
             </div>
           ) : undefined}
-          externalArrivalTime={isAirport ? (arr?.estimatedTime || arr?.scheduledTime) : undefined}
+          externalArrivalTime={isAirport ? (arr?.estimatedTime || arr?.scheduledTime || (isICN ? detailTime : undefined)) : undefined}
         />
       </div>
 

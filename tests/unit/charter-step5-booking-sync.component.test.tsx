@@ -349,6 +349,81 @@ describe('ICN arrival lookup → quote and confirmed pickup', () => {
   const flightBox = () => screen.getByPlaceholderText(/KE5760|OZ521/i);
   const timeBox = () => document.querySelectorAll('input[type="time"]')[1] as HTMLInputElement;
   const dateBox = () => document.querySelector('input[type="date"]') as HTMLInputElement;
+  const sample = { flightId: '7C1202', date: '2026-12-31', scheduled: '14:15', changed: '13:57',
+    arrived: true, suggestion: 'T1' };
+  const detailResponse = (extra = {}) => Response.json({ ok: true, found: false, flight: null, reason: 'detail_advice',
+    advice: { ...sample, expiresAt: Date.now() + 60000, ...extra } });
+  const lookup = () => screen.getByRole('button', { name: /look up arrival/i });
+  const empty = { ...initialState, startDate: sample.date, airport: { flightNumber: sample.flightId } };
+  it.each(['flight', 'date'])('fills only fresh detail and clears automatic fields on %s', async (field) => {
+    vi.mocked(fetch).mockImplementation(async () => detailResponse());
+    render(<Harness start={empty} />);
+    fireEvent.click(lookup());
+    await screen.findByText(/Updated estimate/);
+    expect(timeBox().value).toBe('13:57');
+    expect(airportOf().terminal).toBe('T1');
+    expect(airportOf().arrival).toBeUndefined();
+    fireEvent.change(field === 'date' ? dateBox() : flightBox(), { target: { value: field === 'date' ? '2027-01-02' : 'CX410' } });
+    expect(timeBox().value).toBe('');
+    expect(airportOf().terminal).toBeUndefined();
+  });
+  it.each(['time', 'terminal'])('preserves manual %s and fills just the other field', async (field) => {
+    vi.mocked(fetch).mockImplementation(async () => detailResponse());
+    render(<Harness start={empty} />);
+    if (field === 'time') fireEvent.change(timeBox(), { target: { value: '12:34' } });
+    else fireEvent.click(screen.getByRole('button', { name: 'T2' }));
+    fireEvent.click(lookup());
+    await screen.findByText(/Updated estimate/);
+    expect(timeBox().value).toBe(field === 'time' ? '12:34' : '13:57');
+    expect(airportOf().terminal).toBe(field === 'time' ? 'T1' : 'T2');
+    fireEvent.change(timeBox(), { target: { value: '' } });
+    fireEvent.change(dateBox(), { target: { value: '2027-01-02' } });
+    expect(timeBox().value).toBe('');
+    expect(airportOf().terminal).toBe(field === 'time' ? undefined : 'T2');
+  });
+  it.each(['flight', 'date'])('rejects stale detail after changing %s away and back', async (field) => {
+    let finish!: (r: Response) => void;
+    vi.mocked(fetch).mockImplementation(() => new Promise<Response>(resolve => { finish = resolve; }));
+    render(<Harness start={empty} />);
+    const button = lookup();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    for (const value of field === 'date' ? ['2027-01-02', sample.date] : ['CX410', sample.flightId])
+      fireEvent.change(field === 'date' ? dateBox() : flightBox(), { target: { value } });
+    await act(async () => finish(detailResponse()));
+    expect(screen.queryByText(/Updated estimate/)).toBeNull();
+    expect(timeBox().value).toBe('');
+    expect(airportOf().terminal).toBeUndefined();
+  });
+  it.each([{ suggestion: null }, { changed: '25:00' }, { expiresAt: 0 }, { flightId: 'ZZ082' }])('rejects uncertain detail %o', async extra => {
+    vi.mocked(fetch).mockImplementation(async () => detailResponse(extra));
+    render(<Harness start={empty} />);
+    await act(async () => { fireEvent.click(lookup()); });
+    expect(timeBox().value).toBe('');
+    expect(airportOf().terminal).toBeUndefined();
+  });
+  it('protects edits and intentional clearing while detail is pending', async () => {
+    let finish!: (r: Response) => void;
+    vi.mocked(fetch).mockImplementation(() => new Promise<Response>(resolve => { finish = resolve; }));
+    render(<Harness start={empty} />);
+    fireEvent.click(lookup());
+    fireEvent.change(timeBox(), { target: { value: '12:34' } });
+    fireEvent.change(timeBox(), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'T2' }));
+    await act(async () => finish(detailResponse()));
+    await screen.findByText(/Updated estimate/);
+    expect(timeBox().value).toBe('');
+    expect(airportOf().terminal).toBe('T2');
+  });
+  it('keeps both fields empty after an offline error', async () => {
+    vi.mocked(fetch).mockRejectedValue(new Error('offline'));
+    render(<Harness start={empty} />);
+    await act(async () => { fireEvent.click(lookup()); });
+    expect(timeBox().value).toBe('');
+    expect(airportOf().terminal).toBeUndefined();
+    expect(lookup()).toBeEnabled();
+  });
   it('shows a concourse hall suggestion only and does not replace a chosen terminal', async () => {
     const advice = { flightId: '7C1202', date: '2026-12-31', scheduled: '14:15', changed: '13:57',
       arrived: true, suggestion: 'T1', expiresAt: Date.now() + 60000 };
