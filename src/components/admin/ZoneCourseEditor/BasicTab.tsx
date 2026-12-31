@@ -134,7 +134,7 @@ export function BasicTab({ draft, onChange, isNew }: Props) {
                 onClick={() => onChange({ intensity: opt.value })}
                 className={`flex-1 px-3 min-h-[44px] rounded-lg text-xs font-semibold ${
                   draft.intensity === opt.value
-                    ? 'bg-[#7C5CFC] text-white'
+                    ? 'bg-[#f4efe7] text-[#23211f]'
                     : 'bg-white/[0.04] text-slate-300 border border-white/15'
                 }`}
               >

@@ -215,7 +215,7 @@ export default function ConversionFunnel({ short = false }: { short?: boolean })
                             isWorstDrop
                               ? 'bg-gradient-to-r from-red-600/80 to-red-500/60 ring-1 ring-red-500/50'
                               : idx === 0
-                                ? 'bg-gradient-to-r from-indigo-600 to-indigo-500'
+                                ? 'bg-[#5c564f]'
                                 : idx === steps.length - 1
                                   ? 'bg-gradient-to-r from-emerald-600 to-emerald-500'
                                   : 'bg-gradient-to-r from-blue-600/80 to-blue-500/60'

@@ -466,7 +466,7 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
                         </div>
                       ) : shown(costState, `-${(row.fuelCost + row.tollCost + row.parkingCost).toLocaleString()}`)}
                     </td>
-                    <td data-label="식비·기타" className="p-3 text-right text-red-300/50">
+                    <td data-label="식비·기타" className="p-3 text-right text-red-300/80">
                       {isEditing ? (
                         <div className="flex flex-col gap-0.5">
                           <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">식비</span><input type="number" placeholder="식비" {...cell('mealCost')} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
@@ -514,7 +514,7 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
                 <td data-label="추가 요금" className="p-3 text-right text-orange-300 font-bold">{shown(costState, `+${enriched.reduce((s, r) => s + r.overtimeKRW, 0).toLocaleString()}`)}</td>
                 <td data-label="기사비" className="p-3 text-right text-red-300 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.driverFee, 0).toLocaleString()}`)}</td>
                 <td data-label="유류·톨·주차" className="p-3 text-right text-red-300/70 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.fuelCost + r.tollCost + r.parkingCost, 0).toLocaleString()}`)}</td>
-                <td data-label="식비·기타" className="p-3 text-right text-red-300/50 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.mealCost + r.otherCost, 0).toLocaleString()}`)}</td>
+                <td data-label="식비·기타" className="p-3 text-right text-red-300/80 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.mealCost + r.otherCost, 0).toLocaleString()}`)}</td>
                 <td data-label="순이익" className={`p-3 text-right font-bold text-lg ${totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                   {noneKnown ? AMOUNT_UNKNOWN : wonUnknown ? RATE_NEEDED : shown(costState, `${totalProfit >= 0 ? '+' : ''}${totalProfit.toLocaleString()}`)}
                 </td>

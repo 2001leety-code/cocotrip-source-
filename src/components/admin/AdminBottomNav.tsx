@@ -4,7 +4,6 @@ import { CalendarDays, ChartNoAxesColumn, CreditCard, Inbox, LayoutGrid, ListChe
 import { useLanguage } from '@/hooks/useLanguage';
 import { adminNavCopy } from '@/lib/adminNavCopy';
 import { isGlanceHome, onGlanceHomeChange } from '@/lib/controlHome';
-import { useShortView } from '@/lib/shortView';
 import { feelPresses } from '@/lib/pressFeel';
 import '@/styles/control-skin.css';
 
@@ -44,30 +43,27 @@ function glanceKey(pathname: string): Key {
 
 /** 폰에서 엄지로 닿는 아래 메뉴. 넓은 화면에서는 숨긴다. */
 export function AdminBottomNav() {
-  const { pathname, hash, search } = useLocation();
+  const { pathname, hash } = useLocation();
   const copy = adminNavCopy[useLanguage().language];
   const glance = useSyncExternalStore(onGlanceHomeChange, isGlanceHome, () => false);
   const active = glance ? glanceKey(pathname) : activeKey(pathname, hash);
   const items = glance ? GLANCE_ITEMS : ITEMS;
-  const view = new URLSearchParams(search).get('view');
-  /** 새 모습의 화면(미리 보기도)에서는 메뉴도 같은 밤길 색. */
-  const warm = useShortView() || (glance && view !== 'long') || view === 'glance';
+  /** 관리 화면은 '자세히 보기'로 여는 예전 화면까지 모두 같은 밤길 색(2026-12-29). 옛 보라는 control-skin.css 가 바꾼다. */
   useLayoutEffect(() => {
-    if (!warm) return;
     document.documentElement.dataset.warm = '';
     feelPresses();
     return () => { delete document.documentElement.dataset.warm; };
-  }, [warm]);
+  }, []);
   return (
     <nav aria-label={copy.nav} translate="no"
-      className={`fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.1] bg-[#111318] pb-[env(safe-area-inset-bottom)] md:hidden ${warm ? 'cg-nav' : ''}`}>
+      className={`fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.1] bg-[#1c1b19] pb-[env(safe-area-inset-bottom)] md:hidden cg-nav`}>
       <ul className={`grid ${glance ? 'grid-cols-4' : 'grid-cols-5'}`}>
         {items.map(({ key, to, icon: Icon }) => (
           <li key={key}>
             <Link to={to} aria-current={active === key ? 'page' : undefined}
               onClick={() => { if (key === 'today' && pathname === '/admin/ai-center') window.scrollTo({ top: 0 }); }}
-              className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-300 ${active === key ? 'text-white' : 'text-slate-400'}`}>
-              <Icon className={`h-5 w-5 ${active === key ? 'text-violet-300' : ''}`} aria-hidden="true" />
+              className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ffc917] ${active === key ? 'text-white' : 'text-slate-400'}`}>
+              <Icon className={`h-5 w-5 ${active === key ? 'text-[#ffc917]' : ''}`} aria-hidden="true" />
               <span className="max-w-full truncate px-0.5">{copy[key]}</span>
             </Link>
           </li>

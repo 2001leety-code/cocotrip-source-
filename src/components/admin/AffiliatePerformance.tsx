@@ -69,7 +69,7 @@ function PerformanceRow({ bucket, labels }: { bucket: AffiliateBucket; labels: R
       <span className="truncate font-semibold text-white/80">{displayLabel(bucket.key, labels)}</span>
       <span className="text-right tabular-nums text-white/55">{bucket.impressions.toLocaleString()}</span>
       <span className="text-right tabular-nums text-white/80">{bucket.clicks.toLocaleString()}</span>
-      <span className="text-right tabular-nums font-bold text-[#CFA8F5]">{bucket.ctr.toFixed(1)}%</span>
+      <span className="text-right tabular-nums font-bold text-[#f4efe7]">{bucket.ctr.toFixed(1)}%</span>
     </div>
   );
 }
@@ -150,7 +150,7 @@ export function AffiliatePerformance({ days, short = false }: { days: number; sh
           <h2 id="affiliate-performance-title" className="text-[14px] font-bold text-white">제휴 링크 성과</h2>
           <p className="mt-1 text-xs leading-relaxed text-white/60">운영 도메인(cocotripkr.com)에서 동의한 사용자만 집계 · 최근 {data ? data.days : days}일</p>
         </div>
-        {loading && <Loader2 className="h-4 w-4 animate-spin text-[#CFA8F5]" aria-label="불러오는 중" />}
+        {loading && <Loader2 className="h-4 w-4 animate-spin text-[#f4efe7]" aria-label="불러오는 중" />}
       </div>
 
       {error && <p className="rounded-xl border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-red-200" role="alert">{error}</p>}
@@ -164,7 +164,7 @@ export function AffiliatePerformance({ days, short = false }: { days: number; sh
               { label: '클릭률', value: `${data.summary.ctr.toFixed(1)}%`, icon: Percent },
             ].map(({ label, value, icon: Icon }) => (
               <div key={label} className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
-                <Icon className="mb-2 h-4 w-4 text-[#CFA8F5]" aria-hidden="true" />
+                <Icon className="mb-2 h-4 w-4 text-[#f4efe7]" aria-hidden="true" />
                 <p className="text-xs font-semibold text-white/60">{label}</p>
                 <p className="mt-0.5 text-[18px] font-black tabular-nums text-white">{value}</p>
               </div>

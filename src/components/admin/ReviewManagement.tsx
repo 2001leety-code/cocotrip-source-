@@ -504,7 +504,7 @@ export default function ReviewManagement({ short = false }: { short?: boolean })
                   key={f}
                   onClick={() => setCsFilter(f)}
                   className={`px-2.5 min-h-[44px] rounded text-xs font-medium transition-colors ${
-                    csFilter === f ? 'bg-[#FBBF24] text-black' : 'bg-gray-800 text-gray-400 hover:text-white'
+                    csFilter === f ? 'bg-[#f4efe7] text-[#23211f]' : 'bg-gray-800 text-gray-400 hover:text-white'
                   }`}
                 >
                   {f === 'all' ? '전체' : STATUS_STYLE[f as CSTicketStatus]?.label || f}

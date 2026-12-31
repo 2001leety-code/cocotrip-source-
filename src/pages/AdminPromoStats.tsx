@@ -66,7 +66,7 @@ function RateBar({ rate }: { rate: number }) {
   return (
     <div className="mt-2 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
       <div
-        className="h-full rounded-full bg-gradient-to-r from-[#7C5CFC] to-[#B668FC] transition-all duration-500"
+        className="h-full rounded-full bg-[#ffc917] transition-all duration-500"
         style={{ width: `${Math.min(rate, 100)}%` }}
       />
     </div>
