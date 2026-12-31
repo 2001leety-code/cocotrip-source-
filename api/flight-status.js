@@ -12,6 +12,8 @@
 //      reason:'beyond_window' 로 정직하게 구분. 같은 편명이 창 내 여러 날 운항 시 예약일 인스턴스 우선.
 //      매일 운항편이 '오늘' 인스턴스(오늘의 지연·게이트)로 미래 예약을 하이재킹하던 문제도 date 로 차단.
 //   3) 실패 사유 구분 — not_found / beyond_window / past_date + HTTP 500(키)·502(upstream).
+import { seasonalAdvice } from './_shared/icn-season.js';
+
 export const config = { maxDuration: 15 };
 
 const BASE = 'http://apis.data.go.kr/B551177';
@@ -152,7 +154,12 @@ async function fetchJson(url) {
   return rows;
 }
 
-export default async function handler(req, res) {
+export default function handler(req, res) {
+  return flightStatus(req, res, null);
+}
+
+// The deployed entry point supplies no seasonal reader. Never enable via query.
+export async function flightStatus(req, res, readSeasonPage) {
   const key = process.env.AIRPORT_API_KEY;
   if (!key) return res.status(500).json({ ok: false, error: 'AIRPORT_API_KEY 미설정' });
 
@@ -172,6 +179,16 @@ export default async function handler(req, res) {
   const cls = classifyDate(date, today);
   if (cls === 'past') return res.status(200).json({ ok: true, found: false, flight: null, reason: 'past_date' });
   if (cls === 'beyond') {
+    if (readSeasonPage) {
+      try {
+        const advice = await seasonalAdvice(date, flightId, readSeasonPage);
+        if (advice) return res.status(200).json({
+          ok: true, found: false, flight: null, reason: 'seasonal_schedule', advice,
+        });
+      } catch {
+        // Unavailable schedule: preserve the existing manual fallback.
+      }
+    }
     return res.status(200).json({
       ok: true, found: false, flight: null, reason: 'beyond_window',
       availableFrom: addDaysYmd(date, -6), // 이 날짜부터 자동조회 가능

@@ -139,6 +139,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
   //   조회 버튼·결과는 BookingInfoForm 의 flightLookupSlot 으로 항공편 필드 바로 아래 렌더.
   const [flightLoading, setFlightLoading] = useState(false);
   const [flightErr, setFlightErr] = useState('');
+  const [schedule, setSchedule] = useState<{ flight: string; date: string; time: string }>();
   const apiLang = ({ ko: 'K', en: 'E', ja: 'J', zh: 'C' } as const)[language] || 'E';
   const arr = airport.arrival;
   // 마지막으로 조회한 비행기·날짜와 그 결과. 편명을 고치는 중간 글자(KE085 → KE0 → KE85)나 다른 날짜에서는 결과를 감추고, 같은 비행기·날짜로 돌아오면 되돌린다.
@@ -148,6 +149,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
   const changeDate = (date: string) => {
     const arrival = arrivalFor(airport.flightNumber, date);
     setFlightErr('');
+    setSchedule(undefined);
     patch({
       startDate: date,
       ...(arrival !== airport.arrival ? { airport: withArrival(latestAirport.current, arrival) } : {}),
@@ -166,6 +168,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
     };
     setFlightLoading(true);
     setFlightErr('');
+    setSchedule(undefined);
     try {
       // 🔧 2026-07-18: 예약일(state.startDate) 전달 — 공공API 조회창(오늘~6일)이 있어서 서버가
       //   예약일 기준으로 창 밖(beyond_window)·과거(past_date)를 정직하게 구분해 준다.
@@ -175,6 +178,12 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
       const r = await fetch(`/api/flight-status?flightId=${encodeURIComponent(fn)}&lang=${apiLang}${dateParam}`);
       const j = await r.json().catch(() => null);
       if (!current()) return;
+      if (r.ok && j?.ok && j.reason === 'seasonal_schedule' && j.found === false && j.flight === null
+        && j.advice?.season === 'W26' && j.advice.date === state.startDate && sameFlight(j.advice.flightId, fn)
+        && typeof j.advice.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(j.advice.time)) {
+        setSchedule({ flight: fn, date: j.advice.date, time: j.advice.time });
+        return;
+      }
       if (!r.ok || !j?.ok || !j.found || !j.flight) clearResult();
       if (r.ok && j && j.ok && j.found && j.flight) {
         const f = j.flight;
@@ -565,6 +574,12 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
               <p className="charter-funnel-field-help text-[11px] text-white/45 mt-1.5">{i18n.flightLookupHint}</p>
               {/* 조회 오류/결과 안내 — 항상 렌더되는 live region 안에서 내용만 바뀌게 해 스크린리더가 읽는다. */}
               <div aria-live="polite">
+                {schedule && schedule.date === state.startDate && sameFlight(schedule.flight, airport.flightNumber) && (
+                  <p className="charter-funnel-note text-[11px] mt-1">
+                    {language === 'ko' ? '시즌 예정 시각' : language === 'ja' ? '季節ダイヤの予定時刻' : language === 'zh' ? '航季计划时间' : 'Seasonal schedule'} · {schedule.time}
+                    {' · '}{language === 'ko' ? '변경될 수 있어요. 항공권을 확인해 주세요.' : language === 'ja' ? '変更の可能性があります。航空券をご確認ください。' : language === 'zh' ? '可能变更，请核对机票。' : 'May change. Check your ticket.'}
+                  </p>
+                )}
                 {flightErr && <p className="charter-funnel-note text-[11px] text-amber-300 mt-1">{flightErr}</p>}
                 {arr?.lookedUp && (
                   <div className="charter-funnel-note mt-2 px-3 py-2 rounded-xl bg-[#B668FC]/10 border border-[#B668FC]/25 text-[12px] text-white/85">

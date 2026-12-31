@@ -349,6 +349,21 @@ describe('ICN arrival lookup → quote and confirmed pickup', () => {
   const flightBox = () => screen.getByPlaceholderText(/KE5760|OZ521/i);
   const timeBox = () => document.querySelectorAll('input[type="time"]')[1] as HTMLInputElement;
   const dateBox = () => document.querySelector('input[type="date"]') as HTMLInputElement;
+  it('keeps seasonal advice out of the booking and hides it on edits', async () => {
+    vi.mocked(fetch).mockResolvedValue(Response.json({ ok: true, found: false, flight: null, reason: 'seasonal_schedule',
+      advice: { date: '2027-01-08', season: 'W26', flightId: 'KE2198', time: '14:05' } }));
+    render(<Harness start={{ ...initialState, startDate: '2027-01-08', airport: { flightNumber: 'KE2198', terminal: 'T2' },
+      flightArrivalTyped: true, flightArrivalTime: '12:34', flightArrivalFor: 'KE2198' }} />);
+    fireEvent.click(screen.getByRole('button', { name: /look up arrival/i }));
+    await screen.findByText(/Seasonal schedule.*14:05/);
+    expect(airportOf().arrival).toBeUndefined();
+    expect(airportOf().terminal).toBe('T2');
+    expect(timeBox().value).toBe('12:34');
+    expect(dateBox().value).toBe('2027-01-08');
+    fireEvent.change(flightBox(), { target: { value: 'CX410' } });
+    expect(screen.queryByText(/Seasonal schedule/)).toBeNull();
+  });
+
   const arrivalState = () => screen.getByTestId('arrival-state').textContent;
 
   // 편명을 고쳐도 손님이 적은 도착 시각은 위저드 상태까지 그대로 간다 (Astra 가 세 번 지적한 자리)
