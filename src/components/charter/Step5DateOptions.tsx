@@ -29,7 +29,7 @@ import { sameFlight } from '@/lib/sameFlight';
 import { BookingInfoForm, type BookingFormData } from '@/components/booking/BookingInfoForm';
 import type { GuardianConsent } from '@/lib/guardianConsent';
 import { charterAddressIsDropoff } from './charterGuestMemo';
-import { withArrival } from './flightLookup';
+import { expireLookup, withArrival } from './flightLookup';
 import { charterStep5Missing, STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from './charterStep5Missing';
 import { resolveProductType } from './resolveProductType';
 import {
@@ -131,7 +131,8 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
   // 조회를 기다리는 동안 직접 고른 터미널과 변경한 짐은 직전 렌더 값으로 되돌리지 않는다.
   const latestAirport = useRef(state.airport);
   const latestDate = useRef(state.startDate);
-  useLayoutEffect(() => { latestAirport.current = state.airport; latestDate.current = state.startDate; }, [state.airport, state.startDate]);
+  const latestState = useRef(state);
+  useLayoutEffect(() => { latestState.current = state; latestAirport.current = state.airport; latestDate.current = state.startDate; }, [state]);
   // 조회를 기다리는 동안 이 단계를 떠났다 돌아오면 새 화면이 생긴다. 떠난 화면이 늦은 답으로 새로 고친 편명·짐·시각을 옛 값으로 되돌리지 않게.
   const mounted = useRef(true);
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -148,21 +149,23 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
   const [detailTime, setDetailTime] = useState(() =>
     isICN && isAirport && !airport.arrival && state.flightArrivalTyped === false ? state.flightArrivalTime : undefined);
   const [flightLoading, setFlightLoading] = useState(false);
-  const [flightErr, setFlightErr] = useState('');
+  const [flightErr, setFlightErr] = useState(state.flightLookupExpiresAt === 0 && (!airport.terminal || !state.flightArrivalTime) ? i18n.flightCheck : ''); // 다른 단계에 있는 동안 기한이 지났다
   const [schedule, setSchedule] = useState<{ flight: string; date: string; time: string }>();
   const [detail, setDetail] = useState<{ flight: string; date: string; scheduled: string; changed: string;
     arrived: boolean; suggestion: 'T1' | 'T2' | null; expiresAt: number }>();
+  // 기한은 예약 상태에 있다 — 다른 단계에 갔다 와도 이어진다. 다른 단계에 있는 동안은 CharterWizard 가 잰다.
+  const expiresAt = state.flightLookupExpiresAt;
   useLayoutEffect(() => {
-    if (!detail) return;
+    if (!expiresAt) return;
     const timer = window.setTimeout(() => {
       setDetail(undefined);
       setDetailTime(undefined);
       setFlightErr(i18n.flightCheck);
-      const latest = latestAirport.current;
-      if (latest?.terminalLookedUp && !latest.arrival) patch({ airport: withArrival(latest, undefined) });
-    }, Math.max(0, detail.expiresAt - Date.now()));
+      const { flightLookupExpiresAt, airport: kept, flightArrivalTime, flightArrivalFor } = expireLookup(latestState.current, expiresAt);
+      patch({ flightLookupExpiresAt, airport: kept, flightArrivalTime, flightArrivalFor });
+    }, Math.max(0, expiresAt - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [detail, i18n.flightCheck, patch]);
+  }, [expiresAt, i18n.flightCheck, patch]);
   const apiLang = ({ ko: 'K', en: 'E', ja: 'J', zh: 'C' } as const)[language] || 'E';
   const arr = airport.arrival;
   // 마지막으로 조회한 비행기·날짜와 그 결과. 편명을 고치는 중간 글자(KE085 → KE0 → KE85)나 다른 날짜에서는 결과를 감추고, 같은 비행기·날짜로 돌아오면 되돌린다.
@@ -179,6 +182,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
     setDetail(undefined);
     patch({
       startDate: date,
+      flightLookupExpiresAt: undefined,
       ...(arrival !== airport.arrival || airport.terminalLookedUp ? { airport: withArrival(latestAirport.current, arrival) } : {}),
       // 공항 픽업이 아닌 동안에는 아래 폼이 도착 시각을 다루지 않는다 → 조회가 채운 시각은 여기서도 결과와 함께 비운다.
       ...(airport.arrival && !arrival && state.flightArrivalTyped === false ? { flightArrivalTime: '', flightArrivalFor: '' } : {}),
@@ -195,7 +199,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
       setDetailTime(undefined);
       setDetail(undefined);
       lookedUp.current = { flight: airport.flightNumber, date: state.startDate, arrival: undefined };
-      patch({ airport: withArrival(latestAirport.current, undefined) });
+      patch({ airport: withArrival(latestAirport.current, undefined), flightLookupExpiresAt: undefined });
     };
     setFlightLoading(true);
     setFlightErr('');
@@ -225,7 +229,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
           lookedUp.current = { flight: fn, date: a.date, arrival: undefined };
           const draft = withArrival(latestAirport.current, undefined);
           if (!previousBookingFields.current?.arrivalTimeTyped) setDetailTime(a.changed);
-          patch({ airport: draft.terminal ? draft : { ...draft, terminal: a.suggestion, terminalLookedUp: true } });
+          patch({ airport: draft.terminal ? draft : { ...draft, terminal: a.suggestion, terminalLookedUp: true }, flightLookupExpiresAt: a.expiresAt });
         } else {
           clearResult();
           setFlightErr(i18n.flightCheck);
@@ -253,7 +257,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
           terminal: f.terminal === 'T1' || f.terminal === 'T2' ? f.terminal as 'T1' | 'T2' : '' as const,
         };
         lookedUp.current = { flight: airport.flightNumber, date: state.startDate, arrival };
-        patch({ airport: withArrival(latestAirport.current, arrival) });
+        patch({ airport: withArrival(latestAirport.current, arrival), flightLookupExpiresAt: undefined });
       } else if (j && (j.reason === 'beyond_window' || j.reason === 'past_date')) {
         // 조회창 밖 — 편명이 틀린 게 아니라 아직/이미 조회 불가. 직접 입력 안내.
         setFlightErr(i18n.flightLookupWindow);
@@ -365,6 +369,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
         setSchedule(undefined);
         setDetail(undefined);
         setFlightErr('');
+        next.flightLookupExpiresAt = undefined;
       }
       const luggageChanged = !!previous && (d.lugSmall !== previous.lugSmall
         || d.lugMedium !== previous.lugMedium || d.lugLarge !== previous.lugLarge);

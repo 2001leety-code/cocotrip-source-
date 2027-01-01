@@ -14,6 +14,20 @@ export function withArrival(airport: Airport | undefined, arrival: Airport['arri
   return { ...airport, arrival, ...(picked ? {} : { terminal, terminalLookedUp: terminal ? true : undefined }) };
 }
 
+/**
+ * 조회 결과의 기한이 지났으면 조회가 채운 시각과 터미널만 비운다. 손님이 적거나 고른 값은 그대로 둔다. 어느 단계에 있든 이 함수로 비운다.
+ * @param now 기한을 재는 때. 타이머는 자기가 기다린 기한을 그대로 넘긴다(1ms 일찍 깨어도 놓치지 않게).
+ */
+export function expireLookup(state: WizardState, now = Date.now()): WizardState {
+  if (!state.flightLookupExpiresAt || state.flightLookupExpiresAt > now) return state;
+  const airport = state.airport;
+  const next = { ...state, flightLookupExpiresAt: 0 };
+  if (airport?.arrival) return next; // 옛 방식 조회 결과는 기한이 없다
+  if (airport?.terminalLookedUp) next.airport = withArrival(airport, undefined);
+  if (state.flightArrivalTyped === false) { next.flightArrivalTime = ''; next.flightArrivalFor = ''; }
+  return next;
+}
+
 /** A missing origin during restore does not prove the user changed airports. */
 export function applyScope(previous: WizardState, next: WizardState): WizardState {
   const left = (previous.origin === 'ICN' && previous.origin !== next.origin)
@@ -24,13 +38,16 @@ export function applyScope(previous: WizardState, next: WizardState): WizardStat
   const airport = next.airport;
   return {
     ...next,
+    ...(next.flightLookupExpiresAt !== undefined ? { flightLookupExpiresAt: undefined } : {}),
     ...(airport?.arrival || airport?.terminalLookedUp ? { airport: withArrival(airport, undefined) } : {}),
     ...(next.flightArrivalTyped === false ? { flightArrivalTime: '', flightArrivalFor: '' } : {}),
   };
 }
 
 /** Keep manual selections in the draft, but share only applicable fields. */
-export function forBooking(state: WizardState): WizardState {
+export function forBooking(draft: WizardState): WizardState {
+  const state = { ...draft };
+  delete state.flightLookupExpiresAt; // 화면에서만 쓰는 값
   if (state.service === 'airport_transfer' && state.origin === 'ICN') return state;
   const next = applyScope(state, state);
   if (!next.airport) return next;

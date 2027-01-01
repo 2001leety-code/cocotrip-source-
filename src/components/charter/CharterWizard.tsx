@@ -1,4 +1,4 @@
-import { applyScope } from './flightLookup';
+import { applyScope, expireLookup } from './flightLookup';
 // CharterWizard — 6단계 스테퍼.
 // 2026-05-07 정책 B: matrix miss → Geocoding 우선. Bus/VIP 차량은 가격 카드 대신 InquiryForm.
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
@@ -25,7 +25,7 @@ import { charterEndDateSuffix } from './charterDateSummary';
 import { Step1Origin } from './Step1Origin';
 import { getWizardI18n, serviceModeLabel } from './wizard-i18n';
 import { isValidInternationalPhone } from '@/lib/phone-validation';
-import { charterHasGuestName } from './charterStep5Missing';
+import { charterHasGuestName, charterStep5Missing, STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from './charterStep5Missing';
 import { cleanContactEmail } from '../../../api/_shared/booking-contact.js';
 import { resolveProductType } from './resolveProductType';
 import { isPastCutoff } from '@/lib/bookingCutoff';
@@ -355,6 +355,15 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
     });
   }, []);
 
+  // 조회가 채운 값의 기한 — 5단계 밖에서는 여기서 잰다(5단계는 안내까지 함께 바꾸느라 스스로 잰다).
+  const lookupExpiresAt = state.flightLookupExpiresAt;
+  useEffect(() => {
+    if (currentStep === 5 || !lookupExpiresAt) return;
+    const timer = window.setTimeout(() => setState((prev) => expireLookup(prev, lookupExpiresAt)), Math.max(0, lookupExpiresAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [currentStep, lookupExpiresAt]);
+  const terminalMissing = charterStep5Missing(state, true).includes('terminal');
+
   // Bus 는 InquiryForm 진행 — wizard 내 결제 X. (staria/staria_9/sprinter 는 결제/견적 경로.)
   const isInquiryVehicle = state.vehicle === 'bus';
 
@@ -415,6 +424,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
         //   resume 로 Step6 직행 시 약관 미검증 결제 가능(termsAgreed 비저장→false 인데 case6 통과).
         //   case5 와 동일 약관 게이트를 결제 진입 case6 에도 적용 (이 줄 보존 — CRITICAL-2).
         if (!termsAgreed) return false;
+        if (terminalMissing) return false; // 터미널은 견적을 보는 동안 조회 기한이 지나 비워질 수 있다
         if (dayBlocked || isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
         if (!quote) return false;
         if (quote.needsCustomQuote) return true;
@@ -422,7 +432,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
       }
       default: return false;
     }
-  }, [currentStep, state, quote, isInquiryVehicle, termsAgreed, dayBlocked]);
+  }, [currentStep, state, quote, isInquiryVehicle, termsAgreed, dayBlocked, terminalMissing]);
 
   // 2026-12-08: a reader-driven step change brings the new step's top back on screen
   //   (phones tap the fixed Next after scrolling down to the cards). Resume never sets
@@ -439,6 +449,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   }, [atConcert]);
   const moveToStep = (n: number) => {
     if (n !== currentStep) revealOnStepRef.current = true;
+    setState((prev) => expireLookup(prev)); // 잠들었다 깬 폰은 타이머가 늦다
     setCurrentStep(n);
   };
   // Layout effect: the first visit to a lazy step hides the whole wizard behind the page's
@@ -461,6 +472,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   // 결제 진입 핸들러 — 인플로우 결제 버튼과 sticky 바가 동일 로직 공유(중복/게이트 복제 방지).
   //   clearWizardSnapshot + onComplete(state, consent) — canAdvance(case6)가 약관 동의 이미 보장.
   const handleProceedPayment = useCallback(() => {
+    const checked = expireLookup(state);
+    if (checked !== state) { setState(checked); return; } // 방금 기한이 지났다 — 비우고 이 화면에서 알린다
     clearOwnSnapshot('charter', own.current);
     onComplete?.(state, { termsAgreed, marketingConsent, guardian }, Date.now()); // 결제를 누른 것도 손댄 것이다
   }, [state, termsAgreed, marketingConsent, guardian, onComplete, own]);
@@ -594,6 +607,16 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
                 guardian={guardian}
                 onGuardianChange={setGuardian}
               />
+            )}
+            {currentStep === 6 && (
+              <div role="status" aria-live="polite">
+                {lookupExpiresAt === 0 && (terminalMissing || !state.flightArrivalTime) && (
+                  <p data-testid="charter-lookup-expired" className="charter-funnel-note mb-4 text-[13px] leading-relaxed text-amber-300">
+                    {i18n.flightCheck}
+                    {terminalMissing && ` ${STEP5_MISSING_TITLE[language]}: ${STEP5_FIELD_LABEL.terminal[language]} (${i18n.step5})`}
+                  </p>
+                )}
+              </div>
             )}
             {currentStep === 6 && (
               isInquiryVehicle ? (

@@ -77,6 +77,7 @@ export interface WizardState {
   flightArrivalTime?: string;    // HH:mm — 손님이 적은(또는 조회로 채워진) 비행기 도착 시각. 공항 픽업 전용, 운영 정보.
   flightArrivalFor?: string;     // 위 시각을 적을 때의 편명. 편명이 다른 비행기로 바뀌면 시각은 남기고 다시 확인하라고 알린다(arrivalNeedsCheck).
   flightArrivalTyped?: boolean;  // 위 시각을 손님이 적었는가. false = 조회가 채운 시각 → 편명·날짜가 바뀌면 조회 결과와 함께 비운다.
+  flightLookupExpiresAt?: number; // 조회가 채운 시각·터미널을 언제까지 믿는가(ms). 0 = 지나서 비웠다 → 다시 확인하라고 알린다. 저장본·예약에는 넣지 않는다 (flightLookup.ts)
   // multi_day 전용 — 숙소 위치 (운영 정보)
   lodgingLocation?: LodgingLocation;
   lodgingCustom?: string;        // lodgingLocation = 'custom' 일 때
