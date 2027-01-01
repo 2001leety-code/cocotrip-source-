@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { ClaimRow } from '@/pages/AdminClaims';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
+import { MakeQuoteLink } from '@/components/short/MakeQuoteLink';
 import { HoldButton, Stamp } from '@/components/glance/Feel';
 import { ReadSheet, Sheet } from '@/components/glance/Sheet';
 import { AllClear, PagedRows, ShortFacts, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
@@ -136,6 +137,7 @@ export function ShortClaims({ rows, other, tab: kindTab, onTab, live, onRetry, k
               <hr />
               <ShortFacts rows={factsOf(row)} />
             </div>
+            {row.status !== 'rejected' && <MakeQuoteLink seed={{ guestName: row.name || '', guestEmail: row.email || '', date: row.startDate || row.eventDate || '', pax: row.pax == null ? 0 : row.pax }} />}
             <div className="cs-acts">
               <button type="button" className="cg-button" onClick={() => onOpen(null)}>닫기</button>
               {row.status === 'pending' && <button type="button" className="cg-button" disabled={busy || now !== 'live'} onClick={() => setPage({ id: row.id, side: 'no' })}>거절</button>}

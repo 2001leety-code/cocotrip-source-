@@ -19,6 +19,8 @@ import {
   type ExternalInboxRetention,
 } from "@/lib/adminExternalInboxCopy";
 import { AdminWhatsAppPrivacy } from "@/components/AdminWhatsAppPrivacy";
+import { MakeQuoteLink } from "@/components/short/MakeQuoteLink";
+import { seedFromSender } from "@/lib/depositQuotes";
 import { TeachPrompt } from "@/components/TeachPrompt";
 import {
   AdminCompanyEmailReply,
@@ -795,6 +797,7 @@ function InboxContent({
                               onDirtyChange={setReplyDirty}
                             />
                           )}
+                          {detail.channel === "email" && !previewMode && <MakeQuoteLink seed={seedFromSender(detail.sender)} />}
                           {detail.channel === "instagram" && (
                             <p className="mt-3 text-[13px] leading-5 text-slate-300">{copy.instagramReply}</p>
                           )}

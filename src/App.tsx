@@ -45,6 +45,7 @@ const Privacy = lazy(page('/privacy', () => import('@/pages/Privacy')));
 const AccountDeletion = lazy(() => import('@/pages/AccountDeletion'));
 const BookingManagePage = lazy(() => import('@/pages/BookingManagePage'));
 const BookingViewPage = lazy(() => import('@/pages/BookingViewPage'));
+const QuotePayPage = lazy(() => import('@/pages/QuotePayPage'));
 const TravelTerms = lazy(page('/travel-terms', () => import('@/pages/TravelTerms')));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const Admin = lazy(page('/admin', () => import('@/pages/Admin')));
@@ -54,6 +55,8 @@ const AdminKeys = lazy(page('/admin/keys', () => import('@/pages/AdminKeys')));
 const AdminReviews = lazy(page('/admin/reviews', () => import('@/pages/AdminReviews')));
 const AdminClaims = lazy(page('/admin/claims', () => import('@/pages/AdminClaims')));
 const AdminPayments = lazy(page('/admin/payments', () => import('@/pages/AdminPayments')));
+const AdminPaypalMoney = lazy(page('/admin/paypal', () => import('@/pages/AdminPaypalMoney')));
+const AdminQuotes = lazy(page('/admin/quotes', () => import('@/pages/AdminQuotes')));
 const AdminAllBookings = lazy(page('/admin/all-bookings', () => import('@/pages/AdminAllBookings')));
 const AdminReconciliation = lazy(page('/admin/reconciliation', () => import('@/pages/AdminReconciliation')));
 const AdminPaymentReviews = lazy(page('/admin/payment-reviews', () => import('@/pages/AdminPaymentReviews')));
@@ -234,7 +237,7 @@ function GlobalWidgets() {
   //   (쿠키배너는 GDPR 이라 여기서도 유지 — 공유 플랜과 같은 규칙.)
   const isLinkHub = isLinkHubPath(location.pathname);
   // Keep the consent step free of competing navigation/coupon prompts; CookieBanner stays. /booking/view 는 기사님께 보여 주는 화면, /messages 는 쓰는 칸이 맨 아래에 있다.
-  const isBareLanding = isSharedPlan || isCommunity || isLinkHub || /^\/(whatsapp-support|booking\/view)$/.test(location.pathname) || /^\/messages(\/|$)/.test(location.pathname);
+  const isBareLanding = isSharedPlan || isCommunity || isLinkHub || /^\/(whatsapp-support|booking\/view|quote)$/.test(location.pathname) || /^\/messages(\/|$)/.test(location.pathname);
 
   return (
     <>
@@ -323,6 +326,7 @@ function AnimatedRoutes() {
           {/* 게스트 예약 관리(취소) — 확인 메일 링크 #t=<token>, 로그인 불필요 (2026-10-23) */}
           <Route path="/booking/manage" element={<Suspense fallback={ROUTE_FALLBACK}><BookingManagePage /></Suspense>} />
           <Route path="/booking/view" element={<Suspense fallback={ROUTE_FALLBACK}><BookingViewPage /></Suspense>} />
+          <Route path="/quote" element={<Suspense fallback={ROUTE_FALLBACK}><QuotePayPage /></Suspense>} />
           {/* 경로 지도 — 내 플랜 day 별 동선 (비로그인/플랜없음 빈 상태 포함, 게스트 접근 허용) */}
           <Route path="/map" element={<Suspense fallback={ROUTE_FALLBACK}><MapPage /></Suspense>} />
           <Route path="/food-map" element={<Suspense fallback={ROUTE_FALLBACK}><FoodMapPage /></Suspense>} />
@@ -420,6 +424,8 @@ function AnimatedRoutes() {
               </AdminRoute>
             }
           />
+          <Route path="/admin/paypal" element={<AdminRoute><Suspense fallback={LEGACY_ROUTE_FALLBACK}><AdminPaypalMoney /></Suspense></AdminRoute>} />
+          <Route path="/admin/quotes" element={<AdminRoute><Suspense fallback={LEGACY_ROUTE_FALLBACK}><AdminQuotes /></Suspense></AdminRoute>} />
           <Route
             path="/admin/all-bookings"
             element={
@@ -895,6 +901,7 @@ function NonMoodChrome() {
     location.pathname.startsWith('/community') ||
     location.pathname === '/whatsapp-support' ||
     location.pathname === '/booking/view' ||
+    location.pathname === '/quote' ||
     /^\/messages(\/|$)/.test(location.pathname) || // 한 화면짜리 대화: 배너가 쓰는 칸을 밀어낸다
     isLinkHubPath(location.pathname)
   ) return null;

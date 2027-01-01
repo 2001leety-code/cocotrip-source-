@@ -122,6 +122,8 @@ export const NOINDEX_ROUTES: readonly string[] = [
   '/food-map',
   // 배차 바로가기 — 초대한 기사님만 로그인하는 화면
   '/driver',
+  // 견적 손님 한 사람의 보증금 링크
+  '/quote',
   // 예약 손님의 메시지 화면 — 예약한 손님만 연다
   '/messages',
 ];

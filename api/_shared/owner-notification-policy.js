@@ -7,7 +7,7 @@ export const OWNER_PUSH_URL = '/admin/ai-center';
 const SOURCE_BASE_FIELDS = ['createdAt', 'status', 'isTest', 'testMode'];
 export const OWNER_SOURCES = Object.freeze([
   { name: 'pending_bookings', timeField: 'createdAt', numericTime: false, fields: [...SOURCE_BASE_FIELDS, 'bookingRef'] },
-  { name: 'bookings', timeField: 'createdAt', numericTime: false, fields: [...SOURCE_BASE_FIELDS, 'paypalEnvironment', 'parentOrderID', 'bookingRef', 'provider'] },
+  { name: 'bookings', timeField: 'createdAt', numericTime: false, fields: [...SOURCE_BASE_FIELDS, 'paypalEnvironment', 'parentOrderID', 'bookingRef', 'provider', 'quoteId'] },
   { name: 'mood_bookings', timeField: 'createdAt', numericTime: true, fields: SOURCE_BASE_FIELDS },
   { name: 'charter_inquiries', timeField: 'createdAt', numericTime: false, fields: SOURCE_BASE_FIELDS },
   { name: 'cs_tickets', timeField: 'createdAt', numericTime: false, fields: SOURCE_BASE_FIELDS },
@@ -49,19 +49,23 @@ const COPY = Object.freeze({
   ko: { title: 'CocoTrip 운영 알림', booking: '새 예약이 왔어요. 내용을 불러오지 못해 자세히 못 적었어요. 앱에서 확인해 주세요.', inquiry: '새 문의가 왔어요. 내용을 불러오지 못해 자세히 못 적었어요. 앱에서 확인해 주세요.',
     cancellation: '예약이 취소되었습니다. 운영센터에서 확인하세요.', refund: '예약 취소·환불이 접수되었습니다. 운영센터에서 확인하세요.',
     payment_issue: '결제나 예약에 확인할 일이 생겼어요. 무슨 일인지와 하실 일은 텔레그램에 적혀 있어요.',
-    booking_change: '예약 내용이 변경되었습니다. 운영센터에서 확인하세요.', driver_unassigned: '기사님이 정해지지 않은 예약이 있습니다. 배차를 확인하세요.' },
+    booking_change: '예약 내용이 변경되었습니다. 운영센터에서 확인하세요.', driver_unassigned: '기사님이 정해지지 않은 예약이 있습니다. 배차를 확인하세요.',
+    deposit_paid: '손님 보증금이 들어왔어요. 앱의 견적과 보증금에서 확인해 주세요.' },
   en: { title: 'CocoTrip operations', booking: 'A new reservation was received. Check the operations center.', inquiry: 'A new inquiry was received. Check the operations center.',
     cancellation: 'A reservation was cancelled. Check the operations center.', refund: 'A cancellation with a refund was received. Check the operations center.',
     payment_issue: 'A payment or reservation problem needs checking. Check the operations center.',
-    booking_change: 'A reservation was changed. Check the operations center.', driver_unassigned: 'A reservation has no driver yet. Check dispatch.' },
+    booking_change: 'A reservation was changed. Check the operations center.', driver_unassigned: 'A reservation has no driver yet. Check dispatch.',
+    deposit_paid: 'A guest deposit was received. Check the operations center.' },
   ja: { title: 'CocoTrip 運営通知', booking: '新しい予約を受け付けました。運営センターでご確認ください。', inquiry: '新しいお問い合わせを受け付けました。運営センターでご確認ください。',
     cancellation: '予約がキャンセルされました。運営センターでご確認ください。', refund: '予約のキャンセル・返金を受け付けました。運営センターでご確認ください。',
     payment_issue: '決済または予約処理に確認が必要な問題があります。運営センターでご確認ください。',
-    booking_change: '予約内容が変更されました。運営センターでご確認ください。', driver_unassigned: '運転手が未定の予約があります。配車をご確認ください。' },
+    booking_change: '予約内容が変更されました。運営センターでご確認ください。', driver_unassigned: '運転手が未定の予約があります。配車をご確認ください。',
+    deposit_paid: 'お客様の予約金が入りました。運営センターでご確認ください。' },
   zh: { title: 'CocoTrip 运营通知', booking: '收到新预约，请在运营中心查看。', inquiry: '收到新咨询，请在运营中心查看。',
     cancellation: '有预约被取消，请在运营中心查看。', refund: '已受理预约取消及退款，请在运营中心查看。',
     payment_issue: '付款或预约处理出现问题，请在运营中心查看。',
-    booking_change: '预约内容已更改，请在运营中心查看。', driver_unassigned: '有预约尚未安排司机，请确认派车。' },
+    booking_change: '预约内容已更改，请在运营中心查看。', driver_unassigned: '有预约尚未安排司机，请确认派车。',
+    deposit_paid: '已收到客人的订金，请在运营中心查看。' },
 });
 const HEX = /^[a-f0-9]{64}$/;
 const value = (input) => typeof input === 'string' ? input.trim() : '';
@@ -175,6 +179,7 @@ export function isOwnerSourceCandidate(source, data) {
   if (source === 'chat_sessions') return data.ownerNotificationEligible === true;
   if (source === 'owner_alerts') return OWNER_ALERT_KINDS.includes(data.kind);
   if (data.isTest === true || data.testMode === true || data.paypalEnvironment === 'sandbox') return false;
+  if (source === 'bookings' && data.quoteId) return false; // 견적에서 온 예약: 보증금 알림(deposit_paid) 한 번이면 된다. 날마다 하나씩 또 울리지 않는다
   const status = value(data.status).toLowerCase();
   return source === 'charter_inquiries' || source === 'cs_tickets'
     ? ['new', 'pending', 'open', 'in_progress'].includes(status)

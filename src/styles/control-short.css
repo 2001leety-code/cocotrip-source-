@@ -259,3 +259,17 @@
   .cs-names { display: block; width: 100%; padding: 2px 8px 0; font-size: 12px; font-weight: 600; }
   .cs-names > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* 견적과 보증금: 날짜 줄, 편지, 보내기 전에 볼 것 */
+.cs-quote-day { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 10px; }
+.cs-quote-day input { width: 100%; min-width: 0; min-height: 48px; border: 2px solid transparent; border-radius: 10px; background: #fff; padding: 8px 10px; font-size: 16px; font-weight: 600; color: var(--cg-ink); color-scheme: light; }
+.cs-quote-day input:focus { outline: 0; border-color: var(--cg-yellow); }
+.cs-quote-day input::placeholder { font-weight: 500; color: #8a8379; }
+.cs-quote-day button { display: grid; width: 44px; min-height: 44px; place-items: center; color: var(--cg-soft); }
+.cs-paper dd input { width: 130px; min-height: 44px; border: 1.5px solid rgb(110 94 74 / 0.4); border-radius: 8px; background: #fff; padding: 4px 10px; font-size: 16px; text-align: right; color: var(--cg-ink); }
+.cs-quote-letter { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; font-weight: 550; line-height: 1.55; color: var(--cg-ink); }
+.cs-ticks { margin-top: 10px; }
+.cs-ticks button { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 12px; font-size: 16px; font-weight: 650; text-align: left; color: var(--cg-paper); }
+.cs-ticks i { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border: 2px solid var(--cg-dim); border-radius: 8px; transition: background 0.16s, transform 0.16s var(--cg-pop); }
+.cs-ticks svg { width: 20px; height: 20px; stroke-width: 3.5; }
+.cs-ticks [aria-checked='true'] i { border-color: var(--cg-green); background: var(--cg-green); color: #fff; transform: scale(1.08); }

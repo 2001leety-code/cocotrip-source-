@@ -33,6 +33,9 @@
  *   PAYPAL_CLIENT_SECRET      — 기존
  *   PAYPAL_WEBHOOK_TOLERANCE  — amount 매칭 허용오차 (옵션, default 0.01 = 1%)
  */
+import { refundState } from './_shared/quote-pay.js';
+import { liveQuotePay } from './_shared/quote-pay-live.js';
+import { isQuoteId } from './_shared/deposit-quote.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
@@ -233,6 +236,36 @@ function extractAmountUSD(event) {
   return { value: Number.isFinite(value) ? value : 0, currency };
 }
 
+/** 견적의 돈인지 확인하지 못해 PayPal 의 재전송을 기다리는 소식. 운영자에게는 이미 알렸다. */
+const QUOTE_UNSURE = 'quote_check_failed';
+
+/** 2026-12-29: 견적 손님의 보증금 링크로 받은 돈의 환불 소식(끝남, 처리 중, 실패)이면 견적과 그 예약에 적고 답한다(quote-pay.js). 우리 견적의 돈이 아니면 false. */
+async function answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD, alarm }) {
+  // 환불 번호가 없는 소식은 세지 않는다(번호가 다른 전송으로 두 번 오면 두 번 세게 된다). 운영자가 본다.
+  if (!captureId || !event?.resource?.id) return false;
+  try {
+    const refund = {
+      id: String(event.resource.id), cents: Math.round(Number(refundedUSD) * 100) || 0, customID: String(event?.resource?.custom_id || ''),
+      state: eventType === 'PAYMENT.REFUND.FAILED' ? 'FAILED' : refundState(event.resource.status) || 'PENDING', // 끝났다는 말이 없으면 끝난 것으로 보지 않는다. 5분마다 물어본다
+    };
+    if (!await liveQuotePay(adminDb)?.refunded(captureId, refund)) return false;
+    await logWebhookEventStrict({
+      db: adminDb, environment: verifiedEnvironment, eventId, eventType,
+      status: 'processed', detail: { reason: 'quote_deposit_refunded', captureId, refundedUSD },
+    });
+  } catch (e) {
+    // 견적인지 못 알아봐도 운영자 알림은 먼저 간다(한 번). 견적의 돈이었으면 다시 온 소식이 마저 적는다.
+    // 알림이 안 갔으면 알렸다고 적지 않는다. 다시 온 소식이 다시 알린다.
+    if (alarm && !await alarm()) return respondRetryable(res, 'quote_refund_not_written', e.message) || true;
+    await logWebhookEvent({ db: adminDb, environment: verifiedEnvironment, eventId, eventType, status: QUOTE_UNSURE, detail: { captureId } });
+    respondRetryable(res, 'quote_refund_not_written', e.message);
+    return true;
+  }
+  res.writeHead(200, JSON_HEADERS);
+  res.end(JSON.stringify({ ok: true, status: 'quote_deposit_refunded' }));
+  return true;
+}
+
 function extractRefundedCaptureId(event) {
   // refund 이벤트의 links 에 up rel 로 원래 capture id 가 들어 있음
   const links = event?.resource?.links || [];
@@ -304,8 +337,9 @@ async function logWebhookEventStrict({ db, eventId, eventType, status, detail, e
 /** 받은 돈. PayPal 은 거의 늘 달러다 — 다른 통화면 통화 이름을 같이 적는다. */
 const receivedText = (amount, currency) => (!currency || currency === 'USD' ? usdText(amount) : `${amount} ${currency}`);
 
+/** @returns {Promise<boolean>} 갔는가. 부른 곳은 대부분 보지 않는다(알림 때문에 처리를 멈추지 않는다). */
 async function alertAdmin(text) {
-  try { await notify('admin', text); } catch {}
+  try { const sent = await notify('admin', text); return !sent || sent.ok !== false || sent.suppressed === true; } catch { return false; }
 }
 
 /**
@@ -508,6 +542,7 @@ export default async function handler(req, res) {
   //   which is fine — and the duplicate always answers the historical 200 idempotent body (logWebhookEvent merges
   //   `status` and would otherwise overwrite 'processed'). Every network step races DUPLICATE_REINFORCE_DEADLINE_MS.
   let priorProcessed = false;
+  let alarmed = false;
   // Set before the duplicate answer is written: a ledger that finishes later must not write anything afterwards.
   let duplicateResponded = false;
   const answerIdempotent = () => {
@@ -554,6 +589,7 @@ export default async function handler(req, res) {
     }
     // The idempotent answer itself is given after signature verification (below), once the event type is known.
     priorProcessed = existing.exists && existing.data()?.status === 'processed';
+    alarmed = existing.exists && existing.data()?.status === QUOTE_UNSURE;
 
     // raw body 읽기
     const bodyString = await readRawBody(req);
@@ -697,6 +733,26 @@ export default async function handler(req, res) {
             console.log('[paypal-webhook] PayPal-direct capture ack (no alert):', paypalOrderId);
             res.writeHead(200, JSON_HEADERS);
             return res.end(JSON.stringify({ ok: true, status: 'already_confirmed' }));
+          }
+          // 2026-12-29: 견적 손님의 보증금 링크(quote-pay.js). 화면이 답을 못 받았어도 여기서 마저 확인한다.
+          //   견적의 주문에는 custom_id 에 견적 번호가 있다. 다른 결제는 견적을 읽지 않으므로 여기서 늦어지거나 막히지 않는다.
+          let quoteOrder = false;
+          try {
+            quoteOrder = isQuoteId(event?.resource?.custom_id) && Boolean(await liveQuotePay(adminDb)?.settleOrder(paypalOrderId, event.resource.custom_id));
+          } catch (e) {
+            return respondRetryable(res, 'quote_deposit_not_settled', e.message);
+          }
+          if (quoteOrder) {
+            try {
+              await logWebhookEventStrict({
+                db: adminDb, environment: verifiedEnvironment, eventId, eventType,
+                status: 'processed', detail: { reason: 'quote_deposit', paypalOrderId, paypalTxId, amountUSD, currency },
+              });
+            } catch (e) {
+              return respondRetryable(res, 'processed_log_write_failed', e.message);
+            }
+            res.writeHead(200, JSON_HEADERS);
+            return res.end(JSON.stringify({ ok: true, status: 'quote_deposit' }));
           }
           // r19: verified CAPTURED for an order we voided (tombstone) — keep the payment evidence, quarantine for review,
           //   alert. No booking, no refund (the operator decides). Store failure => PayPal retries the event.
@@ -952,12 +1008,14 @@ export default async function handler(req, res) {
 
       if (!bookingRef) {
         if (priorProcessed) return answerIdempotent();
+        const alarm = alarmed ? null : () => alertAdmin(paymentAlertText('refundNoBooking', { facts: [['환불액', usdText(refundedUSD)]], tech: [captureId, 'CAPTURE_NOT_IN_BOOKINGS'] }));
+        if (await answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD, alarm })) return;
         await logWebhookEvent({
           db: adminDb, environment: verifiedEnvironment, eventId, eventType,
           status: 'unmatched',
           detail: { reason: 'capture_not_in_bookings', captureId },
         });
-        await alertAdmin(paymentAlertText('refundNoBooking', { facts: [['환불액', usdText(refundedUSD)]], tech: [captureId, 'CAPTURE_NOT_IN_BOOKINGS'] }));
+        if (alarm) await alarm();
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: 'unmatched' }));
       }
@@ -1151,13 +1209,22 @@ export default async function handler(req, res) {
       }
 
       if (!matched) {
+        // 옛 예약과 수기 입금은 견적이 아닌지만 확인한다. 예약에는 쓰지 않는다.
+        let belongsToBooking = false;
+        if (captureId && !isQuoteId(event?.resource?.custom_id)) {
+          const legacy = await adminDb.collection('bookings').doc(captureId).get();
+          belongsToBooking = legacy.exists || (await adminDb.collection('pending_bookings')
+            .where('paypalTransactionId', '==', captureId).limit(1).get()).size > 0;
+        }
+        // FAILED 는 돈 문제. 매칭 실패도, 견적인지 확인하지 못한 것도 조용히 버리지 않는다.
+        const alarm = isFailed && !alarmed ? () => alertAdmin(paymentAlertText('refundFailedNoBooking', { tech: [refundId, captureId, 'REFUND_NOT_IN_BOOKINGS'] })) : null;
+        if (!belongsToBooking && await answerQuoteRefund(res, { adminDb, event, eventId, eventType, verifiedEnvironment, captureId, refundedUSD: extractAmountUSD(event).value, alarm })) return;
         await logWebhookEvent({
           db: adminDb, environment: verifiedEnvironment, eventId, eventType,
           status: 'unmatched',
           detail: { reason: 'refund_not_in_bookings', refundId, captureId },
         });
-        // FAILED 는 돈 문제 — 매칭 실패도 조용히 버리지 않는다.
-        if (isFailed) await alertAdmin(paymentAlertText('refundFailedNoBooking', { tech: [refundId, captureId, 'REFUND_NOT_IN_BOOKINGS'] }));
+        if (alarm) await alarm();
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: 'unmatched' }));
       }

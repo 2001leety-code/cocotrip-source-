@@ -283,6 +283,15 @@ export function alertView(kind, note, booking, now) {
     str(n.money), n.what && kind === 'refund' ? n.what : '') || '눌러서 확인해 주세요.', kind === 'refund' ? screen : bookingPath(n.ref));
 }
 
+/** 견적 손님의 보증금이 들어왔다. 이 글은 구글(FCM)을 지나므로 이름은 싣지 않는다: 누가 냈는지와 남은 잔금은 눌러서 여는 견적 화면이 보여 준다. */
+export function depositView(id, q, now) {
+  const deposit = Number(q.depositKRW) > 0 ? `${Math.round(q.depositKRW).toLocaleString('ko-KR')}원` : '';
+  if (!deposit) return null;
+  const days = Array.isArray(q.days) ? q.days : [];
+  return make(`보증금 ${deposit}이 들어왔어요`,
+    lines(join(koDates(days.map((day) => str(day.date)).join(' '), now), people(q.pax)), '눌러서 누가 냈는지와 남은 잔금을 봐 주세요.'), `/admin/quotes?focus=${id}`);
+}
+
 // ── 읽기 ──
 const BOOKING_FIELDS = ['status', 'product', 'productType', 'memo', 'tourDate', 'dateStart', 'bookingDate', 'startTime', 'pickupTime', 'airport', 'paxCount', 'passengers',
   'pickupLocation', 'dropoffLocation', 'amountUSD', 'amountKRW', 'priceUSD', 'priceKRW', 'bookingRef', 'parentOrderID'];
@@ -295,6 +304,7 @@ export const OWNER_VIEW_FIELDS = Object.freeze({
   cs_tickets: ['priority', 'issue'],
   external_inbox_messages: ['channel', 'kind', 'subject', 'text', 'mailSort'],
   messages: ['from', 'text', 'ts'],
+  deposit_quotes: ['pax', 'depositKRW', 'days'],
 });
 
 async function readOne({ db, documentId }, name, id) {
@@ -312,6 +322,7 @@ async function build(services, source, id, data, now, secret) {
     const note = data.note && typeof data.note === 'object' ? data.note : null;
     const opened = note ? openOwnerRef(note.ref, secret) : '';
     const ref = /^[\w-]{1,80}$/.test(opened) ? opened : '';
+    if (data.kind === 'deposit_paid') { const quote = ref ? await readOne(services, 'deposit_quotes', ref) : null; return quote && depositView(ref, quote, now); }
     const booking = ref ? await readOne(services, 'bookings', ref) || await readOne(services, 'pending_bookings', ref) : null;
     const view = alertView(data.kind, note && { ...note, ref }, booking, now);
     return view && note && str(note.detail) ? { ...view, detail: note.detail } : view;

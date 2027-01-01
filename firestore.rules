@@ -648,6 +648,8 @@ service cloud.firestore {
     // 문의 자동 접수 확인의 원자적 일일 상한·수신자 중복 방지 예약.
     match /inquiry_auto_ack_limits/{day} { allow read, write: if false; }
     match /inquiry_auto_ack_recipients/{recipientDayHash} { allow read, write: if false; }
+    // 견적 손님의 이름과 메일, 보증금, 현장 잔금. 서버(api/admin-quotes.js)만 읽고 쓴다.
+    match /deposit_quotes/{id}          { allow read, write: if false; }
     // 기기 잠금의 문서는 서버만 읽고 쓴다. 운영자 로그인으로도 화면에서 바로 만질 수 없다.
     match /control_lock/{id}            { allow read, write: if false; }
     match /control_devices/{id}         { allow read, write: if false; }

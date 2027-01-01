@@ -451,13 +451,20 @@ describe('상품, 배차 시간표, 달력, 메뉴', () => {
   });
   it('메뉴에는 관리 화면이 하나도 빠지지 않는다', () => {
     const none = () => undefined;
-    show(<ShortMenu cards={[]} failed={false} visitors={null} open={{ drivers: none, topup: none, access: none, places: none }} visitorsView={null} sheetView={null} tourForm={null} onTestPush={none} pushTesting={false} />);
+    show(<ShortMenu cards={[]} failed={false} visitors={null} open={{ drivers: none, topup: none, access: none, places: none }} visitorsView={null} sheetView={null} tourForm={null} onTestPush={none} pushTesting={false} quotes paypal />);
     const found = new Set<string>();
     for (const tab of screen.getAllByRole('tab')) { fireEvent.click(tab); screen.queryAllByRole('link').forEach((link) => found.add(String(link.getAttribute('href')).split('?')[0])); if (tab.textContent === '무드') expect(screen.getAllByRole('listitem')).toHaveLength(3); }
     const routes = [...readFileSync('src/App.tsx', 'utf8').matchAll(/path="(\/admin\/[a-z-]+)"/g)].map((m) => m[1]);
     expect(routes.length).toBeGreaterThan(15);
     // 들어올 수 있는 기기는 서버에서 켠 뒤에만 나오고, 알림 연결은 앱 안에서만 열리고, preview 둘은 개발할 때 보는 화면이다
     expect(routes.filter((path) => !found.has(path)).sort()).toEqual(['/admin/keys', '/admin/owner-app', '/admin/preview-ai-center', '/admin/preview-pwa-update']);
+  });
+  it('견적과 보증금은 서버에서 켠 뒤에만 메뉴에 나온다', () => {
+    const none = () => undefined;
+    show(<ShortMenu cards={[]} failed={false} visitors={null} open={{ drivers: none, topup: none, access: none, places: none }} visitorsView={null} sheetView={null} tourForm={null} onTestPush={none} pushTesting={false} />);
+    expect(screen.queryByRole('link', { name: /견적과 보증금/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: '돈' }));
+    expect(screen.queryByRole('link', { name: /PayPal 입금/ })).toBeNull();
   });
   it('영어 지역 이름을 한글로, 모르는 것은 그대로', () => {
     expect([regionName('Seoul'), regionName('Multi-City'), regionName('Ulleung'), regionName(null)]).toEqual(['서울', '여러 도시', 'Ulleung', '']);

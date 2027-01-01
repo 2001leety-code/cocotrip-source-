@@ -314,7 +314,7 @@
       ]
     },
     {
-      "source": "/(mypage|my-plans|mood|admin|map|assistant|s|cart|charter-new|charter-legacy|booking|preview|dev|community|links|whatsapp-support|account-deletion|food-map|driver|messages)(/.*)?",
+      "source": "/(mypage|my-plans|mood|admin|map|assistant|s|cart|charter-new|charter-legacy|booking|preview|dev|community|links|whatsapp-support|account-deletion|food-map|driver|messages|quote)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -365,6 +365,7 @@
     },
     { "source": "/booking/manage", "destination": "/index.html" },
     { "source": "/booking/view", "destination": "/index.html" },
+    { "source": "/quote", "destination": "/index.html" },
     { "source": "/((?!api/).*)", "destination": "/api/not-found" }
   ]
 }

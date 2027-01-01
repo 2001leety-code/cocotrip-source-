@@ -20,7 +20,7 @@ export function scrubManageToken(value: string): string {
   return value
     .replace(/([?&]stay=)[^&#\s"']*/gi, '$1[redacted]')
     .replace(/([#&]t=)[^&#\s"']+/g, '$1[redacted]')
-    .replace(/("?(?:manage|view|chat)Token"?\s*[:=]\s*"?)[^"&,}\s]+/g, '$1[redacted]');
+    .replace(/("?(?:manage|view|chat|pay)Token"?\s*[:=]\s*"?)[^"&,}\s]+/g, '$1[redacted]');
 }
 
 function scrubUnknown(value: unknown): unknown {
@@ -29,7 +29,7 @@ function scrubUnknown(value: unknown): unknown {
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      out[k] = k === 'manageToken' || k === 'viewToken' || k === 'chatToken' ? '[redacted]' : scrubUnknown(v);
+      out[k] = k === 'manageToken' || k === 'viewToken' || k === 'chatToken' || k === 'payToken' ? '[redacted]' : scrubUnknown(v);
     }
     return out;
   }
