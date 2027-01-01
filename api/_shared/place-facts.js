@@ -23,8 +23,8 @@ export const PLACE_FACTS = Object.freeze({
     rule: { weekly: [2], holiday: 'shift', hours: [{ months: [11, 12, 1, 2], open: '09:00', last: '16:00', close: '17:00' }, { months: [6, 7, 8], open: '09:00', last: '17:30' }, { open: '09:00', last: '17:00' }] },
   },
   'N서울타워 (남산)': {
-    also: ['N서울타워'], feeKRW: 29000, closed: '2027년 1~3월 전망대 공사로 휴관(아래 플라자는 영업)', hours: '평일 10:00~22:30, 주말 10:00~23:00', limits: '',
-    source: '한국관광공사 VisitKorea, YTN 2026-12-03 알림', checkedOn: C,
+    also: ['N서울타워'], feeKRW: 29000, closed: '2027년 1~3월 광장·5층·유료 전망대 공사 휴장. 1~4층 식당과 카페 영업. 4월 재개일 미정. 케이블카 이용은 당일 운행 여부에, 외관 관람은 현장 접근 가능 여부에 따름.', hours: '평일 10:00~22:30, 주말 10:00~23:00', limits: '',
+    source: '한국관광공사 VisitKorea, YTN 2026-12-03 알림, 휴장 안내 YTN 2026-12-22(2026-12-31 확인)', checkedOn: C,
     ruleFor: ['N서울타워', 'N서울타워 전망대', '남산서울타워', '남산타워', '남산 N서울타워', '남산 서울타워'],
     rule: { partOnly: true, periods: [['2027-01-01', '2027-03-31']], hours: [{ weekdays: [0, 6], open: '10:00', last: '22:30', close: '23:00' }, { open: '10:00', last: '22:00', close: '22:30' }] },
   },

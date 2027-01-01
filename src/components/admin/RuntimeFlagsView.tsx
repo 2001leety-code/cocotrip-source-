@@ -36,7 +36,7 @@ export function RuntimeFlagsView({ flags, schema, busy, onlyKeys, onRequestToggl
               disabled={busy === key}
               aria-pressed={on}
               aria-busy={busy === key}
-              className={`min-h-[44px] shrink-0 rounded-lg border px-3 py-1.5 text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9D86FF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0b14] disabled:opacity-50 ${
+              className={`min-h-[44px] shrink-0 rounded-lg border px-3 py-1.5 text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffc917] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0b14] disabled:opacity-50 ${
                 on
                   ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
                   : 'bg-white/[0.04] border-white/[0.12] text-white/55 hover:border-white/25'

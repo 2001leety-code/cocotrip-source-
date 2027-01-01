@@ -31,6 +31,7 @@ import { TourRouteSummary } from '@/components/tours/TourRouteSummary';
 import { hasReliableEditorialTiming } from '@/lib/tourTiming';
 import { isSharedTour, pick, sharedTourBadge, sharedTourNotes } from '@/lib/sharedTour';
 import { GUEST_CAP } from '@/lib/passengerCap.js';
+import { oldTowerHighlight, TOWER_NOTICE, TOWER_ACCESS } from '@/components/tours/seoulTowerNotice';
 import { TourBookingDialog } from '@/components/tours/TourBookingDialog';
 import { RefundPolicyModal } from '@/components/tours/RefundPolicyModal';
 import { TourCancellationSection } from '@/components/tours/TourCancellationSection';
@@ -284,6 +285,7 @@ export default function TourDetailPage() {
 
   const fromLabel = language === 'ko' ? '최저가' : language === 'ja' ? '最低価格' : language === 'zh' ? '起价' : 'From';
   const bookLabel = language === 'ko' ? '지금 예약하기' : language === 'ja' ? '今すぐ予約' : language === 'zh' ? '立即预订' : 'Book Now';
+  const showTowerNotice = slug === 'seoul-city-full-day' && tour.slug === slug;
   const highlightTitle = copy.highlightsLabel;
   const overviewTitle  = copy.overviewLabel;
   const itineraryTitle = copy.itineraryLabel;
@@ -409,7 +411,14 @@ export default function TourDetailPage() {
               <section id="highlights" className="tour-detail-section">
                 <h2 className="ec-h2 tour-detail-section-heading">{highlightTitle}</h2>
                 <ul className="tour-detail-highlights">
+                  {showTowerNotice && (
+                    <li className="tour-detail-highlight">
+                      <CheckCircle2 className="h-5 w-5 shrink-0" />
+                      <span>{TOWER_NOTICE[language]} {TOWER_ACCESS[language]}</span>
+                    </li>
+                  )}
                   {tour.highlights.map((highlight, index) => (
+                    showTowerNotice && oldTowerHighlight.includes(txt(highlight.text, language)) ? null :
                     <li key={index} className="tour-detail-highlight"><CheckCircle2 className="h-5 w-5 shrink-0" /><span>{txt(highlight.text, language)}</span></li>
                   ))}
                 </ul>
@@ -441,7 +450,7 @@ export default function TourDetailPage() {
                   <>
                     <TourRouteSummary tour={tour} language={language} />
                     <TourStopMap stops={tour.stops} language={language} title={itineraryTitle} showStopTimes={timingIsReliable} />
-                    <TourStopList stops={tour.stops} language={language} timingIsReliable={timingIsReliable} />
+                    <TourStopList showTowerNotice={showTowerNotice} stops={tour.stops} language={language} timingIsReliable={timingIsReliable} />
                   </>
                 ) : (
                   <div className="tour-detail-empty-itinerary" data-testid="tour-itinerary-empty">

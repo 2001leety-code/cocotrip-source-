@@ -1,3 +1,4 @@
+import { forBooking } from './flightLookup';
 // Step 6: 최종 견적 — 영수증 스타일 가격 카드 (PR-F).
 // 정책 (2026-05-08 사용자 확정):
 //   - formula 견적: 기본료 / 거리 요금 (km만 표기, 단가 X) / 톨비 (약) / 합계 (부가세 포함)
@@ -80,7 +81,7 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
   }
 
   // 공항 전용 요약 (있을 때만)
-  const ap = state?.airport;
+  const ap = state && forBooking(state).airport;
   const lug = ap?.luggage;
   const lugTotal = (lug?.small ?? 0) + (lug?.medium ?? 0) + (lug?.large ?? 0);
   const hasAirportInfo = quote.mode === 'airport_transfer' && (ap?.flightNumber || ap?.terminal || lugTotal > 0);

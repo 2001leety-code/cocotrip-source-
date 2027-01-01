@@ -13,3 +13,30 @@ export function withArrival(airport: Airport | undefined, arrival: Airport['arri
   const terminal = (arrival && arrival.terminal) || undefined;
   return { ...airport, arrival, ...(picked ? {} : { terminal, terminalLookedUp: terminal ? true : undefined }) };
 }
+
+/** A missing origin during restore does not prove the user changed airports. */
+export function applyScope(previous: WizardState, next: WizardState): WizardState {
+  const left = (previous.origin === 'ICN' && previous.origin !== next.origin)
+    || (previous.service === 'airport_transfer' && previous.service !== next.service);
+  const elsewhere = (next.origin && next.origin !== 'ICN')
+    || (next.service && next.service !== 'airport_transfer');
+  if (!left && !elsewhere) return next;
+  const airport = next.airport;
+  return {
+    ...next,
+    ...(airport?.arrival || airport?.terminalLookedUp ? { airport: withArrival(airport, undefined) } : {}),
+    ...(next.flightArrivalTyped === false ? { flightArrivalTime: '', flightArrivalFor: '' } : {}),
+  };
+}
+
+/** Keep manual selections in the draft, but share only applicable fields. */
+export function forBooking(state: WizardState): WizardState {
+  if (state.service === 'airport_transfer' && state.origin === 'ICN') return state;
+  const next = applyScope(state, state);
+  if (!next.airport) return next;
+  const airport = { ...next.airport };
+  delete airport.terminal;
+  delete airport.terminalLookedUp;
+  delete airport.arrival;
+  return { ...next, airport };
+}

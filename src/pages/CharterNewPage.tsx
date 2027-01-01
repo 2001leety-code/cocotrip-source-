@@ -19,7 +19,7 @@ import { ConcertVanSection } from '@/components/ConcertVanSection';
 import { resolveProductType } from '@/components/charter/resolveProductType';
 import { dispatchArea } from '../../api/_shared/dispatch-area.js';
 import { charterStep5Missing, STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from '@/components/charter/charterStep5Missing';
-import { withArrival } from '@/components/charter/flightLookup';
+import { forBooking, withArrival } from '@/components/charter/flightLookup';
 import { buildCharterCartItem, charterDropoffPlace, charterPickupPlace } from '@/components/charter/charterCartItem';
 import { charterAirportDetails, charterGuestMemo } from '@/components/charter/charterGuestMemo';
 import { CartAddButton } from '@/components/CartButton';
@@ -236,7 +236,7 @@ const ASK_TO_BOOK: Record<'ko' | 'en' | 'ja' | 'zh', { label: string; note: stri
 
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
-  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt, onPayWindow,
+  state: draft, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt, onPayWindow,
 }: {
   state: WizardState;
   /** 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과 (PayPalBookingButton 으로 전달). */
@@ -253,6 +253,7 @@ function PaymentPanel({
   onPayWindow: (w: PayWindow) => void;
 }) {
   const i18n = getWizardI18n(language);
+  const state = useMemo(() => forBooking(draft), [draft]);
   const onTouch = useTripExpiry(changedAt, onTouchedAt, onExpire);
   // 결제 단추(동의 칸·쿠폰·QR 포함)를 손대면 그때부터 다시 24시간 — 결제하는 도중에 화면이 치워지지 않는다.
   const readOnlyClick = useRef<Event | null>(null); // 읽기만 하는 창(취소 규정)을 누른 것
@@ -401,7 +402,7 @@ function PaymentPanel({
     `날짜: ${state.startDate ?? '-'}${state.endDate ? ` ~ ${state.endDate}` : ''} ${state.pickupTime ?? state.startTime ?? ''}\n` +
     (state.service === 'multi_day' && state.lodgingLocation ? `숙소: ${lodgingMap[state.lodgingLocation] ?? state.lodgingLocation}\n` : '') +
     (state.airport ? (
-      `터미널: ${state.airport.terminal ?? '-'}\n` +
+      (state.airport.terminal ? `터미널: ${state.airport.terminal}\n` : '') +
       `수하물: S${state.airport.luggage?.small ?? 0} M${state.airport.luggage?.medium ?? 0} L${state.airport.luggage?.large ?? 0}\n`
     ) : '') +
     charterAddOnMemo(state.options) +
@@ -431,7 +432,7 @@ function PaymentPanel({
         <Row label={i18n.payFieldPhone} value={state.customerPhone || '-'} onEdit={() => setEditing({ key: 'customerPhone', label: i18n.payFieldPhone, type: 'tel', value: state.customerPhone ?? '' })} />
         {state.airport && (
           <>
-            <Row label={i18n.payField_terminal} value={state.airport.terminal ?? '-'} onEdit={() => setEditing({ key: 'terminal', label: i18n.payField_terminal, type: 'text', value: state.airport?.terminal ?? '' })} />
+            {state.origin === 'ICN' && state.service === 'airport_transfer' && <Row label={i18n.payField_terminal} value={state.airport.terminal ?? '-'} onEdit={() => setEditing({ key: 'terminal', label: i18n.payField_terminal, type: 'text', value: state.airport?.terminal ?? '' })} />}
             <Row label={i18n.payField_flight} value={state.airport.flightNumber ?? '-'} onEdit={() => setEditing({ key: 'flightNumber', label: i18n.payField_flight, type: 'text', value: state.airport?.flightNumber ?? '' })} />
           </>
         )}

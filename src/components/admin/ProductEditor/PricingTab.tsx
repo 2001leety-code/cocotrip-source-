@@ -68,7 +68,7 @@ export function PricingTab({ draft, onChange }: Props) {
                   type="button"
                   onClick={() => onChange({ priceUnit: opt.v })}
                   className={`flex-1 px-3 min-h-[44px] rounded-lg text-xs font-semibold ${
-                    (draft.priceUnit || 'group') === opt.v ? 'bg-[#7C5CFC] text-white' : 'bg-white/[0.04] text-slate-300 border border-white/15'
+                    (draft.priceUnit || 'group') === opt.v ? 'bg-[#f4efe7] text-[#23211f]' : 'bg-white/[0.04] text-slate-300 border border-white/15'
                   }`}
                 >
                   {opt.label}

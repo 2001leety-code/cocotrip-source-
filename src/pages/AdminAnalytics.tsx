@@ -123,7 +123,7 @@ function categorizeProduct(productType: string): string {
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
-  'AI 플래너 맞춤형': 'bg-purple-500',
+  'AI 플래너 맞춤형': 'bg-[#f4efe7]',
   '전세차량 (Charter)': 'bg-blue-500',
   '공항 픽업': 'bg-emerald-500',
   '콤보 패키지': 'bg-amber-500',
@@ -530,7 +530,7 @@ export default function AdminAnalytics() {
                     </div>
                     <div
                       className={`w-full max-w-[40px] rounded-t-sm transition-all duration-500 ease-out ${
-                        isCurrent ? 'bg-[#FBBF24] shadow-[0_0_15px_rgba(251,191,36,0.3)]' : 'bg-indigo-500/80 hover:bg-indigo-400'
+                        isCurrent ? 'bg-[#FBBF24] shadow-[0_0_15px_rgba(251,191,36,0.3)]' : 'bg-[#a8a094] hover:bg-[#cfc8bc]'
                       }`}
                       style={{ height: `${heightPct}%`, minHeight: data.count > 0 ? '4px' : '0' }}
                     />

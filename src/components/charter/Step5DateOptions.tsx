@@ -158,6 +158,12 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
   const lookupFlight = async () => {
     const fn = (airport.flightNumber ?? '').normalize('NFKC').trim().toUpperCase().replace(/\s+/g, '');
     if (!fn) return;
+    const current = () => mounted.current && sameFlight(latestAirport.current?.flightNumber, airport.flightNumber)
+      && latestDate.current === state.startDate;
+    const clearResult = () => {
+      lookedUp.current = { flight: airport.flightNumber, date: state.startDate, arrival: undefined };
+      patch({ airport: withArrival(latestAirport.current, undefined) });
+    };
     setFlightLoading(true);
     setFlightErr('');
     try {
@@ -168,9 +174,15 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
       const dateParam = state.startDate ? `&date=${encodeURIComponent(state.startDate)}` : '';
       const r = await fetch(`/api/flight-status?flightId=${encodeURIComponent(fn)}&lang=${apiLang}${dateParam}`);
       const j = await r.json().catch(() => null);
-      if (!mounted.current || !sameFlight(latestAirport.current?.flightNumber, airport.flightNumber) || latestDate.current !== state.startDate) return;
+      if (!current()) return;
+      if (!r.ok || !j?.ok || !j.found || !j.flight) clearResult();
       if (r.ok && j && j.ok && j.found && j.flight) {
         const f = j.flight;
+        if ((f.flightId != null && !sameFlight(f.flightId, fn)) || (f.date != null && f.date !== state.startDate)) {
+          clearResult();
+          setFlightErr(i18n.flightCheck);
+          return;
+        }
         const arrival = {
           scheduledTime: f.scheduledTime, estimatedTime: f.estimatedTime,
           gate: f.gate, origin: f.origin, status: f.status, lookedUp: true,
@@ -185,9 +197,11 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
         // 서버 키미설정(500)·공공API 장애/쿼터초과(502) — "편명 없음"과 구분(사용자 입력 탓 아님).
         setFlightErr(i18n.flightLookupError);
       } else {
-        setFlightErr(i18n.flightLookupFail);
+        setFlightErr(i18n.flightCheck);
       }
     } catch {
+      if (!current()) return;
+      clearResult();
       setFlightErr(i18n.flightLookupError);
     } finally {
       setFlightLoading(false);

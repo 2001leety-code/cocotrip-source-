@@ -58,6 +58,7 @@ export interface WizardI18n {
   flightLookup: string;
   flightLookupHint: string;
   flightLookupFail: string;
+  flightCheck: string;
   flightLookupWindow: string;
   flightLookupError: string;
   flightArrivalLabel: string;
@@ -270,6 +271,12 @@ export function getWizardI18n(language: string): WizardI18n {
     flightPlaceholder: get('flightPlaceholder'),
     flightLookup: get('flightLookup') || (lang === 'ko' ? '도착정보 조회' : lang === 'ja' ? '到着情報照会' : lang === 'zh' ? '查询到达信息' : 'Look up arrival'),
     flightLookupHint: get('flightLookupHint') || (lang === 'ko' ? '편명을 넣고 누르면 도착시간·터미널이 자동 입력돼요' : lang === 'ja' ? '便名を入力して押すと到着時刻・ターミナルが自動入力されます' : lang === 'zh' ? '输入航班号后点击，自动填入到达时间和航站楼' : 'Enter your flight number to auto-fill arrival time & terminal'),
+    flightCheck: ({
+      en: 'We couldn’t verify this arrival. Check the date, time and terminal with your airline and enter them manually. Your booking date has not changed.',
+      ko: '도착 정보를 확인할 수 없어요. 항공사에서 날짜·시각·터미널을 확인하고 직접 입력해 주세요. 예약일은 변경되지 않았어요.',
+      ja: '到着情報を確認できません。航空会社に日付・時刻・ターミナルを確認し、手動で入力してください。予約日は変更されていません。',
+      zh: '无法核实到达信息。请向航空公司确认日期、时间和航站楼后手动填写。预订日期未变更。',
+    })[lang],
     flightLookupFail: get('flightLookupFail') || (lang === 'ko' ? '해당 편명을 찾을 수 없어요. 직접 입력해 주세요.' : lang === 'ja' ? '該当する便名が見つかりません。手動で入力してください。' : lang === 'zh' ? '未找到该航班号，请手动输入。' : 'Flight not found — please enter details manually.'),
     // 🔧 2026-07-18: 공공API 조회창(도착 6일 전~) 밖 — 편명 오류가 아님을 정직 안내.
     flightLookupWindow: get('flightLookupWindow') || (lang === 'ko' ? '도착 6일 전부터 자동조회가 가능해요. 예정 도착시간만 직접 입력해 주세요.' : lang === 'ja' ? '到着6日前から自動照会が可能です。到着予定時刻を直接ご入力ください。' : lang === 'zh' ? '抵达前6天起可自动查询。请先手动填写预计到达时间。' : 'Auto-lookup opens 6 days before arrival — please enter the arrival time manually for now.'),

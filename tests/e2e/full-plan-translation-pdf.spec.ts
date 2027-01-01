@@ -212,7 +212,7 @@ test.describe('CocoTrip Full E2E — Plan + Translation + PDF Auth', () => {
     if (!plan) { console.log('⏭ 5. Plan not generated, skipping'); return; }
     const res = await request.post(`${BASE_URL}/api/translate-plan`, {
       data: { plan: plan.itinerary, targetLang: 'ja' },
-      headers: { 'Content-Type': 'application/json', ...LLM_MOCK_HEADER },
+      headers: { 'Content-Type': 'application/json', 'x-llm-mock': '1' },
       timeout: 60_000,
     });
     if (res.status() === 401) {
