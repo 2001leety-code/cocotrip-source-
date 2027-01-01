@@ -45,7 +45,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
   HTMLDialogElement.prototype.close = function close() { this.open = false; };
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 afterAll(waitForSheetBack);
 
 async function open(path = '/admin/ai-center?view=glance') {
@@ -193,6 +193,7 @@ describe('관리 첫 화면', () => {
   });
 
   it('많아도 아래로 쌓지 않고 옆으로 넘기며, 모두 보기에서 한 줄씩 본다', async () => {
+    vi.setSystemTime(Date.parse('2026-12-26T03:00:00Z')); // 견본 날짜(1월 1~5일)가 진짜 오늘이 되면 '오늘', '내일'로 나온다
     reply = () => ({ body: { ok: true, data: data({ decide: [1, 2, 3, 4, 5].map(decide) }) } });
     window.innerWidth = 360;
     await open();
