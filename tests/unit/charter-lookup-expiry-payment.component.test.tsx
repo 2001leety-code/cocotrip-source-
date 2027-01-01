@@ -81,8 +81,11 @@ describe('결제 화면에 머무는 동안 조회 기한이 지나면', () => {
     expect(book()).toBeEnabled();
     await press(book());
     expect(orders()).toHaveLength(1);
-    const sent = String((orders()[0][1] as RequestInit).body);
-    expect(sent).not.toContain('13:50');
+    await act(async () => { await paypal().onApprove({ orderID: 'FIXTUREORDER1' }); });
+    const sent = JSON.parse(String((charges()[0][1] as RequestInit).body)); // 항공편과 메모는 승인할 때 나간다
+    expect(sent).toMatchObject({ orderID: 'FIXTUREORDER1', airport: { terminal: 'T2', flightNumber: 'CX410' }, bookerEmail: 'guest@example.test' });
+    expect(sent.memo).toMatch(/1012345678.*Fixture Hotel.*Terminal: T2/);
+    expect(JSON.stringify(sent)).not.toMatch(/13:50|Terminal: T1|"terminal":"T1"|flightLookupExpiresAt/);
   });
 
   it('타이머가 늦은 잠든 폰: 누르는 순간 멈추고 주문을 만들지 않는다', async () => {
@@ -104,11 +107,15 @@ describe('결제 화면에 머무는 동안 조회 기한이 지나면', () => {
     expect(notice()).toBeVisible();
   });
 
-  it('손님이 넣은 값뿐이면 첫 누름에 결제와 장바구니가 된다', async () => {
-    await pay({ flightArrivalTime: '12:34', flightArrivalTyped: true, airport: { flightNumber: 'CX410', terminal: 'T1', luggage: { large: 2 } } });
-    asleep();
+  const HAND: Partial<WizardState> = { flightArrivalTime: '12:34', flightArrivalTyped: true, airport: { flightNumber: 'CX410', terminal: 'T1', luggage: { large: 2 } } };
+  it('손님이 넣은 값뿐이면 첫 누름에 장바구니에 담긴다', async () => {
+    await pay(HAND); asleep();
     await press(screen.getByRole('button', { name: 'Cart' }));
     expect(fake.cart.mock.calls[0][0]).toMatch(/Terminal: T1.*12:34/);
+  });
+
+  it('손님이 넣은 값뿐이면 첫 누름에 결제가 된다', async () => {
+    await pay(HAND); asleep();
     await press(book());
     expect(orders()).toHaveLength(1);
     expect(notice()).toBeNull();
@@ -121,11 +128,24 @@ describe('결제 화면에 머무는 동안 조회 기한이 지나면', () => {
     await wait(LIFE + 1000);
     expect(notice()).toBeNull();
     expect(screen.getByText('T1')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Cart' })).toBeNull();
     await act(async () => { await paypal().onApprove({ orderID: 'FIXTUREORDER1' }); });
     const bodies = charges().map(([, init]) => JSON.parse(String((init as RequestInit).body)));
     expect(bodies[0]).toMatchObject({ orderID: 'FIXTUREORDER1', airport: { terminal: 'T1' } });
     expect(bodies.slice(1)).toEqual([{ orderID: 'FIXTUREORDER1', reconcile: true }]); // 답이 503 이라 같은 주문을 확인만 한다
     expect(orders()).toHaveLength(1);
+  });
+
+  it('승인했는데 결과를 모르는 동안에도 건드리지 않는다: 터미널을 다시 고르게 하지 않는다', async () => {
+    await pay();
+    await press(book());
+    await act(async () => { await paypal().onApprove({ orderID: 'FIXTUREORDER1' }); }); // 답이 503 → 같은 주문 확인을 기다린다
+    await wait(LIFE + 1000);
+    expect(JSON.stringify(localStorage)).toContain('FIXTUREORDER1');
+    expect(notice()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'T2' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cart' })).toBeNull();
+    expect(screen.getByText('T1')).toBeVisible();
   });
 
   it('열린 주문을 손님이 닫으면 그때 비우고 알린다', async () => {

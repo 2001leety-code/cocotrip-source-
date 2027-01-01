@@ -258,10 +258,10 @@ function PaymentPanel({
   const i18n = getWizardI18n(language);
   const state = useMemo(() => forBooking(draft), [draft]);
   // 2027-01-02: 조회가 채운 시각·터미널은 결제 화면에 머무는 동안에도 기한이 지난다 → 비우고 알린다.
-  //   주문이 열려 있거나 처리 중이면, 또는 QR 안내를 열었으면(이미 보냈을 수 있다) 건드리지 않는다. 새 결제·장바구니 담기는 누를 때 다시 본다(잠든 폰은 타이머가 늦다).
+  //   주문이 열려 있거나 처리 중이거나 결과를 모르면(같은 주문 확인을 기다린다), 또는 QR 안내를 열었으면(이미 보냈을 수 있다) 건드리지 않는다. 새 결제·장바구니 담기는 누를 때 다시 본다(잠든 폰은 타이머가 늦다).
   const [orderOpen, setOrderOpen] = useState(false);
   const [qrOpened, setQrOpened] = useState(false);
-  const onOrderState = useCallback((s: { open: boolean; locked: boolean }) => setOrderOpen(s.open || s.locked), []);
+  const onOrderState = useCallback((s: { open: boolean; locked: boolean; unresolved?: boolean }) => setOrderOpen(s.open || s.locked || !!s.unresolved), []);
   const lookupHeld = orderOpen || qrOpened || payWindowOpen;
   useEffect(() => {
     const at = draft.flightLookupExpiresAt;
@@ -355,7 +355,8 @@ function PaymentPanel({
   // 2026-06-11 장바구니 담기 — 결제 가능 항목만(estimate/AI플래너/비결제=null). CartAddButton 은 플래그 OFF 시 자체 null.
   // 🔴 2026-07-18: 경유지(routeKm) 견적은 cart 담기 금지 — cart 재계산(resolve-line-item)이
   //   routeCoords 를 모른 채 matrix 직선가로 회귀해 표시≠청구가 되므로 단건 결제만 허용.
-  const cartItem = buildCharterCartItem(state, resolved, { hasRoute: routeKm != null, guardian: consent.guardian });
+  // 주문이 열려 있거나 결과를 모르면 기한을 다시 볼 수 없다 → 조회가 채운 값은 그동안 담지 않는다.
+  const cartItem = lookupHeld && draft.flightLookupExpiresAt ? null : buildCharterCartItem(state, resolved, { hasRoute: routeKm != null, guardian: consent.guardian });
   // 2026-11-22 처리방침: 예약 memo 에 만 14세 미만 동반·보호자 동의(여부·시각·문구 판)를 남긴다. 가격 키 아님.
   // 2026-12-14: 손님 요청 글 앞에 'Notes: ' — 옛 /charter(CharterPage)·장바구니와 같은 꼴. 확인 메일의 '요청 받음' 줄이 이 머리로
   //   손님 글을 알아보고(글은 안 실음), 첫 조각이 손님 글이 되어 다른 꼴로 읽히는 일도 막는다. 가격·결제 값과 무관.
