@@ -76,6 +76,8 @@ interface Props {
   // 2026-06-29 마케팅(선택) 동의 emit — BookingInfoForm 의 마케팅 토글을 wizard 상태로 전달.
   //   약관(onTermsChange)과 독립. 결제 게이트 무관(미배선이면 BookingInfoForm 내부 state 로만 유지).
   onMarketingChange?: (agreed: boolean) => void;
+  /** 이미 고른 마케팅 동의 — 6단계에서 돌아왔을 때 화면과 실제로 나가는 값이 같게. */
+  marketingConsent?: boolean;
   // 2026-11-22 보호자 동의(만 14세 미만) — wizard 세션 상태. 재마운트(Step6→5) 복원 + 예약 memo 기록용.
   guardian?: GuardianConsent | null;
   onGuardianChange?: (g: GuardianConsent) => void;
@@ -85,7 +87,7 @@ function freshDetail(expiresAt: number, now = Date.now()) {
   return Number.isFinite(expiresAt) && expiresAt > now && expiresAt <= now + 300000;
 }
 
-export function Step5DateOptions({ state, patch, language = 'en', quote, dayBlocked = false, footerSlot, termsAgreed, onTermsChange, onMarketingChange, guardian, onGuardianChange }: Props) {
+export function Step5DateOptions({ state, patch, language = 'en', quote, dayBlocked = false, footerSlot, termsAgreed, onTermsChange, onMarketingChange, marketingConsent, guardian, onGuardianChange }: Props) {
   const i18n = getWizardI18n(language);
   // 2026-10-19: 날짜·픽업시각·복귀일 input 의 접근성 이름 — 보이는 Label(<p>)을 aria-labelledby 로 연결.
   const startDateLabelId = useId();
@@ -595,6 +597,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
           externalAgreeAll={termsAgreed}
           onAgreeAllChange={onTermsChange}
           onMarketingChange={onMarketingChange}
+          initialMarketing={marketingConsent}
           // 2026-11-21: Step4 의 아이 수 — 1명 이상이면 보호자 동의가 필수 동의(termsAgreed)에 묶인다.
           childCount={state.childCount ?? 0}
           initialGuardian={guardian}

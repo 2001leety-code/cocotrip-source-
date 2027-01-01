@@ -19,7 +19,7 @@ import { ConcertVanSection } from '@/components/ConcertVanSection';
 import { resolveProductType } from '@/components/charter/resolveProductType';
 import { dispatchArea } from '../../api/_shared/dispatch-area.js';
 import { charterStep5Missing, STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from '@/components/charter/charterStep5Missing';
-import { forBooking, withArrival } from '@/components/charter/flightLookup';
+import { expireLookup, forBooking, withArrival } from '@/components/charter/flightLookup';
 import { buildCharterCartItem, charterDropoffPlace, charterPickupPlace } from '@/components/charter/charterCartItem';
 import { charterAirportDetails, charterGuestMemo } from '@/components/charter/charterGuestMemo';
 import { CartAddButton } from '@/components/CartButton';
@@ -83,6 +83,7 @@ export default function CharterNewPage() {
   //   WizardState(스냅샷)에 안 넣고 별도 보관(매 결제마다 재동의). 결제 패널 → PayPalBookingButton 전달.
   const [consent, setConsent] = useState<{ termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }>({ termsAgreed: false, marketingConsent: false });
 
+  const patchCompleted = useCallback((patch: Partial<WizardState>) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev)), []);
   // "수정" — 여정만 들고 위저드로 돌아간다.
   const backToWizard = (state: WizardState) => {
     const { step, ...values } = charterDraft(state, 5);
@@ -200,7 +201,8 @@ export default function CharterNewPage() {
               paypalRetryLabel={t.planner.paypalRetry}
               onBack={() => backToWizard(completedState)}
               onPayWindow={showPayWindow}
-              onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}
+              payWindowOpen={payWindow !== null}
+              onPatchState={patchCompleted}
               changedAt={changedAt}
               onExpire={onExpire}
               onTouchedAt={setChangedAt}
@@ -236,7 +238,7 @@ const ASK_TO_BOOK: Record<'ko' | 'en' | 'ja' | 'zh', { label: string; note: stri
 
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
-  state: draft, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt, onPayWindow,
+  state: draft, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt, onPayWindow, payWindowOpen,
 }: {
   state: WizardState;
   /** 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과 (PayPalBookingButton 으로 전달). */
@@ -251,9 +253,28 @@ function PaymentPanel({
   onExpire: () => void;
   onTouchedAt: (now: number) => void;
   onPayWindow: (w: PayWindow) => void;
+  payWindowOpen: boolean;
 }) {
   const i18n = getWizardI18n(language);
   const state = useMemo(() => forBooking(draft), [draft]);
+  // 2027-01-02: 조회가 채운 시각·터미널은 결제 화면에 머무는 동안에도 기한이 지난다 → 비우고 알린다.
+  //   주문이 열려 있거나 처리 중이면, 또는 QR 안내를 열었으면(이미 보냈을 수 있다) 건드리지 않는다. 새 결제·장바구니 담기는 누를 때 다시 본다(잠든 폰은 타이머가 늦다).
+  const [orderOpen, setOrderOpen] = useState(false);
+  const [qrOpened, setQrOpened] = useState(false);
+  const onOrderState = useCallback((s: { open: boolean; locked: boolean }) => setOrderOpen(s.open || s.locked), []);
+  const lookupHeld = orderOpen || qrOpened || payWindowOpen;
+  useEffect(() => {
+    const at = draft.flightLookupExpiresAt;
+    if (!at || lookupHeld) return;
+    const timer = window.setTimeout(() => onPatchState(expireLookup(draft, at)), Math.max(0, at - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [draft, lookupHeld, onPatchState]);
+  const lookupStillGood = () => {
+    const checked = expireLookup(draft);
+    if (checked === draft) return true;
+    onPatchState(checked);
+    return checked.flightLookupExpiresAt !== 0;
+  };
   const onTouch = useTripExpiry(changedAt, onTouchedAt, onExpire);
   // 결제 단추(동의 칸·쿠폰·QR 포함)를 손대면 그때부터 다시 24시간 — 결제하는 도중에 화면이 치워지지 않는다.
   const readOnlyClick = useRef<Event | null>(null); // 읽기만 하는 창(취소 규정)을 누른 것
@@ -461,10 +482,24 @@ function PaymentPanel({
       </div>
 
       {/* 결제 가능한 경우 — PayPal/Braintree 버튼 (확정 가격) */}
+      <div role="status" aria-live="polite">
+        {draft.flightLookupExpiresAt === 0 && (terminalMissing || !state.flightArrivalTime) && (
+          <p data-testid="charter-lookup-expired" className="charter-funnel-note mb-2 text-[13px] leading-relaxed text-amber-300 px-1">{i18n.flightCheck}</p>
+        )}
+      </div>
       {terminalMissing && (
-        <p role="alert" className="charter-funnel-note text-xs text-amber-300/80 px-1">
-          {STEP5_MISSING_TITLE[language as 'en'] || STEP5_MISSING_TITLE.en}: {STEP5_FIELD_LABEL.terminal[language as 'en'] || STEP5_FIELD_LABEL.terminal.en}
-        </p>
+        <div className="mb-3 px-1">
+          <p role="alert" className="charter-funnel-note text-xs text-amber-300/80">
+            {STEP5_MISSING_TITLE[language as 'en'] || STEP5_MISSING_TITLE.en}: {STEP5_FIELD_LABEL.terminal[language as 'en'] || STEP5_FIELD_LABEL.terminal.en}
+          </p>
+          {/* 여기서 바로 고른다 — "수정"으로 돌아가면 연락처를 모두 다시 적어야 한다. */}
+          <div className="mt-2 flex gap-2">
+            {(['T1', 'T2'] as const).map((terminal) => (
+              <button key={terminal} type="button" onClick={() => onPatchState({ airport: { ...state.airport, terminal, terminalLookedUp: undefined } })}
+                className="charter-funnel-action-secondary min-h-[44px] flex-1 rounded-xl border border-white/12 bg-white/[0.05] text-sm font-semibold text-white/85">{terminal}</button>
+            ))}
+          </div>
+        </div>
       )}
       {resolved.payable && resolved.productType && resolved.priceKRW ? (
         <>
@@ -472,6 +507,9 @@ function PaymentPanel({
           disabled={terminalMissing}
           productType={resolved.productType}
           onWindowChange={onPayWindow}
+          onVanState={onOrderState}
+          onQrOpened={() => setQrOpened(true)}
+          confirmStart={async () => lookupStillGood()}
           passengers={resolved.passengers}
           dateStart={state.startDate ?? ''}
           dateEnd={state.endDate ?? ''}
@@ -516,6 +554,7 @@ function PaymentPanel({
         />
         {/* 2026-06-11 장바구니 담기 (PayPal 옆) — flag OFF=null, estimate/AI플래너 제외. 표시가 무시·booking키로 backend 재계산(P311). */}
         {cartItem && !terminalMissing && (
+          <div className="contents" onClickCapture={(e) => { if (!lookupStillGood()) e.stopPropagation(); }}>
           <CartAddButton
             id={cartItem.id}
             booking={cartItem.booking}
@@ -524,6 +563,7 @@ function PaymentPanel({
             priceUSD={cartItem.priceUSD}
             className="charter-funnel-action-secondary w-full inline-flex items-center justify-center gap-1.5 py-3 mt-2 rounded-xl text-[13px] font-semibold bg-white/[0.05] text-white/75 border border-white/12 hover:bg-white/[0.09] transition-colors"
           />
+          </div>
         )}
         </>
       ) : isEstimateOnly && estimateKRW != null ? (
@@ -540,6 +580,8 @@ function PaymentPanel({
           <EstimateConsentBox language={language} agreed={estimateAgreed} onChange={onEstimateAgreeChange} text={estimateConsentUpdate?.text} notice={estimateConsentUpdate?.notice} />
           <PayPalBookingButton
             onWindowChange={onPayWindow}
+            onVanState={onOrderState}
+            confirmStart={async () => lookupStillGood()}
             productType="charter_custom_estimate"
             passengers={resolved.passengers}
             dateStart={state.startDate ?? ''}

@@ -16,16 +16,20 @@ export function withArrival(airport: Airport | undefined, arrival: Airport['arri
 
 /**
  * 조회 결과의 기한이 지났으면 조회가 채운 시각과 터미널만 비운다. 손님이 적거나 고른 값은 그대로 둔다. 어느 단계에 있든 이 함수로 비운다.
+ * 지난 기한은 0 으로 남긴다(화면이 알린다). 비운 것이 없으면 기한만 없앤다 — 손님이 넣은 값뿐인데 알리거나 결제를 한 번 멈추지 않게.
  * @param now 기한을 재는 때. 타이머는 자기가 기다린 기한을 그대로 넘긴다(1ms 일찍 깨어도 놓치지 않게).
  */
 export function expireLookup(state: WizardState, now = Date.now()): WizardState {
   if (!state.flightLookupExpiresAt || state.flightLookupExpiresAt > now) return state;
   const airport = state.airport;
-  const next = { ...state, flightLookupExpiresAt: 0 };
-  if (airport?.arrival) return next; // 옛 방식 조회 결과는 기한이 없다
-  if (airport?.terminalLookedUp) next.airport = withArrival(airport, undefined);
-  if (state.flightArrivalTyped === false) { next.flightArrivalTime = ''; next.flightArrivalFor = ''; }
-  return next;
+  const terminal = !airport?.arrival && !!airport?.terminalLookedUp; // 옛 방식 조회 결과(arrival)는 기한이 없다
+  const time = !airport?.arrival && state.flightArrivalTyped === false && !!state.flightArrivalTime;
+  return {
+    ...state,
+    flightLookupExpiresAt: terminal || time ? 0 : undefined,
+    ...(terminal ? { airport: withArrival(airport, undefined) } : {}),
+    ...(time ? { flightArrivalTime: '', flightArrivalFor: '' } : {}),
+  };
 }
 
 /** A missing origin during restore does not prove the user changed airports. */

@@ -101,6 +101,8 @@ describe('조회가 채운 값의 기한은 단계를 옮겨도 이어진다', (
     await open(); await lookup();
     await click(/back|prev/i); await screen.findByText('step four');
     await wait(LIFE + 1000);
+    // 단계를 옮길 때도 비우므로, 4단계 타이머가 한 일인지 보려면 시계를 기한 전으로 돌려놓고 넘어간다.
+    vi.setSystemTime(Date.now() - LIFE);
     await click('Next'); await atStep5();
     expect([arrival().value, terminal()]).toEqual(['', undefined]);
     expect(screen.getByText(/We couldn’t verify/)).toBeVisible();
@@ -130,6 +132,45 @@ describe('조회가 채운 값의 기한은 단계를 옮겨도 이어진다', (
     expect(screen.queryByTestId('charter-lookup-expired')).toBeNull();
     await click(/back|prev/i); await atStep5();
     expect([arrival().value, terminal()]).toEqual(['12:34', 'T1']);
+  });
+
+  it('손님이 넣은 값뿐이면 잠들었다 깬 폰에서도 첫 누름에 결제로 간다. 기한은 함께 넘기지 않는다', async () => {
+    await open(); await lookup();
+    fireEvent.change(arrival(), { target: { value: '12:34' } });
+    await click('T1');
+    await click('Next'); await quoted();
+    vi.setSystemTime(Date.now() + LIFE + 1000);
+    await click(/pay|checkout/i);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete.mock.calls[0][0]).toMatchObject({ flightArrivalTime: '12:34', airport: { terminal: 'T1' } });
+    expect(onComplete.mock.calls[0][0].flightLookupExpiresAt).toBeUndefined();
+  });
+
+  it('직접 지운 시각과 직접 고른 터미널뿐이면 6단계에서 알리지 않는다', async () => {
+    await open(); await lookup();
+    fireEvent.change(arrival(), { target: { value: '' } });
+    await click('T2');
+    await click('Next'); await quoted();
+    await wait(LIFE + 1000);
+    expect(screen.queryByTestId('charter-lookup-expired')).toBeNull();
+    expect(pay()).toBeEnabled();
+  });
+
+  it('마케팅 동의는 5단계로 돌아와도 켜진 그대로 보이고, 끄면 꺼진 값이 나간다', async () => {
+    await open();
+    const box = () => screen.getByRole('checkbox', { name: /marketing/i });
+    await click('T1');
+    expect(box()).toBeChecked(); // 모두 동의
+    await click('Next'); await quoted();
+    await click(/back|prev/i); await atStep5();
+    expect(box()).toBeChecked();
+    await act(async () => { fireEvent.click(box()); });
+    await click('Next'); await quoted();
+    await click(/back|prev/i); await atStep5();
+    expect(box()).not.toBeChecked();
+    await click('Next'); await quoted();
+    await click(/pay|checkout/i);
+    expect(onComplete.mock.calls[0][1]).toMatchObject({ termsAgreed: true, marketingConsent: false });
   });
 
   it('손님이 지운 시각은 비어 있고, 자동 터미널만 비운다', async () => {

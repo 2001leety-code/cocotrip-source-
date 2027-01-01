@@ -473,9 +473,9 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   //   clearWizardSnapshot + onComplete(state, consent) — canAdvance(case6)가 약관 동의 이미 보장.
   const handleProceedPayment = useCallback(() => {
     const checked = expireLookup(state);
-    if (checked !== state) { setState(checked); return; } // 방금 기한이 지났다 — 비우고 이 화면에서 알린다
+    if (checked !== state && checked.flightLookupExpiresAt === 0) { setState(checked); return; } // 방금 기한이 지났다 — 비우고 이 화면에서 알린다
     clearOwnSnapshot('charter', own.current);
-    onComplete?.(state, { termsAgreed, marketingConsent, guardian }, Date.now()); // 결제를 누른 것도 손댄 것이다
+    onComplete?.(checked, { termsAgreed, marketingConsent, guardian }, Date.now()); // 결제를 누른 것도 손댄 것이다
   }, [state, termsAgreed, marketingConsent, guardian, onComplete, own]);
   // sticky 바 가격 — quote.subtotalKRW 파생값 재사용(재계산 X). 결제가능 견적일 때만 노출,
   //   custom/미산출이면 null → 가격 숨김(formatPrice SSOT 포맷터, P311 표시가=청구가).
@@ -603,6 +603,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
                 dayBlocked={dayBlocked}
                 termsAgreed={termsAgreed}
                 onTermsChange={setTermsAgreed}
+                marketingConsent={marketingConsent}
                 onMarketingChange={setMarketingConsent}
                 guardian={guardian}
                 onGuardianChange={setGuardian}
