@@ -104,28 +104,32 @@ export function refusedByCopy(data, nowMs) {
   return '';
 }
 
-/** What the mail itself tells: its headers, its labels and what stands around the question. '' = a guest's own first question. */
-export function refusedByMail(mail, address) {
+/**
+ * What the mail itself tells: its headers, its labels and what stands around the question, every fault, the gravest first. Empty = a guest's own first question.
+ * A quote that a person reads before it goes (auto-quote-run.js) may pass over some of them; an automatic answer over none.
+ */
+export function mailFaults(mail, address) {
   const { headers, labelIds } = mail;
   const values = name => headerValues(headers, name);
-  if (!labelIds.includes('INBOX') || labelIds.some(label => NOT_GUEST_LABELS.has(label))) return 'NOT_GUEST_MAIL';
   const from = values('from').flatMap(addressesIn);
-  const replyTo = values('reply-to');
-  if (values('from').length !== 1 || from.length !== 1 || from[0] !== address.toLowerCase()
-    || replyTo.some(value => { const found = addressesIn(value); return found.length !== 1 || found[0] !== from[0]; })) return 'OTHER_REPLY_ADDRESS';
-  if (!senderProven(headers, address)) return 'SENDER_NOT_PROVEN';
   const auto = [...values('auto-submitted').filter(value => value.trim().toLowerCase() !== 'no'), ...values('x-auto-response-suppress'), ...values('x-autoreply'), ...values('x-autorespond'),
     ...values('precedence'), ...values('feedback-id'), ...values('return-path').filter(value => /^\s*<\s*>\s*$/.test(value))];
-  if (auto.length || headers.some(item => /^list-/i.test(item?.name || ''))) return 'AUTOMATIC_OR_UNCLEAR';
   const to = values('to').flatMap(addressesIn);
-  if (to.length !== 1 || !(to[0] === COMPANY_GMAIL_ACCOUNT || to[0].endsWith('@cocotripkr.com')) || values('cc').length) return 'MORE_RECIPIENTS';
-  if (values('references').length || values('in-reply-to').length || mail.quoted) return 'CONVERSATION';
-  if (mail.hasAttachment) return 'ATTACHMENT';
-  if (mail.unclear) return 'UNCLEAR_PARTS';
-  if (!mail.text || mail.cut) return 'TEXT_TOO_LONG_OR_EMPTY';
-  if (BUSINESS.test(`${values('subject')[0] || ''}\n${mail.whole}`)) return 'BUSINESS';
-  return '';
+  return Object.entries({
+    NOT_GUEST_MAIL: !labelIds.includes('INBOX') || labelIds.some(label => NOT_GUEST_LABELS.has(label)),
+    OTHER_REPLY_ADDRESS: values('from').length !== 1 || from.length !== 1 || from[0] !== address.toLowerCase()
+      || values('reply-to').some(value => { const found = addressesIn(value); return found.length !== 1 || found[0] !== from[0]; }),
+    SENDER_NOT_PROVEN: !senderProven(headers, address),
+    AUTOMATIC_OR_UNCLEAR: auto.length > 0 || headers.some(item => /^list-/i.test(item?.name || '')),
+    MORE_RECIPIENTS: to.length !== 1 || !(to[0] === COMPANY_GMAIL_ACCOUNT || to[0].endsWith('@cocotripkr.com')) || values('cc').length > 0,
+    CONVERSATION: values('references').length > 0 || values('in-reply-to').length > 0 || mail.quoted === true,
+    ATTACHMENT: mail.hasAttachment === true,
+    UNCLEAR_PARTS: mail.unclear === true,
+    TEXT_TOO_LONG_OR_EMPTY: !mail.text || mail.cut === true,
+    BUSINESS: BUSINESS.test(`${values('subject')[0] || ''}\n${mail.whole}`),
+  }).filter(([, found]) => found).map(([code]) => code);
 }
+export const refusedByMail = (mail, address) => mailFaults(mail, address)[0] || '';
 
 // ── 물은 것만 꺼내기 ──
 /** Nothing but a greeting, to us or to nobody. "Hi, please cancel my tour." is not one: it stays, whole. */
@@ -157,7 +161,7 @@ export function guestQuestion(text, name = '') {
 /** Something under the signature mark that is not the writer's own name, a closing or the phone's own line: a number, or one more question. The question above does not hold it. */
 export const writesBelowSignature = (below, name = '') => below.split('\n').map(line => line.trim()).some(line => line && !SIGN_LINE.test(line) && !CLOSING.test(line) && !PHONE_MARK.test(line) && !isOwnName(line, name));
 /** "Grace Park" of "Grace Park <grace@…>", '' when the mailbox shows none. */
-const nameOf = from => from.replace(/<[^>]*>/g, ' ').replace(/[^\s]+@[^\s]+/g, ' ').replace(/["']/g, ' ').trim();
+export const nameOf = from => from.replace(/<[^>]*>/g, ' ').replace(/[^\s]+@[^\s]+/g, ' ').replace(/["']/g, ' ').trim();
 
 // ── 켜짐 ──
 /** Every gate but the switches: no database read. */

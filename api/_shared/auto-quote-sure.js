@@ -139,7 +139,7 @@ export function notSure(text, raw, { language, tour = false, seats = 0, fromAirp
   if (!dayStated(text)) return 'day';
   if (!tour && count(text, 'D') && wholeTrip(text)) return 'whole trip';
   if (toAirport && FLIGHT_AFTER.test(text)) return 'time';
-  if (!timeStated(text, { language, tour, fromAirport, toAirport })) return 'time';
+  if (!timeStated(text, { language, tour, fromAirport, toAirport })) return !tour && count(text, 'A') === 1 && (underGoal(text, 'A') || AT_GOAL.test(around(text, 'A')[0])) ? 'goal time' : 'time';
   // "to our hotel and to our Airbnb in Myeongdong": 묵는 곳이 둘이면 내리는 곳도 둘일 수 있다.
   const stays = new Set((text.match(new RegExp(LODGING, 'gi')) || []).map((word) => word.toLowerCase().replace(' ', '')));
   if (stays.size > 1 || (text.match(re(`\\bto (?:the|our|my) ${LODGING}`, 'giu')) || []).length > 1) return 'two stays';

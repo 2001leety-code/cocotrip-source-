@@ -105,7 +105,7 @@ export function stripQuotesAndSignature(input) {
 
 /**
  * @param {{ env: object, config: object, fetchImpl: Function, now: Function, deadline: number,
- *   source: { providerMessageId: string, providerThreadId: string, sourceAtMs: number }, get?: Function, evidence?: boolean }} input
+ *   source: { providerMessageId: string, providerThreadId: string, sourceAtMs: number }, get?: Function, evidence?: boolean, maxChars?: number }} input
  *   get = a gmailClient that the caller already opened. evidence = also what the automatic reply judges (email-auto-reply.js): the headers, the
  *   labels, the words before anything was taken out, and whether a former mail stands below.
  * @returns {Promise<{ text: string, cut: boolean, hasAttachment: boolean, headers?: Array<{ name: string, value: string }>, labelIds?: string[], whole?: string, below?: string, quoted?: boolean, unclear?: boolean, differs?: boolean } | null>} null = not this message.
@@ -114,7 +114,7 @@ export function stripQuotesAndSignature(input) {
  *   text '' = read fine, but nothing new (only quotes, a bare forward or attachments): the caller must not call the AI.
  * Throws the gmailClient error codes (READONLY_SCOPE_REQUIRED, GMAIL_TIMEOUT, ...). The caller falls back to the snippet.
  */
-export async function readCompanyGmailMessageText({ env, config, fetchImpl, now, deadline, source, get: opened = null, evidence = false }) {
+export async function readCompanyGmailMessageText({ env, config, fetchImpl, now, deadline, source, get: opened = null, evidence = false, maxChars = EMAIL_BODY_MAX_CHARS }) {
   const get = opened || await gmailClient(env, config, fetchImpl, { now, deadline });
   const message = await get(`messages/${encodeURIComponent(source.providerMessageId)}`,
     [['format', 'full'], ['fields', `id,threadId,internalDate,${evidence ? 'labelIds,' : ''}payload`]], 'message');
@@ -137,7 +137,7 @@ export async function readCompanyGmailMessageText({ env, config, fetchImpl, now,
   }).join('').trim();
   // Never fall back to the stored snippet here: it starts with the very quote or forward head that was removed.
   if (!clean) return { text: '', cut: false, hasAttachment: found.hasAttachment, ...proof };
-  const cut = clean.length > EMAIL_BODY_MAX_CHARS;
-  const text = cut ? clean.slice(0, EMAIL_BODY_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, '') : clean;
+  const cut = clean.length > maxChars;
+  const text = cut ? clean.slice(0, maxChars).replace(/[\uD800-\uDBFF]$/, '') : clean;
   return { text, cut, hasAttachment: found.hasAttachment, ...proof };
 }

@@ -21,7 +21,7 @@ import { ownerRefSecret } from './owner-alert-ref.js';
 import { PAYMENT_ALERT_NEEDS_FULL_TEXT, PAYMENT_ALERT_ONLY_RECORDS } from './payment-alert-text.js';
 
 export const OWNER_ALERT_COLLECTION = 'owner_alerts';
-export const OWNER_ALERT_KINDS = Object.freeze(['cancellation', 'refund', 'payment_issue', 'booking_change', 'driver_unassigned', 'deposit_paid']);
+export const OWNER_ALERT_KINDS = Object.freeze(['cancellation', 'refund', 'payment_issue', 'booking_change', 'driver_unassigned', 'deposit_paid', 'quote_ready']);
 const WRITE_TIMEOUT_MS = 2000;
 /** 이보다 오래된 급한 일은 폰을 울리지 않는다 — 밀렸다가 풀렸을 때 지난 환불이 오늘 일처럼 뜨지 않게. 텔레그램은 이미 갔다. */
 export const OWNER_ALERT_FRESH_MS = 86_400_000;
@@ -105,7 +105,7 @@ export function startOwnerAlert(kind, options = {}) {
  */
 function appSaysAll(kind, note, text) {
   if (!note || PAYMENT_ALERT_NEEDS_FULL_TEXT.test(text)) return false;
-  if (kind === 'deposit_paid') return Boolean(note.ref);
+  if (kind === 'deposit_paid' || kind === 'quote_ready') return Boolean(note.ref);
   if (kind === 'payment_issue') return Boolean(note.what && note.detail) && !PAYMENT_ALERT_ONLY_RECORDS.has(note.what);
   return (kind === 'cancellation' || kind === 'refund') && Boolean(note.ref || note.mood) && Boolean(note.money || note.what);
 }

@@ -147,11 +147,25 @@ export function stepQuote(quote, action, { date, method, nowMs, by, online = fal
 
 export const quoteBookingId = (id, i) => `MANUAL-${id}-${i + 1}`;
 
+const CAR = { staria_9: '스타리아 9인승', sprinter: '스프린터', bus: '버스' };
+/** 시각, 타고 내리는 곳, 차, 짐. 그날 이동이 둘이면 둘째부터는 메모에 적는다. */
+function rideFields(quote, rides) {
+  const [first] = rides;
+  const at = (words, ko) => (ko && ko !== words ? `${words} (${ko})` : words);
+  const line = (ride) => `${ride.time}${ride.arrival ? ' 도착 편' : ''} ${[at(ride.from, ride.fromKo), at(ride.to, ride.toKo)].filter(Boolean).join(' → ')}`.trim();
+  const stops = rides.flatMap((ride) => ride.stops || []).map((stop) => `${at(stop.name, stop.ko)} ${stop.minutes}분`);
+  return {
+    pickupTime: first.time, pickupLocation: at(first.from, first.fromKo), dropoffLocation: at(first.to, first.toKo), vehicleType: CAR[quote.vehicle] || '', requireCarSeat: quote.childSeats > 0,
+    memo: [first.arrival ? '적힌 시각은 비행기 도착 시각이에요' : '', rides.length > 1 ? `이날 이동: ${rides.map(line).join(', ')}` : '', stops.length ? `들르는 곳: ${stops.join(', ')}` : '', Number.isInteger(quote.bags) ? `캐리어 ${quote.bags}개` : '', quote.childSeats ? `카시트 ${quote.childSeats}개` : ''].filter(Boolean).join('. '),
+  };
+}
+
 /** 보증금이 들어오면 예약 캘린더에 넣을 예약. 날마다 하나. 손으로 넣은 예약과 같은 꼴이고, 그날 받을 잔금만 더 있다. */
 export function quoteBookings(id, quote) {
   const cents = splitCents(quote.depositUsdCents, quote.days.length);
   return quote.days.map((day, i) => {
     const ref = quoteBookingId(id, i);
+    const rides = (quote.rides || []).filter((ride) => ride.date === day.date); // 문의에서 채운 견적에만 있다
     return {
       id: ref,
       data: {
@@ -160,6 +174,7 @@ export function quoteBookings(id, quote) {
         productType: day.place || '견적 차량', status: 'confirmed', adminStatus: 'confirmed', pickupLocation: '',
         ...(quote.guestEmail ? { guestEmail: quote.guestEmail, salesChannel: 'direct' } : {}),
         vehicleType: '', driver: '', memo: '', tourDuration: 10, extraCharge: 30000, requireCarSeat: false, requirePicket: false,
+        ...(rides.length ? rideFields(quote, rides) : {}),
         amountUSD: cents[i] / 100, // 이날 몫의 보증금. 잔금은 원화로 따로 적는다
         balanceDueKRW: day.balanceKRW,
       },

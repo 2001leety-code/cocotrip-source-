@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { GoButton, Stamp } from '@/components/glance/Feel';
@@ -14,7 +14,7 @@ const LANGUAGE = { en: '영어', ja: '일본어', zh: '중국어' };
 const CHECKS = ['날짜와 금액이 맞아요', '차와 기사님을 정했어요', '계약 서류를 봤어요'];
 const DAY_WORD: Record<QuoteDay['state'], string> = { due: '받을 돈', got: '받음', missed: '못 받음', none: '없음' };
 
-type Step = { kind: 'look' } | { kind: 'deposit'; from?: 'link' | 'other' } | { kind: 'twice' | 'seen' } | { kind: 'cancel' } | { kind: 'collect'; day: QuoteDay; method: 'card' | 'cash' } | { kind: 'missed'; day: QuoteDay } | { kind: 'undo'; day: QuoteDay };
+type Step = { kind: 'look' } | { kind: 'deposit'; from?: 'link' | 'other' } | { kind: 'twice' | 'seen' | 'arranged' } | { kind: 'cancel' } | { kind: 'collect'; day: QuoteDay; method: 'card' | 'cash' } | { kind: 'missed'; day: QuoteDay } | { kind: 'undo'; day: QuoteDay };
 
 /** 견적 하나의 창. 지금 할 일 하나만 노랗게 보인다. */
 export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: DepositQuote; today: string; onAct: (body: Record<string, unknown>) => Promise<Did>; onRead: () => Promise<boolean>; onClose: () => void }) {
@@ -23,8 +23,13 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
   const [ticks, setTicks] = useState<boolean[]>(() => CHECKS.map(() => false));
   const [copied, setCopied] = useState<'' | 'yes' | 'no'>('');
   const [stamp, setStamp] = useState('');
+  // 창을 열어 둔 사이에도 기한과 출발 시각은 지난다. 누르는 그때의 시각으로 본다.
+  const [openedAt, setOpenedAt] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setOpenedAt(Date.now()), 15_000); return () => window.clearInterval(timer); }, []);
   const [checking, setChecking] = useState(false);
-  const letter = quoteLetter(quote, quote.payLink ? quote.payLink : '') as { guest: { subject: string; text: string }; korean: { subject: string; text: string } };
+  const late = Boolean((quote.payByMs && quote.payByMs < openedAt) || (quote.leavesAtMs && quote.leavesAtMs <= openedAt)); // 글 속의 기한이 지났거나 첫 차가 떠나 그 링크로는 낼 수 없다
+  const own = quoteLetter(quote, quote.payLink ? quote.payLink : '') as { guest: { text: string }; korean: { text: string } };
+  const letter = quote.letter ? { guest: { text: quote.letter.guest }, korean: { text: quote.letter.korean } } : own;
   const day = nextDay(quote) as QuoteDay | null;
   const back = () => setStep({ kind: 'look' });
   const act = (action: string, done: string, extra: Record<string, unknown> = {}) => async () => {
@@ -58,6 +63,13 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
       <Sheet title={title} onClose={onClose}>
         <ActStep job={jobOf('twice')} ask="보증금을 다른 길로도 받았나요?" why="두 번 받은 것으로 적어요. 링크로 들어온 돈을 PayPal에서 돌려줘도 예약은 그대로예요." hold label="꾹 눌러 확인" busyText="적는 중"
           warns={[]} onBack={back} onCheck={onRead} onDo={act('deposit', '두 번 받음', { from: 'other' })} />
+      </Sheet>
+    );
+  }
+  if (step.kind === 'arranged') {
+    return (
+      <Sheet title={title} onClose={onClose}>
+        <ActStep job={jobOf('arranged')} ask="차와 기사님을 정했나요?" why="예약 캘린더에서 정하고 계약 서류까지 봤으면 눌러 주세요. 손님께는 아무것도 안 나가요." label="네, 정했어요" busyText="적는 중" onBack={back} onCheck={onRead} onDo={act('arranged', '정함')} />
       </Sheet>
     );
   }
@@ -96,16 +108,37 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
     );
   }
 
+  if (quote.status === 'draft' && quote.sendWait) {
+    return (
+      <Sheet title={title} onClose={onClose}>
+        <h2 className="cg-sheet-title">아직 손님께 안 갔어요</h2>
+        <p role="status" className="cg-why">메일 서버가 답하지 않아 몇 분 뒤 저절로 다시 보내요. 나가면 보증금 칸으로 옮겨요.</p>
+        <div className="cs-paper"><p className="cs-tag">한국어 뜻</p><p className="cs-quote-letter">{letter.korean.text}</p></div>
+        <div className="cs-acts">{shut}</div>
+      </Sheet>
+    );
+  }
+  if (quote.status === 'draft' && quote.maybeSent && copied === 'yes' && !checking) {
+    return (
+      <Sheet title={title} onClose={onClose}>
+        <ActStep job={jobOf('sent')} ask="손님 대화에서 글을 보셨나요?" why="누르면 보증금을 기다리는 견적으로 옮겨요." label="네, 갔어요" busyText="적는 중" onBack={() => setCopied('')} onCheck={onRead} onDo={act('sent', '보냄')} />
+      </Sheet>
+    );
+  }
   if (quote.status === 'draft' && !checking) {
     return (
       <Sheet title={title} onClose={onClose}>
         <h2 className="cg-sheet-title">손님께 갈 글</h2>
+        {quote.maybeSent && <div role="alert" className="cs-warns"><p>이 글이 갔는지 확인하지 못했어요. 손님 대화를 먼저 봐 주세요.</p></div>}
+        {quote.sendFailed && <div role="alert" className="cs-warns"><p>메일이 끝내 안 나갔어요. 손님은 아직 못 받았어요.</p></div>}
+        {late && <div role="alert" className="cs-warns"><p>글에 적힌 결제 기한이 지났어요. 이 링크로는 낼 수 없으니 그만두고 새 견적을 만들어 주세요.</p></div>}
         <div className="cs-paper"><p className="cs-tag">한국어 뜻</p><p className="cs-quote-letter">{letter.korean.text}</p>
           <details><summary className="cs-tag flex min-h-[44px] cursor-pointer items-center underline underline-offset-4">{LANGUAGE[quote.language]}로 이렇게 나가요</summary><p className="cs-quote-letter">{letter.guest.text}</p></details></div>
         <div className="cs-acts">
           <button type="button" className="cg-button" onClick={() => go({ kind: 'cancel' })}>그만두기</button>
-          <GoButton className="flex-[1.7]" onClick={() => setChecking(true)}>글이 맞아요</GoButton>
+          {quote.maybeSent ? <GoButton className="flex-[1.7]" onClick={() => setCopied('yes')}>갔어요</GoButton> : late ? shut : <GoButton className="flex-[1.7]" onClick={() => setChecking(true)}>글이 맞아요</GoButton>}
         </div>
+        {quote.maybeSent && !late && <button type="button" className="cs-link" onClick={() => setChecking(true)}>안 갔어요, 직접 보낼게요</button>}
       </Sheet>
     );
   }
@@ -160,6 +193,8 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
         {quote.pay === 'refunded' && <p className="cs-say">보증금을 손님께 모두 돌려줬어요.</p>}
         {quote.pay === 'extra' && <p className="cs-say">링크로 들어온 보증금은 돌려줬어요.</p>}
         {quote.refunding && <p role="status" className="cs-say">PayPal이 보증금을 돌려주는 중이에요.</p>}
+        {quote.status === 'paid' && quote.fromInquiry && !quote.arranged && !stamp && <p role="status" className="cs-say">차와 기사님을 아직 안 정했어요.<button type="button" className="ml-2 underline underline-offset-4" onClick={() => go({ kind: 'arranged' })}>정했어요</button></p>}
+        {quote.status === 'sent' && late && <p role="status" className="cs-say">{quote.leavesAtMs && quote.leavesAtMs <= openedAt ? '첫 차가 떠날 시각이 지나' : '결제 기한이 지나'} 링크로는 낼 수 없어요. 손님이 다시 원하시면 새 견적을 만들어 주세요.</p>}
         {quote.pay === 'busy' && <p role="status" className="cs-say">손님이 지금 내는 중이에요. 끝나면 저절로 바뀌어요.</p>}
         <hr />
         <ShortFacts rows={money} />
@@ -173,8 +208,8 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
         : quote.pay === 'busy' ? <div className="cs-acts">{shut}</div>
         : quote.status === 'sent' && quote.payLink && quote.pay !== 'review' ? (
           <>
-            <p className="cg-why mt-2" role="status">{copied === 'yes' ? '링크를 복사했어요. 손님 대화에 붙여 주세요.' : copied === 'no' ? '복사하지 못했어요. 다시 눌러 주세요.' : '손님이 링크로 내면 저절로 확인되고 예약이 들어가요.'}</p>
-            <div className="cs-acts"><button type="button" className="cg-button" onClick={onClose}>닫기</button><GoButton className="flex-[1.7]" onClick={copyLink}>결제 링크 복사</GoButton></div>
+            {!late && <p className="cg-why mt-2" role="status">{copied === 'yes' ? '링크를 복사했어요. 손님 대화에 붙여 주세요.' : copied === 'no' ? '복사하지 못했어요. 다시 눌러 주세요.' : '손님이 링크로 내면 저절로 확인되고 예약이 들어가요.'}</p>}
+            <div className="cs-acts">{shut}{!late && <GoButton className="flex-[1.7]" onClick={copyLink}>결제 링크 복사</GoButton>}</div>
             <div className="flex justify-between"><button type="button" className="cs-link" onClick={() => go({ kind: 'deposit', from: 'other' })}>다른 길로 받았어요</button><button type="button" className="cs-link" onClick={() => go({ kind: 'cancel' })}>그만두기</button></div>
           </>
         ) : quote.pay === 'review' ? (

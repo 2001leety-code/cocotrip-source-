@@ -105,17 +105,31 @@ export function payStateOf(quote, today) {
   return quote.days[0].date < today ? 'closed' : 'open';
 }
 
+/** 글에 적은 결제 기한이 지났다. 이미 시작한 결제는 막지 않고, 새로 시작하는 것만 막는다. */
+export const isLate = (quote, nowMs) => (Number.isSafeInteger(quote.payByMs) && nowMs > quote.payByMs) || hasLeft(quote, nowMs);
+/** 첫 차가 떠나는 때. 시각을 모르는 견적은 null. */
+export function leavesAtMs(quote) {
+  const starts = (Array.isArray(quote.rides) ? quote.rides : []).filter((ride) => ride.date && ride.time).map((ride) => Date.parse(`${ride.date}T${ride.time}:00+09:00`));
+  return starts.length ? Math.min(...starts) : null;
+}
+/** 첫 차가 떠날 때가 지났다. 글에 기한이 없어도 이때부터는 시작한 결제도 청구하지 않는다: 지난 여행의 예약이 확정되면 안 된다. 시각을 모르는 견적은 날짜로만 본다(payStateOf). */
+export function hasLeft(quote, nowMs) {
+  const leaves = leavesAtMs(quote);
+  return leaves !== null && nowMs >= leaves;
+}
+
 /** 손님에게 보일 것만. 우리만 보는 장소, 메일, 누가 눌렀는지는 넣지 않는다. 닫힌 견적은 아무것도 말하지 않는다. */
-export function guestQuote(quote, today) {
+export function guestQuote(quote, today, nowMs = 0) {
   const state = payStateOf(quote, today);
   if (state === 'closed') return { state };
+  if (state === 'open' && isLate(quote, nowMs)) return { state: 'late', language: quote.language };
   // 돌려준 뒤에는 링크를 가진 사람에게 이름과 여행 날짜를 더 보여 주지 않는다
   if (state === 'refunded') {
     const cents = quote.pay.refundedCents || quote.depositUsdCents; // 받은 돈이 견적과 달랐으면 진짜로 돌려준 돈을 말한다
     return { state, language: quote.language, depositKRW: cents === quote.depositUsdCents ? quote.depositKRW : 0, depositUSD: usdText(cents) };
   }
   return {
-    state, guestName: quote.guestName, language: quote.language, pax: quote.pax, stopWait: quote.stopWait === true,
+    state, guestName: quote.noName ? '' : quote.guestName, language: quote.language, pax: quote.pax, stopWait: quote.stopWait === true,
     totalKRW: quote.totalKRW, depositKRW: quote.depositKRW, depositUSD: usdText(quote.depositUsdCents),
     days: quote.days.map(({ date, balanceKRW }) => ({ date, balanceKRW })),
   };
@@ -248,7 +262,7 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
     const found = await read(link);
     if (!found) return null;
     const quote = isPaying(found.quote) || (found.quote.pay && found.quote.pay.state === 'lost') ? await reconcile(found).catch(() => found.quote) : found.quote;
-    return guestQuote(quote, today());
+    return guestQuote(quote, today(), now());
   }
 
   /** 낼 주문 하나. @returns {{ state: string, orderID?: string } | null} */
@@ -268,9 +282,10 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
       const age = now() - pay.createdAtMs;
       const expiredAndGone = result === ORDER_GONE && Number.isFinite(pay.createdAtMs) && age > ORDER_LIFE_MS;
       if (look.state === 'unknown' && !expiredAndGone) return { state: 'busy' };
-      if (age < ORDER_LIFE_MS) return { state: 'open', orderID: pay.orderID };
+      if (age < ORDER_LIFE_MS && !isLate(quote, now())) return { state: 'open', orderID: pay.orderID };
       if (pay.chargingAtMs && now() - pay.chargingAtMs < CHARGE_LEASE_MS) return { state: 'busy' }; // 방금 보낸 청구가 PayPal 에서 아직 돌고 있을 수 있다
     }
+    if (isLate(quote, now())) return { state: 'late' }; // 낸 돈이 있는지는 위에서 먼저 봤다
     const n = pay.n + 1;
     const orderID = await paypal.create({ id: found.id, n, cents: quote.depositUsdCents });
     return db.runTransaction(async (tx) => {
@@ -294,6 +309,7 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
       const quote = (await tx.get(found.ref)).data();
       const state = payStateOf(quote, today());
       if (state !== 'open' || !quote.pay || quote.pay.orderID !== orderID || quote.pay.state !== 'open') return { state: state === 'open' ? 'busy' : state };
+      if (hasLeft(quote, now())) return { state: 'late' };
       const tries = (quote.pay.tries || 0) + 1;
       const pay = { ...quote.pay, state: 'charging', tries, chargingAtMs: now(), askAtMs: now() };
       tx.set(found.ref, { ...quote, pay, updatedAtMs: now() });

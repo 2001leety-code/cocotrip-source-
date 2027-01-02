@@ -12,7 +12,7 @@
  * @param {{lng:number,lat:number}} origin
  * @param {{lng:number,lat:number}} dest
  * @param {{lng:number,lat:number}[]} [waypoints]  최대 5 (TMAP passList 제한)
- * @returns {Promise<{km:number, meters:number, source:'tmap'} | null>}  실패/미설정 시 null.
+ * @returns {Promise<{km:number, meters:number, source:'tmap', minutes?:number} | null>}  실패/미설정 시 null.
  */
 const TMAP_CAR_ENDPOINT = 'https://apis.openapi.sk.com/tmap/routes?version=1&format=json';
 
@@ -69,7 +69,8 @@ export async function fetchTmapCarRouteKm(origin, dest, waypoints = []) {
       console.info('[TMAP-car] no totalDistance in response');
       return null;
     }
-    return { km: Math.round((meters / 1000) * 10) / 10, meters, source: 'tmap' };
+    const seconds = feats.map((f) => f?.properties?.totalTime).find((v) => isFiniteNum(v) && v > 0);
+    return { km: Math.round((meters / 1000) * 10) / 10, meters, source: 'tmap', ...(seconds ? { minutes: Math.round(seconds / 60) } : {}) };
   } catch (err) {
     console.warn('[TMAP-car] fetch failed:', err?.message);
     return null;

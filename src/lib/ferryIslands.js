@@ -4,7 +4,8 @@
  * 남이섬·외도처럼 선착장에 차를 두고 잠깐 건너가는 곳은 넣지 않는다.
  * 범위는 Natural Earth 1:10m 해안선으로 확인했다: 배로 가는 섬 24곳은 전체가 안에, 육지와 다리로 이어진 섬은 전체가 밖에 있다. 새 다리가 놓이면 그 줄을 뺀다.
  */
-const FERRY_ISLANDS: ReadonlyArray<readonly [south: number, north: number, west: number, east: number]> = [
+/** [남, 북, 서, 동] */
+const FERRY_ISLANDS = [
   // 인천: 백령, 대청·소청, 연평, 볼음·주문(서도면), 장봉, 덕적·자월
   [37.9, 38.1, 124.5, 124.8], [37.75, 37.9, 124.5, 124.8], [37.55, 37.75, 125.6, 125.8], [37.6, 37.7, 126.05, 126.27], [37.5, 37.57, 126.2, 126.385], [37.06, 37.32, 125.8, 126.4],
   // 울릉·독도
@@ -26,10 +27,13 @@ const FERRY_ISLANDS: ReadonlyArray<readonly [south: number, north: number, west:
 ];
 const JEJU_NORTH = 33.7; // 이보다 남쪽의 큰 섬은 제주 본섬뿐이다
 
-type Point = { lat: number; lng: number };
-
-/** 두 곳을 차로 이을 수 있는가 — 둘 다 육지(다리로 이어진 섬 포함)이거나 둘 다 제주 본섬. */
-export function byRoad(a: Point, b: Point): boolean {
-  const ferry = ({ lat, lng }: Point) => FERRY_ISLANDS.some(([south, north, west, east]) => lat >= south && lat < north && lng >= west && lng < east);
+/**
+ * 두 곳을 차로 이을 수 있는가 — 둘 다 육지(다리로 이어진 섬 포함)이거나 둘 다 제주 본섬.
+ * @param {{ lat: number, lng: number }} a
+ * @param {{ lat: number, lng: number }} b
+ * @returns {boolean}
+ */
+export function byRoad(a, b) {
+  const ferry = ({ lat, lng }) => FERRY_ISLANDS.some(([south, north, west, east]) => lat >= south && lat < north && lng >= west && lng < east);
   return !ferry(a) && !ferry(b) && a.lat < JEJU_NORTH === b.lat < JEJU_NORTH;
 }

@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import pricing from '../../src/data/pricing_spec.json';
 import { AUTO_QUOTE_REASONS, judgeQuote } from '../../api/_shared/auto-quote.js';
-import { parseReading, readFacts } from '../../api/_shared/auto-quote-read.js';
-import { NOW, TODAY, reading } from '../helpers/auto-quote-inquiries';
+import { readFacts } from '../../api/_shared/auto-quote-read.js';
+import { asReading, NOW, TODAY, reading } from '../helpers/auto-quote-inquiries';
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const judge = (text: string, read: Any, more: Any = {}): Any => judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY, { names: more.names, subject: true }), { nowMs: NOW, language: 'en', spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, ...more });
+const judge = (text: string, read: Any, more: Any = {}): Any => judgeQuote(readFacts(asReading(read), text, TODAY, { names: more.names, subject: true }), { nowMs: NOW, language: 'en', spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, ...more });
 const n = (count: number, words: string) => [{ count, words }];
 const trip = (date: [string, string], time: [string, string, string], from: string, to: string, stops: Any[] = []) => ({ date: { value: date[0], words: date[1] }, time: { value: time[0], kind: time[1], words: time[2] }, from: { words: from }, to: { words: to }, stops });
 

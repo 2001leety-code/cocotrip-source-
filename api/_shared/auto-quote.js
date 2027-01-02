@@ -4,7 +4,7 @@
  *
  * 나누는 기준: 사이트가 이미 사람 없이 파는 값만 저절로 나간다(auto). 그 밖의 견적 문의는 다 채워 두고 한 번 눌러 보낸다(press).
  * 빠진 것만 없으면 되는 글은 한 번 되묻는다(ask). 견적 문의가 아니거나 물어도 모르는 글은 사람이 읽는다(person).
- * 금액은 결제 서버와 같은 함수가 센다. AI 와 손님 글에 적힌 금액은 어디에도 쓰지 않는다.
+ * 금액은 결제 서버와 같은 함수가 센다. 손님 글에 적힌 금액은 어디에도 쓰지 않는다.
  */
 import { charterExtrasKrw, deriveNightFromPickup } from './charter-extras.js';
 import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS, isClosedDay } from './closed-days.js';
@@ -59,6 +59,8 @@ const ELSEWHERE = /\b(?:vivaldi|high ?1|muju|jeju|gijang|osiria|incheon(?! ?(?:i
 const NOWHERE = /^(?:(?:our|my|the|a|from|to|at|in|hotel|airbnb|guest ?house|hostel|accommodation|apartment|home|house|airport|city|centre|center|downtown|korea|south|supermarket|super market|ski|rental|shop|store|restaurant|mart|convenience)[ ,.-]*)+$|^(?:호텔|숙소|공항|시내|집|ホテル|空港|宿|自宅|市内|酒店|宾馆|賓館|机场|機場|市区|民宿)$/i;
 
 /** 손님이 적은 곳. key = 가격표 코드, area = 시만 알아 어느 동네인지 물어야 함, 둘 다 없으면 주소로 잴 곳. none = 적힌 것이 없음 */
+/** 그날 투어가 쉬는가: 매주 쉬는 날이나 철이 끝난 코스. */
+export const tourRests = (spec, type, date) => isClosedDay(type, date) || isAfterCourseSeason(spec, type, date);
 export function placeOf(words) {
   const text = String(words || '').normalize('NFKC').trim();
   if (!text || NOWHERE.test(text)) return { none: true };
@@ -100,6 +102,9 @@ function twoNames(words) {
   return new Set(found.filter((name) => !CITY_WIDE.test(name))).size > 1;
 }
 
+/** 우리가 이름을 아는 곳(auto-quote-local.js). */
+export const KNOWN_PLACES = [...Object.values(AIRPORTS), ...Object.values(CITIES), SEOUL_ONLY, ELSEWHERE, OTHER_CITY];
+
 /** 글에는 있는데 아무 이동에도 쓰이지 않은 이름. 같은 요금 구역이라도 다른 곳이면 들르는 곳을 빠뜨린 것일 수 있다(홍대와 명동). */
 const CITY_WIDE = /^(?:seoul|busan|서울|부산|ソウル|首尔|首爾|釜山)$/i;
 function forgottenPlace(text, used) {
@@ -127,6 +132,17 @@ const TOURS = [
   { type: 'charter_busan', id: 'tour-busan-day', start: '09:00', from: 'busan', name: /\bbusan (?:city )?(?:full-?day |day |private )*tour|부산 ?(?:시내 ?)?투어|釜山(?:市内)?(?:1日)?(?:観光)?ツアー|釜山(?:市区)?(?:一日游)/i },
 ];
 export const AUTO_TOURS = Object.freeze(TOURS.map(({ type, id, start }) => ({ type, id, start })));
+const TOUR_TAIL = /^(?: (?:island|lake|city|folk village|and|private|full-?day|half-?day|one-?day|day|trip))*(?: tours?)|^(?:の|的)?(?:1日|一日|日帰り)?(?:ツアー|観光|游|遊|观光|觀光)/i;
+/** 글에 적힌 투어 이름 한 조각. 이름 바로 곁에 투어라는 말이 있거나 이름이 그 자체로 투어일 때만. */
+export function tourNamed(text) {
+  for (const { name } of TOURS) {
+    for (const found of text.matchAll(new RegExp(name.source, 'gi'))) {
+      const tail = TOUR_TAIL.exec(text.slice(found.index + found[0].length))?.[0] || '';
+      if (tail || /tour|ツアー|游|투어/i.test(found[0]) || /\btours? (?:of|to|in|at|around) (?:the )?$/i.test(text.slice(0, found.index))) return found[0] + tail;
+    }
+  }
+  return '';
+}
 const PICKUP_CITY = { SEL_METRO: 'seoul', SEL_GANGNAM: 'seoul', BUS_METRO: 'busan' };
 
 // ── 값 ──
@@ -182,6 +198,17 @@ export function priceTrip(spec, { from, to, stops, time, childSeats, route = nul
   return { way, totalKRW: core + seats + extras.surchargeKRW, lines: [{ key: 'ride', krw: core }, ...(seats ? [{ key: 'childSeat', krw: seats }] : []), ...(extras.surchargeKRW ? [{ key: 'night', krw: extras.surchargeKRW }] : [])] };
 }
 
+/** 그날 탄 만큼 그날 낸다: 보증금을 날마다의 값에 맞춰 나눠 뺀다. 천 원 아래는 첫날에. 같은 날 두 번 타면 한 줄로 합한다. */
+export function splitByDay(rides, depositKRW) {
+  const days = [...new Set(rides.map((ride) => ride.date))].sort().map((date) => {
+    const own = rides.filter((ride) => ride.date === date);
+    return { date, place: own.map((ride) => ride.place).join(', ').slice(0, 40), krw: own.reduce((all, ride) => all + ride.krw, 0) };
+  });
+  const total = days.reduce((all, day) => all + day.krw, 0);
+  const later = days.slice(1).map((day) => Math.floor((day.krw * (total - depositKRW)) / total / 1000) * 1000);
+  return days.map(({ date, place }, i) => ({ date, place, balanceKRW: i ? later[i - 1] : total - depositKRW - later.reduce((all, krw) => all + krw, 0) }));
+}
+
 /** 낼 수 있는 기한: 보낸 때부터 48시간과 첫 픽업 72시간 전 가운데 이른 때. */
 export const payByMs = (sentMs, date, time) => Math.min(sentMs + AUTO_QUOTE.payHours * HOUR, Date.parse(`${date}T${time || '00:00'}:00+09:00`) - AUTO_QUOTE.payBeforeRideHours * HOUR);
 
@@ -196,9 +223,13 @@ export const AUTO_QUOTE_REASONS = Object.freeze({
   PLACE_LOOSE: '어느 동네인지 확실하지 않아요. 곳과 금액을 한 번 봐 주세요',
   UNSURE: '글에 확실히 알아듣지 못한 말이 있어요. 손님 글을 한 번 봐 주세요',
   SOON: '출발이 너무 가까워요', FAR_AHEAD: '출발이 너무 멀어요', HOLIDAY: '설이나 추석 연휴예요', BLOCKED: '달력에서 막은 날이에요', BUSY: '그날 다른 예약이나 보낸 견적이 있어요', CALENDAR: '달력을 읽지 못했어요', SAME_GUEST: '같은 손님께 같은 날 견적이 이미 있어요', AMOUNT: '저절로 보내기에는 너무 적거나 큰 금액이에요',
+  SENDER: '보낸 사람을 Gmail이 확인하지 못했어요', RECIPIENTS: '다른 사람도 함께 받은 메일이에요', ATTACHMENT: '글이 아닌 것이 함께 왔어요', PARTS: '메일의 모양이 이상해서 빠진 글이 있을 수 있어요', LONG: '글이 길어서 다 읽지 못했어요', PRICE_KEPT: '내용을 고쳤는데 금액은 그대로예요',
 });
 // 더 물어도 사람이 봐야 하는 것은 그대로라, 되묻지 않고 바로 알린다. 주소로 재는 길은 물어서 채운 뒤에 알린다.
 const STILL_ASK = new Set(['ADDRESS', 'NO_ROUTE', 'STOP_PLACE', 'TWO_RIDES', 'ARRIVAL']);
+
+/** 이동을 하나만 읽었는데 더 있을 수 있다는 까닭. */
+const PART_READ = ['STOPS', 'ROUND_TRIP', 'MULTI_DAY', 'DATE_RANGE', 'MORE_DATES'];
 
 const strip = (words) => words.replace(/^(?:our|my|the|from|to|at) /i, '').slice(0, 60);
 
@@ -252,16 +283,16 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
     // 투어는 탄 곳으로 돌아온다. 다른 데서 내리는 말은 견적에 적을 칸이 없다.
     if (trip.to.words && trip.to.words.toLowerCase() !== trip.from.words.toLowerCase()) reasons.add('TOUR_DROP');
     if (facts.bags > AUTO_QUOTE.maxBags) reasons.add('BAGS_MANY');
-    if (tour && trip.date && (isClosedDay(tour.type, trip.date) || isAfterCourseSeason(spec, tour.type, trip.date))) reasons.add('TOUR_CLOSED');
-    rides = [{ date: trip.date, time: tour?.start || '', from: strip(trip.from.words), to: '', stops: [], start, end: {} }];
+    if (tour && trip.date && tourRests(spec, tour.type, trip.date)) reasons.add('TOUR_CLOSED');
+    rides = [{ date: trip.date, time: tour?.start || '', arrival: false, from: strip(trip.from.words), to: '', fromKo: trip.from.korean || '', toKo: '', stops: [], start, end: {} }];
   } else {
-    rides = facts.trips.map((trip) => ({ date: trip.date, time: trip.timeKind === 'departure' ? '' : trip.time, from: strip(trip.from.words), to: strip(trip.to.words),
-      stops: trip.stops.map((stop) => ({ name: strip(stop.words), minutes: stop.minutes ?? AUTO_QUOTE.stopMinutes })), start: placeOf(trip.from.words), end: placeOf(trip.to.words) }));
-    if (!rides.length) rides = [{ date: '', time: '', from: '', to: '', stops: [], start: { none: true }, end: { none: true } }];
+    rides = facts.trips.map((trip) => ({ date: trip.date, time: trip.timeKind === 'departure' ? '' : trip.time, arrival: trip.timeKind === 'arrival', from: strip(trip.from.words), to: strip(trip.to.words), fromKo: trip.from.korean || '', toKo: trip.to.korean || '',
+      stops: trip.stops.map((stop) => ({ name: strip(stop.words), ko: stop.korean || '', minutes: stop.minutes ?? AUTO_QUOTE.stopMinutes })), start: placeOf(trip.from.words), end: placeOf(trip.to.words) }));
+    if (!rides.length) rides = [{ date: '', time: '', arrival: false, from: '', to: '', fromKo: '', toKo: '', stops: [], start: { none: true }, end: { none: true } }];
     // 내리는 때는 공항에서 탈 때만 타는 때로 쓴다. 역이면 사람이 보고, 그 밖에는 가는 곳에 닿을 때일 수 있어 다시 묻는다.
     facts.trips.forEach((trip, i) => {
       if (!trip.time || trip.timeKind !== 'arrival' || rides[i].start.airport) return;
-      if (STATION.test(trip.from.words)) reasons.add('ARRIVAL'); else rides[i].time = '';
+      if (STATION.test(trip.from.words)) reasons.add('ARRIVAL'); else Object.assign(rides[i], { time: '', arrival: false });
     });
     const tag = rides.length > 1;
     for (const ride of rides) {
@@ -300,7 +331,8 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
   if (sameGuest) reasons.add('SAME_GUEST');
 
   // 값. 못 세면 비워 둔다. 버스, 다른 차, 8명부터는 스타리아 값이 맞지 않는다.
-  const oneCar = !reasons.has('BUS') && !reasons.has('GROUP') && !reasons.has('HIRE') && !reasons.has('VEHICLE');
+  // 들르는 곳, 돌아오는 길, 다른 날의 이동을 다 읽지 못했으면 읽은 만큼의 값은 모자란 값이다. 어림한 금액을 보이지 않고 비워 둔다.
+  const oneCar = !['BUS', 'GROUP', 'HIRE', 'VEHICLE', ...(rides.length > 1 ? [] : PART_READ)].some((reason) => reasons.has(reason));
   const needRoutes = [];
   const priced = rides.map((ride, i) => {
     if (isTour) {
@@ -316,17 +348,14 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
   const total = oneCar && priced.every(Boolean) ? priced.reduce((all, item) => all + item.totalKRW, 0) : null;
   const deposit = total === null ? null : depositOf(total, AUTO_QUOTE.depositPercent);
   if (total !== null && (total < AUTO_QUOTE.minTotalKRW || total > AUTO_QUOTE.maxTotalKRW)) reasons.add('AMOUNT');
-  // 그날 탄 만큼 그날 낸다: 보증금을 날마다의 값에 맞춰 나눠 뺀다. 천 원 아래는 첫날에.
-  const later = total === null ? [] : priced.slice(1).map((item) => Math.floor((item.totalKRW * (total - deposit)) / total / 1000) * 1000);
-  const balances = total === null ? [] : [total - deposit - later.reduce((all, krw) => all + krw, 0), ...later];
 
   const first = rides[0];
   const payBy = first.date && first.time ? payByMs(nowMs, first.date, first.time) : null;
   if (payBy !== null && payBy - nowMs < AUTO_QUOTE.payAtLeastHours * HOUR) reasons.add('SOON');
   const result = {
-    rides: rides.map(({ date, time, from, to, stops }, i) => ({ date, time, from, to, stops, price: oneCar ? priced[i] : null })),
+    rides: rides.map(({ start, end, ...ride }, i) => ({ ...ride, fromKey: start.key || '', toKey: end.key || '', price: oneCar ? priced[i] : null })),
     tour: tour && { type: tour.type, id: tour.id }, totalKRW: total, depositKRW: deposit, payByMs: payBy, needRoutes,
-    days: total === null || reasons.has('SAME_DAY') || dates.length < rides.length ? [] : rides.map((ride, i) => ({ date: ride.date, place: (isTour ? facts.tourWords : `${ride.from} → ${ride.to}`).slice(0, 40), balanceKRW: balances[i] })),
+    days: total === null || dates.length < rides.length ? [] : splitByDay(rides.map((ride, i) => ({ date: ride.date, place: isTour ? facts.tourWords : `${ride.from} → ${ride.to}`, krw: priced[i].totalKRW })), deposit),
   };
 
   // 다른 까닭이 없어도, 글에 모르는 말이 한 마디라도 있으면 저절로 나가지 않는다.

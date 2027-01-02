@@ -15,6 +15,25 @@ export interface DepositQuote {
   /** 환불이 실패했다. 다시 돌려주거나 그대로 두기로 할 때까지 */
   refundFailed?: boolean;
   refundedUsdCents?: number;
+  /** 문의에서 저절로 채운 견적. letter = 서버가 지은 글 그대로 */
+  fromInquiry?: boolean; letter?: { guest: string; korean: string }; payByMs?: number | null; tour?: string; vehicle?: string;
+  /** 첫 차가 떠나는 때. 지나면 링크로 낼 수 없다 */
+  leavesAtMs?: number | null;
+  /** 보냈는데 갔는지 모른다 */
+  maybeSent?: boolean;
+  /** 메일 서버가 답하지 않아 몇 분 뒤 다시 보낸다. 아직 손님께 안 갔다 */
+  sendWait?: boolean;
+  /** 다시 보내도 안 나갔다 */
+  sendFailed?: boolean;
+  /** 보증금을 받은 뒤 차와 기사님을 정했다 */
+  arranged?: boolean;
+}
+export interface ReadyRide { date: string; time: string; arrival: boolean; from: string; to: string; fromKo: string; toKo: string; stops: { name: string; minutes: number }[]; priceKRW: number | null; lines: { key: string; krw: number }[]; km: number | null; found: string[] }
+/** 문의를 읽어 미리 채운 견적(api/_shared/auto-quote-send.js shownReady). quote = 이대로 보낼 수 있음, ask = 되물을 글, fill = 금액이나 차를 먼저 넣어야 함 */
+export interface ReadyQuote {
+  id: string; rev: number; kind: 'quote' | 'ask' | 'fill'; channel: string; source: string; createdAtMs: number; guestName: string; language: QuoteLanguage;
+  pax: number | null; bags: number | null; childSeats: number; vehicle: string; tour: string; rides: ReadyRide[];
+  totalKRW: number | null; depositKRW: number | null; problem: string; reasons: string[]; missing: string[]; edited: boolean; letter: { guest: string; korean: string } | null;
 }
 /** 문의 화면에서 견적 만들기로 넘어올 때 함께 가져오는 것. 주소창에 남지 않게 화면 상태로만 넘긴다. */
 export interface QuoteSeed { guestName?: string; guestEmail?: string; date?: string; pax?: number }
