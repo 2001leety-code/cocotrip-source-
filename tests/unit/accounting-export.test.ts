@@ -76,6 +76,21 @@ describe('computeAccountingData — 거래일 환율 기준', () => {
     expect(d.summary.period).toBe('2026-06');
   });
 
+  it('현장 잔금: 따로 적고 총 매출에 더하고, 아직 못 받은 돈과 안 간 투어를 나눠 보인다', () => {
+    const late = { ...bk({ bookingId: 'D1', amountUSD: 40, amountKRW: 54000, capturedExchangeRate: 1350 }), balanceKRW: 200000, dueKRW: 200000, tourDate: '2026-06-20' };
+    const paid = { ...bk({ bookingId: 'D2', amountUSD: 40, amountKRW: 54000, capturedExchangeRate: 1350 }), balanceKRW: 100000, dueKRW: 0, balanceMethod: 'cash', tourDate: '2026-06-01' };
+    const d = computeAccountingData([late, paid], new Map(), 9999, '2026-06', '2026-06-10');
+    expect(d.sales.map((r) => [r.revenueKRW, r.balanceKRW, r.balanceState])).toEqual([[54000, 200000, '아직 안 받음'], [54000, 100000, '현금으로 받음']]);
+    expect(d.summary).toMatchObject({ totalRevenueKRW: 408000, dueKRW: 200000, upcomingKRW: 254000 });
+  });
+
+  it('원화로 받은 예약: 적힌 원화 그대로, 달러도 환율도 환율기록도 없다(전에는 매출 0원)', () => {
+    const d = computeAccountingData([{ ...bk({ bookingId: 'W1', amountUSD: 0, amountKRW: 120000, capturedExchangeRate: undefined }), wonOnly: true, paymentMethod: 'PayPal' }], new Map(), 1450, '2026-06');
+    expect(d.sales[0]).toMatchObject({ amountUSD: 0, exchangeRate: 0, exchangeRateSource: '원화로 받음', revenueKRW: 120000, currency: 'KRW', paymentMethod: '' });
+    expect(d.fx).toEqual([]);
+    expect(d.summary.totalRevenueKRW).toBe(120000);
+  });
+
   it('빈 입력 → 0 합계, 마진 0 (0 division 방어)', () => {
     const d = computeAccountingData([], new Map(), 1450, '2026-06');
     expect(d.summary).toMatchObject({ count: 0, totalRevenueKRW: 0, totalCostKRW: 0, netProfitKRW: 0, marginPct: 0 });
@@ -115,10 +130,10 @@ describe('buildAccountingSheets — 4 시트 + 세무 잠정칸', () => {
 
   it('매출장 데이터행: 매출유형/부가세 = 빈칸(잠정), 세무사확인필요 = Y (코드가 세무 단정 안 함)', () => {
     const row = sheets[0].data[1];
-    // 헤더 인덱스: 매출유형(10), 부가세액(11), 세무사확인필요(14)
-    expect(v(row[10])).toBe('');
-    expect(v(row[11])).toBe('');
-    expect(v(row[14])).toBe('Y');
+    // 헤더 인덱스: 매출유형(12), 부가세액(13), 세무사확인필요(16). 2027-01-02 현장잔금과 잔금상태 칸이 앞에 늘었다
+    expect(v(row[12])).toBe('');
+    expect(v(row[13])).toBe('');
+    expect(v(row[16])).toBe('Y');
   });
 
   it('비용장 헤더에 계정과목(추정)·세무사확인필요 포함', () => {

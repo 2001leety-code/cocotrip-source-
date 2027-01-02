@@ -61,7 +61,7 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
       <ShortTabs label="정산 보기" value={tab} onChange={setTab} tabs={[{ key: 'rows', label: `예약 ${known(bookingState, `${rows.length}건`)}` }, { key: 'costs', label: '비용 합계' }]} />
       {tab === 'rows' && (
         <PagedRows label="이달 예약" items={rows} keyOf={(row) => row.bookingId} empty={costState === 'failed' ? '비용을 못 읽었어요. 취소한 예약에 적은 비용이 있을 수 있어요.' : bookingState === 'live' ? `${Number(month.slice(5, 7))}월에는 예약이 없어요.` : bookingState === 'failed' ? '못 읽었어요.' : '예약을 확인하는 중이에요.'} render={(row) => (
-          <ShortRow when={row.date ? `${Number(row.date.slice(5, 7))}/${Number(row.date.slice(8, 10))}` : '날짜\n없음'} title={productName(row.tourName)} sub={row.closed ? `${row.customer} · 취소·환불, 비용만` : `${row.customer} · 받은 돈 ${paidUnknown(row) ? '모름' : blind(row) ? money(row.tourPriceUSD, 2) : won(row.revenueKRW)}`}
+          <ShortRow when={row.date ? `${Number(row.date.slice(5, 7))}/${Number(row.date.slice(8, 10))}` : '날짜\n없음'} title={productName(row.tourName)} sub={row.closed ? `${row.customer} · 취소·환불, 비용만` : `${row.customer} · ${row.dueKRW > 0 ? '잔금까지' : '받은 돈'} ${paidUnknown(row) ? '모름' : blind(row) ? money(row.tourPriceUSD, 2) : won(row.revenueKRW)}`}
             value={instead(row) || known(costState, signed(row.netProfit))} word={costState !== 'live' ? undefined : noCost(row) ? '비용 안 적음' : instead(row) ? undefined : `마진 ${row.margin}%`} tone={noCost(row) || paidUnknown(row) ? 'warn' : row.margin >= 20 ? 'quiet' : 'bad'} onOpen={() => setOpenId(row.bookingId)} />
         )} />
       )}
@@ -74,14 +74,14 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
         <ShortNote title="환율과 계산" label={rateWord}>
           <p>결제한 날의 원화 금액이나 환율이 적혀 있으면 그것을 쓰고, 없는 옛 예약에만 아래 환율을 씁니다.</p>
           <label className="mt-3 flex min-h-[44px] items-center justify-between gap-3"><span>1달러에 몇 원</span><input type="number" inputMode="numeric" className="cs-field" value={rate || ''} onChange={(event) => onRate(Number(event.target.value))} /></label>
-          <p>매출과 비용에는 적어 둔 돈이 모두 들어갑니다. 받은 돈이 안 적힌 예약은 얼마 남았는지 알 수 없어 순이익과 마진에서만 뺍니다.</p>
+          <p>매출과 비용에는 적어 둔 돈이 모두 들어갑니다. 만나는 날 받을 잔금도 매출에 들어갑니다. 받은 돈이 안 적힌 예약은 얼마 남았는지 알 수 없어 순이익과 마진에서만 뺍니다.</p>
           <p>회계 엑셀은 세무사께 드리는 자료입니다. 거래한 날 환율로 만들고, 비용을 확인하지 못한 동안은 만들 수 없습니다.</p>
         </ShortNote>
       </div>
       {open && (
         <ReadSheet title={productName(open.tourName)} onClose={close}>
           {open.closed && <p className="pb-3 text-sm font-semibold text-amber-200">취소·환불: 매출 0원, 적어 둔 비용만</p>}
-          <ShortFacts rows={editing.id === open.bookingId ? [['손님', `${open.customer} · ${open.date}`]] : [['이용일', open.date], ['손님', open.customer], ['예약번호', open.bookingId], ['받은 돈', paidUnknown(open) ? '안 적혀 있어요' : blind(open) ? money(open.tourPriceUSD, 2) : open.wonOnly ? won(open.revenueKRW) : `${won(open.revenueKRW)} (${money(open.tourPriceUSD, 2)})`], ['순이익', instead(open) || known(costState, noCost(open) ? `${signed(open.netProfit)} (비용 안 적음)` : `${signed(open.netProfit)} · 마진 ${open.margin}%`)]]} />
+          <ShortFacts rows={editing.id === open.bookingId ? [['손님', `${open.customer} · ${open.date}`]] : [['이용일', open.date], ['손님', open.customer], ['예약번호', open.bookingId], ['먼저 받은 돈', paidUnknown(open) ? '안 적혀 있어요' : blind(open) ? money(open.tourPriceUSD, 2) : open.wonOnly || open.tourPriceUSD === 0 ? won(open.revenueKRW - open.balanceKRW) : `${won(open.revenueKRW - open.balanceKRW)} (${money(open.tourPriceUSD, 2)})`], ...(open.balanceKRW > 0 ? [[open.dueKRW > 0 ? '만나는 날 받을 잔금' : '현장에서 받은 잔금', won(open.balanceKRW)] as [string, string]] : []), ['순이익', instead(open) || known(costState, noCost(open) ? `${signed(open.netProfit)} (비용 안 적음)` : `${signed(open.netProfit)} · 마진 ${open.margin}%`)]]} />
           {editing.id === open.bookingId ? (
             <form onSubmit={(event) => { event.preventDefault(); void editing.save(open.bookingId); }}>
               {COSTS.map(([key, name]) => (

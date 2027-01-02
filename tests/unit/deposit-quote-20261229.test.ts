@@ -86,7 +86,8 @@ describe('견적의 셈', () => {
     expect(rows.map((row: Any) => [row.id, row.data.tourDate, row.data.balanceDueKRW, row.data.productType])).toEqual([[`MANUAL-${ID}-1`, '2027-05-03', 280_000, '설악산'], [`MANUAL-${ID}-2`, '2027-05-04', 280_000, '속초']]);
     expect(rows.reduce((sum: number, row: Any) => sum + (recordedUSD(row.data) as number), 0)).toBeCloseTo(103.7, 2);
     expect(rows[0].data).toMatchObject({ createdBy: 'admin', userEmail: '', guestEmail: 'mina@example.test', status: 'confirmed' });
-    expect(bookingBalance({ state: 'due' })).toEqual({ balancePaidKRW: 0, balancePaidMethod: '', balancePaidAtMs: null });
+    expect(bookingBalance({ state: 'due' })).toEqual({ balancePaidKRW: 0, balancePaidMethod: '', balancePaidAtMs: null, balanceMissed: false });
+    expect(bookingBalance({ state: 'missed' })).toMatchObject({ balancePaidKRW: 0, balanceMissed: true }); // 못 받은 잔금은 매출에서 빠진다
   });
 });
 

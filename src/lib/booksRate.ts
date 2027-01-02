@@ -16,8 +16,14 @@ export function booksRateNote(rate: BooksRate, at?: string | null): string {
   return `원화는 1달러 ${rate.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}원으로 바꾼 참고 금액${day ? ` (${day}에 받은 실제 환율)` : ''}`;
 }
 
-/** 매출 한 칸. unknown = 금액을 몰라 usd 에 못 넣은 예약 수(api/_shared/booking-amount.js). 구버전 응답이면 없다. */
-export interface MoneyBucket { usd: number; count: number; unknown?: number }
+/**
+ * 매출 한 칸. unknown = 금액을 몰라 usd 에 못 넣은 예약 수(api/_shared/booking-amount.js). 구버전 응답이면 없다.
+ * wonKRW = usd 가운데 원화로 정해진 부분(만나는 날 잔금 등), dueKRW = 그 가운데 아직 안 받은 잔금.
+ */
+export interface MoneyBucket { usd: number; count: number; unknown?: number; wonKRW?: number; dueKRW?: number }
+
+/** booking-amount.js 의 WON_PER_USD 와 같다(이 파일은 밖의 것을 부르지 않는다. 시험이 견준다). */
+export const WON_PER_USD = 1350;
 
 export const AMOUNT_UNKNOWN = '금액 모름';
 
@@ -27,8 +33,15 @@ const allUnknown = (bucket: MoneyBucket): boolean => Boolean(bucket.unknown && b
 /** 그 칸의 금액. 예약이 있는데 모두 금액을 모르면 0원이라고 하지 않는다. */
 export const bucketMoney = (bucket: MoneyBucket, format: (usd: number) => string): string => (allUnknown(bucket) ? AMOUNT_UNKNOWN : format(bucket.usd));
 
-/** 그 옆에 다는 원화 참고 금액. 모두 금액을 모르면 ₩0 이라고 하지 않고 비운다. */
-export const bucketWon = (bucket: MoneyBucket, rate: BooksRate): string => (rate && !allUnknown(bucket) ? booksWon(bucket.usd, rate) : '');
+/** 그 옆에 다는 원화 참고 금액. 모두 금액을 모르면 ₩0 이라고 하지 않고 비운다. 원화로 정해진 돈은 오늘 환율로 다시 바꾸지 않고 그대로 더한다. */
+export function bucketWon(bucket: MoneyBucket, rate: BooksRate): string {
+  if (!rate || allUnknown(bucket)) return '';
+  const fixed = bucket.wonKRW || 0;
+  return `₩${Math.round(Math.max(0, bucket.usd - fixed / WON_PER_USD) * rate + fixed).toLocaleString('ko-KR')}`;
+}
+
+/** "만나는 날 받을 잔금 560,000원 포함". 없으면 빈 글. 매출에 아직 안 받은 돈이 들어 있으면 말한다. */
+export const dueIn = (due: number | undefined): string => (due ? `만나는 날 받을 잔금 ${due.toLocaleString('ko-KR')}원 포함` : '');
 
 /** "달러 금액 모름 1건 뺌". 뺀 것이 없으면 빈 글. 원화만 적힌 예약도 달러 합계에는 못 넣으므로 '달러' 라고 말한다. */
 export const leftOut = (unknown: number | undefined): string => (unknown ? `달러 ${AMOUNT_UNKNOWN} ${unknown}건 뺌` : '');

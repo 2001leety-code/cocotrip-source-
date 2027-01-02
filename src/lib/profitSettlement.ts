@@ -45,7 +45,7 @@ export const paidUnknown = (b: { paidUnknown?: boolean }): boolean => b.paidUnkn
 
 /** enrichBooking 가 계산하는 건별 손익 파생값 (KRW). */
 export interface EnrichedFinancials {
-  revenueKRW: number;       // 투어가 원화 환산 — capturedAmountKRW 우선, 없으면 round(USD × 유효환율)
+  revenueKRW: number;       // 투어가 원화 환산 — capturedAmountKRW 우선, 없으면 round(USD × 유효환율). 만나는 날 받는 잔금이 있으면 더한 값
   totalRevenue: number;     // revenueKRW + OT수금(현장 추가 수금)
   totalCost: number;        // 기사비 + 유류 + 톨 + 주차 + 식비 + 기타
   netProfit: number;        // totalRevenue - totalCost
@@ -74,6 +74,9 @@ export interface SettlementTotals {
  *   capturedAmountKRW 가 없고 이 값이 있으면 round(USD × capturedRate) 로 계산.
  *   둘 다 없으면 fallback exchangeRate 사용.
  *
+ * @param balanceKRW (옵션) 만나는 날 원화로 받는 잔금 (2027-01-02). 환율과 상관없이 그대로 더한다. 먼저 받은 돈만 세면
+ *   보증금만 받은 예약이 기사비를 적는 순간 큰 손해로 보인다.
+ *
  * 하위호환: 기존 호출부(옵션 인자 없음)는 동작 변경 없음.
  */
 export function enrichBooking(
@@ -82,12 +85,13 @@ export function enrichBooking(
   exchangeRate: number,
   capturedAmountKRW?: number,
   capturedRate?: number,
+  balanceKRW = 0,
 ): EnrichedFinancials {
   // 거래시점 KRW 우선 → 거래시점 환율 → 현재 라이브 환율(폴백)
   const effectiveRate = (capturedRate && capturedRate > 0) ? capturedRate : exchangeRate;
-  const revenueKRW = (capturedAmountKRW && capturedAmountKRW > 0)
+  const revenueKRW = ((capturedAmountKRW && capturedAmountKRW > 0)
     ? capturedAmountKRW
-    : Math.round(tourPriceUSD * effectiveRate);
+    : Math.round(tourPriceUSD * effectiveRate)) + balanceKRW;
   const totalRevenue = revenueKRW + cost.overtimeKRW;
   const totalCost = cost.driverFee + cost.fuelCost + cost.tollCost + cost.parkingCost + cost.mealCost + cost.otherCost;
   const netProfit = totalRevenue - totalCost;

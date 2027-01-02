@@ -12,7 +12,8 @@ import { StaleNote } from '@/components/admin/StaleNote';
 import { ShortProfit } from '@/components/short/ShortProfit';
 import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { isClosedBooking, shownStatus } from '../../../api/_shared/admin-cancelled.js';
-import { recordedUSD } from '../../../api/_shared/booking-amount.js';
+import { kstDatePlusDays } from '@/lib/bookingDateChange';
+import { balanceKRW, dueKRW, paidInWon, recordedUSD } from '../../../api/_shared/booking-amount.js';
 
 export interface BookingRow {
   bookingId: string;
@@ -27,6 +28,10 @@ export interface BookingRow {
   paidUnknown?: boolean;
   /** 원화로만 적힌 예약. 달러 칸에 $0 이라고 하지 않는다 */
   wonOnly?: boolean;
+  /** 만나는 날 원화로 받는 잔금과, 그 가운데 아직 안 받은 것. 잔금은 매출에 들어 있다 */
+  balanceKRW: number;
+  dueKRW: number;
+  balanceMethod: string;
   status?: string;
   paymentMethod?: string;
   closed: boolean; // 취소·전액 환불. 매출은 0원이고, 운영자가 적어 둔 금액이 있을 때만 줄을 보인다
@@ -133,8 +138,11 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
             tourName: data.productType || '예약',
             date: (data.tourDate || '').slice(0, 10),
             customer: data.bookerName || data.payerName || data.userEmail || '-',
-            tourPriceUSD: closed || usd === null ? 0 : usd, // 돌려준 돈은 매출이 아니다
-            wonOnly: !closed && usd === null,
+            tourPriceUSD: closed || usd === null || paidInWon(data) ? 0 : usd, // 돌려준 돈은 매출이 아니다. 원화로 받은 돈은 amountKRW 가 진짜 금액이다
+            wonOnly: !closed && (usd === null || paidInWon(data)),
+            balanceKRW: closed ? 0 : balanceKRW(data),
+            dueKRW: closed ? 0 : dueKRW(data),
+            balanceMethod: String(data.balancePaidMethod || ''),
             paidUnknown: !closed && usd === null && !(Number(data.amountKRW) > 0),
             // 회계 엑셀용 거래일 환율/원화 (capturePaypalOrder.js 저장값, PR #425). 없으면 export 가 현재 환율로 추정.
             capturedExchangeRate: Number(data.capturedExchangeRate) || undefined,
@@ -225,7 +233,7 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
       const c = counted.get(b.bookingId) || EMPTY_COST;
       // Bug #16 fix: 거래시점 KRW(amountKRW) 또는 거래시점 환율(capturedExchangeRate) 우선 사용.
       // 현재 라이브 환율(exchangeRate)은 두 값 모두 없는 구버전 booking 에만 폴백으로 사용됨.
-      return { ...b, ...c, ...enrichBooking(b.tourPriceUSD, c, exchangeRate, b.amountKRW, b.capturedExchangeRate) };
+      return { ...b, ...c, ...enrichBooking(b.tourPriceUSD, c, exchangeRate, b.amountKRW, b.capturedExchangeRate, b.balanceKRW) };
     });
   }, [rows, counted, exchangeRate]);
 
@@ -305,13 +313,17 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
               customer: b.customer,
               amountUSD: b.tourPriceUSD,
               amountKRW: b.amountKRW,
+              wonOnly: b.wonOnly,
+              balanceKRW: b.balanceKRW,
+              dueKRW: b.dueKRW,
+              balanceMethod: b.balanceMethod,
               capturedExchangeRate: b.capturedExchangeRate,
               status: b.status,
               paymentMethod: b.paymentMethod,
               closed: b.closed,
             })),
             counted,
-            { period: month, fallbackRate: exchangeRate },
+            { period: month, fallbackRate: exchangeRate, today: kstDatePlusDays(0) },
           );
         } catch (err) {
           console.error('[ProfitSettlement] excel export failed:', err);
@@ -443,6 +455,7 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
                         <div className="font-medium text-gray-200 text-xs">{row.tourName}</div>
                         <div className="text-xs text-slate-400">{row.customer}</div>
                         {row.closed && <div className="text-xs text-amber-300">취소·환불: 매출 0원, 적어 둔 비용만</div>}
+                        {row.balanceKRW > 0 && <div className="text-xs text-slate-300">만나는 날 {row.dueKRW > 0 ? '받을' : '받은'} 잔금 {row.balanceKRW.toLocaleString('ko-KR')}원 포함</div>}
                       </div>
                     </td>
                     <td data-label="매출(달러)" className="p-3 text-right text-gray-300">{paidUnknown(row) ? AMOUNT_UNKNOWN : row.wonOnly ? '-' : `$${row.tourPriceUSD.toFixed(0)}`}</td>

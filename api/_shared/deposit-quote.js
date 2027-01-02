@@ -169,7 +169,8 @@ export function quoteBookings(id, quote) {
 
 /** 잔금을 받거나 되돌릴 때 그날 예약에 함께 적을 것. */
 export function bookingBalance(day) {
-  return day.state === 'got' ? { balancePaidKRW: day.balanceKRW, balancePaidMethod: day.method, balancePaidAtMs: day.atMs } : { balancePaidKRW: 0, balancePaidMethod: '', balancePaidAtMs: null };
+  const missed = { balanceMissed: day.state === 'missed' }; // 못 받은 잔금은 매출에서 뺀다(booking-amount.js)
+  return day.state === 'got' ? { balancePaidKRW: day.balanceKRW, balancePaidMethod: day.method, balancePaidAtMs: day.atMs, ...missed } : { balancePaidKRW: 0, balancePaidMethod: '', balancePaidAtMs: null, ...missed };
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

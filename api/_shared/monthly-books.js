@@ -14,6 +14,7 @@ import { isNoRideBooking } from './booking-details.js';
 import { fixedPriceFor } from './mood-pricing.js';
 import { DRIVER_PAY_RECORDS } from './driver-pay.js';
 import { escapeTelegram } from './escape.js';
+import { paidInWon } from './booking-amount.js';
 
 export const READ_LIMIT = 500;
 const SHOWN_REFS = 3;
@@ -77,7 +78,7 @@ export function monthlyBooksGaps({ bookings, costs, payOrderIds, moodTrips }) {
     refundUnclear: bookings && counted(bookings.filter(isRefundUnclear), bookingRef),
     noCost: rides && costs && counted(rides.filter((b) => !entered(b, COST_FIELDS)), bookingRef),
     // accountingExport.ts 가 '추정(현재환율)' 로 적는 예약. 달러 금액이 없으면 어림할 것도 없다.
-    noRate: booked && counted(booked.filter((b) => Number(b.amountUSD) > 0 && !(Number(b.capturedExchangeRate) > 0)), bookingRef),
+    noRate: booked && counted(booked.filter((b) => Number(b.amountUSD) > 0 && !paidInWon(b) && !(Number(b.capturedExchangeRate) > 0)), bookingRef),
     payWithoutCost: rides && costs && payOrderIds
       && { count: rides.filter((b) => payOrderIds.has(b.id) && !entered(b, ['driverFee'])).length },
     moodUnsettled: unsettled && {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
 import { Van } from '@/components/glance/Feel';
-import { AMOUNT_UNKNOWN, bucketMoney, leftOut } from '@/lib/booksRate';
+import { AMOUNT_UNKNOWN, bucketMoney, dueIn, leftOut } from '@/lib/booksRate';
 import { still } from '@/lib/pressFeel';
 import { amountAt, money, salesSummary, whenAt, type MonthSales } from '@/lib/controlGlance';
 
@@ -75,6 +75,7 @@ export function SalesRoad({ sales, play }: { sales: MonthSales; play: boolean })
           <p className="cg-money">
             {day ? dayMoney : sum.blank ? AMOUNT_UNKNOWN : <Amount value={sum.total} daily={sales.daily} play={play} />}
           </p>
+          {dueIn(day ? day.dueKRW : sum.due) && <p className="cg-label">{dueIn(day ? day.dueKRW : sum.due)}</p>}
         </div>
         {day ? (
           <div className="text-right">

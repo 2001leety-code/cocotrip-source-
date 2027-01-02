@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Users, MapPin, X, Plus, Info, Car, Clock, Contact, Loader2, Phone, Send } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Users, MapPin, X, Plus, Info, Car, Clock, Contact, Loader2, Phone, Send, Wallet } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import {
   collection,
@@ -28,6 +28,8 @@ import { useBackCloses } from '@/hooks/useBackCloses';
 import { useKstToday, useShortView } from '@/lib/shortView';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { DriverLinkMaker } from '@/components/admin/DriverLinkMaker';
+import { HandAmountEditor, HandAmountFields, type HandAmountForm } from '@/components/admin/HandAmount';
+import { amountLines, EMPTY_HAND_AMOUNT, readHandAmount } from '../../api/_shared/hand-amount.js';
 import { SALES_CHANNELS } from '../../api/_shared/manual-booking.js';
 import { joinLive, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { adminErrorText } from '@/lib/adminErrorText';
@@ -52,7 +54,10 @@ interface Booking {
   tourDuration?: number;
   extraCharge?: number;
   status: BookingStatus;
-  price?: number;
+  /** 금액을 정하는 칸들(hand-amount.js). 달력에서 직접 넣은 예약(byHand)만 여기서 고친다. 견적 예약은 견적 화면에서 고친다. */
+  amount?: Record<string, unknown>;
+  byHand?: boolean;
+  fromQuote?: boolean;
   vehicle?: string;
   driver?: string;
   /** 배차 상태를 정하는 칸들. 시간이 지나면 말이 바뀌므로 그릴 때마다 정한다(dispatch-state.js). */
@@ -130,7 +135,9 @@ interface FirestoreBooking {
   dispatchMemo?: string;
   extraCost?: number;
   memo?: string;
-  amountUSD?: string | number;
+  amountUSD?: string | number | null;
+  createdBy?: string;
+  quoteId?: string;
   exchangeRate?: number;
   requireCarSeat?: boolean;
   requirePicket?: boolean;
@@ -150,10 +157,13 @@ interface FirestoreBooking {
   };
 }
 
+/** 금액과 잔금 칸만. 없는 칸은 null 로 맞춰, 그 사이 금액이 바뀐 예약을 덮거나 지우지 않게 견준다(shownAs). */
+const AMOUNT_FIELDS = ['amountUSD', 'amountKRW', 'paidCurrency', 'balanceDueKRW', 'balanceMissed', 'balancePaidKRW', 'balancePaidMethod', 'balancePaidAtMs', 'createdBy'];
+const amountOf = (data: Record<string, unknown>) => Object.fromEntries(AMOUNT_FIELDS.map((field) => [field, data[field] === undefined ? null : data[field]]));
+
 function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
   // adminStatus가 있으면 그것 우선 (어드민이 수동으로 confirmed→completed로 진행). 실제로 취소·환불된 예약은 언제나 취소로 보인다.
   const status = isClosedByStatus(data) ? 'cancelled' : normalizeStatus(data.adminStatus || data.status);
-  const priceUSD = parseFloat(String(data.amountUSD || 0));
   return {
     id,
     collectionName: 'bookings',
@@ -167,7 +177,9 @@ function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
     pickupTime: data.pickupTime || '',
     dropoff: data.dropoffLocation || '',
     phone: data.customerPhone || '',
-    price: priceUSD || 0,
+    amount: amountOf(data as Record<string, unknown>),
+    byHand: data.createdBy === 'admin' && !data.quoteId,
+    fromQuote: Boolean(data.quoteId),
     vehicle: data.driverVehicle || data.vehicleType || '',
     driver: dispatchState(data).driver || data.driverName || data.driver || '',
     dispatch: data as Record<string, unknown>,
@@ -204,7 +216,6 @@ function mapFirestoreToBlock(id: string, data: FirestoreBlock): Booking {
     tourName: data.reason || '일정 마감',
     status: 'blocked',
     pickup: '-',
-    price: 0,
     vehicle: data.vehicle || '',
     memo: data.reason || '',
   };
@@ -259,7 +270,7 @@ class ChangedElsewhere extends Error {}
 // 시각은 0 으로 고정해 '기다리는 중' 이 그 사이 '답 없음' 이 된 것만으로는 막지 않는다.
 const dispatchShown = (value: Record<string, unknown>) => [dispatchState(value, 0), value.dispatchedAt, value.dispatchBroadcast, value.acceptedAt, value.dispatchOfferId];
 const shownAs = (item: Booking) => JSON.stringify(item, (key, value) => (key === 'rawCapturePayload' ? undefined : key === 'dispatch' ? dispatchShown(value) : value));
-async function writeIfUnchanged(item: Booking, change: { adminStatus: BookingStatus } | 'delete') {
+async function writeIfUnchanged(item: Booking, change: { adminStatus: BookingStatus } | { amount: Record<string, unknown> } | 'delete') {
   const ref = doc(db, item.collectionName, item.id);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
@@ -269,7 +280,7 @@ async function writeIfUnchanged(item: Booking, change: { adminStatus: BookingSta
       : mapFirestoreToBooking(item.id, snap.data() as FirestoreBooking);
     if (shownAs(now) !== shownAs(item)) throw new ChangedElsewhere();
     if (change === 'delete') tx.delete(ref);
-    else tx.update(ref, { ...change, updatedAt: serverTimestamp() });
+    else tx.update(ref, { ...('amount' in change ? change.amount : change), updatedAt: serverTimestamp() });
   });
 }
 const writeFailText = (err: unknown) => (err instanceof ChangedElsewhere
@@ -302,6 +313,7 @@ export default function AdminCalendar() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'booking' | 'block'>('booking');
   const [formData, setFormData] = useState<Partial<Booking>>({ status: 'confirmed' });
+  const [amountForm, setAmountForm] = useState<HandAmountForm>(EMPTY_HAND_AMOUNT);
   const [submitting, setSubmitting] = useState(false);
 
   // Dispatch Modal States — 예약 카드 → 배차 상세 입력
@@ -464,8 +476,20 @@ export default function AdminCalendar() {
     }
   };
 
+  const handleAmountSave = async (item: Booking, amount: Record<string, unknown>) => {
+    try {
+      await writeIfUnchanged(item, { amount });
+      return true;
+    } catch (err) {
+      console.error('[AdminCalendar] amount update failed:', err);
+      alert(writeFailText(err));
+      return false;
+    }
+  };
+
   const openAddModal = (mode: 'booking' | 'block', dateStr?: string) => {
     setModalMode(mode);
+    setAmountForm(EMPTY_HAND_AMOUNT);
     setFormData({
       date: dateStr || today,
       status: mode === 'block' ? 'blocked' : 'confirmed',
@@ -479,6 +503,8 @@ export default function AdminCalendar() {
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const amount = readHandAmount(amountForm, Date.now());
+    if (modalMode === 'booking' && !amount.ok) { alert(amount.error); return; }
     setSubmitting(true);
     try {
       if (modalMode === 'block') {
@@ -515,7 +541,7 @@ export default function AdminCalendar() {
           extraCharge: formData.extraCharge || 30000,
           requireCarSeat: !!formData.requireCarSeat,
           requirePicket: !!formData.requirePicket,
-          amountUSD: formData.price || 0,
+          ...(amount.data && amount.data.amountUSD !== null ? amount.data : { amountUSD: null }), // 안 적었으면 모르는 것이다. 0 이라고 적지 않는다
           createdAt: serverTimestamp(),
         });
       }
@@ -885,6 +911,15 @@ export default function AdminCalendar() {
                                 <span>{phoneEnd(booking.phone)}</span>
                               </div>
                             )}
+                            {booking.amount && booking.status !== 'cancelled' && (
+                              <div className="flex items-start gap-2">
+                                <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                                <span className="min-w-0 break-words">
+                                  {amountLines(booking.amount).length ? amountLines(booking.amount).map((line) => <span key={line} className="block">{line}</span>) : <span className="text-amber-200">금액 모름</span>}
+                                  {booking.fromQuote && <span className="block text-[13px] text-slate-400">금액은 견적과 보증금 화면에서 고쳐요.</span>}
+                                </span>
+                              </div>
+                            )}
                             {(booking.tourDuration || booking.extraCharge) && (
                               <div className="flex items-center gap-2 text-gray-400 mt-1 bg-[#111318] p-2 rounded-lg">
                                 <Info className="w-4 h-4 text-indigo-400 shrink-0" />
@@ -962,6 +997,9 @@ export default function AdminCalendar() {
                       )}
 
                       <div className="mt-4 pt-4 border-t border-white/[0.08] flex flex-col gap-2">
+                        {booking.byHand && booking.amount && booking.status !== 'cancelled' && (
+                          <HandAmountEditor id={booking.id} booking={booking.amount} locked={liveOf(booking) !== 'live'} onSave={(amount) => handleAmountSave(booking, amount)} />
+                        )}
                         {booking.collectionName === 'bookings' && booking.status !== 'cancelled' && (
                           <button
                             onClick={() => openDispatchModal(booking)}
@@ -1130,6 +1168,8 @@ export default function AdminCalendar() {
                           <p className="mt-1 text-xs text-gray-400">안내 메일은 직접 연락한 손님께만 갑니다. 조종석에서 "손으로 넣은 예약도 안내"를 켠 동안에만, 이름과 주소, 전화번호(나라 번호까지)가 모두 같은 사이트 문의가 있을 때 보냅니다. 없으면 보내지 않고 알려 드립니다.</p>
                         </div>
                       )}
+
+                      <HandAmountFields id="add" form={amountForm} onChange={setAmountForm} />
 
                       <div className="flex flex-col sm:flex-row gap-3 sm:gap-6 p-3 bg-[#111318] border border-white/[0.08] rounded-lg">
                         <label className="flex items-center gap-2 cursor-pointer min-h-[44px]">

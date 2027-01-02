@@ -137,6 +137,77 @@ describe('캘린더에서 바꾸고 지우기', () => {
     expect(Object.keys(await add({}))).not.toEqual(expect.arrayContaining(['pickupTime']));
   });
 
+  it('직접 넣는 예약에 금액을 적으면 그대로 남고, 안 적으면 0 이 아니라 모르는 것으로 남는다', async () => {
+    const add = async (received: string, balance: string, currency = 'USD') => {
+      open();
+      press('예약 추가');
+      const form = (await screen.findByLabelText('내리는 곳')).closest('form')!;
+      const [tour, name] = form.querySelectorAll('input[type=text]');
+      fireEvent.change(tour, { target: { value: '가짜 투어' } }); fireEvent.change(name, { target: { value: '가짜 손님' } });
+      fireEvent.change(screen.getByLabelText('먼저 받은 돈의 종류'), { target: { value: currency } });
+      fireEvent.change(screen.getByLabelText('먼저 받은 돈 (선택)'), { target: { value: received } });
+      fireEvent.change(screen.getByLabelText('만나는 날 받을 잔금 (원, 선택)'), { target: { value: balance } });
+      const before = state.writes.length;
+      fireEvent.submit(form);
+      await waitFor(() => expect(state.writes.length + alerts.length).toBe(before + 1));
+      cleanup();
+      return state.writes[before] && state.writes[before][2] as Data;
+    };
+    expect(await add('40.50', '270,000')).toMatchObject({ createdBy: 'admin', amountUSD: 40.5, balanceDueKRW: 270000, paidCurrency: 'USD' });
+    expect(await add('', '')).toMatchObject({ amountUSD: null });
+    state.writes = [];
+    expect(await add('135000', '', 'KRW')).toMatchObject({ amountUSD: 100, amountKRW: 135000, paidCurrency: 'KRW', balanceDueKRW: 0 });
+    state.writes = [];
+    expect(await add('', '270000')).toBeUndefined();
+    expect(alerts).toEqual([expect.stringContaining('먼저 받은 돈도')]);
+  });
+
+  it('금액 없이 넣은 예약은 금액 모름으로 보이고, 카드에서 적으면 금액 칸만 바뀐다', async () => {
+    state.server['bookings/A'] = booking({ createdBy: 'admin', amountUSD: 0, adminStatus: 'confirmed' });
+    open();
+    expect(screen.getByText('금액 모름')).toBeInTheDocument();
+    press('금액 적기');
+    press('금액 저장');
+    await waitFor(() => expect(state.writes).toEqual([['update', 'bookings/A', expect.objectContaining({ amountUSD: null })]]));
+    fireEvent.click(await screen.findByRole('button', { name: '금액 적기' }));
+    fireEvent.change(screen.getByLabelText('먼저 받은 돈 (선택)'), { target: { value: '삼십' } });
+    press('금액 저장');
+    expect(screen.getByRole('alert')).toHaveTextContent('숫자로만');
+    fireEvent.change(screen.getByLabelText('먼저 받은 돈 (선택)'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('만나는 날 받을 잔금 (원, 선택)'), { target: { value: '150000' } });
+    fireEvent.change(screen.getByLabelText('잔금은 지금'), { target: { value: 'cash' } });
+    expect(screen.getByText(/현금영수증을 5일 안에/)).toBeInTheDocument();
+    press('금액 저장');
+    await waitFor(() => expect(state.writes).toHaveLength(2));
+    const saved = state.writes[1][2] as Data;
+    expect(saved).toMatchObject({ amountUSD: 30, balanceDueKRW: 150000, balancePaidKRW: 150000, balancePaidMethod: 'cash', updatedAt: 'now' });
+    expect(Object.keys(saved)).not.toEqual(expect.arrayContaining(['status']));
+    expect(alerts).toEqual([]);
+  });
+
+  it('그 사이 금액이 바뀐 예약은 옛 화면에서 덮지 않는다', async () => {
+    const before = booking({ createdBy: 'admin', amountUSD: 30, balanceDueKRW: 150000, adminStatus: 'confirmed' });
+    state.server['bookings/A'] = before;
+    open();
+    expect(screen.getByText('만나는 날 받을 잔금 150,000원')).toBeInTheDocument();
+    press('금액 고치기');
+    state.server['bookings/A'] = { ...before, balanceDueKRW: 160000 };
+    press('금액 저장');
+    await waitFor(() => expect(alerts).toHaveLength(1));
+    expect(state.writes).toEqual([]);
+    expect(screen.getByLabelText('먼저 받은 돈 (선택)')).toHaveValue('30'); // 적은 것은 지우지 않는다
+  });
+
+  it('사이트 예약, 견적 예약, 취소한 예약에는 금액 고치기가 없다', () => {
+    state.server['bookings/A'] = booking({ amountUSD: 120 });
+    state.server['bookings/B'] = booking({ createdBy: 'admin', quoteId: 'Q-가짜', amountUSD: 30, balanceDueKRW: 150000 });
+    state.server['bookings/C'] = booking({ createdBy: 'admin', amountUSD: 30, balanceDueKRW: 0, adminStatus: 'cancelled' });
+    open();
+    expect(screen.queryByRole('button', { name: /금액 (적기|고치기)/ })).toBeNull();
+    expect(screen.getByText('금액은 견적과 보증금 화면에서 고쳐요.')).toBeInTheDocument();
+    expect(screen.getByText('받은 돈 $120.00')).toBeInTheDocument();
+  });
+
   it('손님 이메일을 적으면 어디서 온 예약인지 꼭 고르게 하고, 메일만 보내는 칸(guestEmail)에 둔다. 안 적으면 칸도 없다', async () => {
     const add = async (email: string) => {
       open();

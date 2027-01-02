@@ -10,7 +10,7 @@
  */
 import { classifyProduct } from './adminSalesAggregate.js';
 import { isAdminBypassBooking, isAdminBypassOrderId, isOperatorTestEmail } from './admin-bypass-detector.js';
-import { addBooking } from './booking-amount.js';
+import { addBooking, handEnteredClosed } from './booking-amount.js';
 
 // AI 플래너 정책 수수료(USD). daily-report 와 동일 값. priceUSD(추정 여행가)와 다름 — 그건 매출 아님.
 export const AI_FEE_USD = 9.90;
@@ -58,11 +58,12 @@ export function kstMonthStartMs(nowReal) {
   return Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), 1, 0, 0, 0) - 9 * 3600 * 1000;
 }
 
+const isCanceled = (b) => String(b.status || '').toUpperCase() === 'CANCELED' || handEnteredClosed(b);
+
 /** 실매출 booking 판정 (운영자 테스트·취소 제외). SSOT. */
 function isRealRevenueBooking(b) {
   if (isAdminBypassBooking(b) || isOperatorTestEmail(b.userEmail || b.payerEmail)) return false;
-  if (String(b.status || '').toUpperCase() === 'CANCELED') return false;
-  return true;
+  return !isCanceled(b);
 }
 
 /** [startMs, endMs) 구간 실매출 합산 (재무 주간/월간 추세용). */
@@ -121,7 +122,7 @@ export function aggregateMorningBriefing({ bookingDocs = [], planDocs = [], user
     if (rs != null && rs >= yStartMs && rs < todayStartMs) reviewsSent++;
     if (!inY(toMs(b.createdAt))) continue;
     if (isAdminBypassBooking(b) || isOperatorTestEmail(b.userEmail || b.payerEmail)) { excludedBypass++; continue; }
-    if (String(b.status || '').toUpperCase() === 'CANCELED') { excludedCanceled++; continue; }
+    if (isCanceled(b)) { excludedCanceled++; continue; }
     addBooking(revenue, b);
     addBooking(byProduct[classifyProduct(b.productType)] || byProduct['전세'], b);
   }

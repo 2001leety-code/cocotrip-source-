@@ -36,6 +36,10 @@ export interface AccountingInputBooking {
   amountUSD: number;        // 결제 외화 원금 (USD)
   amountKRW?: number;       // 거래일 원화 (capture 시점 저장, PR #425+). 없으면 추정.
   capturedExchangeRate?: number; // 거래일 환율 (capture 시점 저장). 없으면 fallback.
+  wonOnly?: boolean;        // 원화로 받은 돈뿐인 예약 — 달러도 환율도 없다. amountKRW 가 받은 금액
+  balanceKRW?: number;      // 만나는 날 현장에서 원화로 받는 잔금
+  dueKRW?: number;          // 그 가운데 아직 안 받은 것
+  balanceMethod?: string;   // 받았으면 card / cash
   status?: string;          // CONFIRMED / CANCELED ...
   paymentMethod?: string;   // 결제수단 (기본 PayPal)
   closed?: boolean;         // 취소·전액 환불 — 매출 0원으로 넘어오고, 이미 쓴 비용만 싣는다
@@ -44,7 +48,7 @@ export interface AccountingInputBooking {
 export interface AccountingSalesRow {
   date: string; orderId: string; customer: string; product: string;
   amountUSD: number; exchangeRate: number; exchangeRateSource: string;
-  revenueKRW: number; overtimeKRW: number; status: string; paymentMethod: string;
+  revenueKRW: number; balanceKRW: number; balanceState: string; overtimeKRW: number; status: string; paymentMethod: string; currency: 'USD' | 'KRW';
 }
 export interface AccountingCostRow {
   date: string; orderId: string; product: string;
@@ -57,6 +61,8 @@ export interface AccountingFxRow {
 export interface AccountingSummary {
   period: string; count: number;
   totalRevenueKRW: number; totalCostKRW: number; netProfitKRW: number; marginPct: number;
+  dueKRW: number;           // 총 매출 가운데 아직 못 받은 현장 잔금
+  upcomingKRW: number;      // 총 매출 가운데 아직 안 간 투어 몫 (투어를 마친 날의 매출이라 그 전에는 매출로 신고할 돈이 아니다)
 }
 export interface AccountingData {
   sales: AccountingSalesRow[]; costs: AccountingCostRow[]; fx: AccountingFxRow[]; summary: AccountingSummary;
@@ -64,41 +70,55 @@ export interface AccountingData {
 
 export const RATE_SOURCE_STORED = '저장(거래일)';
 export const RATE_SOURCE_ESTIMATED = '추정(현재환율)';
+export const RATE_SOURCE_WON = '원화로 받음';
+
+/** 현장 잔금이 지금 어떤가. 안 받은 돈을 받은 돈으로, 카드로 받은 돈을 현금으로 읽지 않게 (현금 10만 원부터는 현금영수증 의무). */
+const balanceStateOf = (b: AccountingInputBooking): string => {
+  if (!(Number(b.balanceKRW) > 0)) return '';
+  if (Number(b.dueKRW) > 0) return '아직 안 받음';
+  return b.balanceMethod === 'card' ? '카드로 받음' : b.balanceMethod === 'cash' ? '현금으로 받음' : '받음';
+};
 
 /**
  * 회계 원천 데이터 계산 (PURE — 테스트 가능). 거래일 환율 기준.
  * 매출 원화 = 저장된 amountKRW 우선(= round(USD×거래일환율)), 없으면 enrichBooking 재계산.
- * 합계는 profitSettlement 의미와 동일: 총매출 = Σ(원화매출 + OT수금), 총비용 = Σ(6개 비용).
+ * 원화로 받은 돈(통장 입금, 현장 잔금)은 환율을 쓰지 않고 그대로 적는다 (2027-01-02, 전에는 원화로만 받은 예약이 매출 0원으로 나갔다).
+ * 합계는 profitSettlement 의미와 동일: 총매출 = Σ(원화매출 + 현장잔금 + OT수금), 총비용 = Σ(6개 비용).
  */
 export function computeAccountingData(
   bookings: ReadonlyArray<AccountingInputBooking>,
   costsById: ReadonlyMap<string, CostRow>,
   fallbackRate: number,
   period: string,
+  today = '',
 ): AccountingData {
   const sales: AccountingSalesRow[] = [];
   const costs: AccountingCostRow[] = [];
   const fx: AccountingFxRow[] = [];
   let totalRevenueKRW = 0;
   let totalCostKRW = 0;
+  let dueKRW = 0;
+  let upcomingKRW = 0;
 
   for (const b of bookings) {
     const hasCaptured = Number.isFinite(b.capturedExchangeRate) && (b.capturedExchangeRate as number) > 0;
-    const rate = hasCaptured ? (b.capturedExchangeRate as number) : fallbackRate;
-    const source = hasCaptured ? RATE_SOURCE_STORED : RATE_SOURCE_ESTIMATED;
+    const inWon = b.wonOnly === true && Number(b.amountKRW) > 0;
+    const balanceKRW = b.balanceKRW || 0;
+    const rate = inWon ? 0 : hasCaptured ? (b.capturedExchangeRate as number) : fallbackRate;
+    const source = inWon ? RATE_SOURCE_WON : hasCaptured ? RATE_SOURCE_STORED : RATE_SOURCE_ESTIMATED;
     const cost = costsById.get(b.bookingId) || EMPTY_COST;
     // 산수 SSOT 재사용 — 환율만 거래일 환율로 주입.
     const e = enrichBooking(b.amountUSD, cost, rate);
     // 거래일 원화: 저장값(amountKRW) 우선(권위), 없으면 enrichBooking 계산값(동일 공식).
-    const revenueKRW = (hasCaptured && Number.isFinite(b.amountKRW) && (b.amountKRW as number) > 0)
+    const revenueKRW = ((hasCaptured || inWon) && Number.isFinite(b.amountKRW) && (b.amountKRW as number) > 0)
       ? (b.amountKRW as number)
       : e.revenueKRW;
 
     sales.push({
       date: b.tourDate, orderId: b.bookingId, customer: b.customer, product: b.productType,
       amountUSD: b.amountUSD, exchangeRate: rate, exchangeRateSource: source,
-      revenueKRW, overtimeKRW: cost.overtimeKRW,
-      status: b.status || '', paymentMethod: b.paymentMethod || 'PayPal',
+      revenueKRW, balanceKRW, balanceState: balanceStateOf(b), overtimeKRW: cost.overtimeKRW, currency: inWon ? 'KRW' : 'USD',
+      status: b.status || '', paymentMethod: inWon && (!b.paymentMethod || b.paymentMethod === 'PayPal') ? '' : b.paymentMethod || 'PayPal',
     });
     costs.push({
       date: b.tourDate, orderId: b.bookingId, product: b.productType,
@@ -106,10 +126,12 @@ export function computeAccountingData(
       parkingCost: cost.parkingCost, mealCost: cost.mealCost, otherCost: cost.otherCost,
       costTotal: e.totalCost,
     });
-    fx.push({ date: b.tourDate, orderId: b.bookingId, amountUSD: b.amountUSD, exchangeRate: rate, revenueKRW, source });
+    if (!inWon && !(balanceKRW > 0 && b.amountUSD === 0)) fx.push({ date: b.tourDate, orderId: b.bookingId, amountUSD: b.amountUSD, exchangeRate: rate, revenueKRW, source });
 
-    totalRevenueKRW += revenueKRW + cost.overtimeKRW; // 총매출 = 원화매출 + OT수금 (profitSettlement 의미)
+    totalRevenueKRW += revenueKRW + balanceKRW + cost.overtimeKRW; // 총매출 = 원화매출 + 현장잔금 + OT수금 (profitSettlement 의미)
     totalCostKRW += e.totalCost;
+    dueKRW += Number(b.dueKRW) || 0;
+    if (today && b.tourDate > today) upcomingKRW += revenueKRW + balanceKRW + cost.overtimeKRW;
   }
 
   const netProfitKRW = totalRevenueKRW - totalCostKRW;
@@ -117,7 +139,7 @@ export function computeAccountingData(
 
   return {
     sales, costs, fx,
-    summary: { period, count: bookings.filter((b) => !b.closed).length, totalRevenueKRW, totalCostKRW, netProfitKRW, marginPct },
+    summary: { period, count: bookings.filter((b) => !b.closed).length, totalRevenueKRW, totalCostKRW, netProfitKRW, marginPct, dueKRW, upcomingKRW },
   };
 }
 
@@ -141,14 +163,14 @@ export function buildAccountingSheets(data: AccountingData): XlsxSheet[] {
 
   // 시트 1: 매출장
   const salesHead: Cell[] = ['거래일', '주문ID', '고객', '상품유형', '결제통화', 'USD금액', '거래일환율', '환율출처',
-    '원화매출(KRW)', 'OT수금(KRW)', '매출유형(잠정)', '부가세액(잠정)', '결제수단', '상태', '세무사확인필요'].map(head);
+    '원화매출(KRW)', '현장잔금(KRW)', '잔금상태', 'OT수금(KRW)', '매출유형(잠정)', '부가세액(잠정)', '결제수단', '상태', '세무사확인필요'].map(head);
   const salesData: Cell[][] = [salesHead, ...sales.map((r) => [
-    txt(r.date), txt(r.orderId), txt(r.customer), txt(r.product), txt('USD'),
+    txt(r.date), txt(r.orderId), txt(r.customer), txt(r.product), txt(r.currency),
     usd(r.amountUSD), won(r.exchangeRate), txt(r.exchangeRateSource),
-    won(r.revenueKRW), won(r.overtimeKRW), blank, blank, txt(r.paymentMethod), txt(r.status), review,
+    won(r.revenueKRW), won(r.balanceKRW), txt(r.balanceState), won(r.overtimeKRW), blank, blank, txt(r.paymentMethod), txt(r.status), review,
   ])];
   const salesCols = [{ width: 22 }, { width: 22 }, { width: 18 }, { width: 18 }, { width: 9 }, { width: 11 },
-    { width: 11 }, { width: 14 }, { width: 14 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 11 }, { width: 11 }, { width: 13 }];
+    { width: 11 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 11 }, { width: 11 }, { width: 13 }];
 
   // 시트 2: 매입·비용장
   const costHead: Cell[] = ['거래일', '주문ID', '상품유형', '기사비', '유류비', '통행료', '주차비', '식대', '기타',
@@ -167,10 +189,12 @@ export function buildAccountingSheets(data: AccountingData): XlsxSheet[] {
     [txt('기간'), txt(summary.period)],
     [txt('예약 건수'), { value: summary.count, type: Number, format: '#,##0"건"' }],
     [txt('총 매출 (거래일환율 기준, KRW)'), won(summary.totalRevenueKRW)],
+    [txt('  그중 아직 안 간 투어 (KRW)'), won(summary.upcomingKRW)],
+    [txt('  그중 아직 못 받은 현장 잔금 (KRW)'), won(summary.dueKRW)],
     [txt('총 비용 (KRW)'), won(summary.totalCostKRW)],
     [txt('순이익 (KRW)'), won(summary.netProfitKRW)],
     [txt('평균 마진율'), { value: summary.marginPct, type: Number, format: '0"%"' }],
-    [txt('비고'), txt('확정 예약만(취소·환불 예약은 매출 0원, 이미 쓴 비용만 포함하고 건수에서 제외) · 거래일 환율 기준 · 부가세/매출유형/계정과목은 세무사 확정 필요')],
+    [txt('비고'), txt('확정 예약만(취소·환불 예약은 매출 0원, 이미 쓴 비용만 포함하고 건수에서 제외) · 거래일 환율 기준 · 만나는 날 원화로 받는 잔금은 매출장의 현장잔금 칸에 따로 적고 총 매출에 더함(손님이 안 와서 못 받은 잔금은 뺌) · 부가세/매출유형/계정과목은 세무사 확정 필요')],
   ];
   const summaryCols = [{ width: 30 }, { width: 60 }];
 
@@ -196,9 +220,9 @@ export function buildAccountingSheets(data: AccountingData): XlsxSheet[] {
 export async function exportAccountingXlsx(
   bookings: ReadonlyArray<AccountingInputBooking>,
   costsById: ReadonlyMap<string, CostRow>,
-  opts: { period: string; fallbackRate: number },
+  opts: { period: string; fallbackRate: number; today: string },
 ): Promise<void> {
-  const data = computeAccountingData(bookings, costsById, opts.fallbackRate, opts.period);
+  const data = computeAccountingData(bookings, costsById, opts.fallbackRate, opts.period, opts.today);
   const sheets = buildAccountingSheets(data);
   const writeXlsxFile = (await import('write-excel-file/browser')).default;
   await writeXlsxFile(sheets).toFile(`코코트립-회계자료-${opts.period}.xlsx`);

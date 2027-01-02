@@ -25,6 +25,7 @@ import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { isAutoRefundBlocked, isKnownTestBooking } from './_shared/booking-test-flags.js';
 import { isGuestManagedBooking } from './_shared/booking-access.js';
+import { balanceKRW, dueKRW } from './_shared/booking-amount.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 
 export const maxDuration = 15;
@@ -139,6 +140,12 @@ function normalizeMood(id, b, clientNameById) {
 // ── PayPal (bookings) → 공통 스키마 (2026-10-23) ──────────────────────────
 // isTest = 명시적 테스트 신호만. paymentVerified 미검증은 환불 가능 여부(refundable)에만 반영한다 —
 //   정상 수동·웹훅 확정 예약은 paymentVerified 없이 생성된다(booking-confirm.js).
+/** 금액 칸에는 먼저 받은 돈만 보인다. 만나는 날 받는 잔금이 있으면 그 옆에 적는다. */
+function balanceText(b) {
+  const all = balanceKRW(b);
+  return all ? `${dueKRW(b) ? '만나는 날 받을 잔금' : '현장에서 받은 잔금'} ${all.toLocaleString('ko-KR')}원` : '';
+}
+
 function normalizePaypalBooking(id, b) {
   const createdAtMs = toMillis(b.createdAt);
   const pax = Number(b.paxCount || b.passengers) > 0 ? `${b.paxCount || b.passengers}인` : '';
@@ -154,7 +161,7 @@ function normalizePaypalBooking(id, b) {
     priceUSD: b.amountUSD ? Number(b.amountUSD) : null,
     status: String(b.status || ''),
     // 2026-12-11 (운영자 결정 c): 예약자(폼) 이름·이메일 먼저, 없으면 예전 값(PayPal·계정).
-    detail: [b.bookerName || b.payerName, b.bookerEmail || b.userEmail || b.payerEmail, pax, orderNumber(id)].filter(Boolean).join(' · '),
+    detail: [b.bookerName || b.payerName, b.bookerEmail || b.userEmail || b.payerEmail, pax, balanceText(b), orderNumber(id)].filter(Boolean).join(' · '),
     createdAtMs,
     isTest: isKnownTestBooking(id, b),
     captureID: b.captureID || null,
