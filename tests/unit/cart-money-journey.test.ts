@@ -269,6 +269,48 @@ it('gives back the seats of an order the screen dropped before payment, and only
   expect((await call(createCartOrder, { items })).json.code).toBe('SLOT_FULL');
 });
 
+it('a request whose answer never reached the guest does not leave them blocked by their own seats', async () => {
+  await state.db.doc('tours/tour-seoul-city').set({ maxPax: 2, slots: [{ id: 'late', is_active: true, capacity: 2, price_modifier_krw: 0 }] });
+  const items = [{ ...item('late'), booking: { ...item('late').booking, tourId: 'tour-seoul-city', tourSlotId: 'late', bookingDate: '2030-01-05', slotCapacity: 2 } }];
+  const key = (c) => c.repeat(32);
+  const ask = (body) => call(createCartOrder, { items, ...body });
+  expect((await ask({ tryKey: key('a') })).status).toBe(200);
+  cookieJar = ''; // the cookie travelled with the lost answer
+  // the seat list is public: it must not show the key itself
+  const day = () => state.db.__get('tour_availability/tour-seoul-city/dates/2030-01-05').slot_pending.late;
+  expect(JSON.stringify(day())).not.toContain(key('a'));
+  // without the key, with somebody else's key, or with the public seat name: still held
+  const shown = Object.keys(day())[0].split('-')[2];
+  expect(shown).toMatch(/^[a-f0-9]{32}$/);
+  for (const unansweredTries of [undefined, 'x', [], [key('b')], [shown], [''], [{ a: 1 }]]) {
+    expect((await ask({ tryKey: key('c'), unansweredTries })).json.code, JSON.stringify(unansweredTries)).toBe('SLOT_FULL');
+  }
+  state.nextId = 'SYNTHETICCART002';
+  const again = await ask({ tryKey: key('d'), unansweredTries: [key('b'), key('a')] });
+  expect(again.status, JSON.stringify(again.json)).toBe(200);
+  expect(Object.values(day()).filter((e) => e.count > 0)).toHaveLength(1);
+  // the seats belong to the new order now: the old key frees nothing any more
+  cookieJar = '';
+  expect((await ask({ tryKey: key('e'), unansweredTries: [key('a')] })).json.code).toBe('SLOT_FULL');
+});
+
+it('also frees the seats when the first request stopped before its order was saved', async () => {
+  await state.db.doc('tours/tour-seoul-city').set({ maxPax: 2, slots: [{ id: 'late', is_active: true, capacity: 2, price_modifier_krw: 0 }] });
+  const items = [{ ...item('late'), booking: { ...item('late').booking, tourId: 'tour-seoul-city', tourSlotId: 'late', bookingDate: '2030-01-05', slotCapacity: 2 } }];
+  const answer = vi.mocked(fetch).getMockImplementation();
+  let go = () => {};
+  const atPaypal = new Promise((reached) => {
+    vi.mocked(fetch).mockImplementationOnce(async (...args) => { reached(); await new Promise((r) => { go = r; }); return answer(...args); });
+  });
+  const first = call(createCartOrder, { items, tryKey: 'a'.repeat(32) });
+  await atPaypal; // seats held, no order yet; the guest lost the connection and presses again
+  state.nextId = 'SYNTHETICCART002';
+  expect((await call(createCartOrder, { items, tryKey: 'b'.repeat(32), unansweredTries: ['a'.repeat(32)] })).status).toBe(200);
+  state.nextId = '';
+  go(); await first;
+  expect(Object.values(state.db.__get('tour_availability/tour-seoul-city/dates/2030-01-05').slot_pending.late).reduce((n, e) => n + e.count, 0)).toBe(2);
+});
+
 it('compares only the prices the screen could show', async () => {
   expect((await call(createCartOrder, { items: [item('a')], shownLineUSD: [null] })).status).toBe(200);
   for (const shown of ['x', 0, 258.99]) {
