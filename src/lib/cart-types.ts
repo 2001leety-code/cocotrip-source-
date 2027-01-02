@@ -54,6 +54,8 @@ export interface CartItemBooking {
   options?: { licensedGuide?: boolean; airportPicket?: boolean; childSeat?: boolean; night?: boolean };
   /** 2026-12-16 공항(airport_·ICN)만 — 고른 짐 개수(0 포함)와 T1/T2. 가격 키 아님. cartAirportDetails 로만 만든다. */
   airport?: { terminal?: 'T1' | 'T2'; luggage?: { small?: number; medium?: number; large?: number } };
+  /** 항공편 조회가 채운 값과 그 기한(ms) — 결제할 때 다시 본다(cartFlightLookup.ts). arrival = 메모에 적힌 조각 그대로. 화면에서만 쓰고 서버로 보내지 않는다. */
+  flightLookup?: { expiresAt: number; terminal?: 'T1' | 'T2'; arrival?: string };
 }
 
 export interface CartItem {

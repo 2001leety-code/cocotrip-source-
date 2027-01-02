@@ -30,7 +30,7 @@ vi.mock('@/components/charter/CharterSeoInfo', () => ({ CharterSeoInfo: empty })
 vi.mock('@/components/ConcertVanSection', () => ({ ConcertVanSection: empty }));
 vi.mock('@/components/page-head/PageHead', () => ({ PageHead: empty }));
 vi.mock('@/components/charter/CharterWizard', () => ({ CharterWizard: (props: { onComplete: never }) => { fake.complete = props.onComplete; return <p>wizard</p>; } }));
-vi.mock('@/components/CartButton', () => ({ CartAddButton: ({ booking }: { booking: { memo?: string } }) => <button type="button" onClick={() => fake.cart(booking.memo)}>Cart</button> }));
+vi.mock('@/components/CartButton', () => ({ CartAddButton: ({ booking }: { booking: { memo?: string; flightLookup?: unknown } }) => <button type="button" onClick={() => fake.cart(booking.memo, booking.flightLookup)}>Cart</button> }));
 vi.mock('@/components/tours/RefundPolicyModal', () => ({ RefundPolicyModal: empty }));
 
 const { default: CharterNewPage } = await import('../../src/pages/CharterNewPage');
@@ -102,6 +102,7 @@ describe('결제 화면에 머무는 동안 조회 기한이 지나면', () => {
     await press(screen.getByRole('button', { name: 'Cart' }));
     expect(fake.cart).toHaveBeenCalledTimes(1);
     expect(fake.cart.mock.calls[0][0]).toMatch(/Terminal: T1.*13:50/);
+    expect(fake.cart.mock.calls[0][1]).toEqual({ expiresAt: expect.any(Number), terminal: 'T1', arrival: 'Flight arrives: 13:50' }); // 장바구니에서도 기한을 다시 본다
     asleep();
     await press(screen.getByRole('button', { name: 'Cart' }));
     expect(fake.cart).toHaveBeenCalledTimes(1);
@@ -113,6 +114,7 @@ describe('결제 화면에 머무는 동안 조회 기한이 지나면', () => {
     await pay(HAND); asleep();
     await press(screen.getByRole('button', { name: 'Cart' }));
     expect(fake.cart.mock.calls[0][0]).toMatch(/Terminal: T1.*12:34/);
+    expect(fake.cart.mock.calls[0][1]).toBeUndefined();
   });
 
   it('손님이 넣은 값뿐이면 첫 누름에 결제가 된다', async () => {
