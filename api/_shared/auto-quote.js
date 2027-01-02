@@ -163,6 +163,7 @@ export const AUTO_QUOTE_REASONS = Object.freeze({
   MONEY: '글에 금액이 적혀 있어요', CHILD_SEATS: '카시트가 2개 이상이에요', MORE_ASKED: '값 말고 물은 것이 더 있어요', MANY_TRIPS: '이동이 많아요', SAME_DAY: '같은 날 이동이 두 번이에요', MANY_STOPS: '들르는 곳이 많거나 오래 걸려요',
   DATE_RANGE: '며칠부터 며칠까지라고 적혀 있어요', MORE_DATES: '글에 다른 날짜가 더 있어요', MORE_TIMES: '글에 다른 시각이 더 있어요', DATE_OR: '날짜가 둘 가운데 하나예요', NUMBER_LEFT: '무엇인지 모르는 숫자가 남아 있어요', NUMBER: '숫자를 확실하게 읽지 못했어요', PEOPLE: '몇 명인지 글 안에서 서로 달라요', BAGS: '짐 개수가 글 안에서 서로 달라요', PLACE: '장소를 확실하게 읽지 못했어요', STOPS: '들르는 곳 이야기가 있는데 확실하게 읽지 못했어요', CHILD_SEAT: '카시트 이야기를 확실하게 읽지 못했어요',
   NO_ROUTE: '길이를 재지 못해 값을 못 냈어요', ADDRESS: '가격표에 없는 길이라 주소로 쟀어요', STOP_PLACE: '들르는 가게가 어디인지 몰라요', TOUR_PICKUP: '투어를 시작하는 곳이 달라요', TOUR_TIME: '투어 출발 시각과 다른 시각을 적었어요', TOUR_DROP: '투어가 끝나고 내릴 곳이 달라요', TWO_RIDES: '이동이 둘 이상이라 한 번 봐 주세요', ARRIVAL: '공항이 아닌 곳의 도착 시각이에요', TOUR_CLOSED: '그날은 투어가 쉬어요',
+  UNSURE: '글에 확실히 알아듣지 못한 말이 있어요. 손님 글을 한 번 봐 주세요',
   SOON: '출발이 너무 가까워요', FAR_AHEAD: '출발이 너무 멀어요', HOLIDAY: '설이나 추석 연휴예요', BLOCKED: '달력에서 막은 날이에요', BUSY: '그날 다른 예약이나 보낸 견적이 있어요', CALENDAR: '달력을 읽지 못했어요', SAME_GUEST: '같은 손님께 같은 날 견적이 이미 있어요', AMOUNT: '저절로 보내기에는 너무 적거나 큰 금액이에요',
 });
 // 더 물어도 사람이 봐야 하는 것은 그대로라, 되묻지 않고 바로 알린다. 주소로 재는 길은 물어서 채운 뒤에 알린다.
@@ -215,7 +216,7 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
     if (start.none) need('from');
     else if (!fits.length || start.airport || start.many || !city) reasons.add('TOUR_PICKUP');
     if (fits.length > 1) { if (!start.none) reasons.add('UNKNOWN_RIDE'); } else if (fits.length === 1) [tour] = fits;
-    if ((trip.time && trip.time !== tour?.start) || facts.unclear.includes('TIME')) reasons.add('TOUR_TIME');
+    if ((trip.time && trip.time !== tour?.start) || facts.unclear.includes('TIME') || facts.times.some((time) => time !== tour?.start)) reasons.add('TOUR_TIME');
     // 투어는 탄 곳으로 돌아온다. 다른 데서 내리는 말은 견적에 적을 칸이 없다.
     if (trip.to.words && trip.to.words.toLowerCase() !== trip.from.words.toLowerCase()) reasons.add('TOUR_DROP');
     if (facts.bags > AUTO_QUOTE.maxBags) reasons.add('BAGS_MANY');
@@ -294,6 +295,8 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
     days: total === null || reasons.has('SAME_DAY') || dates.length < rides.length ? [] : rides.map((ride, i) => ({ date: ride.date, place: (isTour ? facts.tourWords : `${ride.from} → ${ride.to}`).slice(0, 40), balanceKRW: balances[i] })),
   };
 
+  // 다른 까닭이 없어도, 글에 모르는 말이 한 마디라도 있으면 저절로 나가지 않는다.
+  if (!facts.plain && (!reasons.size || (missing.length && ![...reasons].some((reason) => !STILL_ASK.has(reason))))) reasons.add('UNSURE');
   const hard = [...reasons].filter((reason) => !STILL_ASK.has(reason));
   if (facts.service === 'unclear' && missing.length === 0) { reasons.add('UNKNOWN_RIDE'); return done('press', result); }
   if (hard.length) return done('press', result);

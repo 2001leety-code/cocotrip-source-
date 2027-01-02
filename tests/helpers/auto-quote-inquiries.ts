@@ -35,7 +35,7 @@ export const INQUIRIES: Array<{ id: string; text: string; read: Any; language?: 
     context: { addressAuto, routes: [route(385, HAEUNDAE, HONGCHEON)] },
     act: addressAuto ? 'auto' : 'press', reasons: addressAuto ? [] : ['ADDRESS'], money: [583_350, 117_000, [466_350]] as [number, number, number[]],
   })),
-  { id: '4 청주공항과 무주, 시각과 캐리어 없음', text: MUJU, read: reading({ trips: mujuTrips(when('', '', '')), people: all(7, 'Person\n7') }), act: 'ask', reasons: ['ADDRESS', 'STOP_PLACE', 'TWO_RIDES'], missing: ['time', 'bags'], context: { routes: [route(140, CJJ, MUJU_AT), route(140, MUJU_AT, CJJ)] } },
+  { id: '4 청주공항과 무주, 시각과 캐리어 없음', text: MUJU, read: reading({ trips: mujuTrips(when('', '', '')), people: all(7, 'Person\n7') }), act: 'press', reasons: ['ADDRESS', 'STOP_PLACE', 'TWO_RIDES', 'UNSURE'], missing: ['time', 'bags'], context: { routes: [route(140, CJJ, MUJU_AT), route(140, MUJU_AT, CJJ)] } },
   { id: '4-2 그 답장: 14:00, 캐리어 7개', text: `${MUJU}\n\nWe land at 14:00 on FEB/23 and have 7 suitcases.`, read: reading({ trips: mujuTrips(when('14:00', 'arrival', '14:00')), people: all(7, 'Person\n7'), bags: n(7, '7 suitcases') }), act: 'press', reasons: ['BAGS_MANY', 'ADDRESS', 'STOP_PLACE', 'TWO_RIDES'], money: [511_100, 102_000, [205_100, 204_000]], context: { asked: true, routes: [route(140, CJJ, MUJU_AT), route(140, MUJU_AT, CJJ)] } },
   { id: '5 DMZ 투어, 타는 곳 없음', text: DMZ, read: dmzRead(place('')), act: 'ask', missing: ['from'] },
   { id: '5-2 그 답장: 명동 호텔', text: `${DMZ}\n\nOur hotel is in Myeongdong.`, read: dmzRead(place('Myeongdong')), context: { asked: true }, act: 'auto', money: [403_000, 81_000, [322_000]] },
