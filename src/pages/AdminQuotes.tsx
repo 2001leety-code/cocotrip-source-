@@ -139,7 +139,7 @@ export default function AdminQuotes() {
         {now === 'field' && list.length > 0 && <ShortLead value={list.reduce((sum, quote) => sum + dueKRW(quote), 0)} format={won} note="현장에서 받을 돈" />}
         {now === 'send' && ready.length > 0 && (
           <section aria-label="문의에서 채운 견적">
-            {ready.map((item) => <ShortRow key={item.id} when={item.rides[0]?.date ? whenOf(item.rides[0].date) : '날짜\n없음'} title={`${item.guestName || '이름 모름'}${item.pax ? ` ${item.pax}명` : ''}`} sub={`${item.channel}에서, ${item.tour || [item.rides[0]?.fromKo || item.rides[0]?.from, item.rides[0]?.toKo || item.rides[0]?.to].filter(Boolean).join(' → ') || '장소 없음'}`} todo {...readyWord(item)} onOpen={() => setOpened(item.id)} />)}
+            {ready.map((item) => <ShortRow key={item.id} when={item.rides[0]?.date ? whenOf(item.rides[0].date) : '날짜\n없음'} title={`${item.guestName ? item.guestName : '이름 모름'}${item.pax ? ` ${item.pax}명` : ''}`} sub={`${item.channel}에서, ${item.tour || [item.rides[0]?.fromKo || item.rides[0]?.from, item.rides[0]?.toKo || item.rides[0]?.to].filter(Boolean).join(' → ') || '장소 없음'}`} todo {...readyWord(item)} onOpen={() => setOpened(item.id)} />)}
           </section>
         )}
         {!(now === 'send' && ready.length > 0 && list.length === 0) && <PagedRows key={now} label="견적" items={list} rowHeight={now === 'end' ? 62 : 88} grow={now === 'end' ? 0 : 118} keyOf={(quote) => quote.id}
