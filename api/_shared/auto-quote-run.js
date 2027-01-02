@@ -95,7 +95,7 @@ const NAMED = /^([ \t]*(?:(?:my |full |guest |lead |passenger )?names?(?: \(.{1,
  * 어디까지가 이름인지 모르면 [more] 를 남긴다: 모르는 말이라 저절로 나가지 않는다.
  */
 function hideFirst(value, word) {
-  const shape = word === '[name]' ? /^(?:(?:mr|ms|mrs|dr)\.? )?[\p{L}][\p{L}'.-]*(?: [\p{L}][\p{L}'.-]*){0,2}/iu : /^(?:\+?\(?\d[\d .-]*(?:\) ?)?[\d .-]{4,}\d|@?[\w.+-]+|\[[a-z]+\]|\S+)/u;
+  const shape = word === '[name]' ? /^(?:\[name\]|(?:(?:mr|ms|mrs|dr)\.? )?[\p{L}][\p{L}'.-]*(?: [\p{L}][\p{L}'.-]*){0,2})/iu : /^(?:\+?\(?\d[\d .-]*(?:\) ?)?[\d .-]{4,}\d|@?[\w.+-]+|\[[a-z]+\]|\S+)/u;
   const found = value.match(shape)?.[0] || '';
   const cjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(found);
   const more = word === '[name]' && /\b(?:and|also|plus|with|baby|babies|infants?|child\w*|kids?|van|car|bus|two|three|one|need|return)\b/i.test(found);
