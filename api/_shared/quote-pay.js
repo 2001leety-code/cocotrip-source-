@@ -106,7 +106,12 @@ export function payStateOf(quote, today) {
 }
 
 /** 글에 적은 결제 기한이 지났다. 이미 시작한 결제는 막지 않고, 새로 시작하는 것만 막는다. */
-export const isLate = (quote, nowMs) => Number.isSafeInteger(quote.payByMs) && nowMs > quote.payByMs;
+export const isLate = (quote, nowMs) => (Number.isSafeInteger(quote.payByMs) && nowMs > quote.payByMs) || hasLeft(quote, nowMs);
+/** 첫 차가 떠날 때가 지났다. 글에 기한이 없어도 이때부터는 시작한 결제도 청구하지 않는다: 지난 여행의 예약이 확정되면 안 된다. 시각을 모르는 견적은 날짜로만 본다(payStateOf). */
+export function hasLeft(quote, nowMs) {
+  const starts = (Array.isArray(quote.rides) ? quote.rides : []).filter((ride) => ride.date && ride.time).map((ride) => Date.parse(`${ride.date}T${ride.time}:00+09:00`));
+  return starts.length > 0 && nowMs >= Math.min(...starts);
+}
 
 /** 손님에게 보일 것만. 우리만 보는 장소, 메일, 누가 눌렀는지는 넣지 않는다. 닫힌 견적은 아무것도 말하지 않는다. */
 export function guestQuote(quote, today, nowMs = 0) {
@@ -299,6 +304,7 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
       const quote = (await tx.get(found.ref)).data();
       const state = payStateOf(quote, today());
       if (state !== 'open' || !quote.pay || quote.pay.orderID !== orderID || quote.pay.state !== 'open') return { state: state === 'open' ? 'busy' : state };
+      if (hasLeft(quote, now())) return { state: 'late' };
       const tries = (quote.pay.tries || 0) + 1;
       const pay = { ...quote.pay, state: 'charging', tries, chargingAtMs: now(), askAtMs: now() };
       tx.set(found.ref, { ...quote, pay, updatedAtMs: now() });

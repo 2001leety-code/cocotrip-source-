@@ -19,6 +19,10 @@ export interface DepositQuote {
   fromInquiry?: boolean; letter?: { guest: string; korean: string }; payByMs?: number | null; tour?: string; vehicle?: string;
   /** 보냈는데 갔는지 모른다 */
   maybeSent?: boolean;
+  /** 메일 서버가 답하지 않아 몇 분 뒤 다시 보낸다. 아직 손님께 안 갔다 */
+  sendWait?: boolean;
+  /** 다시 보내도 안 나갔다 */
+  sendFailed?: boolean;
   /** 보증금을 받은 뒤 차와 기사님을 정했다 */
   arranged?: boolean;
 }

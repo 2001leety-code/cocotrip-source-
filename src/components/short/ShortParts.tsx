@@ -59,15 +59,15 @@ export function When({ text }: { text: string }) {
 }
 
 /** 목록 한 줄: 언제, 무엇, 얼마, 지금 상태. 누르면 자세히. todo = 태윤 님이 하실 것이라 종이로 보인다. */
-export function ShortRow({ when, pic, title, sub, value, word, tone = 'plain', flag = false, todo = false, onOpen }: {
-  when?: string; /** 앞에 두는 작은 사진. 빈 글이면 사진 없는 자리만 */ pic?: string; title: string; sub?: string; value?: string; word?: string; tone?: ShortTone; flag?: boolean; todo?: boolean; onOpen: () => void;
+export function ShortRow({ when, pic, title, tail, sub, value, word, tone = 'plain', flag = false, todo = false, onOpen }: {
+  when?: string; /** 앞에 두는 작은 사진. 빈 글이면 사진 없는 자리만 */ pic?: string; title: string; /** 이름이 길어도 줄이지 않고 뒤에 보일 것(몇 명) */ tail?: string; sub?: string; value?: string; word?: string; tone?: ShortTone; flag?: boolean; todo?: boolean; onOpen: () => void;
 }) {
   return (
     <button type="button" className={`cs-row ${todo ? 'is-todo' : ''}`} aria-haspopup="dialog" onClick={onOpen}>
       {when !== undefined && <When text={when} />}
       {pic !== undefined && <span className="cs-pic">{pic && <img src={pic} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}</span>}
       <span className="min-w-0 flex-1">
-        <span className="cs-title">{flag && <TriangleAlert className={`mr-1 inline h-4 w-4 ${todo ? 'text-amber-700' : 'text-amber-300'}`} aria-label="확인 필요" />}{title}</span>
+        <span className="cs-title">{flag && <TriangleAlert className={`mr-1 inline h-4 w-4 ${todo ? 'text-amber-700' : 'text-amber-300'}`} aria-label="확인 필요" />}{tail ? <span className="flex"><span className="min-w-0 truncate">{title}</span><span className="shrink-0 whitespace-pre">{tail}</span></span> : title}</span>
         {sub && <span className="cs-sub">{sub}</span>}
       </span>
       {(value || word) && (

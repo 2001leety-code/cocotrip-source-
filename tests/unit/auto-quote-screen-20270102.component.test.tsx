@@ -95,6 +95,31 @@ describe('미리 채운 견적', () => {
     expect(screen.getAllByText(/900,000원/).length).toBeGreaterThan(0);
     expect(sent).toHaveLength(0);
   });
+  it('금액을 비운 채 누르면 무엇이 비었는지 말한다', async () => {
+    serve(row({ vehicle: '', pax: 20, bags: 20, reasons: ['BUS'], rides: [ride({ priceKRW: null, lines: [] })] }));
+    await opened('금액과 차를 넣어 주세요');
+    press('고친 글 보기');
+    expect((await screen.findByText(/비어 있는 칸: 차, 금액/)).textContent).toContain('아직 보낼 글이 안 돼요');
+    expect(sent).toHaveLength(0);
+  });
+  it('3명을 12명으로 고치면 그 차로는 안 된다고 하고, 금액이 그대로면 그렇다고 보인다', async () => {
+    serve(row());
+    await opened('손님께 갈 견적');
+    press('고치기');
+    fireEvent.change(screen.getByLabelText('몇 명'), { target: { value: '12' } });
+    press('고친 글 보기');
+    expect(await screen.findByText(/스타리아 9인승에는 7명까지 타요/)).toBeTruthy();
+    press('스프린터');
+    press('고친 글 보기');
+    await opened('손님께 갈 견적');
+    expect(screen.getByText('내용을 고쳤는데 금액은 그대로예요')).toBeTruthy();
+  });
+  it('긴 이름이어도 몇 명인지는 줄지 않는 자리에 있다', async () => {
+    serve(row({ guestName: 'Maximiliana Alexandrina Featherstonehaugh Test' }));
+    await opened('손님께 갈 견적');
+    const tail = [...document.querySelectorAll('.cs-title .shrink-0')].map((node) => node.textContent);
+    expect(tail).toContain(' 3명');
+  });
   it('보내지 않기는 묻고 나서 치운다', async () => {
     serve(row());
     await opened('손님께 갈 견적');
@@ -108,5 +133,22 @@ describe('미리 채운 견적', () => {
     serve(row({ missing: [{ what: 'bags', date: '' }], bags: null }));
     await waitFor(() => expect(screen.getByText('되물을 글')).toBeTruthy());
     expect(screen.queryByText('금액을 어떻게 셌는지')).toBeNull();
+  });
+  it('다시 보내는 중인 메일은 아직 안 갔다고 하고, 기한이 지난 글은 복사하지 못한다', async () => {
+    serve(row());
+    await opened('손님께 갈 견적');
+    hold(/꾹 눌러 이대로 보내기/);
+    await waitFor(() => expect(screen.getByText('보증금 기다림')).toBeTruthy());
+    const path = Object.keys(db.__dump()).find((name) => name.startsWith('deposit_quotes/'))!;
+    const again = async (patch: Any, word: string) => { db.__patch(path, patch); press(/새로|refresh|Reload/i); fireEvent.click(screen.getByRole('tab', { name: /보낼 것/ })); await waitFor(() => expect(screen.getByText(word)).toBeTruthy()); fireEvent.click(screen.getByText(word)); };
+    await again({ status: 'draft', sendWait: true }, '아직 안 갔어요');
+    await opened('아직 손님께 안 갔어요');
+    expect(screen.queryByRole('button', { name: /그만두기|글이 맞아요|복사/ })).toBeNull();
+    press('닫기');
+    await again({ sendWait: false, sendFailed: true, payByMs: Date.now() - 1000 }, '못 보냄');
+    await opened('손님께 갈 글');
+    expect(screen.getByText(/메일이 끝내 안 나갔어요/)).toBeTruthy();
+    expect(screen.getByText(/결제 기한이 지났어요/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /글이 맞아요|복사/ })).toBeNull();
   });
 });

@@ -68,7 +68,7 @@ function shown(id, data, payOn) {
   return {
     id, guestName, guestEmail, language, pax, totalKRW, depositKRW, depositUsdCents, krwPerUsd, status, rev, createdAtMs, updatedAtMs,
     // 문의에서 채운 견적: 손님께 가는 글은 서버가 지은 그대로 보인다
-    ...(data.rides ? { fromInquiry: true, arranged: Boolean(data.arrangedAtMs), maybeSent: data.maybeSent === true && status === 'draft', payByMs: data.payByMs || null, vehicle: data.vehicle, tour: data.tour ? data.tour.ko : '',
+    ...(data.rides ? { fromInquiry: true, arranged: Boolean(data.arrangedAtMs), maybeSent: data.maybeSent === true && status === 'draft', sendWait: data.sendWait === true && status === 'draft', sendFailed: data.sendFailed === true && status === 'draft', payByMs: data.payByMs || null, vehicle: data.vehicle, tour: data.tour ? data.tour.ko : '',
       letter: lettersOf(data, payOn && data.payKey && data.env === payOn ? quotePayUrl(publicSiteOrigin(), id, data.payKey) : undefined) } : {}),
     sentAtMs: sentAtMs || null, depositAtMs: depositAtMs || null, stopWait: data.stopWait === true,
     // 손님이 낼 링크. 스위치가 꺼졌거나 다른 결제 환경에서 만든 견적이면 없다. pay = 손님이 내는 중인지, 확인할 일이 있는지
@@ -118,6 +118,7 @@ async function step(db, { action, id, rev, date, method, from }, by, nowMs, serv
     }
     if (!next.patch) return { status: 200, body: { ok: true, quote: shown(id, quote, payOn), already: true } };
     // 화면이 본 뒤에 다른 기기에서 바뀌었으면 하지 않는다.
+    if (quote.sendWait && quote.status === 'draft' && ['sent', 'cancel'].includes(action)) return { status: 409, body: { ok: false, code: 'SEND_WAIT', error: '메일을 다시 보내는 중이에요. 몇 분 뒤에 새로 읽어 주세요.' } };
     if (rev !== quote.rev) return { status: 409, body: { ok: false, code: 'CHANGED', error: '그사이 이 견적이 바뀌었어요. 새로 읽고 다시 봐 주세요.' } };
     // 손님이 링크로 내는 중이면 그만두거나 손으로 확인하지 않는다. 답을 알게 되면(길어도 몇 분) 저절로 정해진다.
     if ((action === 'cancel' || action === 'deposit') && isPaying(quote)) return { status: 409, body: { ok: false, code: 'PAYING', error: '손님이 지금 내는 중이에요. 5분 뒤에 새로 읽어 주세요.' } };

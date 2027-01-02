@@ -330,8 +330,8 @@ describe('한 번 눌러 보내기', () => {
     const mail = vi.fn(async () => ({ messageId: 'x' }));
     const good = await go(mail);
     expect(mail.mock.calls).toMatchObject([[{ to: 'guest@example.invalid', subject: letter.subject, text: letter.text }]]);
-    expect([good.sent, good.doc.status, good.doc.responseWorkflow.draftSource]).toEqual([{ result: 'sent', later: false }, 'responded', 'quote']);
-    expect((await go(async () => { throw Object.assign(new Error('x'), { preSend: true }); })).sent).toEqual({ result: 'sent', later: true });
+    expect([good.sent, good.doc.status, good.doc.responseWorkflow.draftSource]).toEqual([{ result: 'sent' }, 'responded', 'quote']);
+    expect((await go(async () => { throw Object.assign(new Error('x'), { preSend: true }); })).sent).toEqual({ result: 'later' });
     expect((await go(async () => { throw new Error('x'); })).sent).toEqual({ result: 'unknown' });
     expect((await go(mail, { status: 'closed' })).sent).toMatchObject({ result: 'not_sent', kept: false, code: 'INQUIRY_CLOSED' });
     expect(mail).toHaveBeenCalledTimes(1);

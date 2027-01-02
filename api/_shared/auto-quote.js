@@ -39,6 +39,7 @@ const AIRPORTS = {
   RSU: /\brsu\b|yeosu airport|여수 ?공항|(?:麗水|丽水)(?:空港|机场|機場)/i,
   USN: /\busn\b|ulsan airport|울산 ?공항|蔚山(?:空港|机场|機場)/i,
 };
+const STATION = /\b(?:station|terminal|port|pier)\b|역$|역 |터미널|항구|駅|ターミナル|港|站|码头|碼頭/i;
 const ANY_AIRPORT = /\bairport\b|공항|空港|机场|機場/i;
 const CITIES = {
   SEL_METRO: /\b(?:myeong-?dong|hong-?dae|hongik|jongno|insa-?dong|bukchon|gwanghwamun|dongdaemun|namdaemun|euljiro|itaewon|yongsan|mapo|yeouido|seongsu|seoul station)\b|명동|홍대|종로|인사동|북촌|광화문|동대문|남대문|을지로|이태원|용산|마포|여의도|성수|서울역|明洞|弘大|ホンデ|鍾路|钟路|仁寺洞|北村|光化門|光化门|東大門|东大门|南大門|南大门|梨泰院|龍山|龙山|麻浦|汝矣島|汝矣岛|聖水|圣水|ソウル駅|首尔站/i,
@@ -69,11 +70,15 @@ export function placeOf(words) {
   return SEOUL_ONLY.test(text) ? { key: 'SEL_METRO', area: true } : {};
 }
 
-/** 글에는 있는데 아무 이동에도 쓰이지 않은, 값이 정해진 곳. 들르는 곳을 빠뜨린 것일 수 있다. */
+/** 글에는 있는데 아무 이동에도 쓰이지 않은 이름. 같은 요금 구역이라도 다른 곳이면 들르는 곳을 빠뜨린 것일 수 있다(홍대와 명동). */
+const CITY_WIDE = /^(?:seoul|busan|서울|부산|ソウル|首尔|首爾|釜山)$/i;
 function forgottenPlace(text, used) {
-  const keys = (value) => Object.entries({ ...AIRPORTS, ...CITIES }).filter(([, name]) => name.test(value)).map(([key]) => key);
-  const known = new Set(used.flatMap(keys));
-  return keys(text).some((key) => !known.has(key));
+  const flat = (value) => String(value || '').normalize('NFKC').replace(/\s+/g, ' ').toLowerCase();
+  const tables = [...Object.values(AIRPORTS), ...Object.values(CITIES), SEOUL_ONLY, ELSEWHERE];
+  const known = used.map(flat).filter(Boolean);
+  const wide = (name) => { const keys = (value) => Object.keys(CITIES).filter((key) => CITIES[key].test(value)).map((key) => key.slice(0, 3)).concat(SEOUL_ONLY.test(value) ? ['SEL'] : []); return keys(name).some((key) => known.some((words) => keys(words).includes(key))); };
+  const whole = flat(text);
+  return tables.some((table) => [...whole.matchAll(new RegExp(table.source, 'gi'))].some(([name]) => !known.some((words) => words.includes(name)) && !(CITY_WIDE.test(name) && wide(name))));
 }
 
 // ── 사이트에서 파는 하루 투어 ──
@@ -164,16 +169,16 @@ export const payByMs = (sentMs, date, time) => Math.min(sentMs + AUTO_QUOTE.payH
 /** 까닭. 컨트롤에 그대로 보인다. */
 export const AUTO_QUOTE_REASONS = Object.freeze({
   NOT_A_QUOTE: '값을 물은 글인지 확실하지 않아요', ASKED_ONCE: '한 번 되물었는데 아직 빠진 것이 있어요', UNKNOWN_RIDE: '어떤 차 이용인지 알 수 없어요',
-  KOREAN: '한국어 문의예요', LANGUAGE: '견적 글이 없는 말이에요', HIRE: '여러 날이나 시간제로 쓰는 문의예요', GROUP: '8명부터는 차를 사람이 정해요', BAGS_MANY: '캐리어가 7개 이상이에요', BUS: '버스는 가격표가 없어요',
+  KOREAN: '한국어 문의예요', LANGUAGE: '견적 글이 없는 말이에요', HIRE: '여러 날이나 시간제로 쓰는 문의예요', GROUP: '8명부터는 차를 사람이 정해요', BAGS_MANY: '캐리어가 7개 이상이에요', BUS: '버스는 가격표가 없어요', VEHICLE: '다른 차를 말했어요', CHANGED: '바꾸거나 고쳐 달라는 말이 있어요', EACH: '한 사람마다라는 말이 있어요', VAGUE: '아직 확실하지 않다는 말이 있어요',
   GUIDE: '가이드나 통역을 찾아요', DISCOUNT: '값을 깎아 달라는 말이 있어요', ADVICE: '추천이나 일정을 물었어요', ROUND_TRIP: '왕복이나 기다리는 말이 있어요', MULTI_DAY: '며칠이라는 말이 있어요', PET: '동물이 함께 타요', BIG_ITEM: '큰 짐이 있어요',
   MONEY: '글에 금액이 적혀 있어요', CHILD_SEATS: '카시트가 2개 이상이에요', MORE_ASKED: '값 말고 물은 것이 더 있어요', MANY_TRIPS: '이동이 많아요', SAME_DAY: '같은 날 이동이 두 번이에요', MANY_STOPS: '들르는 곳이 많거나 오래 걸려요',
-  DATE_RANGE: '며칠부터 며칠까지라고 적혀 있어요', MORE_DATES: '글에 다른 날짜가 더 있어요', MORE_TIMES: '글에 다른 시각이 더 있어요', NUMBER: '숫자를 확실하게 읽지 못했어요', PEOPLE: '몇 명인지 글 안에서 서로 달라요', BAGS: '짐 개수가 글 안에서 서로 달라요', PLACE: '장소를 확실하게 읽지 못했어요', STOPS: '들르는 곳 이야기가 있는데 확실하게 읽지 못했어요', CHILD_SEAT: '카시트 이야기를 확실하게 읽지 못했어요',
-  NO_ROUTE: '길이를 재지 못해 값을 못 냈어요', ADDRESS: '가격표에 없는 길이라 주소로 쟀어요', STOP_PLACE: '들르는 가게가 어디인지 몰라요', TOUR_PICKUP: '투어를 시작하는 곳이 달라요', TOUR_TIME: '투어 출발 시각과 다른 시각을 적었어요', TOUR_CLOSED: '그날은 투어가 쉬어요',
+  DATE_RANGE: '며칠부터 며칠까지라고 적혀 있어요', MORE_DATES: '글에 다른 날짜가 더 있어요', MORE_TIMES: '글에 다른 시각이 더 있어요', DATE_OR: '날짜가 둘 가운데 하나예요', NUMBER_LEFT: '무엇인지 모르는 숫자가 남아 있어요', NUMBER: '숫자를 확실하게 읽지 못했어요', PEOPLE: '몇 명인지 글 안에서 서로 달라요', BAGS: '짐 개수가 글 안에서 서로 달라요', PLACE: '장소를 확실하게 읽지 못했어요', STOPS: '들르는 곳 이야기가 있는데 확실하게 읽지 못했어요', CHILD_SEAT: '카시트 이야기를 확실하게 읽지 못했어요',
+  NO_ROUTE: '길이를 재지 못해 값을 못 냈어요', ADDRESS: '가격표에 없는 길이라 주소로 쟀어요', STOP_PLACE: '들르는 가게가 어디인지 몰라요', TOUR_PICKUP: '투어를 시작하는 곳이 달라요', TOUR_TIME: '투어 출발 시각과 다른 시각을 적었어요', TOUR_DROP: '투어가 끝나고 내릴 곳이 달라요', TWO_RIDES: '이동이 둘 이상이라 한 번 봐 주세요', ARRIVAL: '공항이 아닌 곳의 도착 시각이에요', TOUR_CLOSED: '그날은 투어가 쉬어요',
   SOON: '출발이 너무 가까워요', FAR_AHEAD: '출발이 너무 멀어요', HOLIDAY: '설이나 추석 연휴예요', BLOCKED: '달력에서 막은 날이에요', BUSY: '그날 다른 예약이나 보낸 견적이 있어요', CALENDAR: '달력을 읽지 못했어요', SAME_GUEST: '같은 손님께 같은 날 견적이 이미 있어요', AMOUNT: '저절로 보내기에는 너무 적거나 큰 금액이에요',
-  SENDER: '보낸 사람을 Gmail이 확인하지 못했어요', RECIPIENTS: '다른 사람도 함께 받은 메일이에요', ATTACHMENT: '글이 아닌 것이 함께 왔어요', PARTS: '메일의 모양이 이상해서 빠진 글이 있을 수 있어요', LONG: '글이 길어서 앞부분만 읽었어요',
+  SENDER: '보낸 사람을 Gmail이 확인하지 못했어요', RECIPIENTS: '다른 사람도 함께 받은 메일이에요', ATTACHMENT: '글이 아닌 것이 함께 왔어요', PARTS: '메일의 모양이 이상해서 빠진 글이 있을 수 있어요', LONG: '글이 길어서 앞부분만 읽었어요', PRICE_KEPT: '내용을 고쳤는데 금액은 그대로예요',
 });
 // 더 물어도 사람이 봐야 하는 것은 그대로라, 되묻지 않고 바로 알린다. 주소로 재는 길은 물어서 채운 뒤에 알린다.
-const STILL_ASK = new Set(['ADDRESS', 'NO_ROUTE', 'STOP_PLACE']);
+const STILL_ASK = new Set(['ADDRESS', 'NO_ROUTE', 'STOP_PLACE', 'TWO_RIDES', 'ARRIVAL']);
 
 const strip = (words) => words.replace(/^(?:our|my|the|from|to|at) /i, '').slice(0, 60);
 
@@ -222,13 +227,21 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
     if (start.none) need('from');
     else if (!fits.length || start.airport || start.many || !city) reasons.add('TOUR_PICKUP');
     if (fits.length > 1) { if (!start.none) reasons.add('UNKNOWN_RIDE'); } else if (fits.length === 1) [tour] = fits;
-    if (tour && trip.time && trip.time !== tour.start) reasons.add('TOUR_TIME');
+    if ((trip.time && trip.time !== tour?.start) || facts.unclear.includes('TIME')) reasons.add('TOUR_TIME');
+    // 투어는 탄 곳으로 돌아온다. 다른 데서 내리는 말은 견적에 적을 칸이 없다.
+    if (trip.to.words && trip.to.words.toLowerCase() !== trip.from.words.toLowerCase()) reasons.add('TOUR_DROP');
+    if (facts.bags > AUTO_QUOTE.maxBags) reasons.add('BAGS_MANY');
     if (tour && trip.date && (isClosedDay(tour.type, trip.date) || isAfterCourseSeason(spec, tour.type, trip.date))) reasons.add('TOUR_CLOSED');
     rides = [{ date: trip.date, time: tour?.start || '', arrival: false, from: strip(trip.from.words), to: '', fromKo: trip.from.korean || '', toKo: '', stops: [], start, end: {} }];
   } else {
     rides = facts.trips.map((trip) => ({ date: trip.date, time: trip.timeKind === 'departure' ? '' : trip.time, arrival: trip.timeKind === 'arrival', from: strip(trip.from.words), to: strip(trip.to.words), fromKo: trip.from.korean || '', toKo: trip.to.korean || '',
       stops: trip.stops.map((stop) => ({ name: strip(stop.words), ko: stop.korean || '', minutes: stop.minutes ?? AUTO_QUOTE.stopMinutes })), start: placeOf(trip.from.words), end: placeOf(trip.to.words) }));
     if (!rides.length) rides = [{ date: '', time: '', arrival: false, from: '', to: '', fromKo: '', toKo: '', stops: [], start: { none: true }, end: { none: true } }];
+    // 내리는 때는 공항에서 탈 때만 타는 때로 쓴다. 역이면 사람이 보고, 그 밖에는 가는 곳에 닿을 때일 수 있어 다시 묻는다.
+    facts.trips.forEach((trip, i) => {
+      if (!trip.time || trip.timeKind !== 'arrival' || rides[i].start.airport) return;
+      if (STATION.test(trip.from.words)) reasons.add('ARRIVAL'); else Object.assign(rides[i], { time: '', arrival: false });
+    });
     const tag = rides.length > 1;
     for (const ride of rides) {
       const date = tag ? ride.date : '';
@@ -243,6 +256,8 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
       if (ride.stops.some((stop) => placeOf(stop.name).none)) reasons.add('STOP_PLACE');
     }
     if (rides.length > AUTO_QUOTE.maxTrips) reasons.add('MANY_TRIPS');
+    // 어느 시각과 장소가 어느 날의 것인지 코드가 짝까지 확인하지는 못한다. 되묻기는 저절로, 견적은 눌러 보낸다.
+    else if (rides.length > 1) reasons.add('TWO_RIDES');
     if (facts.pax === null) need('pax');
     if (facts.bags === null) need('bags');
     else if (facts.bags > AUTO_QUOTE.maxBags) reasons.add('BAGS_MANY');
@@ -261,8 +276,8 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
   }
   if (sameGuest) reasons.add('SAME_GUEST');
 
-  // 값. 못 세면 비워 둔다. 버스와 8명부터는 스타리아 값이 맞지 않는다.
-  const oneCar = !reasons.has('BUS') && !reasons.has('GROUP') && !reasons.has('HIRE');
+  // 값. 못 세면 비워 둔다. 버스, 다른 차, 8명부터는 스타리아 값이 맞지 않는다.
+  const oneCar = !reasons.has('BUS') && !reasons.has('GROUP') && !reasons.has('HIRE') && !reasons.has('VEHICLE');
   const needRoutes = [];
   const priced = rides.map((ride, i) => {
     if (isTour) {
