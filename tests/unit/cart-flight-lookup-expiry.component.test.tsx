@@ -82,6 +82,13 @@ describe('what the cart marks as looked up', () => {
     expect(getLocalCart()).toHaveLength(1);
     expect(getLocalCart()[0].booking.flightLookup?.expiresAt).toBe(T0 + 9 * MIN);
   });
+
+  it('a terminal the guest checked and picked by hand loses the looked-up mark, also when it is the same one', () => {
+    addToLocalCart(trip());
+    addToLocalCart(trip({ airport: { flightNumber: 'ZZ901', terminal: 'T2', luggage: { small: 0, medium: 1, large: 0 } } }));
+    expect(getLocalCart()).toHaveLength(1);
+    expect(payableCartItem(getLocalCart()[0], T0 + 2 * MIN).booking.airport?.terminal).toBe('T2');
+  });
 });
 
 describe('paying a cart with looked-up flight details', () => {
@@ -141,9 +148,27 @@ describe('paying a cart with looked-up flight details', () => {
     await press(screen.getByRole('button', { name: 'T2' }));
     await press(pay());
     expect(buttons).toHaveLength(2);
+    // the server is told which order was dropped, so the tour seats it held do not block this guest
+    const replaced = vi.mocked(fetch).mock.calls.filter(([u]) => u === '/api/createCartOrder').map(([, i]) => JSON.parse(String(i?.body)).replacesOrderID);
+    expect(replaced).toEqual([undefined, 'ORDER1']);
+    await act(async () => { await first.onApprove({ orderID: 'ORDER1' }); }); // a late answer of the dropped order
+    expect(captures()).toBe(0);
     expect(buttons[1].createOrder()).toBe('ORDER2');
     buttons[1].onClick({}, { reject });
     expect(reject).toHaveBeenCalledTimes(1);
+  });
+
+  it('a window closed by the guest, pressed again after the expiry, goes back to the review', async () => {
+    open(trip());
+    await press(pay());
+    const reject = vi.fn();
+    buttons[0].onClick({}, { reject }); buttons[0].createOrder();
+    await act(async () => { buttons[0].onCancel(); });
+    await pass(3 * MIN);
+    await act(async () => { buttons[0].onClick({}, { reject }); });
+    expect(reject).toHaveBeenCalledTimes(1);
+    expect(pay().disabled).toBe(true);
+    expect(captures()).toBe(0);
   });
 
   it('leaves a payment alone once its PayPal window is open', async () => {

@@ -60,7 +60,10 @@ export function charterRideDetailsChanged(
   return a.pickupLocation !== b.pickupLocation
     || a.stopCount !== b.stopCount // 들르는 곳 수가 없던 옛 줄은 다시 담으면 새 줄로 바뀐다 — 안 바뀌면 결제가 계속 거절된다
     || (a.airport && a.airport.terminal) !== (b.airport && b.airport.terminal)
-    || a.flightLookup?.expiresAt !== b.flightLookup?.expiresAt // 다시 조회했거나 직접 고른 값 — 같은 터미널이어도 옛 기한이 남지 않게
+    // 다시 조회했거나 손님이 직접 고른 값 — 같은 터미널이어도 옛 기한이나 "조회가 채웠다"는 표시가 남지 않게
+    || a.flightLookup?.expiresAt !== b.flightLookup?.expiresAt
+    || a.flightLookup?.terminal !== b.flightLookup?.terminal
+    || a.flightLookup?.arrival !== b.flightLookup?.arrival
     || la.small !== lb.small || la.medium !== lb.medium || la.large !== lb.large;
 }
 

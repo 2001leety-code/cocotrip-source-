@@ -95,6 +95,10 @@ function formatBookingDetails(input: CartItemBooking, language: string, displayN
   return rows;
 }
 
+// 항공편 조회 기한이 지나 PayPal 창을 열기 전에 버린 주문. 다음 주문 때 서버가 그 주문이 잡은 투어 자리를 먼저 돌려놓는다.
+//   장바구니를 닫고 다시 조회해 담아도 남아 있게 화면 밖에 둔다.
+let droppedOrderID: string | undefined;
+
 export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?: () => void }) {
   const { items: cartItems, clear } = useCart();
   // 항공편 조회값의 기한: 화면에 보이는 줄과 보내는 줄이 같게 여기서 한 번만 거른다. 지난 줄의 터미널은 손님이 고른다.
@@ -206,13 +210,14 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     try {
       const res = await authFetch('/api/createCartOrder', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: items.map((i) => ({ ...i, booking: { ...i.booking, flightLookup: undefined } })), shownLineUSD: priced(items).map(cartDisplayUsd), userEmail: user?.email || '', language: lng }),
+        body: JSON.stringify({ items: items.map((i) => ({ ...i, booking: { ...i.booking, flightLookup: undefined } })), shownLineUSD: priced(items).map(cartDisplayUsd), replacesOrderID: droppedOrderID, userEmail: user?.email || '', language: lng }),
       });
       const json = await res.json();
       if (json.code === 'PAYMENT_RECOVERY_PENDING' && typeof json.orderID === 'string') {
         remember({ orderID: json.orderID, flow: json.flow === 'single' ? 'single' : 'cart', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: json.bookingStatus === 'PAYMENT_REVIEW', ...(typeof json.productType === 'string' ? { productType: json.productType } : {}) });
         setStatus('idle');
       } else if (json.ok && json.data && json.data.orderID) {
+        droppedOrderID = undefined;
         setOrderID(json.data.orderID);
         openOrderRef.current = json.data.orderID;
         rendered.current = false; // a refused payment removed the old buttons with the check panel — this order needs its own
@@ -294,6 +299,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       onClick: (_data: unknown, actions?: { reject: () => unknown }) => {
         if (orderLookupExpiry.current > Date.now() || windowOpen || captureInFlight.current || pendingRef.current || openOrderRef.current !== orderID) return undefined;
         openOrderRef.current = null;
+        droppedOrderID = orderID;
         setNow(Date.now());
         setError(REVIEW_TEXT.lookupExpired[lng]);
         setStatus('idle');

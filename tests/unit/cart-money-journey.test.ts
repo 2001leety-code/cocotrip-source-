@@ -234,6 +234,29 @@ it('stops when a price changed after the item was added, gives the seats back, a
   expect(created.json.data.usdAmount).toBe('582.00');
 });
 
+it('gives back the seats of an order the screen dropped before payment, and only for that browser and an uncharged order', async () => {
+  await state.db.doc('tours/tour-seoul-city').set({ maxPax: 2, slots: [{ id: 'late', is_active: true, capacity: 2, price_modifier_krw: 0 }] });
+  const items = [{ ...item('late'), booking: { ...item('late').booking, tourId: 'tour-seoul-city', tourSlotId: 'late', bookingDate: '2030-01-05', slotCapacity: 2 } }];
+  expect((await call(createCartOrder, { items })).status).toBe(200);
+  const mine = cookieJar;
+  // the same order number without this browser's proof, and no order number at all: the seats stay held
+  cookieJar = '';
+  expect((await call(createCartOrder, { items, replacesOrderID: ORDER })).json.code).toBe('SLOT_FULL');
+  cookieJar = mine;
+  expect((await call(createCartOrder, { items })).json.code).toBe('SLOT_FULL');
+  expect((await call(createCartOrder, { items, replacesOrderID: '../x' })).json.code).toBe('SLOT_FULL');
+  // a charge was started for it (and ended without money): not ours to release here
+  await state.db.doc(`used_paypal_orders/${ORDER}`).set({ captureState: 'not_captured' });
+  expect((await call(createCartOrder, { items, replacesOrderID: ORDER })).json.code).toBe('SLOT_FULL');
+  await state.db.doc(`used_paypal_orders/${ORDER}`).delete();
+
+  const again = await call(createCartOrder, { items, replacesOrderID: ORDER });
+  expect(again.status, JSON.stringify(again.json)).toBe(200);
+  // the new order holds both seats now
+  cookieJar = '';
+  expect((await call(createCartOrder, { items })).json.code).toBe('SLOT_FULL');
+});
+
 it('compares only the prices the screen could show', async () => {
   expect((await call(createCartOrder, { items: [item('a')], shownLineUSD: [null] })).status).toBe(200);
   for (const shown of ['x', 0, 258.99]) {
