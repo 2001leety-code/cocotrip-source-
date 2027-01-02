@@ -573,7 +573,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
 
             {currentStep === 1 && <Step1Origin      state={state} patch={patch} language={language} />}
             {currentStep === 2 && <Step2Service     state={state} patch={patch} language={language} />}
-            {currentStep === 3 && <Step3Destination state={state} patch={patch} language={language} stopsRemoved={stopsRemoved} price={destinationPrice} />}
+            {currentStep === 3 && <Step3Destination state={state} patch={patch} language={language} stopsRemoved={stopsRemoved} price={destinationPrice} distanceKm={quote?.distanceKm} />}
             {currentStep === 4 && <Step4PaxVehicle  state={state} patch={patch} language={language} />}
             {currentStep === 5 && (
               /* 2026-06-29 (방법 A): Step 5 고객정보 UI 를 BookingInfoForm 으로 통합 (Step5DateOptions 내부).

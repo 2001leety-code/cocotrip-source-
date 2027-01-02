@@ -2250,7 +2250,7 @@
     "svcKpopDesc": "Seoul hotel ↔ concert, one price per van",
     "destCustomLabel": "Custom destination",
     "destCustomPlaceholder": "e.g. Danyang, Andong, Yeosu",
-    "destCustomMatched": "Matrix matched: {m} — quote available",
+    "destCustomMatched": "Price available: {m}",
     "destCustomUnmatched": "We cannot show a price for this place here. Please ask us on WhatsApp.",
     "destCustomPriced": "Price available for this place",
     "destCustomAskToBook": "Estimated price available. We confirm the fare on WhatsApp before you book.",

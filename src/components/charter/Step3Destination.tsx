@@ -5,6 +5,7 @@ import {
   AIRPORT_TRANSFER_PRICES,
   DAILY_TOUR_PRICES,
   DISTANCE_MATRIX,
+  OVERTIME_HOURLY_KRW,
 } from '@/data/charterPricing';
 import { farRoadKm } from '../../../api/_shared/far-fare.js';
 import type { WizardState } from './types';
@@ -23,6 +24,17 @@ import {
 import { AIRPORT_PRODUCT_ORIGIN, DAY_TOUR_ORIGINS, ICN_HIDDEN_AIRPORT_KEYS, dayTourOrigin, dayTourVisibleForOrigin } from './destinationOrigins';
 
 const MAX_WAYPOINTS = 5; // TMAP passList 제한
+
+// 주소로 고른 하루 투어가 편도 이만큼 넘게 멀면, 차에 오래 있는 것과 9시간 뒤의 추가 요금을 3단계에서 미리 알린다(값과 다음 단추는 그대로).
+// 투어 카드에 있는 곳은 카드마다 시간이 적혀 있어 알리지 않는다. 투어로 파는 먼 곳(단양, 평창)도 서울에서 편도 150km 를 넘는다.
+const FAR_TOUR_KM = 150;
+// 번역 파일이 아니라 여기에 둔다 — 영어 파일은 첫 화면 묶음에 들어가 크기 한도를 넘는다.
+const FAR_TOUR_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', (km: number, fee: string) => string> = {
+  ko: (km, fee) => `이 곳은 멀어서(편도 약 ${km}km) 차에서 보내는 시간이 깁니다. 하루 이용이 9시간을 넘으면 1시간에 ${fee}을 현장에서 냅니다.`,
+  en: (km, fee) => `This place is far (about ${km} km one way), so you will spend a long time in the car. If the day goes over 9 hours, each extra hour costs ${fee}, paid on site.`,
+  ja: (km, fee) => `遠い場所のため（片道約${km}km）、車で過ごす時間が長くなります。1日のご利用が9時間を超えると、1時間につき${fee}を現地でお支払いいただきます。`,
+  zh: (km, fee) => `该地点较远（单程约${km}公里），乘车时间较长。当天用车超过9小时后，每多1小时需现场支付${fee}。`,
+};
 
 // 출발지를 주소로 넣은 손님에게 카드 아랫줄로 보여 주는 출발 권역.
 const TOUR_REGION_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', { seoul: string; busan: string; both: string }> = {
@@ -73,9 +85,11 @@ interface Props {
   stopsRemoved?: boolean;
   /** 같은 화면에 나오는 견적의 상태 — 주소로 고른 곳 아래 안내가 값과 다른 말을 하지 않게 한다. 없으면 아직 모른다. */
   price?: DestinationPrice;
+  /** 견적이 센 편도 거리. 모르면 비운다 — 먼 곳 안내도 나오지 않는다. */
+  distanceKm?: number;
 }
 
-export function Step3Destination({ state, patch, language = 'en', stopsRemoved = false, price }: Props) {
+export function Step3Destination({ state, patch, language = 'en', stopsRemoved = false, price, distanceKm }: Props) {
   const i18n = getWizardI18n(language);
   // PR-H: AddressAutocomplete i18n
   const aacText = (translations[language] as unknown as {
@@ -175,8 +189,10 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
   const typedCard = state.destinationCustom ? dayTourCardKey(state) : null;
   const typedCardName = options.find((o) => o.key === typedCard)?.title;
   // 2026-12-25: 거리표에 없는 곳이면 값이 바로 아래에 나와도 "WhatsApp 으로 문의"라고 했다 → 안내는 표가 아니라 값을 따른다.
-  const typedName = typedCardName || state.destinationCustomMatched;
+  const typedName = typedCardName || (state.destinationCustomMatched && matrixDestinationLabel(state.destinationCustomMatched, language));
   const typedPrice = price ?? (typedName ? 'ready' : 'none');
+  const overtimeKRW = OVERTIME_HOURLY_KRW[state.vehicle ?? 'staria'];
+  const farTour = state.service === 'day_tour' && !typedCard && typeof distanceKm === 'number' && distanceKm > FAR_TOUR_KM && !!overtimeKRW;
 
   return (
     <div className="charter-funnel-step-body space-y-2.5 sm:space-y-5">
@@ -254,6 +270,11 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
         {confirmedDest && typedPrice === 'none' && (
           <p className="charter-funnel-note text-xs text-amber-300">
             ⚠ {i18n.destCustomUnmatched}
+          </p>
+        )}
+        {confirmedDest && farTour && (
+          <p data-testid="charter-far-tour" className="charter-funnel-note text-xs leading-relaxed text-amber-300">
+            {(FAR_TOUR_TEXT[language] || FAR_TOUR_TEXT.en)(Math.round(distanceKm / 10) * 10, `₩${overtimeKRW.toLocaleString('ko-KR')}`)}
           </p>
         )}
       </div>

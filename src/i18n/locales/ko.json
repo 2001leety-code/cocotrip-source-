@@ -2250,7 +2250,7 @@
     "svcKpopDesc": "서울 호텔 ↔ 공연장, 차 1대 값",
     "destCustomLabel": "기타 목적지 직접 입력",
     "destCustomPlaceholder": "예: 단양, 안동, 여수",
-    "destCustomMatched": "매트릭스 매칭: {m} — 견적 산출됩니다",
+    "destCustomMatched": "{m}: 요금이 나옵니다",
     "destCustomUnmatched": "이 곳은 여기서 요금이 나오지 않습니다. WhatsApp으로 문의해 주세요.",
     "destCustomPriced": "이 곳은 요금이 나옵니다",
     "destCustomAskToBook": "예상 요금이 나옵니다. 예약 전에 WhatsApp으로 요금을 확인해 드립니다.",
