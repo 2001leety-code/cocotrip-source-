@@ -41,6 +41,7 @@ vi.mock('firebase/firestore', () => ({
   collection: (_db: unknown, ...p: string[]) => p.join('/'),
   serverTimestamp: () => 'TS',
   onSnapshot: () => () => {},
+  deleteDoc: async () => {},
   setDoc: fs.setDoc,
 }));
 vi.mock('@/lib/firebase.js', () => ({ db: {} }));

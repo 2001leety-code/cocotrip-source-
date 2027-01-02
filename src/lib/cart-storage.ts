@@ -9,12 +9,26 @@ import type { CartItem, CartItemBooking } from './cart-types';
 
 export const CART_LS_KEY = 'COCO_CART';
 const CART_CHANGED_EVENT = 'cocotrip:cart-changed';
+/** 이 브라우저에서 결제된 줄의 표(cartPaid.ts 가 적는다). */
+export const CART_PAID_KEY = 'cocotrip:cart-paid';
+
+/** 줄의 표. 표가 생기기 전에 담은 줄은 담은 시각으로 갈음한다. */
+export const cartLineKey = (item: CartItem) => item.key || String(item.addedAt);
+
+export function readCartPaid(): string[] {
+  try { return ([] as string[]).concat(JSON.parse(localStorage.getItem(CART_PAID_KEY) || '[]')); } catch { return []; }
+}
+/** 이미 결제된 줄은 장바구니에 있어도 없는 것으로 본다 — 지우기가 실패했거나 결제하는 사이 로그인해 옮겨 간 줄. */
+export function withoutPaid(items: CartItem[]): CartItem[] {
+  const paid = readCartPaid();
+  return items.filter((item) => !paid.includes(cartLineKey(item)));
+}
 
 /** Same-tab writers and other tabs must refresh every mounted guest cart hook. */
 export function subscribeLocalCart(onChange: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
     if (event.storageArea && event.storageArea !== localStorage) return;
-    if (event.key === CART_LS_KEY || event.key === null) onChange();
+    if (event.key === CART_LS_KEY || event.key === CART_PAID_KEY || event.key === null) onChange();
   };
   window.addEventListener(CART_CHANGED_EVENT, onChange);
   window.addEventListener('storage', onStorage);
@@ -27,7 +41,7 @@ export function subscribeLocalCart(onChange: () => void): () => void {
 export function getLocalCart(): CartItem[] {
   try {
     const raw = JSON.parse(localStorage.getItem(CART_LS_KEY) || '[]');
-    return Array.isArray(raw) ? raw : [];
+    return Array.isArray(raw) ? withoutPaid(raw) : [];
   } catch { return []; }
 }
 
