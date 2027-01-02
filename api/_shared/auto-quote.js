@@ -41,6 +41,7 @@ const AIRPORTS = {
 };
 const STATION = /\b(?:station|terminal|port|pier)\b|역$|역 |터미널|항구|駅|ターミナル|港|站|码头|碼頭/i;
 const ANY_AIRPORT = /\bairport\b|공항|空港|机场|機場/i;
+const AIRPORT_REST = /\b(?:international|int'?l|airport|terminal|t ?[12]|arrivals?|departures?|hall|the|from|to|at|in|south|korea|seoul|busan|[a-z]{3}(?=[)]))\b|제 ?\d|국제|공항|터미널|第 ?\d|国際|國際|国际|空港|机场|機場|ターミナル|航站[楼樓]|号|號|韓国|韩国|韓國/gi;
 const CITIES = {
   SEL_METRO: /\b(?:myeong-?dong|hong-?dae|hongik|jongno|insa-?dong|bukchon|gwanghwamun|dongdaemun|namdaemun|euljiro|itaewon|yongsan|mapo|yeouido|seongsu|seoul station)\b|명동|홍대|종로|인사동|북촌|광화문|동대문|남대문|을지로|이태원|용산|마포|여의도|성수|서울역|明洞|弘大|ホンデ|鍾路|钟路|仁寺洞|北村|光化門|光化门|東大門|东大门|南大門|南大门|梨泰院|龍山|龙山|麻浦|汝矣島|汝矣岛|聖水|圣水|ソウル駅|首尔站/i,
   SEL_GANGNAM: /\b(?:gangnam|jamsil|songpa|seocho)\b|강남|잠실|송파|서초|江南|カンナム|蚕室|松坡|瑞草/i,
@@ -62,12 +63,21 @@ export function placeOf(words) {
   const text = String(words || '').normalize('NFKC').trim();
   if (!text || NOWHERE.test(text)) return { none: true };
   const airport = Object.keys(AIRPORTS).filter((key) => AIRPORTS[key].test(text));
-  if (airport.length) return airport.length === 1 ? { key: airport[0], airport: true } : { many: true };
+  if (airport.length > 1) return { many: true };
+  // "Grand Hyatt Incheon Airport" 는 공항 옆의 호텔이다. 공항 이름과 터미널만 적었을 때만 공항 값이다.
+  if (airport.length) return /[\p{L}]/u.test(text.replace(new RegExp(AIRPORTS[airport[0]].source, 'gi'), ' ').replace(AIRPORT_REST, ' ')) ? {} : { key: airport[0], airport: true };
   if (ANY_AIRPORT.test(text) || ELSEWHERE.test(text)) return {};
   const city = Object.keys(CITIES).filter((key) => CITIES[key].test(text));
   if (city.length > 1) return { many: true };
   if (city.length) return { key: city[0] };
   return SEOUL_ONLY.test(text) ? { key: 'SEL_METRO', area: true } : {};
+}
+
+/** 한 칸에 적힌 동네 이름이 둘 이상인가("明洞弘大"). 시의 이름은 세지 않는다. */
+function twoNames(words) {
+  const flat = String(words || '').normalize('NFKC').toLowerCase();
+  const found = [...Object.values(CITIES), ELSEWHERE].flatMap((table) => [...flat.matchAll(new RegExp(table.source, 'gi'))].map(([name]) => name.replace(/[ -]/g, '')));
+  return new Set(found.filter((name) => !CITY_WIDE.test(name))).size > 1;
 }
 
 /** 글에는 있는데 아무 이동에도 쓰이지 않은 이름. 같은 요금 구역이라도 다른 곳이면 들르는 곳을 빠뜨린 것일 수 있다(홍대와 명동). */
@@ -240,7 +250,7 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
       const area = (one, other) => one.none || (one.area && other.airport);
       if (area(ride.start, ride.end)) need('from', date);
       if (area(ride.end, ride.start)) need('to', date);
-      if (ride.start.many || ride.end.many) reasons.add('PLACE');
+      if (ride.start.many || ride.end.many || twoNames(ride.from) || twoNames(ride.to)) reasons.add('PLACE');
       if (ride.stops.length > AUTO_QUOTE.maxStops || ride.stops.some((stop) => stop.minutes > AUTO_QUOTE.stopMinutes)) reasons.add('MANY_STOPS');
       if (ride.stops.some((stop) => placeOf(stop.name).none)) reasons.add('STOP_PLACE');
     }
