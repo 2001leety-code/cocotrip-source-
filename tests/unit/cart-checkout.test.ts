@@ -19,7 +19,7 @@ describe('cart PR2e — CartCheckout 결제 흐름', () => {
   });
   it('성공 시 cart clear', () => {
     expect(src).toMatch(/setStatus\('success'\)/);
-    expect(src).toMatch(/await clear\(\)/);
+    expect(src).toMatch(/await clear\(notPaid\)/);
   });
   it('client priceKRW 무시 — items 만 전달 (backend SSOT 재계산)', () => {
     expect(src).toMatch(/body:\s*JSON\.stringify\(\{\s*items/);

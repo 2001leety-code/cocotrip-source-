@@ -7,7 +7,7 @@
  * ⚠️ flag OFF(FEATURE_CART) = 404 (현행 무영향). 실 캡처 없음(주문 생성까지) — 돈 안 빠짐.
  *    captureCartOrder(PR2d)가 캡처 + 합계 재검증 + 예약 fan-out.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -27,11 +27,11 @@ import { READD_OLD_TOUR } from './_shared/day-tour-cards.js';
 import { checkCourseDate } from './_shared/course-season.js';
 import { isPastCutoff } from './_shared/booking-cutoff.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
-import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
+import { acquireSlotLock, releaseSlotLock, normalizeSlotPendingEntry, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
-import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid } from './_shared/payment-fulfillment-recovery.js';
+import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid, isSameOrderProven } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -212,6 +212,9 @@ export default async function handler(req, res) {
     //   booking.slotCapacity 는 "슬롯 상품이다" 신호로만 쓰고, 잠금 기준 정원은 아래에서
     //   서버가 tours/{tourId} 원본으로 재확인한다(2026-08-08 — 단건 createPaypalOrder 와 동시 수리).
     const slotDb = initAdminDb('createCartOrder-slots');
+    await releaseReplacedOrderSeats({ db: slotDb, req, orderID: body.replacesOrderID, verifiedUid: ownerUid });
+    const seatName = trySeatName(body.tryKey);
+    const unanswered = (Array.isArray(body.unansweredTries) ? body.unansweredTries : []).slice(-5).map(trySeatName).filter(Boolean);
     for (let i = 0; i < computed.lines.length; i++) {
       const slot = readSlotFields(computed.lines[i].booking);
       if (!slot) continue;
@@ -263,8 +266,9 @@ export default async function handler(req, res) {
       }
       // 실제 PayPal orderId 는 아직 없다 — 단건 경로와 같은 PRELOCK 식별자 방식.
       // 스냅샷의 줄에 남겨 captureCartOrder 가 그 이름의 자리만 확정한다.
-      const lockOrderId = `CART-PRELOCK-${randomUUID()}-${i}-${slot.slotId}`;
+      const lockOrderId = `${seatName || 'CART-PRELOCK-'}${randomUUID()}-${i}-${slot.slotId}`;
       computed.lines[i].booking.slotLockKey = lockOrderId;
+      await releaseUnansweredSeats({ db: slotDb, slot, names: unanswered });
       try {
         await acquireSlotLock({
           adminDb: slotDb,
@@ -384,5 +388,53 @@ export default async function handler(req, res) {
     await reportError(err);
     res.writeHead(500, JSON_CORS);
     res.end(JSON.stringify(_err(err.message, 'INTERNAL_ERROR')));
+  }
+}
+
+/**
+ * 화면이 청구하지 않고 버린 주문(항공편 조회 기한 지남 · PayPal 오류 뒤 다시 · 화면 닫음)이 잡아 둔 투어 자리를 돌려놓는다.
+ *   안 돌려놓으면 손님이 자기 옛 주문 때문에 10분 동안 매진 안내를 받는다.
+ * 이 브라우저(또는 이 회원)의 주문이고 청구를 시작한 기록이 없을 때만. 못 풀어도 새 주문은 그대로 간다(10분 뒤 저절로 풀린다).
+ * 그래도 옛 주문이 청구되면 confirmSlotLock 이 정원을 다시 잰다.
+ */
+async function releaseReplacedOrderSeats({ db, req, orderID, verifiedUid }) {
+  if (!db || typeof orderID !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(orderID)) return;
+  try {
+    const snap = await db.collection('cart_orders').doc(orderID).get();
+    const snapshot = snap.exists ? snap.data() : null;
+    if (!snapshot || !isSameOrderProven({ req, flow: 'cart', orderID, snapshot, verifiedUid })) return;
+    if (snapshot.ownerUid && snapshot.ownerUid !== verifiedUid) return; // 회원 주문은 그 회원으로 확인될 때만(같은 브라우저를 쓰는 다른 사람)
+    if ((await db.collection('used_paypal_orders').doc(orderID).get()).exists) return;
+    for (const line of snapshot.lines || []) {
+      const slot = readSlotFields(line.booking);
+      if (slot && slot.lockKey) await releaseSlotLock({ adminDb: db, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, orderId: slot.lockKey });
+    }
+  } catch (err) {
+    console.warn('[createCartOrder] could not release the replaced order seats:', err.message);
+  }
+}
+
+/** 화면이 요청마다 보내는 표(src/lib/cartOrderTry.ts)로 만든 자리 이름의 앞부분. 좌석 문서는 누구나 읽을 수 있어 표를 그대로 적지 않는다. */
+function trySeatName(tryKey) {
+  return typeof tryKey === 'string' && /^[a-f0-9]{32}$/.test(tryKey)
+    ? `CART-PRELOCK-${createHash('sha256').update(tryKey).digest('hex').slice(0, 32)}-` : '';
+}
+
+/**
+ * 답이 손님에게 닿지 못한 요청(연결 끊김 · 새로고침)이 이 시간대에 잡아 둔 자리를 돌려놓는다. 안 돌려놓으면 손님이 자기 자리 때문에 10분 동안 매진 안내를 받는다.
+ * 표를 아는 것은 그 요청을 보낸 탭뿐이고, 그 주문은 번호가 손님에게 온 적이 없어 청구될 수 없다. 못 풀어도 새 주문은 그대로 간다(10분 뒤 저절로 풀린다).
+ */
+async function releaseUnansweredSeats({ db, slot, names }) {
+  if (!names.length) return;
+  try {
+    const day = await db.doc(`tour_availability/${slot.tourId}/dates/${slot.date}`).get();
+    const held = normalizeSlotPendingEntry(((day.exists && day.data()) || {}).slot_pending?.[slot.slotId]);
+    for (const key of Object.keys(held)) {
+      if (Number(held[key].count) > 0 && names.some((name) => key.startsWith(name))) {
+        await releaseSlotLock({ adminDb: db, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, orderId: key });
+      }
+    }
+  } catch (err) {
+    console.warn('[createCartOrder] could not release the seats of an unanswered request:', err.message);
   }
 }

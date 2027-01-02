@@ -13,7 +13,7 @@ vi.mock('@/lib/authFetch', () => ({ authFetch: mocks.authFetch }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('@/hooks/useCart', () => ({ useCart: () => ({ items: [{ id: 'item-1', displayName: 'Airport pickup', priceUSD: '100', priceKRW: 135000, booking: { dateStart: '2026-12-01', passengers: 2, productType: mocks.productType, pickupLocation: 'Sample Park', memo: 'Tour: X | 2 pax | EN driver | Slot: AB @ 8:30' } }], clear: mocks.clear }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ t: {}, language: mocks.language }) }));
-vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: mocks.signIn, auth: { currentUser: null } }));
+vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: mocks.signIn, auth: { get currentUser() { return mocks.user; } } }));
 vi.mock('@/lib/firebase', () => ({ auth: {}, db: {} }));
 vi.mock('@/lib/tourSlotBooking', () => ({ SLOT_REJECT_LABELS: { en: { SLOT_FULL: 'full', DATE_UNAVAILABLE: 'unavailable' } } }));
 import { CartCheckout } from '../../src/components/CartCheckout';

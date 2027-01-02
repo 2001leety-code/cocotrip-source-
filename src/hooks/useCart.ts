@@ -13,7 +13,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from './useAuth';
 import { stripUndefined, type CartItem } from '@/lib/cart-types';
 import {
-  getLocalCart, addToLocalCart, removeFromLocalCart, clearLocalCart, mergeGuestCart, subscribeLocalCart,
+  getLocalCart, addToLocalCart, removeFromLocalCart, mergeGuestCart, subscribeLocalCart,
 } from '@/lib/cart-storage';
 
 export function useCart() {
@@ -24,9 +24,9 @@ export function useCart() {
   const [previousUserId, setPreviousUserId] = useState(userId);
   if (previousUserId !== userId) {
     setPreviousUserId(userId);
-    if (!userId) {
-      setItems(getLocalCart());
-      setLoading(false);
+    if (!userId || previousUserId) { // 다른 회원으로 바로 바뀌면 새 회원의 장바구니가 올 때까지 비워 둔다(앞 사람 것이 보이지 않게)
+      setItems(userId ? [] : getLocalCart());
+      setLoading(!!userId);
     }
   }
 
@@ -109,21 +109,10 @@ export function useCart() {
     }
   }, [userId]);
 
-  // ── 비우기 ──
-  const clear = useCallback(async () => {
-    if (userId) {
-      const uid = userId;
-      try {
-        const [{ doc, deleteDoc }, { db }] = await Promise.all([
-          import('firebase/firestore'), import('@/lib/firebase.js'),
-        ]);
-        await Promise.all(items.map(i => deleteDoc(doc(db, 'users', uid, 'cart', i.id))));
-      } catch (err) { console.warn('[useCart] clear failed:', err); }
-    } else {
-      clearLocalCart();
-      setItems([]);
-    }
-  }, [userId, items]);
+  // ── 비우기 ── stays 를 주면 그 줄은 남긴다(결제하는 사이 다른 탭이나 기기에서 더 담은 상품).
+  const clear = useCallback(async (stays?: (id: string) => boolean) => {
+    await Promise.all((userId ? items : getLocalCart()).filter(i => !stays?.(i.id)).map(i => remove(i.id)));
+  }, [userId, items, remove]);
 
   const isInCart = useCallback((id: string) => items.some(i => i.id === id), [items]);
 

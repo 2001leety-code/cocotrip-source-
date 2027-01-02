@@ -356,7 +356,7 @@ function PaymentPanel({
   // 🔴 2026-07-18: 경유지(routeKm) 견적은 cart 담기 금지 — cart 재계산(resolve-line-item)이
   //   routeCoords 를 모른 채 matrix 직선가로 회귀해 표시≠청구가 되므로 단건 결제만 허용.
   // 주문이 열려 있거나 결과를 모르면 기한을 다시 볼 수 없다 → 조회가 채운 값은 그동안 담지 않는다.
-  const cartItem = lookupHeld && draft.flightLookupExpiresAt ? null : buildCharterCartItem(state, resolved, { hasRoute: routeKm != null, guardian: consent.guardian });
+  const cartItem = lookupHeld && draft.flightLookupExpiresAt ? null : buildCharterCartItem(state, resolved, { hasRoute: routeKm != null, guardian: consent.guardian, lookupExpiresAt: draft.flightLookupExpiresAt });
   // 2026-11-22 처리방침: 예약 memo 에 만 14세 미만 동반·보호자 동의(여부·시각·문구 판)를 남긴다. 가격 키 아님.
   // 2026-12-14: 손님 요청 글 앞에 'Notes: ' — 옛 /charter(CharterPage)·장바구니와 같은 꼴. 확인 메일의 '요청 받음' 줄이 이 머리로
   //   손님 글을 알아보고(글은 안 실음), 첫 조각이 손님 글이 되어 다른 꼴로 읽히는 일도 막는다. 가격·결제 값과 무관.

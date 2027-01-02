@@ -12,7 +12,7 @@ vi.mock('@/hooks/useGuestSignup', () => ({ useGuestSignup: () => ({ signupLoadin
 vi.mock('@/lib/firebase-auth', () => ({ auth: { currentUser: null } }));
 vi.mock('@/lib/authFetch', () => ({ authFetch: mocks.authFetch }));
 vi.mock('@/lib/paymentRecovery', () => ({
-  usePaymentRecovery: () => ({ recovery: null, remember: vi.fn(), clearRecovery: vi.fn() }),
+  usePaymentRecovery: () => ({ recovery: null, pendingRef: { current: null }, remember: vi.fn(), clearRecovery: vi.fn() }),
   recoveryCopy: () => ({}), recoveryHeadline: vi.fn(), reconcilePayment: vi.fn(), classifyCaptureResponse: vi.fn(),
 }));
 import { useCart } from '@/hooks/useCart';
