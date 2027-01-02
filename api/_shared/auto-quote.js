@@ -102,6 +102,11 @@ function twoNames(words) {
   return new Set(found.filter((name) => !CITY_WIDE.test(name))).size > 1;
 }
 
+/** 표에 있는 곳이거나 호텔이라는 말이 붙은 곳인가. */
+export const isNamedPlace = (words) => [...Object.values(AIRPORTS), ...Object.values(CITIES), SEOUL_ONLY, ELSEWHERE, OTHER_CITY].some((table) => table.test(words)) || new RegExp(LODGE.source, 'i').test(words);
+/** 이름을 그대로 AI 에 보내도 되는 곳(auto-quote-tokens.js). */
+export const KNOWN_PLACES = [...Object.values(AIRPORTS), ...Object.values(CITIES), SEOUL_ONLY, ELSEWHERE, OTHER_CITY];
+
 /** 글에는 있는데 아무 이동에도 쓰이지 않은 이름. 같은 요금 구역이라도 다른 곳이면 들르는 곳을 빠뜨린 것일 수 있다(홍대와 명동). */
 const CITY_WIDE = /^(?:seoul|busan|서울|부산|ソウル|首尔|首爾|釜山)$/i;
 function forgottenPlace(text, used) {
