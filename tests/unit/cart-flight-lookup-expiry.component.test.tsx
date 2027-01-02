@@ -31,10 +31,11 @@ function trip(over: Partial<WizardState> = {}, lookupExpiresAt: number | undefin
   return { ...buildCharterCartItem(state, resolveProductType(state), { lookupExpiresAt })!, addedAt: 1 };
 }
 
-type Buttons = { onClick: (d: unknown, a: { reject: () => unknown }) => unknown; createOrder: () => string; onApprove: (d: { orderID: string }) => Promise<void>; onCancel: () => void };
+type Buttons = { onClick: (d: unknown, a: { reject: () => unknown }) => unknown; createOrder: () => string; onApprove: (d: { orderID: string }) => Promise<void>; onCancel: () => void; onError: (e: unknown) => void };
 let buttons: Buttons[];
 let orders: number;
 const sent = () => vi.mocked(fetch).mock.calls.filter(([u]) => u === '/api/createCartOrder').map(([, i]) => JSON.parse(String(i?.body)).items as CartItem[]);
+const replaced = () => vi.mocked(fetch).mock.calls.filter(([u]) => u === '/api/createCartOrder').map(([, i]) => JSON.parse(String(i?.body)).replacesOrderID);
 const captures = () => vi.mocked(fetch).mock.calls.filter(([u]) => u === '/api/captureCartOrder').length;
 const pay = () => screen.getByRole('button', { name: 'Confirm & pay' }) as HTMLButtonElement;
 const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el); }); };
@@ -149,13 +150,37 @@ describe('paying a cart with looked-up flight details', () => {
     await press(pay());
     expect(buttons).toHaveLength(2);
     // the server is told which order was dropped, so the tour seats it held do not block this guest
-    const replaced = vi.mocked(fetch).mock.calls.filter(([u]) => u === '/api/createCartOrder').map(([, i]) => JSON.parse(String(i?.body)).replacesOrderID);
-    expect(replaced).toEqual([undefined, 'ORDER1']);
+    expect(replaced().slice(-1)).toEqual(['ORDER1']);
     await act(async () => { await first.onApprove({ orderID: 'ORDER1' }); }); // a late answer of the dropped order
     expect(captures()).toBe(0);
     expect(buttons[1].createOrder()).toBe('ORDER2');
     buttons[1].onClick({}, { reject });
     expect(reject).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the earlier order also after a PayPal error and after the cart was closed', async () => {
+    open(trip());
+    await press(pay());
+    await act(async () => { buttons[0].createOrder(); buttons[0].onError(new Error('synthetic')); });
+    await pass(3 * MIN);
+    await press(screen.getByRole('button', { name: 'T2' }));
+    await press(pay());
+    expect(replaced().slice(-1)).toEqual(['ORDER1']);
+    cleanup();
+    open(trip({}, Date.now() + 2 * MIN));
+    await press(pay());
+    expect(replaced().slice(-1)).toEqual(['ORDER2']);
+    expect(captures()).toBe(0);
+  });
+
+  it('does not name an order whose payment was started', async () => {
+    open(trip());
+    await press(pay());
+    await act(async () => { buttons[0].createOrder(); await buttons[0].onApprove({ orderID: 'ORDER1' }); });
+    cleanup(); localStorage.clear(); localStorage.setItem('cocotrip_lang', 'en'); sessionStorage.clear();
+    open(trip({}, Date.now() + 2 * MIN));
+    await press(pay());
+    expect(replaced().slice(-1)).not.toEqual(['ORDER1']);
   });
 
   it('a window closed by the guest, pressed again after the expiry, goes back to the review', async () => {

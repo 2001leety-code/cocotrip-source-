@@ -95,8 +95,8 @@ function formatBookingDetails(input: CartItemBooking, language: string, displayN
   return rows;
 }
 
-// 항공편 조회 기한이 지나 PayPal 창을 열기 전에 버린 주문. 다음 주문 때 서버가 그 주문이 잡은 투어 자리를 먼저 돌려놓는다.
-//   장바구니를 닫고 다시 조회해 담아도 남아 있게 화면 밖에 둔다.
+// 청구하지 않고 버린 마지막 주문(조회 기한 지남 · PayPal 오류 뒤 다시 · 화면 닫음). 다음 주문 때 서버가 그 주문이 잡은 투어 자리를 먼저 돌려놓는다.
+//   장바구니를 닫았다 다시 열어도 남아 있게 화면 밖에 둔다. 청구를 시작한 주문이면 서버가 거절한다.
 let droppedOrderID: string | undefined;
 
 export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?: () => void }) {
@@ -138,7 +138,11 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   const [notice, setNotice] = useState<string | null>(null);
   const captureInFlight = useRef(false);
   const openOrderRef = useRef<string | null>(null); // the one order that may still be charged (an older PayPal window can stay open)
-  useEffect(() => () => { openOrderRef.current = null; }, []); // screen closed → its window may not charge next to a newly opened one
+  const dropOrder = () => {
+    if (openOrderRef.current && !captureInFlight.current && !pendingRef.current) droppedOrderID = openOrderRef.current;
+    openOrderRef.current = null;
+  };
+  useEffect(() => dropOrder, []); // eslint-disable-line react-hooks/exhaustive-deps -- screen closed → its window may not charge next to a newly opened one
   // 2026-12-11 ②: screen mirror of captureInFlight — the wait notice shows only while the capture request runs
   //   (the recovery panel below replaces the old 'processing' spinner as soon as the pointer is written).
   const [capturing, setCapturing] = useState(false);
@@ -203,7 +207,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     if (cartItems.some((i) => cartTerminalToPick(i, at) && !terminals[terminalKey(i)])) return;
     orderLookupExpiry.current = lookupExpiry;
     orderRequestInFlight.current = true;
-    openOrderRef.current = null; // while the new order is being made, no earlier window may take money
+    dropOrder(); // while the new order is being made, no earlier window may take money
     setSubmittedItems(items);
     setSubmittedBy(user?.uid || '');
     setStatus('creating'); setError(null); setNotice(null);
@@ -298,8 +302,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       //   창이 열려 있거나, 이미 승인해 처리 중이거나, 결과를 모르는 결제는 건드리지 않는다.
       onClick: (_data: unknown, actions?: { reject: () => unknown }) => {
         if (orderLookupExpiry.current > Date.now() || windowOpen || captureInFlight.current || pendingRef.current || openOrderRef.current !== orderID) return undefined;
-        openOrderRef.current = null;
-        droppedOrderID = orderID;
+        dropOrder();
         setNow(Date.now());
         setError(REVIEW_TEXT.lookupExpired[lng]);
         setStatus('idle');
