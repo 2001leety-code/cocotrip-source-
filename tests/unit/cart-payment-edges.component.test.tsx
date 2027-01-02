@@ -329,6 +329,16 @@ describe('a trip that another tab or device already paid', () => {
     expect(created()[1].body.items.map((i: CartItem) => i.id)).toEqual(['t2']);
   });
 
+  it('paid in the other tab while this PayPal window was open: not sent at all, and it says so', async () => {
+    setLocalCart([tour('t1'), tour('t2', 2)]);
+    await open(); await press(pay());
+    act(() => markCartPaid([tour('t1').key!], 'OTHER'));
+    await approve(0, 'ORDER1');
+    expect(posts('/api/captureCartOrder')).toHaveLength(0);
+    expect(screen.getByText(/already paid, so we removed them/)).toBeTruthy();
+    expect(screen.getByText('Synthetic t2')).toBeTruthy();
+  });
+
   it('found only at the charge: nothing is charged, the trip leaves the cart; being paid elsewhere or no seat keeps it', async () => {
     const refused = (preCaptureCode: string, more = {}) => (orderID: string) => ({ ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID, preCaptureCode, error: 'synthetic', ...more });
     for (const [code, more, text, left] of [

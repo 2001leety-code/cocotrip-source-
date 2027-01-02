@@ -18,7 +18,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import type { CartItem, CartItemBooking } from '@/lib/cart-types';
 import { cartLookupExpired, cartTerminalToPick, nextCartLookupExpiry, payableCartItem } from '@/lib/cartFlightLookup';
 import { cartDisplayUsd, cartDisplayTotalUsd } from '@/lib/cart-display';
-import { cartLineKey } from '@/lib/cart-storage';
+import { cartLineKey, readCartPaid } from '@/lib/cart-storage';
 import { cartBrowserKey, isCartOrderSettled, markCartPaid } from '@/lib/cartPaid';
 import { isMeetingPointProduct, meetingPointFor, memoWithoutPickup } from '@/lib/meetingPoint';
 import { SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
@@ -182,8 +182,9 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   useEffect(() => { inCartNow.current = cartItems; }, [cartItems]);
   const cartMoved = () => {
     const now = new Set(inCartNow.current.map(cartLineKey));
-    if (!orderLines.current || orderLines.current.lines.every((key) => now.has(key))) return false;
-    dropOrder(); setError(REVIEW_TEXT.cartChanged[lng]); setStatus('idle');
+    const gone = (orderLines.current?.lines || []).filter((key) => !now.has(key));
+    if (!gone.length) return false;
+    dropOrder(); setError(REVIEW_TEXT[gone.some((key) => readCartPaid().includes(key)) ? 'linePaid' : 'cartChanged'][lng]); setStatus('idle');
     return true;
   };
   const accountMoved = (by: string) => {
