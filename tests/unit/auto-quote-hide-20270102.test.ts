@@ -31,3 +31,21 @@ describe('연락처인지 확실하지 않은 것을 가리면 사람이 본다'
   it.each(['WhatsApp: +65 9123 4567', 'Mina Test\n+65 9123 4567', 'Name: Mina Test\nLINE: mina88', 'Email: mina@example.invalid'])('연락처만 더한 글은 여전히 다 알아듣는다: %s', (more) => { expect(facts(`${ROAD}\n${more}`).plain).toBe(true); });
   it.each(['LINE: two vans', 'Name: Mina and baby', '姓名：王伟 另加一人', '01/27 10.30 am', 'call 9123 2027', 'WhatsApp: +65 9123 4567 and 1 infant', '10.30'])('아닐 수도 있으면 모르는 말이 남는다: %s', (more) => { const got = facts(`${ROAD}\n${more}`); expect(got.plain && !got.odd.length).toBe(false); });
 });
+
+describe('네 번째 검수 전에 직접 찾은 것', () => {
+  const OWN = { names: ['Hana Testo'], today: TODAY };
+  it('번호나 이름 곁에 쓴 사실은 남거나, 지워졌으면 사람이 본다', () => {
+    const contacts = ['WhatsApp: +65 9123 4567', 'Phone: 91234567', '电话：13812345678', '電話：090-1234-5678', 'LINE: happysakura', 'LINE ID happy88', 'WeChat (dragonwang)', 'Email: hana@example.com', 'hana at gmail.com', 'Name: Hana Testo', '姓名：王小明', 'KakaoTalk: happy_88', 'Name:', 'Phone:', 'LINE:', '电话：'];
+    const facts: [string, RegExp][] = [['2 vans', /2 vans/], ['2车', /2车/], ['4 people', /4 people/], ['4pax', /4pax/], ['11:30', /11:30/], ['2027-01-25', /2027-01-25/], ['January 25, 2027', /January 25, 2027/], ['1月25日', /1月25日/], ['1/25', /1\/25/], ['3个人', /3个人/], ['2 child seats', /2 child seats/], ['return trip', /return trip/], ['stroller', /stroller/], ['往返', /往返/], ['往復', /往復/], ['婴儿车', /婴儿车/], ['$120', /\$120/], ['KE123', /KE123/]];
+    const gaps = [' ', '. ', ', ', '\n', ' (', '/ ', ' and ', '; '];
+    const gone: string[] = [];
+    for (const contact of contacts) for (const [fact, seen] of facts) for (const gap of gaps) for (const text of [`${contact}${gap}${fact}`, `${fact}${gap}${contact}`]) { const got = hideContacts(text, OWN); if (!seen.test(got) && !got.includes('[more]')) gone.push(`${JSON.stringify(text)} => ${JSON.stringify(got)}`); }
+    expect(gone).toEqual([]);
+  });
+  it.each(['return@6pm', 'stop@Hongdae', '2cars@10am', 'trip_type: round_trip', '姓名：王伟 往返', '姓名：王伟 包车', '姓名：王伟要往返', 'お名前：山田 往復希望', 'Name: Mina Tan roundtrip', 'Name: Mina Sprinter', 'Name: Mina Tan Gangnam', 'LINE: 2kids', 'Contact: 2-way', 'Guest: two adults', 'Name: Hana Testo, Mina Testo'])('함께 지워진 말이 있으면 [more]: %s', (text) => { expect(hideContacts(text, OWN)).toContain('[more]'); });
+  it.each([['Van _return_', 'Van return'], ['We need _two_ van', 'We need two van'], ['4 people *each*', '4 people each'], ['_wheelchair_', 'wheelchair']])('WhatsApp 의 꾸밈을 벗긴다: %s', (text, want) => { expect(hideContacts(text, OWN)).toBe(want); });
+  it.each(['My name is Hana Testo', 'Best regards,\nHana Testo', '我叫王小明', '田中花子と申します', 'Best regards,\nHana', 'Guest: Hana Testo', 'Passenger: Hana Testo', 'Contact person: Hana Testo', 'First name: Hana', 'Surname: Testo', 'Name\nHana Testo', 'Name:\nHana Testo', '联系人：王小明', '予約者：田中花子', 'フリガナ：タナカ', 'Name: TESTO/HANA MS', 'LINE (happysakura)', 'LINE happysakura please', 'happysakura is my LINE', 'Wechat name dragonwang', 'WeChat acc: dragonwang', 'VX: dragonwang', 'V: dragonwang', '微信号dragonwang', '我的微信是dragonwang', '加我微信dragonwang', 'TikTok: dragonwang', 'Facebook: Hana Testo', 'hana.testo at example.com', 'hanatesto#gmail.com', 'gmail: hanatesto', 'hana dot testo at gmail dot com', 'WhatsApp9123 4567', '9123 4567人', 'Hi, this is Hana. We need a van'])('이름을 모르는 사람의 글에서도 가린다: %s', (text) => {
+    for (const names of [[], ['Hana Testo']]) expect(hideContacts(text, { names, today: TODAY })).not.toMatch(/hana|testo|王|田中|花子|小明|タナカ|sakura|dragon|9123|4567/i);
+  });
+  it.each([['王小明', '我是王小明'], ['田中 花子', '田中花子です'], ['José García', 'Best, José García'], ['Hana Testo', 'Testo Hana']])('아는 이름은 띄어쓰기나 차례가 달라도: %s', (name, text) => { expect(hideContacts(text, { names: [name], today: TODAY })).toMatch(/\[name\]/); });
+});

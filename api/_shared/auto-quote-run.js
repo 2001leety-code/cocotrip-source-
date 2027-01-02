@@ -168,7 +168,7 @@ export function rowOf(judged, { language, guestName, routes = [], asks = [] }) {
 /** 글 하나를 읽어 무엇을 할지까지. 저장하지 않는다. */
 export async function workOut({ db, text, whole = text, guestName = '', guestEmail = '', quoteId, asked = false, more = [], spoken = '', subject = false, spec, flags, nowMs, createModel, recordUsage, searchPlaces, drive }) {
   const nobody = (...reasons) => ({ act: 'person', reasons });
-  const person = personReason(whole);
+  const person = personReason(whole.replace(/_/g, ' ')); // "_wheelchair_": WhatsApp 의 기운 글씨
   if (person) return nobody(person);
   const today = kstDatePlusDays(nowMs);
   const hidden = hideContacts(text, { names: [guestName], today });
