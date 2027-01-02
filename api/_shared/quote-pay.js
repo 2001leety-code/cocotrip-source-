@@ -31,6 +31,9 @@ const KEY_RE = /^[A-Za-z0-9_-]{22}$/;
 const ORDER_LIFE_MS = 150 * 60_000;
 /** 청구를 보낸 함수가 끝났을 때. 그 전에는 다른 요청이 끼어들지 않는다. */
 const CHARGE_LEASE_MS = 90_000;
+/** 청구하는 동안 그날을 잡아 두는 표(날짜마다 한 줄: 견적 번호와 언제까지인지만). 답을 모르는 청구는 이만큼 뒤에 풀린다. */
+export const QUOTE_DAY_LOCKS = 'quote_day_locks';
+const DAY_LOCK_MS = 10 * 60_000;
 /** 이만큼 지나도 PayPal 이 모른다고 하면 사람이 본다. 그때부터 운영자가 손으로 끝낼 수 있다. */
 const GIVE_UP_MS = 6 * 3_600_000;
 /** 그래도 모르면 안 낸 것으로 본다(PayPal 의 승인은 세 시간이면 끝난다). 그 뒤에는 손님 정보도 제때 지워진다. */
@@ -299,8 +302,7 @@ export function createQuotePay({ db, env, paypal, tell, stamp, daysFree = async 
       const free = await daysFree(found.id, quote).catch(() => null);
       if (free === null) return { state: 'busy' };
       if (!free) {
-        await hold(found, quote);
-        return { state: 'held' };
+        return { state: await hold(found, quote) };
       }
       const age = now() - pay.createdAtMs;
       if (pay.state === 'open' && age < ORDER_LIFE_MS) return { state: 'open', orderID: pay.orderID };
@@ -321,15 +323,25 @@ export function createQuotePay({ db, env, paypal, tell, stamp, daysFree = async 
     });
   }
 
-  /** 그날이 차서 멈춘다. 처음 한 번만 알린다. */
+  /** 그날이 차서 멈춘다. 처음 한 번만 알린다. 달력을 보는 사이 다른 창에서 이미 냈으면 멈추지 않고 그대로 말한다. */
   async function hold(found, quote) {
-    const first = await db.runTransaction(async (tx) => {
+    const done = await db.runTransaction(async (tx) => {
       const latest = (await tx.get(found.ref)).data();
-      if (latest.heldAtMs || latest.daysOk === true) return false;
+      const state = payStateOf(latest, today());
+      if (state !== 'open') return { state };
+      if (latest.daysOk === true) return { state: 'busy' }; // 그사이 운영자가 그날 괜찮다고 했다. 다시 누르면 낼 수 있다
+      if (latest.heldAtMs) { tx.update(found.ref, { heldAtMs: now() }); return { state: 'held' }; }
       tx.update(found.ref, { heldAtMs: now(), updatedAtMs: now() });
-      return true;
+      return { state: 'held', first: true };
     });
-    if (first) await say('held', { ...quote, id: found.id });
+    if (done.first) await say('held', { ...quote, id: found.id });
+    return done.state;
+  }
+
+  /** 청구하는 동안 그날들을 이 견적이 잡아 둔다. 두 손님이 같은 날을 같은 순간에 내면 둘 다 달력에서는 빈 날을 본다. */
+  const dayLocks = (quote) => [...new Set(quote.days.map((day) => day.date))].map((date) => db.collection(QUOTE_DAY_LOCKS).doc(date));
+  async function letGo(id, quote) {
+    for (const ref of dayLocks(quote)) await db.runTransaction(async (tx) => { const lock = (await tx.get(ref)).data(); if (lock?.quoteId === id) tx.set(ref, { ...lock, untilMs: 0 }); }).catch(() => undefined); // 놓지 못해도 몇 분 뒤 풀린다
   }
 
   async function capture(link, orderID) {
@@ -337,20 +349,29 @@ export function createQuotePay({ db, env, paypal, tell, stamp, daysFree = async 
     if (!found) return null;
     // 결제 창을 열어 둔 사이에 그날이 찼을 수 있다. 아직 받지 않은 돈이니 청구하지 않고 멈춘다. 달력을 못 읽어도 청구하지 않는다.
     const before = found.quote;
+    const lookedAtMs = now();
+    let looked = false;
     if (checksDays(before) && before.pay?.state === 'open' && before.pay.orderID === orderID && payStateOf(before, today()) === 'open' && !hasLeft(before, now())) {
       const free = await daysFree(found.id, before).catch(() => null);
       if (free === null) return { state: 'busy' };
-      if (!free) { await hold(found, before); return { state: 'held' }; }
+      if (!free) return { state: await hold(found, before) };
+      looked = true;
     }
     const claim = await db.runTransaction(async (tx) => {
       const quote = (await tx.get(found.ref)).data();
       const state = payStateOf(quote, today());
       if (state !== 'open' || !quote.pay || quote.pay.orderID !== orderID || quote.pay.state !== 'open') return { state: state === 'open' ? 'busy' : state };
       if (hasLeft(quote, now())) return { state: 'late' };
-      if (quote.heldAtMs && quote.daysOk !== true) return { state: 'held' }; // 다른 창에서 막 멈췄다
+      if (!allDeclined(quote.pay) && now() - quote.pay.chargingAtMs < CHARGE_LEASE_MS) return { state: 'busy' }; // 방금 보낸 청구가 PayPal 에서 아직 돌고 있을 수 있다(order 와 같다)
+      const careful = checksDays(quote);
+      if (careful && !looked) return { state: 'busy' }; // 다른 창이 청구하던 사이라 이 창은 그날을 보지 않았다
+      if (careful && quote.heldAtMs && quote.heldAtMs >= lookedAtMs) return { state: 'held' }; // 이 창이 달력을 본 뒤에 다른 창에서 멈췄다. 그 앞의 멈춤은 방금 빈 날인 것을 봤으니 풀린다
+      const locks = careful ? dayLocks(quote) : [];
+      for (const ref of locks) { const lock = (await tx.get(ref)).data(); if (lock && lock.quoteId !== found.id && lock.untilMs > now()) return { state: 'busy' }; }
+      for (const ref of locks) tx.set(ref, { quoteId: found.id, untilMs: now() + DAY_LOCK_MS });
       const tries = (quote.pay.tries || 0) + 1;
       const pay = { ...quote.pay, state: 'charging', tries, chargingAtMs: now(), askAtMs: now() };
-      tx.set(found.ref, { ...quote, pay, updatedAtMs: now() });
+      tx.set(found.ref, { ...quote, ...(careful && quote.heldAtMs ? { heldAtMs: null } : {}), pay, updatedAtMs: now() });
       return { go: true, tries, pay, sure: allDeclined(quote.pay) };
     });
     if (!claim.go) return { state: claim.state };
@@ -360,6 +381,7 @@ export function createQuotePay({ db, env, paypal, tell, stamp, daysFree = async 
     if (answer.state === 'captured') return { state: payStateOf(await settle(found, orderID, answer.capture, claim.pay), today()) };
     if (answer.state === 'not_captured') { // PayPal 이 받지 않았다고 분명히 말했다
       await setPay(found.ref, orderID, { state: answer.reason === 'INSTRUMENT_DECLINED' ? 'open' : 'dead', ...(claim.sure ? { declinedTry: claim.tries } : {}) }, claim.pay, ['charging']);
+      await letGo(found.id, before);
       return { state: 'declined' };
     }
     const quote = await setPay(found.ref, orderID, { state: 'unknown' }, claim.pay, ['charging']);

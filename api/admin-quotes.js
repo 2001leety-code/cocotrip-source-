@@ -21,7 +21,7 @@ import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
-import { isPaying, leavesAtMs, NEEDS_LOOK, newPayKey, QUOTE_PAY_FLAG, quotePayUrl } from './_shared/quote-pay.js';
+import { hasLeft, isPaying, leavesAtMs, NEEDS_LOOK, newPayKey, QUOTE_PAY_FLAG, quotePayUrl } from './_shared/quote-pay.js';
 import { hasMoney, isPaid, moneyState, refundFailed, seeFailedRefunds, timesPaid } from './_shared/quote-money.js';
 import { PAYPAL_MONEY_FLAG } from './_shared/paypal-money.js';
 import { quotePayEnv } from './_shared/quote-pay-live.js';
@@ -103,7 +103,9 @@ async function step(db, { action, id, rev, date, method, from }, by, nowMs, serv
     const snap = await tx.get(ref);
     if (!snap.exists) return { status: 404, body: { ok: false, code: 'NOT_FOUND', error: '이 견적을 찾지 못했어요.' } };
     const quote = snap.data();
-    const next = action === 'allow'
+    const next = action === 'allow' && hasLeft(quote, nowMs)
+      ? { ok: false, code: 'LATE', error: '첫 차가 떠날 시각이 지나 이 링크로는 낼 수 없어요. 새 견적을 보내 주세요.' }
+      : action === 'allow'
       ? { ok: true, patch: quote.status === 'sent' && quote.heldAtMs && !quote.daysOk ? { daysOk: true, heldAtMs: null, updatedAtMs: nowMs, updatedBy: by } : null }
       : action === 'arranged'
       ? { ok: true, patch: quote.status === 'paid' && !quote.arrangedAtMs ? { arrangedAtMs: nowMs, updatedAtMs: nowMs, updatedBy: by } : null }

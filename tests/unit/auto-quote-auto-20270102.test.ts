@@ -223,15 +223,16 @@ describe('저절로 보낸 메일이 막혀 다시 보내는 중일 때', () => 
 });
 
 describe('결제 직전에 그날을 다시 본다', () => {
-  async function paying(more: Any = {}) {
+  async function paying(more: Any = {}, hooks: Any = {}) {
+    let clock = NOW + 60 * MIN;
     const db = world();
     await run(db);
     db.__patch(QUOTE, more);
     const link = `${autoQuoteId(MAIL)}.${db.__get(QUOTE).payKey}`;
     const told: string[] = [];
     const paypal = { create: vi.fn(async () => 'ORDER000001'), lookup: vi.fn(async () => null), capture: vi.fn(), captured: vi.fn(), refund: vi.fn() };
-    const pay = createQuotePay({ db, env: 'sandbox', paypal, stamp: () => 0, now: () => NOW + 60 * MIN, tell: async (kind: string) => { told.push(kind); return true; }, daysFree: (id: string, quote: Any) => daysFree(db, id, quote) } as Any);
-    return { db, link, pay, paypal, told };
+    const pay = createQuotePay({ db, env: 'sandbox', paypal, stamp: () => 0, now: () => clock, tell: async (kind: string) => { told.push(kind); return true; }, daysFree: async (id: string, quote: Any) => { const free = await daysFree(db, id, quote); await hooks.looked?.(); return free; } } as Any);
+    return { db, link, pay, paypal, told, pass: (ms: number) => { clock += ms; } };
   }
   it('비어 있으면 주문을 만들고, 그사이 예약이 들어왔으면 만들지 않고 한 번만 알린다', async () => {
     const open = await paying();
@@ -265,6 +266,62 @@ describe('결제 직전에 그날을 다시 본다', () => {
     await full.pay.capture(full.link, orderID);
     expect(full.paypal.capture).toHaveBeenCalledTimes(1);
   });
+  const ORDER = 'ORDER000001';
+  it('한 번 멈춘 견적도 날짜가 다시 비면, 손님이 승인한 대로 낼 수 있다', async () => {
+    const one = await paying();
+    await one.pay.order(one.link, true);
+    one.db.__set('bookings/other', { tourDate: '2027-01-20', status: 'confirmed' });
+    expect(await one.pay.capture(one.link, ORDER)).toEqual({ state: 'held' });
+    one.pass(MIN);
+    one.db.__patch('bookings/other', { status: 'canceled' });
+    one.paypal.capture.mockResolvedValueOnce({ status: 0 } as Any);
+    one.paypal.lookup.mockResolvedValue({ id: ORDER, status: 'APPROVED', purchase_units: [] } as Any);
+    expect(await one.pay.order(one.link, true)).toMatchObject({ state: 'open' });
+    await one.pay.capture(one.link, ORDER);
+    expect([one.paypal.capture.mock.calls.length, one.db.__get(QUOTE).heldAtMs]).toEqual([1, null]);
+  });
+  it('이 창이 달력을 본 뒤에 다른 창에서 멈췄으면 청구하지 않는다', async () => {
+    const hooks: Any = {};
+    const one = await paying({}, hooks);
+    await one.pay.order(one.link, true);
+    hooks.looked = () => { one.pass(1000); one.db.__patch(QUOTE, { heldAtMs: NOW + 60 * MIN + 500 }); };
+    expect(await one.pay.capture(one.link, ORDER)).toEqual({ state: 'held' });
+    expect(one.paypal.capture).not.toHaveBeenCalled();
+  });
+  it('달력을 보는 사이 다른 창에서 이미 냈으면 멈췄다고 하지 않는다', async () => {
+    const hooks: Any = {};
+    const one = await paying({}, hooks);
+    await one.pay.order(one.link, true);
+    one.db.__set('bookings/other', { tourDate: '2027-01-20', status: 'confirmed' });
+    hooks.looked = () => one.db.__patch(QUOTE, { status: 'paid', depositAtMs: NOW, pay: { ...one.db.__get(QUOTE).pay, state: 'paid' } });
+    const got = await one.pay.capture(one.link, ORDER) as Any;
+    expect(got.state).not.toBe('held');
+    expect([one.db.__get(QUOTE).heldAtMs, one.told, one.paypal.capture.mock.calls.length]).toEqual([undefined, [], 0]);
+  });
+  it('그날을 보지 못한 창은, 그사이 주문이 다시 열려도 청구하지 않는다', async () => {
+    const one = await paying();
+    await one.pay.order(one.link, true);
+    const pay = one.db.__get(QUOTE).pay;
+    one.db.__patch(QUOTE, { pay: { ...pay, state: 'charging', tries: 1, chargingAtMs: NOW } });
+    const real = one.db.runTransaction.bind(one.db);
+    vi.spyOn(one.db, 'runTransaction').mockImplementationOnce(((work: Any) => { one.db.__patch(QUOTE, { pay: { ...pay, state: 'open', tries: 1, declinedTry: 1, chargingAtMs: NOW } }); return real(work); }) as Any);
+    expect(await one.pay.capture(one.link, ORDER)).toEqual({ state: 'busy' });
+    expect(one.paypal.capture).not.toHaveBeenCalled();
+  });
+  it('두 손님이 같은 날을 같은 순간에 내면 한 사람만 청구하고, 거절되면 그날을 바로 놓는다', async () => {
+    const one = await paying();
+    await one.pay.order(one.link, true);
+    const other = `q${'d'.repeat(32)}`;
+    one.db.__set(`deposit_quotes/${other}`, { ...one.db.__get(QUOTE), pay: { ...one.db.__get(QUOTE).pay, orderID: 'ORDER000002' } });
+    const otherLink = `${other}.${one.db.__get(QUOTE).payKey}`;
+    let second: Any;
+    one.paypal.capture.mockImplementationOnce((async () => { second = await one.pay.capture(otherLink, 'ORDER000002'); return { status: 422, body: { details: [{ issue: 'INSTRUMENT_DECLINED' }] }, parseError: false }; }) as Any);
+    expect(await one.pay.capture(one.link, ORDER)).toEqual({ state: 'declined' });
+    expect([second, one.paypal.capture.mock.calls.length]).toEqual([{ state: 'busy' }, 1]);
+    one.paypal.capture.mockResolvedValueOnce({ status: 0 } as Any);
+    await one.pay.capture(otherLink, 'ORDER000002');
+    expect(one.paypal.capture).toHaveBeenCalledTimes(2);
+  });
   it('카드가 거절되면 90초를 기다리지 않고 바로 다시 낼 수 있다', async () => {
     const { db, link, pay, paypal } = await paying();
     const orderID = 'ORDER000001';
@@ -293,6 +350,19 @@ describe('결제 직전에 그날을 다시 본다', () => {
     paypal.capture.mockResolvedValueOnce({ status: 422, body: { details: [{ issue: 'INSTRUMENT_DECLINED' }] }, parseError: false } as Any);
     await pay.capture(link, orderID);
     expect(await pay.order(link, true)).toEqual({ state: 'busy' });
+  });
+  it('첫 차가 떠난 견적은 "그날 괜찮아요" 로도 다시 열지 못한다', async () => {
+    const { createAdminQuotesHandler } = await import('../../api/admin-quotes.js');
+    const one = await paying({ heldAtMs: NOW });
+    const allow = async (nowMs: number) => {
+      let text = '';
+      const handler = createAdminQuotesHandler({ authenticate: async () => ({ ok: true, uid: 'a', email: 'a@test.invalid' }), loadDb: async () => one.db, now: () => nowMs } as Any);
+      await handler({ method: 'POST', headers: {}, query: {}, body: { action: 'allow', id: autoQuoteId(MAIL), rev: one.db.__get(QUOTE).rev } } as Any, { writeHead: () => undefined, end: (value: string) => { text = value; }, setHeader: () => undefined } as Any);
+      return JSON.parse(text);
+    };
+    expect(await allow(Date.parse('2027-01-20T23:00:00+09:00'))).toMatchObject({ ok: false, code: 'LATE' });
+    expect(one.db.__get(QUOTE).daysOk).toBeUndefined();
+    expect(await allow(NOW)).toMatchObject({ ok: true });
   });
   it('막은 날과, 달력을 읽지 못할 때', async () => {
     const blocked = await paying();
