@@ -98,6 +98,36 @@ describe('5단계', () => {
     expect(next()).toBeEnabled();
   });
 
+  const lookUp = async (scheduledTime: string) => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ok: true, found: true, flight: { flightId: 'CX410', date: DATE, scheduledTime, estimatedTime: scheduledTime, terminal: 'T1' } }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /look ?up|check flight|auto/i })); });
+    expect(arrival().value).toBe(scheduledTime);
+  };
+
+  it('조회가 채운 23:50 은 바로 그 날 도착이다: 같은 날 00:30 픽업은 못 넘어간다. 시간을 비우거나 직접 적거나 픽업을 바꾸면 풀린다', async () => {
+    await open({ pickupTime: '00:30' });
+    await lookUp('23:50');
+    expect(note()).toHaveTextContent('The flight we looked up arrives at 23:50 on Sep 1, but your pickup is at 00:30 that same day.');
+    expect(note()).toHaveTextContent('If you land the night before Sep 1, please clear the arrival time.');
+    expect(missing()).toHaveTextContent('Pickup time after your flight arrives');
+    expect(next()).toBeDisabled();
+    await setTime(arrival(), '');
+    expect(note()).toBeNull();
+    expect(next()).toBeEnabled();
+    await setTime(arrival(), '23:50'); // 손님이 적은 시각은 어느 날인지 모른다: 전처럼 알리기만
+    expect(note()).toHaveTextContent('That is right if your flight lands at 23:50 the night before.');
+    expect(next()).toBeEnabled();
+  });
+
+  it('… 그 안내의 단추로 픽업을 도착 시각에 맞출 수 있다', async () => {
+    await open({ pickupTime: '00:30' });
+    await lookUp('23:50');
+    fireEvent.click(within(note()!).getByRole('button', { name: 'Change pickup to 23:50' }));
+    expect(pickup().value).toBe('23:50');
+    expect(note()).toBeNull();
+    expect(next()).toBeEnabled();
+  });
+
   it('단추를 누르면 밤 할증이 새 픽업 시각으로 붙고, 누르기 전에 알린다', async () => {
     await open();
     await setTime(arrival(), '20:00');
@@ -168,6 +198,11 @@ describe('규칙', () => {
     expect(charterStep5Missing(state, true).includes('timeBeforeArrival')).toBe(want === 'before');
   });
 
+  it.each([['00:30', '23:50', 'before'], ['00:00', '18:00', 'before'], ['23:50', '23:50', 'ok'], ['23:55', '23:50', 'ok']])('조회가 채운 도착(그 날짜의 것): 픽업 %s, 도착 %s → %s', (pickupTime, flightArrivalTime, want) => {
+    expect(pickupAgainstArrival(at(pickupTime, flightArrivalTime, { flightArrivalTyped: false }))).toBe(want);
+    expect(pickupAgainstArrival(at('00:30', '23:50', { flightArrivalTyped: false, startDate: '' }))).toBe('overnight');
+  });
+
   it('공항에서 타는 공항 픽업만 본다', () => {
     for (const over of [{ origin: 'SEL_METRO' }, { origin: 'CUSTOM' }, { service: 'day_tour' }, { service: 'transfer' }, { service: 'multi_day' }] as Array<Partial<WizardState>>) {
       expect(pickupAgainstArrival(at('09:00', '17:30', over))).toBe('ok');
@@ -182,6 +217,11 @@ describe('규칙', () => {
       for (const part of ['09:00', '17:30']) expect(note()!.textContent, language).toContain(part);
       expect(screen.getByRole('button').textContent, language).toContain('17:30');
       expect(note()!.textContent, language).not.toContain('NIGHT');
+      cleanup();
+      show(at('00:30', '23:50', { flightArrivalTyped: false }));
+      const sep1 = { ko: '9월 1일', en: 'Sep 1', ja: '9月1日', zh: '9月1日' }[language];
+      expect(note()!.textContent!.split(sep1).length - 1, language).toBe(2);
+      for (const part of ['00:30', '23:50']) expect(note()!.textContent, language).toContain(part);
       cleanup();
       show(at('00:30', '23:50'));
       for (const part of ['00:30', '23:50', language === 'en' ? 'Sep 1' : '9月1日'.replace(/月|日/g, (c) => (language === 'ko' ? { 月: '월 ', 日: '일' }[c]! : c))]) expect(note()!.textContent, language).toContain(part);
