@@ -31,7 +31,7 @@ import {
   useDeviceMotionState,
   useToursBackgroundPreference,
 } from '@/lib/toursBackgroundMotion';
-import { WHATSAPP_URL } from '@/lib/contact';
+import { CONTACT_EMAIL, WHATSAPP_URL } from '@/lib/contact';
 
 /**
  * Common shell header — Korea Editorial Concierge (2026-08-10).
@@ -739,7 +739,7 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
                 </span>
               </a>
               <a
-                href="mailto:help@cocotripkr.com"
+                href={`mailto:${CONTACT_EMAIL}`}
                 className="flex items-center gap-3 min-h-[52px] py-3 border-b border-ec-line text-ec-ink-2"
               >
                 <MessageCircle className="w-[18px] h-[18px]" aria-hidden />
