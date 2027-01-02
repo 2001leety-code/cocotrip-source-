@@ -92,6 +92,37 @@ function timeStated(text, { language, tour, fromAirport, toAirport }) {
 /** 비행기가 떠나온 곳은 타는 곳이 아니다. "Our flight KE123 is from «F»", "«F»からの便". */
 const FLOWN_FROM = [re(`(?:\\bflights?\\b|\\bfly(?:ing)?\\b|\\bflew\\b|\\bplane\\b|«K»)[^.!?\\n]{0,40}\\b(?:from|leav\\w*|depart\\w*(?: from)?|out of) ${AT}«F»`), re('«F»(?:から|発)の?(?:便|フライト|飛行機|«K»)'), re('(?:从|從)?«F»(?:的|飞|飛|起飞|起飛|出发的|出發的)(?:来|來)?的?(?:航班|飞机|飛機|«K»)?(?<!«F»的)'), re('(?:から|より)の?便')];
 
+/** 그 날짜가 타는 날이 아닐 수 있는 말: 한국에 오는 날, 여행이나 머무는 기간, 비행기가 떠나온 곳의 날짜(밤을 넘겨 오면 다음 날 내린다). */
+export const ABROAD = '(?:singapore|malaysia|kuala lumpur|usa|us|united states|america|new york|los angeles|san francisco|canada|toronto|vancouver|australia|sydney|melbourne|new zealand|auckland|uk|united kingdom|england|london|ireland|germany|frankfurt|france|paris|netherlands|amsterdam|philippines|manila|indonesia|jakarta|bali|thailand|bangkok|vietnam|hanoi|india|delhi|mumbai|hong kong|taiwan|taipei|japan|tokyo|osaka|china|beijing|shanghai|israel|uae|dubai|south africa|brazil|mexico)';
+const OTHER_DAY = new RegExp(`\\b(?:visit\\w*|coming|come|travel\\w*|trip|holiday|vacation|in (?:south )?korea|to (?:south )?korea|stay\\w*|from (?:the )?${ABROAD})\\b|旅行|旅游|旅遊|来韩|來韓|(?:来|來|去|到|在)(?:韩国|韓國)|訪韓|韓国(?:に|へ)|泊|滞在|住(?!所)`, 'iu');
+const RIDE_DAY = re("«F»|«G»|«Y»|«P»|«A»|«X»|\\b(?:van|car|vehicle|transfer|ride|pick|tour|lands?|landing|arriv\\w*)\\b|車|车|送迎|接送|迎え|到着|到达|到達|落地|抵达|抵達");
+/** 날짜가 적힌 자리마다, 바로 곁의 말이 여행 이야기뿐이면 타는 날이 아니다. 한 자리라도 타는 날로 적었으면 안다. */
+function dayStated(text) {
+  const spots = [...text.matchAll(new RegExp(MARK.D, 'g'))].map((found) => found.index);
+  if (!spots.length) return true;
+  return spots.some((at) => {
+    const part = sentence(text, at);
+    const here = part.indexOf(MARK.D);
+    const near = (words, last) => { // 날짜에 가장 가까운 말이 여행 이야기인가
+      const own = [...words.matchAll(new RegExp(OTHER_DAY.source, 'giu'))].map((found) => (last ? words.length - found.index - found[0].length : found.index));
+      const ride = [...words.matchAll(new RegExp(RIDE_DAY.source, 'giu'))].map((found) => (last ? words.length - found.index - found[0].length : found.index));
+      return own.length > 0 && Math.min(...own) < (ride.length ? Math.min(...ride) : 1e9) ? Math.min(...own) : -1;
+    };
+    // 일본어와 중국어는 쉼표로 말이 갈린다: "1月27日，4个人，我们住在明洞".
+    const comma = /[a-z]{3}/i.test(part) ? /\u0000/ : /[,，、]/;
+    const before = near(part.slice(0, here).split(comma).pop(), true);
+    const after = near(part.slice(here + 1).split(comma)[0], false);
+    return !(before >= 0 && before < 30) && !(after >= 0 && after < (/[a-z]/i.test(part) ? 30 : 6));
+  });
+}
+/** 며칠 쓰는 차를 찾는 말일 수 있다: "a car with driver in Korea", "a van for our vacation", "韓国旅行の専用車". 그 문장에 길이나 공항 마중이 있으면 이 길의 차다. */
+const CAR = /\b(?:van|car|vehicle|transport|transportation)\b|専用車|专车|專車|用车|用車|(?:送迎|の)車|スタリア/iu;
+const WHOLE_TRIP = /\bwith (?:a |the )?driver\b|\bin (?:south )?korea\b|\b(?:trip|holiday|vacation)\b|旅行|旅游|旅遊/iu;
+const THIS_ROAD = re('«F»|«G»|\\b(?:transfer|pick ?-?up|drop ?-?off|one ?-?way)\\b|迎え|片道|接机|接機|送机|送機|单程|單程');
+const wholeTrip = (text) => text.split(/[.!?。！？\n;；]/).some((part) => CAR.test(part) && WHOLE_TRIP.test(part) && !THIS_ROAD.test(part));
+/** 공항에 가는 날 시각 바로 뒤의 비행기는 그 비행기의 시각일 수 있다: "pickup 10:00 flight KE123". */
+const FLIGHT_AFTER = re("«P»[ ,(（、，]*(?:for |の|的)?(?:the |our |my )?(?:flight|plane|«K»|便|フライト|飛行機|航班|飞机|飛機)");
+
 /** 카시트: 달라고 한 문장에서만 값을 더한다. 짐과 함께 늘어놓은 것, 가져온다는 것, 물어만 본 것은 모른다. */
 const SEAT_PLEASE = [re("(?:(?:we|i)(?: would|'d)? (?:need|want|require|like)|please (?:add|include|provide|prepare)|(?:add|include)|\\bwith) (?:also )?(?:a |an |one |1 )?«C»"), re('«C» ?[:=] ?(?:1|one|yes)\\b'), re('«C»(?:を|が)?(?:1|一)?(?:台|つ|個)?(?:も)?(?:必要です|お願い)'), re('(?:需要|要)(?:一|1)?(?:个|個)?«C»')];
 const SEAT_OWN = /\b(?:bring\w*|brought|have|has|having|own|carry\w*|carrying|travel\w*|come|coming|got|our (?!\uE000|\uE001|hotel|airbnb|\uE00B|\d)|my (?!hotel|airbnb|\uE00B|\d)|if|must|optional|maybe|in it|no|not|don't)\b|\uE007|持|ある|あり|有(?!\uE006)|带|帶|自/iu;
@@ -105,6 +136,9 @@ export function notSure(text, raw, { language, tour = false, seats = 0, fromAirp
   if (NUMBERED.test(raw)) return 'numbered list';
   if (MORE_PEOPLE.some((form) => form.test(text))) return 'people';
   if (FLOWN_FROM.some((form) => form.test(text))) return 'flight from';
+  if (!dayStated(text)) return 'day';
+  if (!tour && count(text, 'D') && wholeTrip(text)) return 'whole trip';
+  if (toAirport && FLIGHT_AFTER.test(text)) return 'time';
   if (!timeStated(text, { language, tour, fromAirport, toAirport })) return 'time';
   // "to our hotel and to our Airbnb in Myeongdong": 묵는 곳이 둘이면 내리는 곳도 둘일 수 있다.
   const stays = new Set((text.match(new RegExp(LODGING, 'gi')) || []).map((word) => word.toLowerCase().replace(' ', '')));

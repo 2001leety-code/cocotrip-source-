@@ -31,8 +31,8 @@ describe('11 연락처는 AI 로 가지 않고, 호텔 이름은 지워지지 �
 describe('11 연락처를 가리면서 같은 줄의 다른 말까지 지우지 않는다', () => {
   it.each([
     ['Name: Mina Test + 1 infant', 'Name: [name] + 1 infant'], ['Name: Mina Test, also need a car on January 25', 'Name: [name], also need a car on January 25'], ['Name: Mina Test', 'Name: [name]'], ['Name: Mina and baby', 'Name: [name] [more]'],
-    ['WhatsApp: +65 9123 4567 (we also need the return on 25 Jan)', 'WhatsApp: [contact] (we also need the return on 25 Jan)'], ['Phone: +65 9123 4567 and please quote 2 vans', 'Phone: [contact] and please quote 2 vans'], ['Contact: +65 9123 4567 / 2 child seats please', 'Contact: [contact] / 2 child seats please'],
-    ['お名前：テスト、他に乳児1名', 'お名前:[name]、他に乳児1名'], ['電話：090-1234-5678（25日の帰りも）', '電話:[contact](25日の帰りも)'], ['微信：mina88 25号还要送机', '微信:[contact] 25号还要送机'], ['姓名：王小明还有两个孩子', '姓名:[name] [more]'],
+    ['WhatsApp: +65 9123 4567 (we also need the return on 25 Jan)', 'WhatsApp: [phone] (we also need the return on 25 Jan)'], ['Phone: +65 9123 4567 and please quote 2 vans', 'Phone: [phone] and please quote 2 vans'], ['Contact: +65 9123 4567 / 2 child seats please', 'Contact: [phone] / 2 child seats please'],
+    ['お名前：テスト、他に乳児1名', 'お名前:[name]、他に乳児1名'], ['電話：090-1234-5678（25日の帰りも）', '電話:[phone](25日の帰りも)'], ['微信：mina88 25号还要送机', '微信:[contact] 25号还要送机'], ['姓名：王小明还有两个孩子', '姓名:[name] [more]'],
   ])('%s', (text, want) => { expect(hideContacts(text)).toBe(want); });
 });
 

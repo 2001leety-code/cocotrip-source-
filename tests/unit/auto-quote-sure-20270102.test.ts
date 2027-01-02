@@ -122,3 +122,50 @@ describe('또렷한 글은 그대로 나간다', () => {
     ['en', `How much is the DMZ tour on January 27, 2027 for 4 people? We stay in ${G}.`, TOUR],
   ] as [string, string, Any][])('%s %s', (language, text, o) => { const got = judge(language, text, o); expect([got.act, got.reasons]).toEqual(['auto', []]); });
 });
+
+describe('네 번째 검수 전에 직접 찾은 것: 아는 말뿐이지만 뜻이 다른 글', () => {
+  const R = 'January 20, 2027', J27 = { ...TOUR };
+  const ja: Any = { ...JA, tm: ['10:00', 'pickup', '10時'] };
+  const LONG: [string, string, Any][] = [
+    // 한국에 오는 날, 여행하는 날은 타는 날이 아니다
+    ['en', 'How much is the DMZ tour for 4 people? We are visiting Korea on January 27, 2027. We are staying in Myeongdong.', J27],
+    ['en', 'How much is the DMZ tour for 4 people? We are coming to Korea from Singapore on January 27, 2027. We are staying in Myeongdong.', J27],
+    ['en', 'How much is the DMZ tour for 4 people? Our trip to Korea: January 27, 2027. We are staying in Myeongdong.', J27],
+    ['ja', '韓国旅行は1月27日です。DMZツアーはいくらですか？大人4名、明洞のホテルに泊まります。', { ...J27, tour: 'DMZツアー', d: '1月27日', f: '明洞', p: [], a: [n(4, '大人4名')] }],
+    ['zh', '您好，我们1月27日来韩国旅行，DMZ一日游多少钱？4个人，我们住在明洞的酒店。', { ...J27, tour: 'DMZ一日游', d: '1月27日', f: '明洞', p: [n(4, '4个人')] }],
+    ['en', `We are coming to Korea on ${R}. How much is a van from our hotel in Myeongdong to Incheon airport? Pickup at 10:00. 4 people, 4 suitcases.`, { ...E, f: G, t: F }],
+    // 비행기가 떠나온 날: 밤을 넘기면 다음 날 내린다
+    ['en', `Hi, our flight KE082 from New York, ${R}. We land at 17:30. Van from Incheon airport to Myeongdong. 4 people, 4 suitcases.`, { ...E, tm: ['17:30', 'arrival', '17:30'] }],
+    ['en', `Travelling to Korea from the USA on ${R}. We land at 17:30. How much is a van from Incheon airport to Myeongdong? 4 people, 4 suitcases.`, { ...E, tm: ['17:30', 'arrival', '17:30'] }],
+    // 여행 내내 쓰는 차
+    ['en', `How much is a car with driver in Korea? We land at Incheon airport on ${R} at 10:00. We are staying in Myeongdong. 4 people, 4 suitcases.`, { ...E, tm: ['10:00', 'arrival', '10:00'] }],
+    ['en', `We need a private van for our vacation in South Korea. We land at Incheon airport on ${R} at 10:00. We are staying in Myeongdong. 4 people, 4 suitcases.`, { ...E, tm: ['10:00', 'arrival', '10:00'] }],
+    ['ja', '韓国旅行の専用車を探しています。1月20日午前10時に仁川空港に到着します。明洞のホテルまで。大人4名、スーツケース4個です。', { ...JA, tm: ['10:00', 'arrival', '午前10時'] }],
+    ['zh', '请问韩国旅游的专车多少钱？1月20日上午10点到达仁川机场，到明洞的酒店，4个人，4个行李箱。', { ...ZH, tm: ['10:00', 'arrival', '上午10点'] }],
+    // 비행기의 시각일 수 있다
+    ['en', `Van from Myeongdong to Incheon airport, pickup 10:00 flight KE123, ${R}. 4 people, 4 suitcases. How much?`, { ...E, f: G, t: F }],
+    ['en', `Van from Myeongdong to Incheon airport, ${R}. Pickup: 10:00 (flight KE123). 4 people, 4 suitcases. How much?`, { ...E, f: G, t: F }],
+    // 모두와 그 안의 사람을 함께 셌다
+    ['en', `${V} 5 people (2 children). 4 suitcases.`, { ...E, p: [], a: [n(5, '5 people')], c: [n(2, '2 children')] }],
+    ['en', `${V} 4 adults (2 seniors). 4 suitcases.`, { ...E, p: [], a: [n(4, '4 adults'), n(2, '2 seniors')] }],
+    ['en', `${V} We are a family of 5, 2 kids. 4 suitcases.`, { ...E, p: [], a: [n(5, 'family of 5')], c: [n(2, '2 kids')] }],
+    ['zh', '1月20日上午10点从仁川机场到明洞，一共5个人，2个小孩，4个行李箱，多少钱？', { ...ZH, p: [], a: [n(5, '5个人')], c: [n(2, '2个小孩')] }],
+    ['en', `${V} 4 people. 3 bags (2 large, 1 small).`, { ...E, b: [n(3, '3 bags'), n(2, '2 large'), n(1, '1 small')] }],
+    ['en', `${V} 4 people. 4 suitcases (2 large).`, { ...E, b: [n(4, '4 suitcases'), n(2, '2 large')] }],
+    ['ja', '1月20日午前10時に仁川空港から明洞まで送迎をお願いします。大人4名〜、スーツケース4個です。', JA],
+    // 오전인지 오후인지 모르는 시각
+    ['ja', '1月20日3時に仁川空港に到着します。明洞まで送迎をお願いします。大人4名、スーツケース4個です。', { ...JA, tm: ['03:00', 'arrival', '3時'] }],
+    ['ja', '仁川空港から明洞まで送迎をお願いします。1月20日、お迎え時間：4時。大人4名、スーツケース4個です。', { ...JA, tm: ['04:00', 'pickup', '4時'] }],
+    // 다른 도시의 이름을 단 서울의 호텔
+    ...['Andong Hotel, Seoul', 'Busan Hotel Seoul', 'Hotel Gyeongju Seoul', 'Nami Guesthouse, Seoul', 'Everland Hotel, Seoul', 'Gyeongju Hotel Busan'].map((t): [string, string, Any] => ['en', `Van from Incheon airport to ${t} on ${R}, pickup at 10:00. 4 people, 4 suitcases.`, { ...E, t }]),
+  ];
+  for (const [language, text, o] of LONG) it(show(text), () => notSent(language, text, o));
+
+  const STILL: [string, string, Any][] = [
+    ['en', `We are visiting Korea with my family. Van from Incheon airport to Myeongdong on ${R}, pickup at 10:00. 4 people, 4 suitcases. How much?`, E],
+    ['en', `We are visiting Korea on January 27, 2027. How much is the DMZ tour on January 27, 2027 for 4 people? We are staying in Myeongdong.`, J27],
+    ['en', `${V} 2 adults and 2 children. 2 suitcases and 1 backpack.`, { ...E, p: [], a: [n(2, '2 adults')], c: [n(2, '2 children')], b: [n(2, '2 suitcases'), n(1, '1 backpack')] }],
+    ['ja', '1月20日10時に仁川空港に到着します。明洞のホテルまで送迎をお願いします。大人4名、スーツケース4個です。', { ...ja, tm: ['10:00', 'arrival', '10時'] }],
+  ];
+  for (const [language, text, o] of STILL) it(`그래도 저절로: ${show(text)}`, () => expect(judge(language, text, o)).toMatchObject({ act: 'auto' }));
+});
