@@ -99,6 +99,7 @@ describe('카시트, 차, 곳', () => {
     ...['van hire', 'car hire', 'charter van', 'chartered car', 'van rental', 'vehicle hire with driver'].map((car): [string] => [`How much is a ${car} ${R}? 4 people, 4 suitcases.`]),
     ...['1. Van\n2. Car', '1) Van\n2) Van', 'Van 1\nVan 2', '(1) van (2) car', 'a) van\nb) car', '① van\n② van', 'Van and van', 'Van; car'].flatMap((cars): [string][] => [[`${cars}\n${R}. 4 people, 4 suitcases.`], [`Van ${R}. 4 people, 4 suitcases.\n${cars}`]]),
     ...[`KE123 from ${F}.`, `Our flight: from ${F}.`, `We fly out of ${F}.`, `Our flight leaves ${F}.`].map((flight): [string] => [`Please quote a van. ${flight} We are staying in ${G}. It is on ${C}. Pick us up at 10:00. 4 people, 4 suitcases.`]),
+    ...['Hotel Haeundae Ulsan', 'Hotel Gangnam Cheonan', 'Hotel Jongno Gwangju'].map((to): [string, Any] => [`Van from ${F} to ${to} on ${C}, pickup at 10:00. 4 people, 4 suitcases.`, { t: to }]),
     [`Private car with driver from ${G} to Nami Island on ${C}, pickup at 10:00. 4 people, 4 suitcases.`, { f: G, t: 'Nami Island' }],
   ]);
   held('zh', ZH, [...['商务车', '商務車', '包车', '租车', '保姆车'].map((car): [string] => [`1月20日上午10点从仁川机场到明洞，${car}，4个人，4个行李箱，多少钱？`]), ['从金浦机场的航班1月20日上午10点到达，到明洞，4个人，4个行李箱，多少钱？', { f: '金浦机场' }]]);
