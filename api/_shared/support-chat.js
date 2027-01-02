@@ -439,7 +439,9 @@ const PLAIN_INSURED = new RegExp([
 ].join('|'), 'iu');
 /** The same said twice: an entry that a fuller one beside it already says, unless the message asks for what only it says. */
 const SAID_ALREADY = [['FOOD-1', ['TOUR-2', 'TOUR-62'], /night|charter|concert|dinner|breakfast|저녁|아침|夕食|朝食|晚餐|早餐|나이트|야간|차터|콘서트|ナイト|チャーター|夜游|夜遊|包车|包車/iu],
-  ['AIR-14', ['AIR-3'], /\bsims?\b|esim|exchange|\bmoney\b|\batm\b|toilet|restroom|bathroom|유심|이심|환전|화장실|両替|シム|トイレ|换钱|換錢|换汇|电话卡|電話卡|洗手间|洗手間|厕所/iu]];
+  ['AIR-14', ['AIR-3'], /\bsims?\b|esim|exchange|\bmoney\b|\batm\b|toilet|restroom|bathroom|유심|이심|환전|화장실|両替|シム|トイレ|换钱|換錢|换汇|电话卡|電話卡|洗手间|洗手間|厕所/iu],
+  // TOUR-12 already says that the Danyang skywalk is closed on Tuesdays. Only the weather stands in TOUR-26 alone (live chat, 2027-01-02).
+  ['TOUR-26', ['TOUR-12'], /rain|snow|fog|weather|\bwind|비(?:가|나| ?오)|눈(?:이|길)|안개|날씨|바람|雨|雪|霧|天気|雾|天气|風|风/iu]];
 /** "What is your refund policy?": the rule is the whole answer. */
 const ASKS_THE_RULE = /polic(?:y|ies)|\brules?\b|\bterms\b|규정|정책|규칙|약관|規定|ポリシー|ルール|政策|规定|规则|規則/iu;
 

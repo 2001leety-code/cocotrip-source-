@@ -51,6 +51,7 @@ export interface WizardState {
   destAddress?: string;
   destName?: string;
   destCategory?: string;
+  destAirport?: string;         // 공항 카드로 골랐으면 그 카드(airportPlaces.ts). 주소로 친 공항에는 없다 → 출발지를 바꿔도 지우지 않는다.
   paxCount?: number;             // = adultCount + childCount (자동 계산, 백엔드 호환용 유지)
   adultCount?: number;
   childCount?: number;

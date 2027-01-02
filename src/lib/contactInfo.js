@@ -25,3 +25,6 @@ export const PHONE_DISPLAY = spelled(PHONE_NUMBER, ' ');
 
 export const PHONE_URL = `tel:+${PHONE_NUMBER}`;
 export const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}`;
+
+/** The public inbox. Here and not in `contact.ts`, so that the menu (first screen) does not pull the link helpers in. */
+export const CONTACT_EMAIL = 'cocotripkr@gmail.com';

@@ -138,7 +138,7 @@ describe('주소로 적은 곳 = 카드', () => {
   it('3단계: 거리표에 없는 단양도 카드 이름으로 알려 준다 — 값이 나오는데 따로 문의하라고 하지 않는다', () => {
     render(<Step3Destination state={trip(PLACES[14][1])} patch={() => {}} language="en" />);
     expect(screen.queryByText(/ask us on WhatsApp/)).toBeNull();
-    expect(screen.getByText(/Matrix matched: Danyang Day Tour/)).toBeTruthy();
+    expect(screen.getByText(/Price available: Danyang Day Tour/)).toBeTruthy();
   });
 
   it('6단계: 카드 값이 보이고 시간제 영수증은 안 나온다', () => {

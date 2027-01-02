@@ -5,12 +5,16 @@ import {
   AIRPORT_TRANSFER_PRICES,
   DAILY_TOUR_PRICES,
   DISTANCE_MATRIX,
+  OVERTIME_HOURLY_KRW,
 } from '@/data/charterPricing';
 import { farRoadKm } from '../../../api/_shared/far-fare.js';
 import type { WizardState } from './types';
 import { getWizardI18n } from './wizard-i18n';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
 import { dayTourCardKey } from './dayTourCard';
+import { tourHourlyPay } from './resolveProductType';
+import { ESTIMATE_RECONCILE_TOLERANCE_PCT } from '@/lib/estimateConsent';
+import { AIRPORT_PLACES, NO_DESTINATION, airportAddress, airportCardsShown } from './airportPlaces';
 import { AddressAutocomplete, type AddressResult } from './AddressAutocomplete';
 import { charterWaypointsEnabled } from '@/lib/charterRouteKm';
 import { translations } from '@/i18n';
@@ -23,6 +27,35 @@ import {
 import { AIRPORT_PRODUCT_ORIGIN, DAY_TOUR_ORIGINS, ICN_HIDDEN_AIRPORT_KEYS, dayTourOrigin, dayTourVisibleForOrigin } from './destinationOrigins';
 
 const MAX_WAYPOINTS = 5; // TMAP passList 제한
+
+// 주소로 고른 하루 투어가 편도 이만큼 넘게 멀면, 차에 오래 있는 것과 9시간 뒤의 추가 요금을 3단계에서 미리 알린다(값과 다음 단추는 그대로).
+// 투어 카드에 있는 곳은 카드마다 시간이 적혀 있어 알리지 않는다. 투어로 파는 먼 곳(단양, 평창)도 서울에서 편도 150km 를 넘는다.
+const FAR_TOUR_KM = 150;
+// 번역 파일이 아니라 여기에 둔다 — 영어 파일은 첫 화면 묶음에 들어가 크기 한도를 넘는다.
+//   hourly = 시간제로 바로 결제하는 곳(영수증과 같은 9시간 뒤 추가 요금). 차종은 다음 단계에서 고르므로 두 차종 값을 모두 적는다.
+//   estimate = 추정가로 결제하는 곳. 9시간 요금이 아니라 결제 화면에서 동의하는 정산(estimateConsent)이 적용된다.
+const FAR_TOUR_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', { far: (km: number) => string; hourly: (staria: string, sprinter: string) => string; estimate: (pct: number) => string }> = {
+  ko: {
+    far: (km) => `이 곳은 멀어서(편도 약 ${km}km) 차에서 보내는 시간이 깁니다.`,
+    hourly: (staria, sprinter) => `하루 이용이 9시간을 넘으면 1시간에 스타리아 ${staria}, 스프린터 ${sprinter}을 현장에서 냅니다.`,
+    estimate: (pct) => `지금 금액은 추정가입니다. 실제 거리나 운행 시간이 추정보다 ${pct}% 넘게 길어지면 운행 뒤에 차액을 더 냅니다.`,
+  },
+  en: {
+    far: (km) => `This place is far (about ${km} km one way), so you will spend a long time in the car.`,
+    hourly: (staria, sprinter) => `If the day goes over 9 hours, each extra hour costs ${staria} for a Staria or ${sprinter} for a Sprinter, paid on site.`,
+    estimate: (pct) => `This price is an estimate. If the real distance or driving time is more than ${pct}% longer, you pay the difference after the trip.`,
+  },
+  ja: {
+    far: (km) => `遠い場所のため（片道約${km}km）、車で過ごす時間が長くなります。`,
+    hourly: (staria, sprinter) => `1日のご利用が9時間を超えると、1時間につきスタリア${staria}、スプリンター${sprinter}を現地でお支払いいただきます。`,
+    estimate: (pct) => `表示の金額は概算です。実際の距離または運行時間が概算より${pct}%を超えて長くなった場合は、運行後に差額をお支払いいただきます。`,
+  },
+  zh: {
+    far: (km) => `该地点较远（单程约${km}公里），乘车时间较长。`,
+    hourly: (staria, sprinter) => `当天用车超过9小时后，每多1小时需现场支付：Staria ${staria}，Sprinter ${sprinter}。`,
+    estimate: (pct) => `当前金额为预估价。如实际距离或行驶时间比预估长出超过${pct}%，需在行程结束后补付差额。`,
+  },
+};
 
 // 출발지를 주소로 넣은 손님에게 카드 아랫줄로 보여 주는 출발 권역.
 const TOUR_REGION_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', { seoul: string; busan: string; both: string }> = {
@@ -63,6 +96,8 @@ interface DestinationOption {
   key: string;
   title: string;
   sub?: string;
+  /** 공항 카드(airportPlaces.ts) — 권역 키가 아니라 주소처럼 넣는다. */
+  airport?: boolean;
 }
 
 interface Props {
@@ -73,9 +108,11 @@ interface Props {
   stopsRemoved?: boolean;
   /** 같은 화면에 나오는 견적의 상태 — 주소로 고른 곳 아래 안내가 값과 다른 말을 하지 않게 한다. 없으면 아직 모른다. */
   price?: DestinationPrice;
+  /** 견적이 센 편도 거리. 모르면 비운다 — 먼 곳 안내도 나오지 않는다. */
+  distanceKm?: number;
 }
 
-export function Step3Destination({ state, patch, language = 'en', stopsRemoved = false, price }: Props) {
+export function Step3Destination({ state, patch, language = 'en', stopsRemoved = false, price, distanceKm }: Props) {
   const i18n = getWizardI18n(language);
   // PR-H: AddressAutocomplete i18n
   const aacText = (translations[language] as unknown as {
@@ -94,10 +131,13 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       : undefined;
 
   const tourOrigin = dayTourOrigin(state); // 주소로 넣은 출발지도 서울 쪽인지 부산 쪽인지 정한다 — 값과 같은 함수
+  const airportCards = airportCardsShown(state);
   const options: DestinationOption[] = useMemo(() => {
     const list: DestinationOption[] = [];
 
     if (state.service === 'airport_transfer') {
+      // 서울에서 떠나면 공항이 먼저다. 값은 호텔 자리에 따라 달라 카드에 적지 않는다 — 누르면 아래에 나온다.
+      if (airportCards) for (const place of AIRPORT_PLACES) list.push({ key: place.key, title: place.name[language], airport: true });
       if (state.origin === 'ICN') {
         for (const [key, dest] of Object.entries(AIRPORT_TRANSFER_PRICES)) {
           if (ICN_HIDDEN_AIRPORT_KEYS.includes(key)) continue; // 다른 공항(PUS/GMP/CJU) 픽업 상품은 인천 출발 목록에 안 보인다.
@@ -155,7 +195,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       }
     }
     return list;
-  }, [state.service, state.origin, tourOrigin, language, i18n.minutesUnit]);
+  }, [state.service, state.origin, airportCards, tourOrigin, language, i18n.minutesUnit]);
 
   // 고른 뒤 1단계에서 출발지를 바꾸면 고른 카드가 지금 목록에서 사라질 수 있다 → 선택을 지운다(결제까지 안 가게).
   // 공항 픽업은 어느 방향이든 지운다: 결제 서버는 키로만 값을 정해서, 인천 상품을 고르고 김포로 바꾸면
@@ -175,8 +215,30 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
   const typedCard = state.destinationCustom ? dayTourCardKey(state) : null;
   const typedCardName = options.find((o) => o.key === typedCard)?.title;
   // 2026-12-25: 거리표에 없는 곳이면 값이 바로 아래에 나와도 "WhatsApp 으로 문의"라고 했다 → 안내는 표가 아니라 값을 따른다.
-  const typedName = typedCardName || state.destinationCustomMatched;
+  const typedName = state.destAirport ? undefined : typedCardName || (state.destinationCustomMatched && matrixDestinationLabel(state.destinationCustomMatched, language));
   const typedPrice = price ?? (typedName ? 'ready' : 'none');
+  const won = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
+  const farText = FAR_TOUR_TEXT[language] || FAR_TOUR_TEXT.en;
+  const farTour = state.service === 'day_tour' && !typedCard && typeof distanceKm === 'number' && distanceKm > FAR_TOUR_KM && !!OVERTIME_HOURLY_KRW[state.vehicle ?? 'staria'];
+
+  /** 주소 검색에서 고른 곳. 공항 카드도 이 길로 온다 → 길과 값이 주소로 고른 것과 같다. */
+  const pickPlace = (coord: AddressResult, destAirport?: string) => {
+    // 매트릭스 매핑 시도 — 좌표는 유지하되 destinationKey 도 채워서 권역 가격 적용 가능.
+    const matched = normalizeDestinationToMatrixKey(coord.name) ||
+      normalizeDestinationToMatrixKey(coord.address) ||
+      normalizeDestinationToMatrixKey(coord.originalAddress || ''); // 일본어·중국어 주소는 한글 원문으로
+    patch({
+      destinationKey: matched ?? undefined,
+      destinationCustom: coord.address || coord.name,
+      destinationCustomMatched: matched ?? undefined,
+      destLat: coord.lat,
+      destLng: coord.lng,
+      destAddress: coord.address,
+      destName: coord.name,
+      destCategory: coord.category,
+      destAirport,
+    });
+  };
 
   return (
     <div className="charter-funnel-step-body space-y-2.5 sm:space-y-5">
@@ -185,7 +247,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       )}
       <div data-testid="charter-destination-grid" className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
         {options.map(opt => {
-          const selected = state.destinationKey === opt.key;
+          const selected = opt.airport ? state.destAirport === opt.key : state.destinationKey === opt.key && !state.destAirport;
           return (
             <button
               key={opt.key}
@@ -193,13 +255,11 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
               aria-pressed={selected}
               data-testid="charter-destination-card"
               data-destination-key={opt.key}
-              onClick={() => patch({
-                destinationKey: opt.key,
-                destinationCustom: undefined, destinationCustomMatched: undefined,
-                // 권역 카드 선택 시 자유입력 좌표 reset.
-                destLat: undefined, destLng: undefined,
-                destAddress: undefined, destName: undefined, destCategory: undefined,
-              })}
+              onClick={() => {
+                const airport = opt.airport ? airportAddress(opt.key, language) : null;
+                if (airport) pickPlace(airport, opt.key);
+                else patch({ ...NO_DESTINATION, destinationKey: opt.key }); // 권역 카드 선택 시 자유입력 좌표 reset.
+              }}
               className={`charter-funnel-option min-h-[72px] rounded-xl border px-2.5 py-2.5 text-left transition-all sm:min-h-[92px] sm:rounded-2xl sm:p-4 ${
                 selected
                   ? 'border-[#B668FC] bg-[#251B33] shadow-sm'
@@ -208,6 +268,8 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
             >
               <p className="line-clamp-2 min-h-[2lh] break-words text-xs font-bold leading-snug text-white/90 sm:text-[15px]">{opt.title}</p>
               {opt.sub && <p className="charter-funnel-option-sub mt-0.5 text-[9px] leading-relaxed text-white/55 sm:mt-2 sm:text-xs">{opt.sub}</p>}
+              {/* 주소 칸 아래의 같은 안내는 카드 목록 밑이라 폰에서 안 보인다 → 고른 카드에도 적는다. */}
+              {opt.airport && selected && typedPrice === 'ask' && <p className="charter-funnel-option-sub mt-1 text-xs leading-relaxed text-white/70">{i18n.destCustomAskToBook}</p>}
             </button>
           );
         })}
@@ -222,28 +284,8 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
           language={language}
           value={confirmedDest}
           onChange={(coord) => {
-            if (!coord) {
-              patch({
-                destLat: undefined, destLng: undefined,
-                destAddress: undefined, destName: undefined, destCategory: undefined,
-                destinationKey: undefined, destinationCustom: undefined, destinationCustomMatched: undefined,
-              });
-              return;
-            }
-            // 매트릭스 매핑 시도 — 좌표는 유지하되 destinationKey 도 채워서 권역 가격 적용 가능.
-            const matched = normalizeDestinationToMatrixKey(coord.name) ||
-              normalizeDestinationToMatrixKey(coord.address) ||
-              normalizeDestinationToMatrixKey(coord.originalAddress || ''); // 일본어·중국어 주소는 한글 원문으로
-            patch({
-              destinationKey: matched ?? undefined,
-              destinationCustom: coord.address || coord.name,
-              destinationCustomMatched: matched ?? undefined,
-              destLat: coord.lat,
-              destLng: coord.lng,
-              destAddress: coord.address,
-              destName: coord.name,
-              destCategory: coord.category,
-            });
+            if (coord) pickPlace(coord);
+            else patch(NO_DESTINATION);
           }}
         />
         {confirmedDest && (typedPrice === 'ready' || typedPrice === 'ask') && (
@@ -254,6 +296,12 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
         {confirmedDest && typedPrice === 'none' && (
           <p className="charter-funnel-note text-xs text-amber-300">
             ⚠ {i18n.destCustomUnmatched}
+          </p>
+        )}
+        {confirmedDest && farTour && (
+          <p data-testid="charter-far-tour" className="charter-funnel-note text-xs leading-relaxed text-amber-300">
+            {farText.far(Math.round(distanceKm / 10) * 10)}{language === 'ja' || language === 'zh' ? '' : ' '}
+            {tourHourlyPay(state) ? farText.hourly(won(OVERTIME_HOURLY_KRW.staria_9), won(OVERTIME_HOURLY_KRW.sprinter)) : farText.estimate(ESTIMATE_RECONCILE_TOLERANCE_PCT)}
           </p>
         )}
       </div>
