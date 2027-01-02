@@ -67,6 +67,8 @@ async function make() {
   expect(within(screen.getByRole('dialog')).getAllByText('280,000원')).toHaveLength(2);
   press('보낼 글 보기');
   await screen.findByText('손님께 갈 글');
+  // 글은 창이 열리기 조금 전에 먼저 붙는다. 컴퓨터가 바쁘면 그 틈에 단추를 못 찾으므로 창이 열린 것까지 기다린다.
+  await screen.findByRole('dialog');
 }
 
 describe('견적과 보증금 화면', () => {
