@@ -77,7 +77,10 @@ export function placeOf(words) {
 const PLACE_REST = /\b(?:our|my|the|a|in|at|near|from|to|area|station|beach|island|street|district|city|resort|ski|south|korea|(?:gang|gyeong)[a-z]*-?(?:do|gu)|(?:jung|mapo|jongno|yongsan|gangnam|songpa|seocho|haeundae|suyeong)-gu|-?dong|exit|downtown)\b|駅|站|エリア|地区|地區|市|区|區|スキー(?:場|リゾート)?|滑雪场|滑雪場|度假村|リゾート|の|的|附近|近く|韓国|韩国|韓國|한국/gi;
 const LODGE = /\b(?:hotel|airbnb|guest ?-?house|hostel|accommodation|apartment|residence|inn|stay|suites?)\b|ホテル|旅館|酒店|宾馆|賓館|民宿|饭店|飯店|호텔/gi;
 const NOT_THERE = /\b(?:universit\w*|campus|college|branch|outlets?|mall|adventure|world|hospital|temple|museum|factory)\b|大学|大學|校区|校區|キャンパス|支店|分店|병원|大樓/i;
+/** 표에 값이 없는 다른 도시. 동네 이름과 함께 있으면 그 도시의 집이다: "Hotel Haeundae Ulsan", "our hotel in Jongno, Cheonan". */
+const OTHER_CITY = /\b(?:ulsan|changwon|masan|jinju|pohang|gumi|cheonan|asan|cheongju|chungju|sejong|iksan|gunsan|mokpo|suncheon|gwangju|gimhae|yangsan|geoje|tongyeong|osan|hwaseong|dongtan|hanam|seongnam|bundang|goyang|ilsan|bucheon|anyang|ansan|siheung|guri|namyangju|uijeongbu|songdo|cheongna|icheon|yangpyeong|wonju|jecheon|donghae|samcheok|taebaek|jeongseon|boryeong|gongju|buyeo|gochang|namhae)\b|蔚山|昌原|晋州|晉州|浦項|浦项|天安|清州|忠州|世宗|光州|金海|順天|顺天|木浦|城南|高陽|高阳|富川|松島|松岛|利川|原州|울산|창원|진주|포항|천안|청주|세종|광주|김해|성남|고양|부천|송도|이천|원주/i;
 function namesOnly(text, table) {
+  if (OTHER_CITY.test(text)) return false;
   const found = text.match(new RegExp(table.source, 'gi')) || [];
   const wide = found.every((name) => CITY_WIDE.test(name.trim()));
   let rest = text.replace(new RegExp(table.source, 'gi'), ' \u0000 ');
