@@ -1,4 +1,5 @@
 import { applyScope, expireLookup } from './flightLookup';
+import { dropStaleAirport } from './airportPlaces';
 // CharterWizard — 6단계 스테퍼.
 // 2026-05-07 정책 B: matrix miss → Geocoding 우선. Bus/VIP 차량은 가격 카드 대신 InquiryForm.
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
@@ -350,7 +351,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
 
   const patch = useCallback((p: Partial<WizardState>) => {
     setState(prev => {
-      const next = applyScope(prev, { ...prev, ...p });
+      const next = dropStaleAirport(applyScope(prev, { ...prev, ...p }));
       // 종료일 직접 입력 중에는 지우지 않는다 (입력 완료 시 blur 에서 처리)
       return 'startDate' in p || 'service' in p ? clearInvalidEndDate(next) : next;
     });
@@ -588,7 +589,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
 
             {currentStep === 1 && <Step1Origin      state={state} patch={patch} language={language} />}
             {currentStep === 2 && <Step2Service     state={state} patch={patch} language={language} />}
-            {currentStep === 3 && <Step3Destination state={state} patch={patch} language={language} stopsRemoved={stopsRemoved} price={destinationPrice} />}
+            {currentStep === 3 && <Step3Destination state={state} patch={patch} language={language} stopsRemoved={stopsRemoved} price={destinationPrice} distanceKm={quote?.distanceKm} />}
             {currentStep === 4 && <Step4PaxVehicle  state={state} patch={patch} language={language} />}
             {currentStep === 5 && (
               /* 2026-06-29 (방법 A): Step 5 고객정보 UI 를 BookingInfoForm 으로 통합 (Step5DateOptions 내부).

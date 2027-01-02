@@ -127,7 +127,7 @@ describe('다른 상품은 그대로', () => {
       'seoul-city': ['charter_seoul_city', 350_000, 8], 'seoul-suburb': ['charter_seoul_suburb', 403_000, 8], dmz: ['charter_dmz', 403_000, 9],
       'danyang-day': ['charter_danyang', 484_000, 11], 'chuncheon-day': ['charter_chuncheon', 436_800, 10], 'sokcho-day': ['charter_sokcho', 560_000, 10],
       'gangneung-day': ['charter_gangneung', 630_000, 10], 'yongpyong-day': ['charter_yongpyong', 520_000, 10], 'high1-day': ['charter_high1', 610_000, 10],
-      'vivaldi-day': ['charter_vivaldi', 416_000, 10], 'gyeongju-day': ['charter_gyeongju_seoul', 741_000, 10], 'jeonju-day': ['charter_jeonju', 600_000, 10],
+      'vivaldi-day': ['charter_vivaldi', 416_000, 10], 'gyeongju-day': ['charter_gyeongju_seoul', 741_000, 16], 'jeonju-day': ['charter_jeonju', 600_000, 10],
       'gyeongju-jeonju': ['charter_gyeongju', 600_000, 10], 'busan-day': ['charter_busan', 457_000, 10],
     };
     expect(Object.keys(DAILY_TOUR_PRICES).sort()).toEqual(Object.keys(before).sort());
@@ -287,4 +287,12 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
     for (const text of texts) langs.forEach((lang, i) => expect(text[lang]).toMatch(still[i]));
     expect(MANUAL_HANDOFF.find((l) => l.includes('ferry'))).toMatch(/never tell them to pay for it themselves/);
   });
+});
+
+// 2027-01-02: 같은 값, 같은 코스인데 투어 화면은 16시간(오전 6시 출발, 밤 10시쯤 도착), 차량 예약 카드는 10시간이라고 했다.
+it('경주 투어(서울 출발): 투어 화면과 차량 예약 카드의 시간과 값이 같다', () => {
+  const tour = TOURS.find((item) => item.id === 'tour-gyeongju')!;
+  expect(tour.durationHours).toBe(16);
+  expect(DAILY_TOUR_PRICES['gyeongju-day']).toMatchObject({ hours: tour.durationHours, priceKRW: 741_000 });
+  expect([getTourPriceKRW(tour.id, tour.priceFrom, tour.priceUnit), tour.priceFrom]).toEqual([741_000, 549]);
 });

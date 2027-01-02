@@ -154,8 +154,8 @@ describe('주소 아래 안내는 값과 다른 말을 하지 않는다', () => 
   });
 
   it('이름을 아는 도시라도 값이 없으면 견적이 된다고 하지 않는다', () => {
-    expect(show('en', 'ready', DAEJEON)).toContain('Matrix matched');
-    expect(show('en', 'none', DAEJEON)).not.toContain('Matrix matched');
+    expect(show('en', 'ready', DAEJEON)).toContain('Price available: Daejeon');
+    expect(show('en', 'none', DAEJEON)).not.toContain('Price available');
   });
 
   it('위저드: 차종을 아직 안 골랐으면 값도 문의도 말하지 않는다', async () => {
