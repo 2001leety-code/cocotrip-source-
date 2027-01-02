@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  OWNER_VIEW_FIELDS, alertView, bookingView, chatView, guestTopics, inboxView, koDates, loadOwnerView, moodView, ownerAlertNote, quoteView, safeOwnerView, ticketView,
+  OWNER_VIEW_FIELDS, alertView, bookingView, chatView, guestTopics, inboxView, koDates, loadOwnerView, moodView, ownerAlertNote, quoteReadyView, quoteView, safeOwnerView, ticketView,
 } from '../../api/_shared/owner-alert-view.js';
 import { PAYMENT_ALERT_NAMES, paymentAlertText } from '../../api/_shared/payment-alert-text.js';
 import { openOwnerRef, openOwnerText, ownerRefSecret, sealOwnerRef } from '../../api/_shared/owner-alert-ref.js';
@@ -238,5 +238,16 @@ describe('방금 온 알림 목록', () => {
     const good = await call({ ok: true, uid: 'u' });
     expect(good.status).toBe(200);
     expect(good.body.data.alerts).toHaveLength(1);
+  });
+});
+
+describe('문의에서 견적을 채웠다는 알림 (2027-01-02)', () => {
+  const row = { status: 'ready', channel: 'email', pax: 3, rides: [{ date: '2027-01-20' }], missing: [], guestName: 'Fake Guest' };
+  it('날짜와 인원까지만 말하고, WhatsApp 이면 그것도 말하지 않는다', () => {
+    const view = quoteReadyView(KEY, row, NOW);
+    expect(view).toEqual({ title: '보낼 견적이 준비됐어요', body: '2027년 1월 20일(수) · 3명\n눌러서 글을 보고 보내 주세요. 아직 손님께 안 갔어요.', path: `/admin/quotes?focus=${KEY}` });
+    expect(quoteReadyView(KEY, { ...row, channel: 'whatsapp' }, NOW)?.body).toBe('눌러서 글을 보고 보내 주세요. 아직 손님께 안 갔어요.');
+    expect(quoteReadyView(KEY, { ...row, missing: [{ what: 'pax' }] }, NOW)?.title).toBe('되물을 글이 준비됐어요');
+    expect(quoteReadyView(KEY, { ...row, status: 'sent' }, NOW)).toBeNull();
   });
 });

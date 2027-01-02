@@ -47,6 +47,7 @@ import inquiryWaitReminder from './_crons/inquiry-wait-reminder.js';
 import ownerAlertRetentionSweep from './_crons/owner-alert-retention-sweep.js';
 import ownerTelegramFallback from './_crons/owner-telegram-fallback.js';
 import companyGmailInboxSweep from './_crons/company-gmail-inbox-sweep.js';
+import autoQuoteSweep from './_crons/auto-quote-sweep.js';
 import externalInboxRetentionSweep from './_crons/external-inbox-retention-sweep.js';
 // 2026-11-21 — 개인정보 보관 기간(처리방침 제3조). 🔒 PRIVACY_RETENTION_DELETE_ENABLED OFF = 개수만 셈.
 import privacyRetentionSweep from './_crons/privacy-retention-sweep.js';
@@ -110,6 +111,8 @@ const JOBS = {
   // Explicit company-only cutover/retention + read-only OAuth; OFF performs no worker I/O.
   'company-gmail-inbox-sweep':   companyGmailInboxSweep,
   'external-inbox-retention-sweep': externalInboxRetentionSweep,
+  // 값을 물은 문의에서 견적을 미리 채운다. 꺼져 있으면 스위치만 읽는다. 손님께는 보내지 않는다.
+  'auto-quote-sweep':            autoQuoteSweep,
   'privacy-retention-sweep':     privacyRetentionSweep,
   'guest-day-before':            guestDayBefore,
   'guest-reply-mail':            guestReplyMail,

@@ -30,6 +30,7 @@ export const CRON_JOB_INFO = Object.freeze({
   'owner-notification-sweep': { label: '폰 알림 보내기', everyMin: 5 },
   'owner-telegram-fallback': { label: '앱이 못 알린 일 텔레그램으로', everyMin: 5 },
   'inquiry-wait-reminder': { label: '답을 기다리는 문의 알림', everyMin: 5 }, // 밤에는 급한 문의만 본다
+  'auto-quote-sweep': { label: '문의에서 견적 채우기', everyMin: 5, work: (body) => count(body.ready) },
   'company-gmail-inbox-sweep': { label: '회사 메일 가져오기', everyMin: 5 },
   'external-inbox-retention-sweep': { label: '기한 지난 메일 정리', everyMin: HOUR },
   'refund-reminder': { label: '무료 취소 기한 안내', everyMin: DAY, work: mailed },

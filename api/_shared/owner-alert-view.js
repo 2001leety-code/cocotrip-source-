@@ -292,6 +292,15 @@ export function depositView(id, q, now) {
     lines(join(koDates(days.map((day) => str(day.date)).join(' '), now), people(q.pax)), '눌러서 누가 냈는지와 남은 잔금을 봐 주세요.'), `/admin/quotes?focus=${id}`);
 }
 
+/** 문의에서 견적을 채워 두었다. WhatsApp 은 처리방침의 약속대로 날짜와 인원도 싣지 않는다. */
+export function quoteReadyView(id, q, now) {
+  if (q.status !== 'ready') return null;
+  const asks = Array.isArray(q.missing) && q.missing.length > 0;
+  const rides = Array.isArray(q.rides) ? q.rides : [];
+  return make(asks ? '되물을 글이 준비됐어요' : '보낼 견적이 준비됐어요',
+    lines(q.channel === 'whatsapp' ? '' : join(koDates(rides.map((ride) => str(ride.date)).join(' '), now), people(q.pax)), '눌러서 글을 보고 보내 주세요. 아직 손님께 안 갔어요.'), `/admin/quotes?focus=${id}`);
+}
+
 // ── 읽기 ──
 const BOOKING_FIELDS = ['status', 'product', 'productType', 'memo', 'tourDate', 'dateStart', 'bookingDate', 'startTime', 'pickupTime', 'airport', 'paxCount', 'passengers',
   'pickupLocation', 'dropoffLocation', 'amountUSD', 'amountKRW', 'priceUSD', 'priceKRW', 'bookingRef', 'parentOrderID'];
@@ -305,6 +314,7 @@ export const OWNER_VIEW_FIELDS = Object.freeze({
   external_inbox_messages: ['channel', 'kind', 'subject', 'text', 'mailSort'],
   messages: ['from', 'text', 'ts'],
   deposit_quotes: ['pax', 'depositKRW', 'days'],
+  auto_quotes: ['status', 'channel', 'pax', 'rides', 'missing'],
 });
 
 async function readOne({ db, documentId }, name, id) {
@@ -323,6 +333,7 @@ async function build(services, source, id, data, now, secret) {
     const opened = note ? openOwnerRef(note.ref, secret) : '';
     const ref = /^[\w-]{1,80}$/.test(opened) ? opened : '';
     if (data.kind === 'deposit_paid') { const quote = ref ? await readOne(services, 'deposit_quotes', ref) : null; return quote && depositView(ref, quote, now); }
+    if (data.kind === 'quote_ready') { const ready = ref ? await readOne(services, 'auto_quotes', ref) : null; return ready && quoteReadyView(ref, ready, now); }
     const booking = ref ? await readOne(services, 'bookings', ref) || await readOne(services, 'pending_bookings', ref) : null;
     const view = alertView(data.kind, note && { ...note, ref }, booking, now);
     return view && note && str(note.detail) ? { ...view, detail: note.detail } : view;

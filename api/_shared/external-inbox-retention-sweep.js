@@ -4,6 +4,7 @@ import { INBOX_CASES_COLLECTION, inboxCaseId, validInboxCase } from './external-
 import { sessionDocId, validSupportSender } from './whatsapp-support-sessions.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS, validExternalInboxReplyWorkflowRecord } from './external-inbox-reply-workflow.js';
 import { AUTO_REPLIES } from './auto-reply-center.js';
+import { AUTO_QUOTES } from './auto-quote-run.js';
 import { INBOX_TRANSLATIONS } from './whatsapp-message-korean.js';
 import { companyGmailInboxConfigForAccount } from './company-gmail-inbox-registry.js';
 
@@ -101,6 +102,7 @@ export async function purgeExpiredExternalInboxCopies({ db, configs, now = Date.
             for (const reply of replies.docs) tx.delete(reply.ref);
             // The bot's own reply to this message and the Korean translation of the message. Deleting a missing document is a no-op.
             tx.delete(db.collection(AUTO_REPLIES).doc(row.id));
+            tx.delete(db.collection(AUTO_QUOTES).doc(row.id));
             tx.delete(db.collection(INBOX_TRANSLATIONS).doc(row.id));
             tx.delete(row.ref);
             return 'purged';

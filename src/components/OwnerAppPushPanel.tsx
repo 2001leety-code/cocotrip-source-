@@ -16,7 +16,7 @@ function testProblem(code: string | undefined): string {
 }
 
 const KINDS: Record<string, string> = { booking: '새 예약', inquiry: '새 문의', cancellation: '예약 취소', refund: '취소·환불', payment_issue: '결제 문제',
-  booking_change: '예약 변경', driver_unassigned: '기사 미정', deposit_paid: '보증금 입금' };
+  booking_change: '예약 변경', driver_unassigned: '기사 미정', deposit_paid: '보증금 입금', quote_ready: '견적 준비' };
 const timeText = (atMs: number) => new Date(atMs).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** Korean only: a single operator uses this admin page. Nothing is sent or changed without a press. */

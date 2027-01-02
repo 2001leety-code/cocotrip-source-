@@ -91,6 +91,8 @@ describe('/quote', () => {
       cleanup(); serve({ view: answer }); show();
       expect(await screen.findByText(words)).toBeTruthy();
     }
+    cleanup(); serve({ view: { data: { state: 'late', language: 'ja' } } }); show();
+    expect(await screen.findByText(/お支払い期限が過ぎました/)).toBeTruthy(); // 견적을 쓴 말로 알린다
     cleanup(); window.history.replaceState(null, ''); show('');
     expect(await screen.findByText(/열리지 않는 링크/)).toBeTruthy();
   });

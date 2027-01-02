@@ -19,10 +19,10 @@ import '@/styles/cream-page.css';
 import '@/styles/cream-booking-view.css';
 
 interface GuestQuote {
-  state: 'open' | 'paid' | 'checking' | 'refunded' | 'closed'; guestName: string; language: Language; pax: number; stopWait: boolean;
+  state: 'open' | 'paid' | 'checking' | 'refunded' | 'closed' | 'late'; guestName: string; language: Language; pax: number; stopWait: boolean;
   totalKRW: number; depositKRW: number; depositUSD: string; days: { date: string; balanceKRW: number }[];
 }
-type Phase = 'loading' | 'ready' | 'invalid' | 'closed' | 'error';
+type Phase = 'loading' | 'ready' | 'invalid' | 'closed' | 'late' | 'error';
 const STATE_KEY = 'quotePayToken';
 const LOCALE: Record<Language, string> = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN' };
 const won = (krw: number) => `₩${krw.toLocaleString('en-US')}`;
@@ -39,7 +39,7 @@ function takeToken(): string {
 }
 
 // 로그인 정보는 우리 서버에만 함께 간다(same-origin). 서버는 그것을 쓰지 않고 링크의 열쇠만 본다. 빼면 로그인으로 잠근 시험판에서 막힌다.
-async function ask(payToken: string, body: Record<string, unknown>): Promise<{ status: number; data: { orderID?: string; state: string } | null }> {
+async function ask(payToken: string, body: Record<string, unknown>): Promise<{ status: number; data: { orderID?: string; state: string; language?: Language } | null }> {
   const res = await fetch('/api/quote-pay', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
     body: JSON.stringify({ payToken, ...body }),
@@ -56,10 +56,11 @@ export default function QuotePayPage() {
   const [agreed, setAgreed] = useState(false);
   const [paypal, setPaypal] = useState<'idle' | 'opening' | 'ready' | 'blocked' | 'charging'>('idle');
   const [problem, setProblem] = useState<'' | 'declined' | 'notStarted'>('');
+  const [late, setLate] = useState<Language | null>(null); // 기한이 지난 견적의 말
   const [chosen, setChosen] = useState(false); // 손님이 화면 언어를 스스로 바꿨다
   const box = useRef<HTMLDivElement | null>(null);
   // 견적을 쓴 언어로 연다. 손님이 위에서 바꾸면 그것을 따른다.
-  const shown: Language = quote && !chosen ? quote.language : language;
+  const shown: Language = !chosen && quote ? quote.language : !chosen && late ? late : language;
   const copy = QUOTE_PAY_COPY[shown];
   usePageMeta({ title: copy.title, description: copy.title, robots: 'noindex, nofollow' });
 
@@ -68,6 +69,7 @@ export default function QuotePayPage() {
       const { status, data } = await ask(token, { action: 'view' });
       if (!data) { setPhase(status === 404 ? 'invalid' : 'error'); return; }
       if (data.state === 'closed') { setPhase('closed'); return; }
+      if (data.state === 'late') { if (data.language) setLate(data.language); setPhase('late'); return; }
       setQuote(data as unknown as GuestQuote);
       setPhase('ready');
     } catch { setPhase((now) => (now === 'loading' ? 'error' : now)); }
@@ -92,7 +94,7 @@ export default function QuotePayPage() {
     let buttons: PaypalButtons | null = null;
     const settle = (next: string) => {
       if (next === 'paid' || next === 'checking') { setQuote((now) => (now ? { ...now, state: next } : now)); return; }
-      if (next === 'closed') { setPhase('closed'); return; }
+      if (next === 'closed' || next === 'late') { setPhase(next); return; }
       if (next === 'refunded') { void load(); return; }
       setPaypal('ready');
       setProblem('declined');
@@ -133,13 +135,13 @@ export default function QuotePayPage() {
         <div className="ec-container">
           <section className="booking-view-card" aria-live="polite" aria-busy={phase === 'loading'}>
             <div className="booking-view-top">
-              <h1>{phase === 'ready' && quote && state !== 'refunded' ? copy.hello(quote.guestName) : copy.title}</h1>
+              <h1>{phase === 'ready' && quote && quote.guestName && state !== 'refunded' ? copy.hello(quote.guestName) : copy.title}</h1>
               {phase === 'ready' && quote && state !== 'open' && (
                 <span className="booking-view-state" data-state={state === 'checking' ? 'checking' : 'confirmed'}>{state === 'checking' ? <Clock3 size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}{state === 'paid' ? copy.paid : state === 'refunded' ? copy.refunded : copy.checking}</span>
               )}
             </div>
             {phase === 'loading' && <p className="booking-view-say">{copy.loading}</p>}
-            {(phase === 'invalid' || phase === 'closed') && <><p className="booking-view-say">{copy[phase]}</p><div className="booking-view-actions">{help}</div></>}
+            {(phase === 'invalid' || phase === 'closed' || phase === 'late') && <><p className="booking-view-say">{copy[phase]}</p><div className="booking-view-actions">{help}</div></>}
             {phase === 'error' && <><p className="booking-view-say" role="alert">{copy.error}</p><div className="booking-view-actions"><button type="button" className="ec-btn ec-btn-primary" onClick={() => { setPhase('loading'); void load(); }}>{copy.retry}</button></div></>}
             {phase === 'ready' && quote && (
               <>
