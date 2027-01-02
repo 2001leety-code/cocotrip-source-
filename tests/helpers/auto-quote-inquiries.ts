@@ -1,4 +1,4 @@
-// 지어낸 견적 문의와, AI 가 거기서 옮겨 적을 것. 실제 손님의 글은 하나도 없다. 시계는 2027-01-11 10:00 KST.
+// 지어낸 견적 문의와, 거기서 찾아야 할 것. 실제 손님의 글은 하나도 없다. 시계는 2027-01-11 10:00 KST.
 export const NOW = Date.parse('2027-01-11T10:00:00+09:00');
 export const TODAY = '2027-01-11';
 
@@ -8,6 +8,16 @@ const when = (value: string, kind: string, words: string) => ({ value, kind, wor
 const place = (words: string, korean = '') => ({ words, korean });
 const n = (count: number, words: string) => [{ count, words }];
 export const reading = (more: Any): Any => ({ isQuote: true, service: 'transfer', trips: [], tour: null, people: { adults: [], children: [], total: [] }, bags: [], childSeats: [], asks: [], ...more });
+/** 손으로 적은 답(reading)을 readFacts 가 받는 꼴로. 일부러 틀리게 적은 답도 넣어 본다: 찾는 쪽이 틀려도 견주는 쪽이 잡아야 한다. */
+export function asReading(read: Any): Any {
+  const spot = (value: Any) => ({ words: value?.words || '', korean: value?.korean || '' });
+  const rows = (items: Any) => (items || []).map((item: Any) => ({ count: item.count ?? null, words: item.words || '' }));
+  return {
+    isQuote: read.isQuote, service: read.service, tourWords: read.tour?.words || '', asks: read.asks || [],
+    trips: (read.trips || []).map((trip: Any) => ({ date: { value: '', words: '', ...trip.date }, time: { value: '', kind: '', words: '', ...trip.time }, from: spot(trip.from), to: spot(trip.to), stops: (trip.stops || []).map((stop: Any) => ({ ...spot(stop), minutes: stop.minutes ?? null })) })),
+    people: { adults: rows(read.people?.adults), children: rows(read.people?.children), total: rows(read.people?.total)[0] || null }, bags: rows(read.bags), childSeats: rows(read.childSeats)[0] || null,
+  };
+}
 const all = (count: number, words: string) => ({ adults: [], children: [], total: n(count, words) });
 
 const SEOUL_BUSAN = 'Private van Seoul to Busan\nHi CocoTrip,\nPlease quote a private van from our hotel in Myeongdong, Seoul to Haeundae, Busan on Friday 22 January 2027, pickup 9:00 am. 4 people, 4 large suitcases.';

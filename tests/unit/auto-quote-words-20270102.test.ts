@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import pricing from '../../src/data/pricing_spec.json';
 import { AUTO_QUOTE_REASONS, judgeQuote } from '../../api/_shared/auto-quote.js';
-import { parseReading, readFacts } from '../../api/_shared/auto-quote-read.js';
-import { NOW, TODAY, reading } from '../helpers/auto-quote-inquiries';
+import { readFacts } from '../../api/_shared/auto-quote-read.js';
+import { asReading, NOW, TODAY, reading } from '../helpers/auto-quote-inquiries';
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const judge = (text: string, read: Any, { names = [], ...more }: Any = {}): Any => judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY, { names, subject: true }), { nowMs: NOW, language: 'en', spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, ...more });
+const judge = (text: string, read: Any, { names = [], ...more }: Any = {}): Any => judgeQuote(readFacts(asReading(read), text, TODAY, { names, subject: true }), { nowMs: NOW, language: 'en', spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, ...more });
 const n = (count: number, words: string) => [{ count, words }];
 const all = (count: number, words: string) => ({ adults: [], children: [], total: n(count, words) });
 const grown = (count: number, words: string) => ({ adults: n(count, words), children: [], total: [] });
@@ -184,7 +184,7 @@ describe('사람이 쓰는 보통 글은 그대로 나간다', () => {
     [EN.replace('suitcases.', 'suitcases. What is included and how can we pay?'), { ...EN_READ(), asks: ['included', 'payment'] }],
   ];
   it.each(MAILS)('%s', (text, read, more = {}) => {
-    const facts = readFacts(parseReading(JSON.stringify(read)), text, TODAY, { names: more.names, subject: true });
+    const facts = readFacts(asReading(read), text, TODAY, { names: more.names, subject: true });
     expect([facts.unknown, facts.odd]).toEqual(['', []]);
     expect(judge(text, read, more)).toMatchObject({ act: 'auto', reasons: [] });
   });

@@ -2,15 +2,15 @@
 import { describe, expect, it } from 'vitest';
 import pricing from '../../src/data/pricing_spec.json';
 import { AUTO_QUOTE, AUTO_QUOTE_REASONS, AUTO_TOURS, judgeQuote, payByMs, placeOf, priceTrip } from '../../api/_shared/auto-quote.js';
-import { findBags, findDates, findPeople, findTimes, parseReading, readFacts, signsOf } from '../../api/_shared/auto-quote-read.js';
+import { findBags, findDates, findPeople, findTimes, readFacts, signsOf } from '../../api/_shared/auto-quote-read.js';
 import { readQuote } from '../../api/_shared/deposit-quote.js';
 import { resolveLineItemKrw } from '../../api/_shared/resolve-line-item.js';
 import { TOURS, getTourProductType } from '../../src/data/tours';
-import { INQUIRIES, NOW, TODAY, reading } from '../helpers/auto-quote-inquiries';
+import { asReading, INQUIRIES, NOW, TODAY, reading } from '../helpers/auto-quote-inquiries';
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const flags = { transferEnabled: true, discountV2: true };
-const judge = (text: string, read: Any, more: Any = {}): Any => judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY, { subject: true }), { nowMs: NOW, language: 'en', spec: pricing, flags, days: { blocked: [], busy: [] }, ...more });
+const judge = (text: string, read: Any, more: Any = {}): Any => judgeQuote(readFacts(asReading(read), text, TODAY, { subject: true }), { nowMs: NOW, language: 'en', spec: pricing, flags, days: { blocked: [], busy: [] }, ...more });
 const base = INQUIRIES.find((item) => item.id.startsWith('2 '))!;
 
 describe('지어낸 문의 열일곱 가지', () => {
@@ -57,12 +57,7 @@ describe('AI 가 틀리게 옮기면 저절로 나가지 않는다', () => {
     ['다른 날짜', 'We fly home on January 30.'], ['다른 시각', 'We must be there by 15:00.'], ['아이가 더 있음', 'Also 2 kids will join us.'], ['가방이 더 있음', 'And 3 carry-on bags.'],
     ['카시트 부탁', 'We need a child seat.'], ['가이드', 'We also want an English guide.'], ['왕복', 'Is a round trip possible?'], ['며칠', 'We need the car for 3 days.'], ['강아지', 'Our dog comes too.'],
     ['스키 장비', 'We carry skis.'], ['할인', 'Any discount?'], ['들르는 곳', 'We want to see Gyeongju too.'], ['가는 길에 잠깐', 'Can we stop for lunch?'], ['금액', 'Our budget is $200.'], ['버스', 'Or is a bus better?'],
-  ])('AI 가 말하지 않은 것도 코드가 찾는다: %s', (_name, extra) => { expect(judge(`${base.text} ${extra}`, base.read).act).toBe('press'); });
-
-  it('모르는 꼴의 답은 읽지 않는다', () => {
-    for (const raw of ['', 'sorry', '[]', '{"isQuote":"yes","service":"transfer"}', '{"isQuote":true,"service":"bus"}']) expect(parseReading(raw)).toBeNull();
-    expect(parseReading('```json\n{"isQuote":false,"service":"unclear"}\n```')).toMatchObject({ isQuote: false, trips: [] });
-  });
+  ])('찾는 쪽이 빠뜨린 것도 견주는 쪽이 찾는다: %s', (_name, extra) => { expect(judge(`${base.text} ${extra}`, base.read).act).toBe('press'); });
 });
 
 describe('막는 날과 달력', () => {

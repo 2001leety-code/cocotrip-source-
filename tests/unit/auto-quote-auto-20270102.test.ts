@@ -39,8 +39,7 @@ async function run(db: Any, { item = row('1 '), mail = undefined as Any, now = N
   const auto = createAutoSend({ db, now: clock, alone, payEnv, origin: 'https://cocotripkr.com', openDate, limits, channels: { email: by, whatsapp: by, inquiry: async ({ letter }: Any) => { sent.push(letter); return { result: inquiry }; } } } as Any);
   const alert = vi.fn(async () => true);
   const on = (key: string) => db.collection('admin_config').doc('runtime_flags').get().then((snap: Any) => snap.data()?.[key] === true);
-  const generateContent = async () => ({ response: { text: () => JSON.stringify(item.read), candidates: [{ finishReason: 'STOP' }] } });
-  const result = await readyQuotes({ db, isOn: on, now: clock, spec: SPEC, flags: { transferEnabled: true, discountV2: true }, readMail: async () => mail || mailText(body(item)), createModel: async () => ({ modelId: 'fake', generateContent }), searchPlaces: async () => null, drive: async () => null, alert, auto, ...more } as Any);
+  const result = await readyQuotes({ db, isOn: on, now: clock, spec: SPEC, flags: { transferEnabled: true, discountV2: true }, readMail: async () => mail || mailText(body(item)), searchPlaces: async () => null, drive: async () => null, alert, auto, ...more } as Any);
   return { result, sent, alert, auto };
 }
 const state = (db: Any, id = MAIL) => db.__get(`${AUTO_QUOTES}/${id}`)?.status;

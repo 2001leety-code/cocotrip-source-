@@ -1,7 +1,6 @@
-// PC 검수(2027-01-02) 11~15: 날짜 옆 연락처, 첫 출발 뒤의 결제, 고친 뒤의 판단, 아직 안 나간 메일, 들르는 곳마다의 시간. 지어낸 것만 쓴다.
+// PC 검수(2027-01-02) 12~15: 첫 출발 뒤의 결제, 고친 뒤의 판단, 아직 안 나간 메일, 들르는 곳마다의 시간. 지어낸 것만 쓴다.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTO_QUOTES, autoQuoteId, followRetries } from '../../api/_shared/auto-quote-run.js';
-import { hideContacts } from '../../api/_shared/auto-quote-hide.js';
 import { letterOf } from '../../api/_shared/auto-quote-letter.js';
 import { quoteFrom, readEdit, sendReady, sendToInquiry, shownReady } from '../../api/_shared/auto-quote-send.js';
 import { createQuotePay, guestQuote, hasLeft } from '../../api/_shared/quote-pay.js';
@@ -17,15 +16,6 @@ const filled = (more: Any = {}) => ({ schemaVersion: 1, status: 'ready', rev: 1,
 
 beforeEach(() => { vi.stubGlobal('fetch', vi.fn(() => { throw new Error('REAL_NETWORK_FORBIDDEN'); })); vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
 afterEach(() => { expect(fetch).not.toHaveBeenCalled(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-
-describe('11 연락처는 날짜 옆에서도, 표 없이 써도 가린다', () => {
-  it.each([
-    ['2027-01-20 010-1234-5678', '2027-01-20 [phone]'], ['010-1234-5678 2027.01.20', '[phone] 2027.01.20'], ['20/01/2027 010 1234 5678', '20/01/2027 [phone]'], ['January 20, 2027 +82 10 1234 5678', 'January 20, 2027 [phone]'],
-    ['010–1234–5678', '[phone]'], ['010/1234/5678', '[phone]'], ['call 9123 4567', 'call [phone]'],
-    ['my WeChat is mina88', 'my WeChat is [contact]'], ['WhatsApp mina88', 'WhatsApp [contact]'], ['mina88 on LINE', '[contact] on LINE'], ['카톡 아이디는 mina88', '카톡 아이디는 [contact]'], ['카톡 mina88 로 주세요', '카톡 [contact] 로 주세요'], ['微信号是 mina88', '微信号是 [contact]'], ['ラインは mina88 です', 'ラインは [contact] です'], ['find me: mina_trip', 'find me: [contact] [more]'], ['t.me/mina', '[link]'], ['wa.me/821012345678', '[link]'],
-  ])('%s', (text, want) => { expect(hideContacts(text)).toBe(want); });
-  it.each(['2027-01-20, 10:00 - 4 people', '20270120 9am', '1/20/2027 1/25/2027', '2027/01/20 - 2027/01/25', '10.30 - 12.30 on 2027-01-20', 'flight KE642 on January 20, 4 people, 2 suitcases', 'WhatsApp me please'])('값을 내는 데 쓰는 것은 남는다: %s', (text) => { expect(hideContacts(text)).toBe(text); });
-});
 
 describe('12 첫 차가 떠나면 결제를 닫는다', () => {
   const link = 'q' + 'c'.repeat(32) + '.' + 'K'.repeat(22);

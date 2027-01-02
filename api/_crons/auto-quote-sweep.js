@@ -2,7 +2,7 @@
 import { logger } from '../_shared/log.js';
 
 const RUN_MS = 55_000; // cron-runner.js maxDuration 60
-const ONE_MS = 44_000; // 메일 읽기, AI, 길 재기, 보내기가 저마다의 한도까지 걸릴 때
+const ONE_MS = 32_000; // 메일 읽기, 길 재기, 보내기가 저마다의 한도까지 걸릴 때
 
 export async function autoQuoteSweepTask({ env = process.env, now = Date.now, db = null, ...deps } = {}) {
   const startedAtMs = now();

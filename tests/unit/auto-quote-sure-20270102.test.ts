@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import pricing from '../../src/data/pricing_spec.json';
 import { judgeQuote } from '../../api/_shared/auto-quote.js';
-import { parseReading, readFacts } from '../../api/_shared/auto-quote-read.js';
-import { NOW, TODAY, reading } from '../helpers/auto-quote-inquiries';
+import { readFacts } from '../../api/_shared/auto-quote-read.js';
+import { asReading, NOW, TODAY, reading } from '../helpers/auto-quote-inquiries';
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const n = (count: number, words: string) => ({ count, words });
@@ -17,7 +17,7 @@ function judge(language: string, text: string, o: Any, subject = true): Any {
   const read = reading({ service: o.tour ? 'tour' : 'transfer', tour: o.tour ? { words: o.tour } : null,
     trips: [{ date: { value: o.day || '2027-01-20', words: o.d || (language === 'en' ? C : '1月20日') }, time: { value: o.tm[0], kind: o.tm[1], words: o.tm[2] }, from: { words: o.f }, to: { words: o.t || '' }, stops: [] }],
     people: { adults: o.a || [], children: o.c || [], total: o.p || [] }, bags: o.b || [], childSeats: o.s || [], asks: [] });
-  return judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY, { names: o.names || [], subject }), { nowMs: NOW, language, spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, routes: [] } as Any);
+  return judgeQuote(readFacts(asReading(read), text, TODAY, { names: o.names || [], subject }), { nowMs: NOW, language, spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, routes: [] } as Any);
 }
 /** 시각의 종류를 어느 쪽으로 옮겼든, 첫 줄이 제목이든 아니든 값이 저절로 나가지 않는다. */
 const notSent = (language: string, text: string, o: Any) => {
