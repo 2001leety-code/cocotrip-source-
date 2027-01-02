@@ -304,6 +304,7 @@ export default async function handler(req, res) {
       const paidSame = await findPaidSameProduct({
         db: initAdminDb('createPaypalOrder-paid-same'), req, productType, verifiedUid: ownerUid,
         canAsk: body.askPaidSame === true, ack: typeof body.paidSameAck === 'string' ? body.paidSameAck : '',
+        flows: ['single', 'cart'], // 장바구니로 낸 같은 상품도 묻는다(2027-01-02 운영자)
       });
       if (paidSame) {
         res.writeHead(409, JSON_CORS);

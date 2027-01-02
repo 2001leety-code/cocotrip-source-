@@ -406,7 +406,7 @@ export async function findUnfinishedCheckout({ db, req }) {
  * 2026-12-22 payment record (KNOWN-RISKS §14): this browser already PAID for the same product → ask once, never block.
  *   Runs only after findUnfinishedCheckout found nothing unresolved in ANY cookie entry (an unresolved order still blocks first),
  *   and only for screens that say they can show the question (old screens keep the old behaviour).
- *   Proof = the single-flow cookie entry matches the order's digest. Paid = bookings/{order} carries a capture number and is not
+ *   Proof = the cookie entry matches the order's digest. Paid = bookings/{order} (cart: bookings/{order}__{line}) carries a capture number and is not
  *   finished as refunded / cancelled. The answer carries an `ack` (hash of every matching cookie entry, secrets included: it cannot
  *   be turned back into an order number) and, per order, the service date only when the order's member is the one asking (never for a guest order).
  *   "Book again" resends that ack; a different set of paid orders (another payment finished meanwhile) gives another ack → asked again.
@@ -434,10 +434,15 @@ export function paidSameResponse({ ack, dates, refundPending }) {
   };
 }
 
-/** The 409 answer, or null (not asked / nothing paid / acknowledged with the current ack). Read failure throws RECOVERY_CHECK_UNAVAILABLE. */
-export async function findPaidSameProduct({ db, req, productType, verifiedUid, canAsk, ack }) {
+/**
+ * The 409 answer, or null (not asked / nothing paid / acknowledged with the current ack). Read failure throws RECOVERY_CHECK_UNAVAILABLE.
+ * 2027-01-02: `flows` = where the earlier payment may have been made. The single checkout also looks at this browser's cart orders
+ *   (one booking per line); without a cart cookie nothing more is read. The cart itself does not ask about earlier cart orders: a paid
+ *   line cannot be paid again there, and adding the trip again is the guest's own new choice (cart-checkout.js).
+ */
+export async function findPaidSameProduct({ db, req, productType, verifiedUid, canAsk, ack, flows = ['single'] }) {
   if (canAsk !== true || !productType || isPlannerProduct(productType)) return null;
-  const entries = readCheckoutEntries(req, 'single');
+  const entries = flows.flatMap((flow) => readCheckoutEntries(req, flow).map((entry) => ({ ...entry, flow })));
   if (!entries.length) return null;
   if (!db) throw codedError('Payment recovery storage unavailable', 'RECOVERY_CHECK_UNAVAILABLE');
   const wanted = normalProduct(productType);
@@ -445,28 +450,35 @@ export async function findPaidSameProduct({ db, req, productType, verifiedUid, c
   const dates = [];
   let refundPending = false;
   for (const proof of entries) {
-    let snapshot; let booking;
+    let snapshot; let trips; // the bookings of this order that are of the asked kind
     try {
-      const snap = await db.collection(SNAPSHOT_COLLECTION.single).doc(proof.orderID).get();
+      const snap = await db.collection(SNAPSHOT_COLLECTION[proof.flow]).doc(proof.orderID).get();
       snapshot = snap.exists ? snap.data() || {} : null;
       if (!snapshot || !capabilityMatches(proof.secret, snapshot.recoveryDigest)) continue;
-      if (normalProduct(snapshot.productType) !== wanted) continue;
-      const bookingSnap = await db.collection('bookings').doc(proof.orderID).get();
-      booking = bookingSnap.exists ? bookingSnap.data() || {} : null;
+      trips = (proof.flow === 'cart'
+        ? (snapshot.lines || []).map((line, i) => ({ id: `${proof.orderID}__${line.lineId || `L${i}`}`, productType: line.productType, dateStart: (line.booking || {}).dateStart }))
+        : [{ id: proof.orderID, productType: snapshot.productType, dateStart: snapshot.dateStart }]
+      ).filter((trip) => normalProduct(trip.productType) === wanted);
+      for (const trip of trips) {
+        const bookingSnap = await db.collection('bookings').doc(trip.id).get();
+        trip.booking = bookingSnap.exists ? bookingSnap.data() || {} : null;
+      }
     } catch (error) {
       throw codedError(`Paid-order check failed: ${error.message}`, 'RECOVERY_CHECK_UNAVAILABLE');
     }
-    if (!booking || !booking.captureID) continue;
-    const status = String(booking.status || '').toUpperCase();
-    if (PAID_SAME_DONE.includes(status)) continue;
-    matched.push(proof);
-    // Facts of the order (date, refund state) only for the order's own member, proven by the sign-in; anyone else gets the bare
-    //   question. 2026-12-22 Astra #1: a guest order has no owner to prove, so it never shows its facts (a shared browser would
-    //   show the earlier guest's date to the next visitor).
-    if (!isOrderOwnMember(snapshot, booking, verifiedUid)) continue;
-    if (/REFUND|CANCEL/.test(status)) refundPending = true;
-    const date = String(snapshot.dateStart || booking.tourDate || '').slice(0, 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && !dates.includes(date)) dates.push(date);
+    for (const { booking, dateStart } of trips) {
+      if (!booking || !booking.captureID) continue;
+      const status = String(booking.status || '').toUpperCase();
+      if (PAID_SAME_DONE.includes(status)) continue;
+      if (!matched.includes(proof)) matched.push(proof);
+      // Facts of the order (date, refund state) only for the order's own member, proven by the sign-in; anyone else gets the bare
+      //   question. 2026-12-22 Astra #1: a guest order has no owner to prove, so it never shows its facts (a shared browser would
+      //   show the earlier guest's date to the next visitor).
+      if (!isOrderOwnMember(snapshot, booking, verifiedUid)) continue;
+      if (/REFUND|CANCEL/.test(status)) refundPending = true;
+      const date = String(dateStart || booking.tourDate || '').slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && !dates.includes(date)) dates.push(date);
+    }
   }
   if (!matched.length) return null;
   const current = paidSameAck(productType, matched);
