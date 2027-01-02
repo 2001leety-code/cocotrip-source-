@@ -155,6 +155,11 @@ async function fetchJson(url) {
 }
 
 export default function handler(req, res) {
+  // TEST BRANCH ONLY, never merge: one invented flight (ZZ901) for the sandbox payment check. Two-minute life.
+  if (process.env.VERCEL_ENV === 'preview' && process.env.PAYPAL_ENV === 'sandbox' && canonicalFlightId(req.query.flightId) === 'ZZ901') {
+    return res.status(200).json({ ok: true, found: false, flight: null, reason: 'detail_advice', advice: {
+      date: String(req.query.date || ''), flightId: 'ZZ901', scheduled: '14:05', changed: '14:05', arrived: false, suggestion: 'T2', expiresAt: Date.now() + 120000 } });
+  }
   return flightStatus(req, res, null);
 }
 
