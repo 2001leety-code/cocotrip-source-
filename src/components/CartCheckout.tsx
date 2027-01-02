@@ -142,7 +142,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     if (openOrderRef.current && !captureInFlight.current && !pendingRef.current) droppedOrderID = openOrderRef.current;
     openOrderRef.current = null;
   };
-  useEffect(() => dropOrder, []); // eslint-disable-line react-hooks/exhaustive-deps -- screen closed → its window may not charge next to a newly opened one
+  const closed = useRef(false);
+  useEffect(() => { closed.current = false; return () => { closed.current = true; dropOrder(); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps -- screen closed → its window may not charge next to a newly opened one
   // 2026-12-11 ②: screen mirror of captureInFlight — the wait notice shows only while the capture request runs
   //   (the recovery panel below replaces the old 'processing' spinner as soon as the pointer is written).
   const [capturing, setCapturing] = useState(false);
@@ -224,6 +225,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         droppedOrderID = undefined;
         setOrderID(json.data.orderID);
         openOrderRef.current = json.data.orderID;
+        if (closed.current) { dropOrder(); return; } // 주문을 만드는 동안 장바구니를 닫았다
         rendered.current = false; // a refused payment removed the old buttons with the check panel — this order needs its own
         cartPickupRef.current = snapshotCartPickups(json.data.orderID, items, language);
         setTotal({ usd: json.data.usdAmount, krw: json.data.totalKRW });

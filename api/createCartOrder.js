@@ -31,7 +31,7 @@ import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapaci
 import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
-import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid, isSameOrderProven, isOtherMember } from './_shared/payment-fulfillment-recovery.js';
+import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid, isSameOrderProven } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -399,7 +399,8 @@ async function releaseReplacedOrderSeats({ db, req, orderID, verifiedUid }) {
   try {
     const snap = await db.collection('cart_orders').doc(orderID).get();
     const snapshot = snap.exists ? snap.data() : null;
-    if (!snapshot || !isSameOrderProven({ req, flow: 'cart', orderID, snapshot, verifiedUid }) || isOtherMember(snapshot, verifiedUid)) return;
+    if (!snapshot || !isSameOrderProven({ req, flow: 'cart', orderID, snapshot, verifiedUid })) return;
+    if (snapshot.ownerUid && snapshot.ownerUid !== verifiedUid) return; // 회원 주문은 그 회원으로 확인될 때만(같은 브라우저를 쓰는 다른 사람)
     if ((await db.collection('used_paypal_orders').doc(orderID).get()).exists) return;
     for (const line of snapshot.lines || []) {
       const slot = readSlotFields(line.booking);

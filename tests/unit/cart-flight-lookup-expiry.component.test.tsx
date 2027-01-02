@@ -173,6 +173,20 @@ describe('paying a cart with looked-up flight details', () => {
     expect(captures()).toBe(0);
   });
 
+  it('names an order that arrived after the cart was closed, and opens no payment for it', async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let arrive = () => {};
+    vi.mocked(fetch).mockImplementationOnce(async (...args) => { await new Promise<void>((r) => { arrive = r; }); return answer(...args); });
+    open(trip());
+    await press(pay());
+    cleanup();
+    await act(async () => { arrive(); });
+    expect(buttons).toHaveLength(0);
+    open(trip());
+    await press(pay());
+    expect(replaced().slice(-1)).toEqual(['ORDER1']);
+  });
+
   it('does not name an order whose payment was started', async () => {
     open(trip());
     await press(pay());

@@ -252,15 +252,17 @@ it('gives back the seats of an order the screen dropped before payment, and only
   expect((await call(createCartOrder, { items, replacesOrderID: ORDER })).json.code).toBe('SLOT_FULL');
   await state.db.doc(`used_paypal_orders/${ORDER}`).delete();
 
-  // another member on the same browser: not theirs to release
+  // a member's order, asked by another member or by nobody signed in on the same browser: not theirs to release
   await state.db.doc(`cart_orders/${ORDER}`).set({ ownerUid: 'someone' }, { merge: true });
   expect((await call(createCartOrder, { items, replacesOrderID: ORDER }, 'other')).json.code).toBe('SLOT_FULL');
+  expect((await call(createCartOrder, { items, replacesOrderID: ORDER })).json.code).toBe('SLOT_FULL');
 
   state.nextId = 'SYNTHETICCART002';
-  const again = await call(createCartOrder, { items, replacesOrderID: ORDER });
+  const again = await call(createCartOrder, { items, replacesOrderID: ORDER }, 'someone');
   expect(again.status, JSON.stringify(again.json)).toBe(200);
   // the new order holds both seats now — also when the dropped order is charged late after all
-  await call(captureCartOrder, { orderID: ORDER });
+  await call(captureCartOrder, { orderID: ORDER }, 'someone');
+  expect(state.calls.filter(url => url.endsWith('/capture'))).toHaveLength(1);
   const day = state.db.__get('tour_availability/tour-seoul-city/dates/2030-01-05');
   expect(Number((day.slot_bookings || {}).late || 0)).toBe(0);
   cookieJar = '';
