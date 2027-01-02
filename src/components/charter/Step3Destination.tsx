@@ -12,6 +12,7 @@ import type { WizardState } from './types';
 import { getWizardI18n } from './wizard-i18n';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
 import { dayTourCardKey } from './dayTourCard';
+import { AIRPORT_PLACES, NO_DESTINATION, airportAddress, airportCardsShown } from './airportPlaces';
 import { AddressAutocomplete, type AddressResult } from './AddressAutocomplete';
 import { charterWaypointsEnabled } from '@/lib/charterRouteKm';
 import { translations } from '@/i18n';
@@ -75,6 +76,8 @@ interface DestinationOption {
   key: string;
   title: string;
   sub?: string;
+  /** 공항 카드(airportPlaces.ts) — 권역 키가 아니라 주소처럼 넣는다. */
+  airport?: boolean;
 }
 
 interface Props {
@@ -108,10 +111,13 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       : undefined;
 
   const tourOrigin = dayTourOrigin(state); // 주소로 넣은 출발지도 서울 쪽인지 부산 쪽인지 정한다 — 값과 같은 함수
+  const airportCards = airportCardsShown(state);
   const options: DestinationOption[] = useMemo(() => {
     const list: DestinationOption[] = [];
 
     if (state.service === 'airport_transfer') {
+      // 서울에서 떠나면 공항이 먼저다. 값은 호텔 자리에 따라 달라 카드에 적지 않는다 — 누르면 아래에 나온다.
+      if (airportCards) for (const place of AIRPORT_PLACES) list.push({ key: place.key, title: place.name[language], airport: true });
       if (state.origin === 'ICN') {
         for (const [key, dest] of Object.entries(AIRPORT_TRANSFER_PRICES)) {
           if (ICN_HIDDEN_AIRPORT_KEYS.includes(key)) continue; // 다른 공항(PUS/GMP/CJU) 픽업 상품은 인천 출발 목록에 안 보인다.
@@ -169,7 +175,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       }
     }
     return list;
-  }, [state.service, state.origin, tourOrigin, language, i18n.minutesUnit]);
+  }, [state.service, state.origin, airportCards, tourOrigin, language, i18n.minutesUnit]);
 
   // 고른 뒤 1단계에서 출발지를 바꾸면 고른 카드가 지금 목록에서 사라질 수 있다 → 선택을 지운다(결제까지 안 가게).
   // 공항 픽업은 어느 방향이든 지운다: 결제 서버는 키로만 값을 정해서, 인천 상품을 고르고 김포로 바꾸면
@@ -189,10 +195,29 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
   const typedCard = state.destinationCustom ? dayTourCardKey(state) : null;
   const typedCardName = options.find((o) => o.key === typedCard)?.title;
   // 2026-12-25: 거리표에 없는 곳이면 값이 바로 아래에 나와도 "WhatsApp 으로 문의"라고 했다 → 안내는 표가 아니라 값을 따른다.
-  const typedName = typedCardName || (state.destinationCustomMatched && matrixDestinationLabel(state.destinationCustomMatched, language));
+  const typedName = state.destAirport ? undefined : typedCardName || (state.destinationCustomMatched && matrixDestinationLabel(state.destinationCustomMatched, language));
   const typedPrice = price ?? (typedName ? 'ready' : 'none');
   const overtimeKRW = OVERTIME_HOURLY_KRW[state.vehicle ?? 'staria'];
   const farTour = state.service === 'day_tour' && !typedCard && typeof distanceKm === 'number' && distanceKm > FAR_TOUR_KM && !!overtimeKRW;
+
+  /** 주소 검색에서 고른 곳. 공항 카드도 이 길로 온다 → 길과 값이 주소로 고른 것과 같다. */
+  const pickPlace = (coord: AddressResult, destAirport?: string) => {
+    // 매트릭스 매핑 시도 — 좌표는 유지하되 destinationKey 도 채워서 권역 가격 적용 가능.
+    const matched = normalizeDestinationToMatrixKey(coord.name) ||
+      normalizeDestinationToMatrixKey(coord.address) ||
+      normalizeDestinationToMatrixKey(coord.originalAddress || ''); // 일본어·중국어 주소는 한글 원문으로
+    patch({
+      destinationKey: matched ?? undefined,
+      destinationCustom: coord.address || coord.name,
+      destinationCustomMatched: matched ?? undefined,
+      destLat: coord.lat,
+      destLng: coord.lng,
+      destAddress: coord.address,
+      destName: coord.name,
+      destCategory: coord.category,
+      destAirport,
+    });
+  };
 
   return (
     <div className="charter-funnel-step-body space-y-2.5 sm:space-y-5">
@@ -201,7 +226,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       )}
       <div data-testid="charter-destination-grid" className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
         {options.map(opt => {
-          const selected = state.destinationKey === opt.key;
+          const selected = opt.airport ? state.destAirport === opt.key : state.destinationKey === opt.key && !state.destAirport;
           return (
             <button
               key={opt.key}
@@ -209,13 +234,11 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
               aria-pressed={selected}
               data-testid="charter-destination-card"
               data-destination-key={opt.key}
-              onClick={() => patch({
-                destinationKey: opt.key,
-                destinationCustom: undefined, destinationCustomMatched: undefined,
-                // 권역 카드 선택 시 자유입력 좌표 reset.
-                destLat: undefined, destLng: undefined,
-                destAddress: undefined, destName: undefined, destCategory: undefined,
-              })}
+              onClick={() => {
+                const airport = opt.airport ? airportAddress(opt.key, language) : null;
+                if (airport) pickPlace(airport, opt.key);
+                else patch({ ...NO_DESTINATION, destinationKey: opt.key }); // 권역 카드 선택 시 자유입력 좌표 reset.
+              }}
               className={`charter-funnel-option min-h-[72px] rounded-xl border px-2.5 py-2.5 text-left transition-all sm:min-h-[92px] sm:rounded-2xl sm:p-4 ${
                 selected
                   ? 'border-[#B668FC] bg-[#251B33] shadow-sm'
@@ -224,6 +247,8 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
             >
               <p className="line-clamp-2 min-h-[2lh] break-words text-xs font-bold leading-snug text-white/90 sm:text-[15px]">{opt.title}</p>
               {opt.sub && <p className="charter-funnel-option-sub mt-0.5 text-[9px] leading-relaxed text-white/55 sm:mt-2 sm:text-xs">{opt.sub}</p>}
+              {/* 주소 칸 아래의 같은 안내는 카드 목록 밑이라 폰에서 안 보인다 → 고른 카드에도 적는다. */}
+              {opt.airport && selected && typedPrice === 'ask' && <p className="charter-funnel-option-sub mt-1 text-xs leading-relaxed text-white/70">{i18n.destCustomAskToBook}</p>}
             </button>
           );
         })}
@@ -238,28 +263,8 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
           language={language}
           value={confirmedDest}
           onChange={(coord) => {
-            if (!coord) {
-              patch({
-                destLat: undefined, destLng: undefined,
-                destAddress: undefined, destName: undefined, destCategory: undefined,
-                destinationKey: undefined, destinationCustom: undefined, destinationCustomMatched: undefined,
-              });
-              return;
-            }
-            // 매트릭스 매핑 시도 — 좌표는 유지하되 destinationKey 도 채워서 권역 가격 적용 가능.
-            const matched = normalizeDestinationToMatrixKey(coord.name) ||
-              normalizeDestinationToMatrixKey(coord.address) ||
-              normalizeDestinationToMatrixKey(coord.originalAddress || ''); // 일본어·중국어 주소는 한글 원문으로
-            patch({
-              destinationKey: matched ?? undefined,
-              destinationCustom: coord.address || coord.name,
-              destinationCustomMatched: matched ?? undefined,
-              destLat: coord.lat,
-              destLng: coord.lng,
-              destAddress: coord.address,
-              destName: coord.name,
-              destCategory: coord.category,
-            });
+            if (coord) pickPlace(coord);
+            else patch(NO_DESTINATION);
           }}
         />
         {confirmedDest && (typedPrice === 'ready' || typedPrice === 'ask') && (
