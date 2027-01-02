@@ -15,6 +15,7 @@ const empty = () => null;
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en, changeLanguage: () => {} }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null, loading: false }) }));
+vi.mock('@/lib/firebase', () => ({ db: {}, storage: {} }));
 vi.mock('@/lib/firebase-auth', () => ({ auth: { currentUser: null }, signOutUser: vi.fn(), signInWithGoogle: vi.fn() }));
 vi.mock('@/hooks/useLoyalty', () => ({ useLoyalty: () => ({ activeCoupons: [], coupons: [], loading: false }) }));
 vi.mock('@/hooks/useGuestSignup', () => ({ useGuestSignup: () => ({ open: () => {} }) }));
