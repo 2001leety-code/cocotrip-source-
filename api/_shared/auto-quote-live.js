@@ -17,7 +17,7 @@ import { searchNaverLocal } from './naverLocalSearch.js';
 import { publicSiteOrigin } from './internal-base-url.js';
 import { startOwnerAlert } from './owner-alerts.js';
 import { quotePayEnv } from './quote-pay-live.js';
-import { readWhatsAppInboxConfig } from './whatsapp-inbox-registry.js';
+import { readWhatsAppInboxConfig } from './whatsapp-inbox.js';
 import { createWhatsAppReplySender, readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
 
@@ -39,6 +39,8 @@ export function replyChannels(db, { env = process.env, now = Date.now } = {}) {
     inquiry: (job) => sendToInquiry(db, { ...job, now }),
   };
 }
+
+export const pricingSpec = () => JSON.parse(readFileSync(join(__dirname, '..', '_pricing_spec.json'), 'utf-8'));
 
 /** 저절로 보내기. 메일에는 자동으로 보낸 글이라는 표시(Auto-Submitted)가 붙는다. */
 function autoSend({ db, env, now, fetchImpl }) {
@@ -69,7 +71,7 @@ function autoSend({ db, env, now, fetchImpl }) {
 export function readyDeps({ db, env = process.env, now = Date.now, fetchImpl = globalThis.fetch }) {
   const config = readCompanyGmailInboxConfig(env, now());
   return {
-    spec: JSON.parse(readFileSync(join(__dirname, '..', '_pricing_spec.json'), 'utf-8')),
+    spec: pricingSpec(),
     flags: { transferEnabled: featureEnabled(env.FEATURE_TRANSFER_CHECKOUT), discountV2: featureEnabled(env.FEATURE_DISCOUNT_V2) }, // 사이트 결제와 같은 스위치
     async readMail(data, maxChars) {
       if (!config.ready || data.accountId !== config.accountId) return null;

@@ -78,6 +78,8 @@ export default function QuotePayPage() {
   useEffect(() => { if (token) void load(); }, [load, token]);
 
   const state = quote ? quote.state : null;
+  // 결제 단추를 보던 손님에게 "낼 수 없어요" 가 화면 밖 위쪽에 뜨지 않게 맨 위로 올린다.
+  useEffect(() => { if (phase === 'late' || phase === 'closed' || phase === 'held') document.documentElement.scrollTop = 0; }, [phase]);
   // 확인하는 동안은 5초마다 다시 묻는다. 손님이 또 내지 않게.
   useEffect(() => {
     if (state !== 'checking') return undefined;

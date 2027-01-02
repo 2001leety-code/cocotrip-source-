@@ -21,7 +21,7 @@ import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
-import { isPaying, NEEDS_LOOK, newPayKey, QUOTE_PAY_FLAG, quotePayUrl } from './_shared/quote-pay.js';
+import { isPaying, leavesAtMs, NEEDS_LOOK, newPayKey, QUOTE_PAY_FLAG, quotePayUrl } from './_shared/quote-pay.js';
 import { hasMoney, isPaid, moneyState, refundFailed, seeFailedRefunds, timesPaid } from './_shared/quote-money.js';
 import { PAYPAL_MONEY_FLAG } from './_shared/paypal-money.js';
 import { quotePayEnv } from './_shared/quote-pay-live.js';
@@ -69,7 +69,7 @@ function shown(id, data, payOn) {
   return {
     id, guestName, guestEmail, language, pax, totalKRW, depositKRW, depositUsdCents, krwPerUsd, status, rev, createdAtMs, updatedAtMs,
     // 문의에서 채운 견적: 손님께 가는 글은 서버가 지은 그대로 보인다
-    ...(data.rides ? { fromInquiry: true, auto: data.auto === true, held: Boolean(data.heldAtMs) && status === 'sent', arranged: Boolean(data.arrangedAtMs), maybeSent: data.maybeSent === true && status === 'draft', sendWait: data.sendWait === true && status === 'draft', sendFailed: data.sendFailed === true && status === 'draft', payByMs: data.payByMs || null, vehicle: data.vehicle, tour: data.tour ? data.tour.ko : '',
+    ...(data.rides ? { fromInquiry: true, auto: data.auto === true, held: Boolean(data.heldAtMs) && status === 'sent', arranged: Boolean(data.arrangedAtMs), maybeSent: data.maybeSent === true && status === 'draft', sendWait: data.sendWait === true && status === 'draft', sendFailed: data.sendFailed === true && status === 'draft', payByMs: data.payByMs || null, leavesAtMs: leavesAtMs(data), vehicle: data.vehicle, tour: data.tour ? data.tour.ko : '',
       letter: lettersOf(data, payOn && data.payKey && data.env === payOn ? quotePayUrl(publicSiteOrigin(), id, data.payKey) : undefined) } : {}),
     sentAtMs: sentAtMs || null, depositAtMs: depositAtMs || null, stopWait: data.stopWait === true,
     // 손님이 낼 링크. 스위치가 꺼졌거나 다른 결제 환경에서 만든 견적이면 없다. pay = 손님이 내는 중인지, 확인할 일이 있는지
@@ -162,7 +162,7 @@ const READY = new Set(['ready-send', 'ready-edit', 'ready-skip']);
 async function ready(db, body, { uid, by, now, payOn, channels }) {
   if (!isReadyKey(body.id) || !Number.isSafeInteger(body.rev)) return { status: 400, body: { ok: false, code: 'ID', error: '견적 번호가 이상해요. 화면을 새로 열어 주세요.' } };
   let done;
-  if (body.action === 'ready-edit') done = await editReady(db, body, { nowMs: now(), by });
+  if (body.action === 'ready-edit') done = await editReady(db, body, { nowMs: now(), by, spec: (await import('./_shared/auto-quote-live.js')).pricingSpec() });
   else if (body.action === 'ready-skip') done = await skipReady(db, body, { nowMs: now() });
   else if (!await getFailClosedRuntimeFlag(db, READY_FLAG)) return { status: 403, body: { ok: false, code: 'READY_OFF', error: '"견적 미리 채우기"가 꺼져 있어요.' } };
   else done = await sendReady(db, { id: body.id, rev: body.rev, newer: body.newer === true }, { now, uid, by, payEnv: payOn, origin: publicSiteOrigin(), channels: await channels(db, now) });

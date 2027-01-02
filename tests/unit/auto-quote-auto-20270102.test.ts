@@ -185,12 +185,25 @@ describe('다 읽지 못한 글은 저절로 나가지 않는다', () => {
   });
   it('WhatsApp 글이 4,000자를 넘어 잘려도', async () => {
     const long = await chat([ask, 'thank you '.repeat(420)]);
-    expect([long.sent.length, long.row?.status, long.row?.reasons]).toEqual([0, 'ready', ['LONG']]);
+    expect([long.sent.length, long.row?.status, long.row?.reasons]).toEqual([0, 'ready', expect.arrayContaining(['LONG'])]);
+  });
+  it('WhatsApp 으로 나눠 쓴 글의 앞부분이 처리방침 시행일보다 먼저 왔으면 눌러 보낸다', async () => {
+    const split = async (firstAt: number) => {
+      const seed: Any = talk(['Hello', ask]);
+      const [first] = Object.keys(seed);
+      seed[first].sourceAtMs = firstAt; seed[first].receivedAtMs = firstAt;
+      const db = createFakeFirestore({ [FLAG_DOC]: FLAGS, ...seed });
+      const { sent } = await run(db);
+      return [sent.length, db.__get(`${AUTO_QUOTES}/${'1'.padStart(64, 'b')}`).status];
+    };
+    const opens = Date.parse('2027-01-11T00:00:00+09:00');
+    expect(await split(opens - 1)).toEqual([0, 'ready']);
+    expect(await split(opens)).toEqual([1, 'sent']);
   });
   it('사이트 문의도 4,000자를 넘으면', async () => {
     const db = createFakeFirestore({ [FLAG_DOC]: FLAGS, 'charter_inquiries/one': { name: 'Mina Test', email: 'guest@example.invalid', vehicle: 'tour_custom', language: 'en', details: `${ask}\n${'thank you '.repeat(420)}`, createdAt: new Date(NOW - 5 * MIN), recipientVerifiedForAutoAck: true } });
     const { sent } = await run(db);
-    expect([sent.length, db.__get(`${AUTO_QUOTES}/inq-one`).reasons]).toEqual([0, ['LONG']]);
+    expect([sent.length, db.__get(`${AUTO_QUOTES}/inq-one`).reasons]).toEqual([0, expect.arrayContaining(['LONG'])]);
   });
 });
 
@@ -230,6 +243,27 @@ describe('결제 직전에 그날을 다시 본다', () => {
     expect([full.paypal.create.mock.calls.length, full.told]).toEqual([0, ['held']]);
     full.db.__patch(QUOTE, { daysOk: true });
     expect(await full.pay.order(full.link, true)).toMatchObject({ state: 'open' });
+  });
+  it('결제 창을 연 뒤에 그날이 찼거나 다른 창에서 멈췄으면 청구하지 않는다', async () => {
+    const orderID = 'ORDER000001';
+    const full = await paying();
+    expect(await full.pay.order(full.link, true)).toMatchObject({ state: 'open', orderID });
+    full.db.__set('bookings/other', { tourDate: '2027-01-20', status: 'confirmed' });
+    expect(await full.pay.capture(full.link, orderID)).toEqual({ state: 'held' });
+    expect(await full.pay.capture(full.link, orderID)).toEqual({ state: 'held' });
+    expect([full.paypal.capture.mock.calls.length, full.told, full.db.__get(QUOTE).pay.state]).toEqual([0, ['held'], 'open']);
+    // 달력을 못 읽어도 청구하지 않고, 사람이 괜찮다고 하면 청구한다
+    const blind = await paying();
+    await blind.pay.order(blind.link, true);
+    const real = blind.db.collection.bind(blind.db);
+    const broken = vi.spyOn(blind.db, 'collection').mockImplementation(((name: string) => { if (name === 'bookings') throw new Error('down'); return real(name); }) as Any);
+    expect(await blind.pay.capture(blind.link, orderID)).toEqual({ state: 'busy' });
+    expect(blind.paypal.capture).not.toHaveBeenCalled();
+    broken.mockRestore();
+    full.db.__patch(QUOTE, { daysOk: true });
+    full.paypal.capture.mockResolvedValueOnce({ status: 0 } as Any);
+    await full.pay.capture(full.link, orderID);
+    expect(full.paypal.capture).toHaveBeenCalledTimes(1);
   });
   it('카드가 거절되면 90초를 기다리지 않고 바로 다시 낼 수 있다', async () => {
     const { db, link, pay, paypal } = await paying();

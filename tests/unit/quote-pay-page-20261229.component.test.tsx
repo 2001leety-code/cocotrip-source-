@@ -93,6 +93,9 @@ describe('/quote', () => {
     }
     cleanup(); serve({ view: { data: { state: 'late', language: 'ja' } } }); show();
     expect(await screen.findByText(/期限が切れました/)).toBeTruthy(); // 견적을 쓴 말로 알린다
+    cleanup(); document.documentElement.scrollTop = 900; serve({ view: { data: { state: 'late', language: 'ja' } } }); show();
+    await screen.findByText(/期限が切れました/);
+    await waitFor(() => expect(document.documentElement.scrollTop).toBe(0)); // 말이 화면 밖 위에 있지 않다
     cleanup(); window.history.replaceState(null, ''); show('');
     expect(await screen.findByText(/열리지 않는 링크/)).toBeTruthy();
   });

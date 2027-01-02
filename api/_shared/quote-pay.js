@@ -113,10 +113,15 @@ export const checksDays = (quote) => Array.isArray(quote.rides) && quote.daysOk 
 
 /** 글에 적은 결제 기한이 지났다. 이미 시작한 결제는 막지 않고, 새로 시작하는 것만 막는다. */
 export const isLate = (quote, nowMs) => (Number.isSafeInteger(quote.payByMs) && nowMs > quote.payByMs) || hasLeft(quote, nowMs);
+/** 첫 차가 떠나는 때. 시각을 모르는 견적은 null. */
+export function leavesAtMs(quote) {
+  const starts = (Array.isArray(quote.rides) ? quote.rides : []).filter((ride) => ride.date && ride.time).map((ride) => Date.parse(`${ride.date}T${ride.time}:00+09:00`));
+  return starts.length ? Math.min(...starts) : null;
+}
 /** 첫 차가 떠날 때가 지났다. 글에 기한이 없어도 이때부터는 시작한 결제도 청구하지 않는다: 지난 여행의 예약이 확정되면 안 된다. 시각을 모르는 견적은 날짜로만 본다(payStateOf). */
 export function hasLeft(quote, nowMs) {
-  const starts = (Array.isArray(quote.rides) ? quote.rides : []).filter((ride) => ride.date && ride.time).map((ride) => Date.parse(`${ride.date}T${ride.time}:00+09:00`));
-  return starts.length > 0 && nowMs >= Math.min(...starts);
+  const leaves = leavesAtMs(quote);
+  return leaves !== null && nowMs >= leaves;
 }
 
 /** 손님에게 보일 것만. 우리만 보는 장소, 메일, 누가 눌렀는지는 넣지 않는다. 닫힌 견적은 아무것도 말하지 않는다. */
@@ -294,13 +299,7 @@ export function createQuotePay({ db, env, paypal, tell, stamp, daysFree = async 
       const free = await daysFree(found.id, quote).catch(() => null);
       if (free === null) return { state: 'busy' };
       if (!free) {
-        const first = await db.runTransaction(async (tx) => {
-          const latest = (await tx.get(found.ref)).data();
-          if (latest.heldAtMs || latest.daysOk === true) return false;
-          tx.update(found.ref, { heldAtMs: now(), updatedAtMs: now() });
-          return true;
-        });
-        if (first) await say('held', { ...quote, id: found.id });
+        await hold(found, quote);
         return { state: 'held' };
       }
       const age = now() - pay.createdAtMs;
@@ -322,14 +321,33 @@ export function createQuotePay({ db, env, paypal, tell, stamp, daysFree = async 
     });
   }
 
+  /** 그날이 차서 멈춘다. 처음 한 번만 알린다. */
+  async function hold(found, quote) {
+    const first = await db.runTransaction(async (tx) => {
+      const latest = (await tx.get(found.ref)).data();
+      if (latest.heldAtMs || latest.daysOk === true) return false;
+      tx.update(found.ref, { heldAtMs: now(), updatedAtMs: now() });
+      return true;
+    });
+    if (first) await say('held', { ...quote, id: found.id });
+  }
+
   async function capture(link, orderID) {
     const found = await read(link);
     if (!found) return null;
+    // 결제 창을 열어 둔 사이에 그날이 찼을 수 있다. 아직 받지 않은 돈이니 청구하지 않고 멈춘다. 달력을 못 읽어도 청구하지 않는다.
+    const before = found.quote;
+    if (checksDays(before) && before.pay?.state === 'open' && before.pay.orderID === orderID && payStateOf(before, today()) === 'open' && !hasLeft(before, now())) {
+      const free = await daysFree(found.id, before).catch(() => null);
+      if (free === null) return { state: 'busy' };
+      if (!free) { await hold(found, before); return { state: 'held' }; }
+    }
     const claim = await db.runTransaction(async (tx) => {
       const quote = (await tx.get(found.ref)).data();
       const state = payStateOf(quote, today());
       if (state !== 'open' || !quote.pay || quote.pay.orderID !== orderID || quote.pay.state !== 'open') return { state: state === 'open' ? 'busy' : state };
       if (hasLeft(quote, now())) return { state: 'late' };
+      if (quote.heldAtMs && quote.daysOk !== true) return { state: 'held' }; // 다른 창에서 막 멈췄다
       const tries = (quote.pay.tries || 0) + 1;
       const pay = { ...quote.pay, state: 'charging', tries, chargingAtMs: now(), askAtMs: now() };
       tx.set(found.ref, { ...quote, pay, updatedAtMs: now() });

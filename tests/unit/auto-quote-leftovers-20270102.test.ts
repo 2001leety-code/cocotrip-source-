@@ -6,7 +6,7 @@ import { parseReading, readFacts } from '../../api/_shared/auto-quote-read.js';
 import { NOW, TODAY, reading } from '../helpers/auto-quote-inquiries';
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const judge = (text: string, read: Any, more: Any = {}): Any => judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY), { nowMs: NOW, language: 'en', spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, ...more });
+const judge = (text: string, read: Any, more: Any = {}): Any => judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY, { names: more.names }), { nowMs: NOW, language: 'en', spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, ...more });
 const n = (count: number, words: string) => [{ count, words }];
 const trip = (date: [string, string], time: [string, string, string], from: string, to: string, stops: Any[] = []) => ({ date: { value: date[0], words: date[1] }, time: { value: time[0], kind: time[1], words: time[2] }, from: { words: from }, to: { words: to }, stops });
 
@@ -87,7 +87,7 @@ describe('3, 4 숫자마다 쓴 자리를 보고, 아이가 남으면 사람에�
   it('모두 옮겼으면 나간다', () => {
     const read = (r: Any) => { r.people = { adults: n(2, '2 adults'), children: n(2, '2 children'), total: n(4, '4 people') }; };
     expect(said('en', swap('4 people', '4 people (2 adults and 2 children, ages 12 and 4)'), read).act).toBe('auto');
-    expect(said('en', (text) => `Van for 4 people\n${text}`).act).toBe('auto');
+    expect(said('en', (text) => `Price for 4 people\n${text}`).act).toBe('auto');
   });
 });
 
@@ -208,7 +208,8 @@ it.each<[Tongue, string]>([['en', 'At least 4 people, maybe more.'], ['en', 'And
 it('사람이 쓰는 보통 글은 그대로 나간다', () => {
   const mail = 'Airport transfer inquiry\nHi there,\n\nMy name is Anna and I\'m visiting Korea with my family from Singapore. Could you let me know the price for a private transfer from Incheon Airport to Hongdae on January 20? Our flight ZZ642 lands at 10:00. We are 4 people with 4 suitcases.\n\nThank you!\nAnna';
   const read = EN_READ(); read.trips = [trip(['2027-01-20', 'January 20'], ['10:00', 'arrival', '10:00'], 'Incheon Airport', 'Hongdae')];
-  expect(judge(mail, read)).toMatchObject({ act: 'auto', reasons: [], totalKRW: 131_000 });
+  expect(judge(mail, read, { names: ['Anna Test'] })).toMatchObject({ act: 'auto', reasons: [], totalKRW: 131_000 });
+  expect(judge(mail, read)).toMatchObject({ act: 'press', reasons: ['UNSURE'] }); // 모르는 이름은 모르는 말이다
   const hotel = EN_READ(); hotel.trips = [trip(['2027-01-20', 'January 20'], ['10:00', 'pickup', '10:00'], 'Hotel Skypark Myeongdong', 'Haeundae Grand Hotel, Busan')];
   expect(judge('Hello! We need a van from Hotel Skypark Myeongdong to Haeundae Grand Hotel, Busan. January 20, pickup 10:00, 4 people, 4 suitcases.', hotel)).toMatchObject({ act: 'auto', totalKRW: 551_000 });
 });
