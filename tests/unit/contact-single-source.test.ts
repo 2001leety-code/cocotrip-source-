@@ -50,6 +50,20 @@ describe('연락처 상수 — 지금 운영 값과 같다', () => {
   });
 });
 
+describe('손님이 누르는 메일 주소는 contact.ts 한 곳에서 온다', () => {
+  const src = walk(path.join(ROOT, 'src')).filter((f) => /\.(ts|tsx|js|jsx|json)$/.test(f));
+
+  it('메뉴의 메일 단추는 CONTACT_EMAIL 을 쓴다', () => {
+    expect(read('src/sections/Header.tsx')).toMatch(/href=\{`mailto:\$\{CONTACT_EMAIL\}`\}[\s\S]{0,400}t\.nav\.emailSupport/);
+  });
+
+  // 2027-01-02: 메뉴만 help@ 로 가고 있었다. 아무도 받지 않는 주소다.
+  it('화면 코드에 help@ 주소가 없다', () => {
+    expect(src.length).toBeGreaterThan(200);
+    expect(src.filter((f) => /help@cocotripkr/i.test(readFileSync(f, 'utf8')))).toEqual([]);
+  });
+});
+
 describe('번호는 contactInfo.js 한 곳에만 적는다', () => {
   const TEXT = /\.(ts|tsx|js|jsx|mjs|cjs|css|json|html|txt|xml|webmanifest)$/;
   const SOURCE = 'src/lib/contactInfo.js';

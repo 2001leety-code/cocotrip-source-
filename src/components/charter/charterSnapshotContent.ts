@@ -35,7 +35,7 @@ function withoutGuestDetails(state: WizardState): WizardState {
 export interface CharterSnapshotValues { state: WizardState; stopsRemoved?: boolean }
 
 const TYPED_ORIGIN = ['originCustom', 'originLat', 'originLng', 'originAddress', 'originName', 'originCategory'] as const;
-const TYPED_DEST = ['destinationCustom', 'destLat', 'destLng', 'destAddress', 'destName', 'destCategory'] as const;
+const TYPED_DEST = ['destinationCustom', 'destLat', 'destLng', 'destAddress', 'destName', 'destCategory', 'destAirport'] as const;
 
 /**
  * 저장본에 남길 것. 옛 저장본을 읽을 때도 쓴다.

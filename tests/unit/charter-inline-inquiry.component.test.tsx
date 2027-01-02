@@ -93,7 +93,7 @@ describe('실제 노출 차터 카드 가격 정본', () => {
     expect(option.getAttribute('data-price')).toBe(String(DAILY_TOUR_PRICES['gyeongju-day'].priceKRW));
     expect(option.getAttribute('data-price')).toBe('741000');
     expect(option.getAttribute('data-expected-usd')).toBe(String(charterUsdFromKrw(741000)));
-    expect(screen.getByTestId('inline-subtitle').textContent).toContain('10시간/일');
+    expect(screen.getByTestId('inline-subtitle').textContent).toContain('10–16시간/일'); // 부산 출발 10시간, 서울 출발 16시간
   });
 
   it('부산은 busan-day 정본 키의 ₩457,000·10시간을 사용한다', () => {

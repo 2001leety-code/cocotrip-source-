@@ -76,7 +76,7 @@ describe('등록 번호와 다를 때', () => {
     await w.accept(true);
     if (later !== undefined) w.db.docs.get('drivers/7')!.data.phone = later;
     expect(guestDriverPhone(w.booking(), w.offer(), w.db.docs.get('drivers/7')!.data)).toBe(want);
-    expect(JSON.stringify(w.offer())).not.toContain('5555');
+    expect(JSON.stringify(w.offer())).not.toMatch(/5555-?6666/); // 번호 전체로 본다 — '5555' 만 보면 무작위 해시에 우연히 들어 있을 때 실패한다
   });
 
   it('봇에서 임시 번호로 바꿨다가 되돌려도 되돌린 번호를 쓴다. 수락하기 전에 고친 것은 상관없다', async () => {
