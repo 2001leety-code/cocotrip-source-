@@ -10,7 +10,7 @@ import { INQUIRIES, NOW, TODAY, reading } from '../helpers/auto-quote-inquiries'
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const flags = { transferEnabled: true, discountV2: true };
-const judge = (text: string, read: Any, more: Any = {}): Any => judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY), { nowMs: NOW, language: 'en', spec: pricing, flags, days: { blocked: [], busy: [] }, ...more });
+const judge = (text: string, read: Any, more: Any = {}): Any => judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY, { subject: true }), { nowMs: NOW, language: 'en', spec: pricing, flags, days: { blocked: [], busy: [] }, ...more });
 const base = INQUIRIES.find((item) => item.id.startsWith('2 '))!;
 
 describe('지어낸 문의 열일곱 가지', () => {
