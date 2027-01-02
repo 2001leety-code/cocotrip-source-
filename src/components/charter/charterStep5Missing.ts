@@ -2,13 +2,14 @@
 // 🔴 조건은 CharterWizard canAdvance 의 case 5 와 같아야 한다(마감 초과는 화면에 따로 안내가 있다).
 import { isValidInternationalPhone } from '@/lib/phone-validation';
 import { cleanContactEmail } from '../../../api/_shared/booking-contact.js';
+import { pickupAgainstArrival } from './pickupAfterArrival';
 import type { WizardState } from './types';
 
 /** 화면의 영문 성·이름 두 칸이 모두 찼는가. 가입 프로필의 합친 이름(customerName)만으로는 두 칸이 비어 예약자 이름이 빈 채로 간다. */
 export const charterHasGuestName = (state: WizardState): boolean =>
   !!(state.customerLastName || '').trim() && !!(state.customerFirstName || '').trim();
 
-export type Step5Field = 'date' | 'time' | 'terminal' | 'returnDate' | 'lodging' | 'name' | 'phone' | 'email' | 'address' | 'terms';
+export type Step5Field = 'date' | 'time' | 'timeBeforeArrival' | 'terminal' | 'returnDate' | 'lodging' | 'name' | 'phone' | 'email' | 'address' | 'terms';
 
 type Lang = 'ko' | 'en' | 'ja' | 'zh';
 
@@ -23,6 +24,7 @@ export const STEP5_MISSING_TITLE: Record<Lang, string> = {
 export const STEP5_FIELD_LABEL: Record<Exclude<Step5Field, 'address'>, Record<Lang, string>> = {
   date: { ko: '날짜', en: 'Date', ja: '日付', zh: '日期' },
   time: { ko: '픽업 시각', en: 'Pickup time', ja: 'ピックアップ時刻', zh: '接送时间' },
+  timeBeforeArrival: { ko: '비행기 도착 뒤의 픽업 시각', en: 'Pickup time after your flight arrives', ja: '飛行機の到着後のピックアップ時刻', zh: '航班到达后的接送时间' },
   returnDate: { ko: '돌아오는 날짜', en: 'Return date', ja: '帰りの日付', zh: '返回日期' },
   lodging: { ko: '숙소 위치', en: 'Where you stay', ja: '宿泊場所', zh: '住宿地点' },
   terminal: { ko: '터미널', en: 'Terminal', ja: 'ターミナル', zh: '航站楼' },
@@ -38,6 +40,7 @@ export function charterStep5Missing(state: WizardState, termsAgreed: boolean): S
   const checks: Array<[Step5Field, boolean]> = [
     ['date', !state.startDate],
     ['time', !state.pickupTime && !state.startTime],
+    ['timeBeforeArrival', pickupAgainstArrival(state) === 'before'],
     ['returnDate', multi && (!state.endDate || (!!state.startDate && state.endDate < state.startDate))],
     ['lodging', multi && !state.lodgingLocation],
     ['terminal', airport && state.origin === 'ICN' && !(state.airport && state.airport.terminal)],

@@ -29,6 +29,7 @@ import { sameFlight } from '@/lib/sameFlight';
 import { BookingInfoForm, type BookingFormData } from '@/components/booking/BookingInfoForm';
 import type { GuardianConsent } from '@/lib/guardianConsent';
 import { charterAddressIsDropoff } from './charterGuestMemo';
+import { PickupArrivalNote } from './PickupArrivalNote';
 import { expireLookup, withArrival } from './flightLookup';
 import { charterStep5Missing, STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from './charterStep5Missing';
 import { resolveProductType } from './resolveProductType';
@@ -636,8 +637,9 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
           footerSlot={footerSlot}
           // 🔧 2026-07-18: 조회 버튼은 인천공항(ICN)만 — 백엔드(B551177)가 인천공항 데이터 전용이라
           //   김포/부산/제주/대구 출발에선 100% 실패하던 버튼을 숨김(편명 수동 입력은 그대로 가능).
-          flightLookupSlot={isAirport && isICN ? (
+          flightLookupSlot={charterAddressIsDropoff(state) ? (
             <div>
+              {isICN && (<>
               <button type="button" onClick={lookupFlight}
                 disabled={flightLoading || !(airport.flightNumber ?? '').trim()}
                 className="min-h-[44px] w-full px-4 py-2.5 rounded-xl text-sm font-bold border border-[#B668FC] bg-[#B668FC]/15 text-white disabled:opacity-40">
@@ -672,6 +674,9 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, dayBloc
                   </div>
                 )}
               </div>
+              </>)}
+              {/* 도착 시각 칸 바로 아래. 조회 단추가 없는 공항도 도착 시각은 적는다. */}
+              <PickupArrivalNote state={state} patch={patch} language={langCode} nightWarning={i18n.nightWarn(EXTRA_CHARGES.nightSurchargePercent)} />
             </div>
           ) : undefined}
           externalArrivalTime={isAirport ? (arr?.estimatedTime || arr?.scheduledTime || (isICN ? detailTime : undefined)) : undefined}
