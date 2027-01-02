@@ -8,6 +8,7 @@
  *                                                             이미 링크로 받은 견적에 'other' 를 보내면 '두 번 받음'으로 적는다(rev 와 상관없이)
  *   POST { action: 'collect' | 'missed' | 'undo', id, rev, date, method }
  *   POST { action: 'arranged', id, rev }                       문의에서 채운 견적: 보증금 뒤에 차와 기사님을 정했다
+ *   POST { action: 'allow', id, rev }                          그날이 차서 멈춘 결제를 받기로 했다(quote-pay.js daysFree)
  *   POST { action: 'seen', id, rev }                           실패한 환불을 다시 하지 않고 그대로 두기로 했다(알림만 사라진다)
  *
  *   POST { action: 'ready-send' | 'ready-edit' | 'ready-skip', id, rev, … }   문의에서 미리 채운 견적(_shared/auto-quote-send.js). id 는 그 줄의 번호
@@ -20,7 +21,7 @@ import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
-import { isPaying, leavesAtMs, NEEDS_LOOK, newPayKey, QUOTE_PAY_FLAG, quotePayUrl } from './_shared/quote-pay.js';
+import { hasLeft, isPaying, leavesAtMs, NEEDS_LOOK, newPayKey, QUOTE_PAY_FLAG, quotePayUrl } from './_shared/quote-pay.js';
 import { hasMoney, isPaid, moneyState, refundFailed, seeFailedRefunds, timesPaid } from './_shared/quote-money.js';
 import { PAYPAL_MONEY_FLAG } from './_shared/paypal-money.js';
 import { quotePayEnv } from './_shared/quote-pay-live.js';
@@ -33,7 +34,7 @@ export const maxDuration = 60; // 보내기: 메일 쪽 답을 기다린다
 export const config = { runtime: 'nodejs' };
 
 const METHODS = 'GET, POST, OPTIONS';
-const STEPS = new Set(['sent', 'deposit', 'cancel', 'collect', 'missed', 'undo', 'seen', 'arranged']);
+const STEPS = new Set(['sent', 'deposit', 'cancel', 'collect', 'missed', 'undo', 'seen', 'arranged', 'allow']);
 const OPEN = ['draft', 'sent', 'paid'];
 const ENDED_LIMIT = 200;
 
@@ -68,7 +69,7 @@ function shown(id, data, payOn) {
   return {
     id, guestName, guestEmail, language, pax, totalKRW, depositKRW, depositUsdCents, krwPerUsd, status, rev, createdAtMs, updatedAtMs,
     // 문의에서 채운 견적: 손님께 가는 글은 서버가 지은 그대로 보인다
-    ...(data.rides ? { fromInquiry: true, arranged: Boolean(data.arrangedAtMs), maybeSent: data.maybeSent === true && status === 'draft', sendWait: data.sendWait === true && status === 'draft', sendFailed: data.sendFailed === true && status === 'draft', payByMs: data.payByMs || null, leavesAtMs: leavesAtMs(data), vehicle: data.vehicle, tour: data.tour ? data.tour.ko : '',
+    ...(data.rides ? { fromInquiry: true, auto: data.auto === true, held: Boolean(data.heldAtMs) && status === 'sent', arranged: Boolean(data.arrangedAtMs), maybeSent: data.maybeSent === true && status === 'draft', sendWait: data.sendWait === true && status === 'draft', sendFailed: data.sendFailed === true && status === 'draft', payByMs: data.payByMs || null, leavesAtMs: leavesAtMs(data), vehicle: data.vehicle, tour: data.tour ? data.tour.ko : '',
       letter: lettersOf(data, payOn && data.payKey && data.env === payOn ? quotePayUrl(publicSiteOrigin(), id, data.payKey) : undefined) } : {}),
     sentAtMs: sentAtMs || null, depositAtMs: depositAtMs || null, stopWait: data.stopWait === true,
     // 손님이 낼 링크. 스위치가 꺼졌거나 다른 결제 환경에서 만든 견적이면 없다. pay = 손님이 내는 중인지, 확인할 일이 있는지
@@ -102,7 +103,11 @@ async function step(db, { action, id, rev, date, method, from }, by, nowMs, serv
     const snap = await tx.get(ref);
     if (!snap.exists) return { status: 404, body: { ok: false, code: 'NOT_FOUND', error: '이 견적을 찾지 못했어요.' } };
     const quote = snap.data();
-    const next = action === 'arranged'
+    const next = action === 'allow' && hasLeft(quote, nowMs)
+      ? { ok: false, code: 'LATE', error: '첫 차가 떠날 시각이 지나 이 링크로는 낼 수 없어요. 새 견적을 보내 주세요.' }
+      : action === 'allow'
+      ? { ok: true, patch: quote.status === 'sent' && quote.heldAtMs && !quote.daysOk ? { daysOk: true, heldAtMs: null, updatedAtMs: nowMs, updatedBy: by } : null }
+      : action === 'arranged'
       ? { ok: true, patch: quote.status === 'paid' && !quote.arrangedAtMs ? { arrangedAtMs: nowMs, updatedAtMs: nowMs, updatedBy: by } : null }
       : action === 'seen'
       ? { ok: true, patch: refundFailed(quote.pay) ? { updatedAtMs: nowMs, updatedBy: by } : null }

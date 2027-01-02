@@ -134,6 +134,21 @@ describe('미리 채운 견적', () => {
     await waitFor(() => expect(screen.getByText('되물을 글')).toBeTruthy());
     expect(screen.queryByText('금액을 어떻게 셌는지')).toBeNull();
   });
+  it('그날이 차서 멈춘 결제는 까닭을 보이고, 눌러서 다시 연다', async () => {
+    serve(row());
+    await opened('손님께 갈 견적');
+    hold(/꾹 눌러 이대로 보내기/);
+    await waitFor(() => expect(screen.getByText('보증금 기다림')).toBeTruthy());
+    const path = Object.keys(db.__dump()).find((name) => name.startsWith('deposit_quotes/'))!;
+    db.__patch(path, { heldAtMs: 1, auto: true });
+    press(/새로|refresh|Reload/i);
+    await waitFor(() => expect(screen.getByText('그날이 차서 멈춤')).toBeTruthy());
+    fireEvent.click(screen.getByText('그날이 차서 멈춤'));
+    await opened('저절로 보낸 글 보기');
+    press('그날 괜찮아요');
+    press('네, 받을게요');
+    await waitFor(() => expect(db.__get(path).daysOk).toBe(true));
+  });
   it('다시 보내는 중인 메일은 아직 안 갔다고 하고, 기한이 지난 글은 복사하지 못한다', async () => {
     serve(row());
     await opened('손님께 갈 견적');

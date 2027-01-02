@@ -27,6 +27,10 @@ export interface DepositQuote {
   sendFailed?: boolean;
   /** 보증금을 받은 뒤 차와 기사님을 정했다 */
   arranged?: boolean;
+  /** 아무도 누르지 않고 저절로 나갔다 */
+  auto?: boolean;
+  /** 손님이 내려고 했는데 그날이 차서 멈췄다 */
+  held?: boolean;
 }
 export interface ReadyRide { date: string; time: string; arrival: boolean; from: string; to: string; fromKo: string; toKo: string; stops: { name: string; minutes: number }[]; priceKRW: number | null; lines: { key: string; krw: number }[]; km: number | null; found: string[] }
 /** 문의를 읽어 미리 채운 견적(api/_shared/auto-quote-send.js shownReady). quote = 이대로 보낼 수 있음, ask = 되물을 글, fill = 금액이나 차를 먼저 넣어야 함 */

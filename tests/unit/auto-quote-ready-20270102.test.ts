@@ -60,7 +60,7 @@ describe('미리 채우기', () => {
   it('메일 한 통이 견적 하나가 되고, 두 번 돌아도 하나이며, 알림은 한 번이다', async () => {
     const db = createFakeFirestore({ ...ON, [`external_inbox_messages/${MAIL}`]: mailDoc() });
     const first = await run(db, { item: row('1 ') });
-    expect(first.result).toEqual({ code: 'DONE', read: 1, ready: 1 });
+    expect(first.result).toEqual({ code: 'DONE', read: 1, ready: 1, sent: 0 });
     const made = saved(db);
     expect(made).toMatchObject({ status: 'ready', rev: 1, guestName: 'Mina Test', language: 'en', pax: 3, bags: 2, missing: [], reasons: [], quoteId: autoQuoteId(MAIL) });
     expect(made.rides).toMatchObject([{ date: '2027-01-20', time: '17:30', arrival: true, priceKRW: 131_000 }]);

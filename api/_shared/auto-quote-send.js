@@ -63,7 +63,7 @@ export function kindOf(row) {
 }
 
 /** 채워 둔 줄 → 견적. 금액은 여기서 다시 더한다. */
-export function quoteFrom(row, { nowMs, guestEmail = '' }) {
+export function quoteFrom(row, { nowMs, guestEmail = '', auto = false }) {
   const totalKRW = row.rides.reduce((all, ride) => all + ride.priceKRW, 0);
   const depositKRW = depositOf(totalKRW, AUTO_QUOTE.depositPercent);
   const days = splitByDay(row.rides.map((ride) => ({ date: ride.date, krw: ride.priceKRW, place: row.tour ? row.tour.ko : `${ride.fromKo || ride.from} → ${ride.toKo || ride.to}` })), depositKRW);
@@ -72,7 +72,9 @@ export function quoteFrom(row, { nowMs, guestEmail = '' }) {
   const rides = [...row.rides].sort((a, b) => (`${a.date}${a.time}` < `${b.date}${b.time}` ? -1 : 1));
   return { ok: true, quote: { ...read.quote, ...(row.guestName ? {} : { noName: true }), tour: row.tour, bags: row.bags, childSeats: row.childSeats, vehicle: row.vehicle, asks: row.asks || [], night: rides.some((ride) => ride.night ?? (ride.lines || []).some((line) => line.key === 'night')),
     rides: rides.map(({ date, time, arrival, from, to, fromKo, toKo, stops, priceKRW, driveMinutes }) => ({ date, time, arrival: arrival === true, flight: placeOf(from).airport === true || placeOf(fromKo).airport === true, from, to, fromKo: fromKo || '', toKo: toKo || '', stops: stops || [], priceKRW, driveMinutes: driveMinutes || null })),
-    payByMs: payByFor(rides[0], nowMs), fromInquiry: row.channel } };
+    payByMs: payByFor(rides[0], nowMs), fromInquiry: row.channel, ...(auto ? { auto: true } : {}),
+    // 겹치는 날인 것을 보고 눌렀다. 결제 화면이 그 까닭으로 막지 않는다(quote-pay.js)
+    ...(row.reasons.some((reason) => reason === 'BUSY' || reason === 'BLOCKED') ? { daysOk: true } : {}) } };
 }
 
 const CHANNEL = { email: '메일', whatsapp: 'WhatsApp', inquiry: '사이트 문의' };
@@ -216,9 +218,10 @@ export async function sendToInquiry(db, { row, letter, by, now = Date.now, deliv
 /**
  * 누른 것 하나를 보낸다.
  * @param {object} deps channels = { email|whatsapp: { ready, resolveEnvelope, send, flags }, inquiry: async ({ row, letter, by }) → { result } }, payEnv = 링크로 받는 결제 환경(없으면 null), origin = 사이트 주소
+ *   auto = 저절로 보내기일 때만: gate(tx) 는 같은 트랜잭션에서 한도를 보고 { stop, take() } 를 준다
  * @param {{ id: string, rev: number, newer?: boolean }} input newer = 그 뒤에 온 글이 있는 것을 알고 보낸다
  */
-export async function sendReady(db, { id, rev, newer = false }, { now = Date.now, uid, by, channels, payEnv, origin }) {
+export async function sendReady(db, { id, rev, newer = false }, { now = Date.now, uid, by, channels, payEnv, origin, auto = null }) {
   const ref = db.collection(AUTO_QUOTES).doc(id);
   const before = (await ref.get()).data();
   if (!before || before.status !== 'ready' || before.rev !== rev) return before && ['sending', 'retrying', 'sent', 'asked', 'unknown'].includes(before.status) ? no('ALREADY', '이미 누른 견적이에요. 새로 읽어 주세요.') : CHANGED;
@@ -226,7 +229,7 @@ export async function sendReady(db, { id, rev, newer = false }, { now = Date.now
   if (kind === 'fill') return no('FILL', '금액과 차를 먼저 넣어 주세요.');
   if (kind === 'quote' && !payEnv) return no('PAY_OFF', '보증금 링크가 꺼져 있어요. 기능 켜고 끄기에서 먼저 켜 주세요.');
   const channel = channels[before.channel];
-  if (!channel || (before.channel !== 'inquiry' && !channel.ready)) return no('REPLY_DISABLED', WHY.REPLY_DISABLED);
+  if (!channel || (typeof channel !== 'function' && !channel.ready)) return no('REPLY_DISABLED', WHY.REPLY_DISABLED);
 
   // 누른 뒤에 바뀐 것: 손님이 더 썼거나 누가 이미 답했다.
   let guestEmail = '';
@@ -261,22 +264,26 @@ export async function sendReady(db, { id, rev, newer = false }, { now = Date.now
   const opened = await db.runTransaction(async (tx) => {
     const row = (await tx.get(ref)).data();
     const old = (await tx.get(quoteRef)).data();
+    const gate = auto ? await auto.gate(tx, { kind, guestEmail, nowMs: startedAtMs }) : null;
     if (!row || row.status !== 'ready' || row.rev !== rev) return CHANGED;
-    if (kind === 'ask') { tx.set(ref, { ...row, status: 'sending', updatedAtMs: startedAtMs }); return { ok: true, row, letter: askLetter(row).guest }; }
+    if (gate?.stop) return no(gate.stop, '저절로 보내지 않았어요.');
+    if (kind === 'ask') { gate?.take(); tx.set(ref, { ...row, status: 'sending', updatedAtMs: startedAtMs }); return { ok: true, row, letter: askLetter({ ...row, auto: Boolean(auto) }) }; }
     if (old && old.status !== 'draft') return no('ALREADY', '이 문의에는 이미 보낸 견적이 있어요.');
-    const made = quoteFrom(row, { nowMs: startedAtMs, guestEmail });
+    const made = quoteFrom(row, { nowMs: startedAtMs, guestEmail, auto: Boolean(auto) });
     if (!made.ok) return made;
     if (hasLeft(made.quote, startedAtMs)) return no('LATE', '첫 차가 떠날 시각이 지나 보내지 않았어요. 날짜와 시각을 다시 봐 주세요.');
+    gate?.take();
     const payKey = newPayKey();
     tx.set(quoteRef, { ...made.quote, payKey, env: payEnv, status: 'draft', rev: 1, hidden: true, createdAtMs: startedAtMs, createdBy: by, updatedAtMs: startedAtMs, updatedBy: by });
     tx.set(ref, { ...row, status: 'sending', updatedAtMs: startedAtMs });
-    return { ok: true, row, letter: letterOf(made.quote, quotePayUrl(origin, quoteId, payKey)).guest };
+    return { ok: true, row, letter: letterOf(made.quote, quotePayUrl(origin, quoteId, payKey)) };
   });
   if (!opened.ok) return opened;
 
   let sent;
   try {
-    sent = before.channel === 'inquiry' ? await channel({ row: opened.row, letter: opened.letter, by }) : await sendToInbox({ db, row: opened.row, letter: opened.letter, actorUid: uid, now, channel });
+    const { guest, korean } = opened.letter;
+    sent = typeof channel === 'function' ? await channel({ row: opened.row, letter: guest, korean, by }) : await sendToInbox({ db, row: opened.row, letter: guest, actorUid: uid, now, channel });
   } catch { sent = { result: 'unknown' }; } // 어디까지 갔는지 모른다
   const at = now();
   await db.runTransaction(async (tx) => {
@@ -291,7 +298,7 @@ export async function sendReady(db, { id, rev, newer = false }, { now = Date.now
       return;
     }
     // 되물은 글은 답장을 이어 읽으려고 번호만 남긴다.
-    if (row) tx.set(ref, emptied(row, sent.result === 'unknown' ? 'unknown' : sent.result === 'later' ? 'retrying' : kind === 'ask' ? 'asked' : 'sent', at));
+    if (row) tx.set(ref, emptied(row, sent.result === 'unknown' ? 'unknown' : sent.result === 'later' ? 'retrying' : kind === 'ask' ? 'asked' : 'sent', at, auto ? { auto: true } : {}));
     if (quote?.status === 'draft') { // 그새 손님이 냈으면 그대로 둔다
       const { hidden: _hidden, ...rest } = quote;
       tx.set(quoteRef, { ...rest, rev: quote.rev + 1, updatedAtMs: at, ...(sent.result === 'sent' ? { status: 'sent', sentAtMs: at } : sent.result === 'later' ? { sendWait: true } : { maybeSent: true }) });

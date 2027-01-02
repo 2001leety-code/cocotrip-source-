@@ -1,8 +1,8 @@
-/** 5분마다: 값을 물은 문의에서 견적을 미리 채운다 (_shared/auto-quote-run.js). 꺼져 있으면 스위치만 읽는다. 손님께는 보내지 않는다. */
+/** 5분마다: 값을 물은 문의에서 견적을 미리 채운다 (_shared/auto-quote-run.js). 꺼져 있으면 스위치만 읽는다. 저절로 보내기는 그 스위치가 따로 켜져 있을 때만(auto-quote-auto.js). */
 import { logger } from '../_shared/log.js';
 
 const RUN_MS = 55_000; // cron-runner.js maxDuration 60
-const ONE_MS = 20_000; // 메일 읽기와 길 재기가 저마다의 한도까지 걸릴 때
+const ONE_MS = 32_000; // 메일 읽기, 길 재기, 보내기가 저마다의 한도까지 걸릴 때
 
 export async function autoQuoteSweepTask({ env = process.env, now = Date.now, db = null, ...deps } = {}) {
   const startedAtMs = now();

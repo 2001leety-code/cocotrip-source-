@@ -71,6 +71,9 @@
 .quote-pay-rows dt { flex: 1 1 0; min-width: 38%; color: var(--ec-text-primary); font-size: 15px; }
 .quote-pay-rows dt small { display: block; color: var(--ec-text-muted); font-size: 13px; }
 .quote-pay-rows dd { margin-left: auto; overflow-wrap: normal; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.quote-pay-trip { margin: 14px 0 0; }
+.quote-pay-trip p { margin: 0 0 10px; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
+.quote-pay-trip .quote-pay-wrong { color: var(--ec-text-muted); font-size: 14px; }
 .quote-pay-fine { margin: 10px 0 0; color: var(--ec-text-muted); font-size: 14px; line-height: 1.45; }
 .quote-pay-agree { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 10px; font-size: 15px; line-height: 1.4; }
 .quote-pay-agree input { width: 24px; height: 24px; flex: none; accent-color: #1f1e1c; }

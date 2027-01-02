@@ -29,6 +29,16 @@ export async function listBlockedDays(db, { from, to }, tx) {
   return [...days].sort();
 }
 
+/** 이 날들 가운데 취소되지 않은 예약이 있는 날. 시험 예약은 세지 않는다. 읽지 못하면 던진다. */
+export async function bookedDays(db, dates) {
+  const found = new Set();
+  for (let i = 0; i < dates.length; i += 10) {
+    const snap = await db.collection('bookings').where('tourDate', 'in', dates.slice(i, i + 10)).get();
+    for (const doc of snap.docs) { const row = doc.data(); if (row.isTest !== true && ![row.status, row.adminStatus].some((word) => /cancel|refund|reject/i.test(word || ''))) found.add(row.tourDate); }
+  }
+  return [...found].sort();
+}
+
 /**
  * 이 여행 기간에 전체 마감인 날이 있는가. 달력을 읽지 못하면 false 로 두고 크게 남긴다 —
  * 한 번 못 읽었다고 모든 판매를 멈추지 않는다(화면 달력이 먼저 막고, 예약은 운영자가 확인한다).
