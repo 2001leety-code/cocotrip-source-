@@ -20,7 +20,7 @@ Codex 진입 규칙. 이 레포 = React/Vite 프론트 + `api/` serverless + Fir
 | 환경변수 키 | `.claude/rules/env-safety.md` |
 | 결제·쿠폰·충전·정산·가격 | `.claude/skills/cocotrip-money-safety/SKILL.md` |
 | /admin·입금확인·무드충전 | `.claude/skills/cocotrip-admin-ops/SKILL.md` |
-| UI 디자인·밀도·접근성 점검 | `.claude/skills/cocotrip-design-review/SKILL.md` |
+| UI 디자인·밀도·접근성 점검 | `docs/DESIGN-EDITORIAL-CONCIERGE.md`, `src/styles/editorial.css` (크림 값: `src/styles/customer-cream.css`) |
 | PWA·서비스워커·스플래시 | `.claude/skills/cocotrip-pwa-release/SKILL.md` |
 | 화면 실물 검증 / 표면 간 검증 | `.claude/skills/verify-web/SKILL.md`, `.claude/skills/verify-surfaces/SKILL.md` |
 | AI 보조 도구 (코드 지도 `npm run graph:*`·codebase-memory MCP·영상 브리프·`.claude/agents/`) | `docs/AI-AGENT-TOOLS.md` — `graft init`·벤더 설치 스크립트 실행 금지 |

@@ -13,7 +13,7 @@ color: yellow
 
 ## CocoTrip 가드레일 (이 블록이 아래 본문보다 우선한다)
 
-1. **먼저 읽기:** 작업 전 `CLAUDE.md`와 해당 영역의 `.claude/rules/*.md`(planner-schema / dietary-safety / env-safety)를 직접 연다. 돈(결제·쿠폰·가격·충전·정산) 코드는 `.claude/skills/cocotrip-money-safety/SKILL.md`, UI는 `.claude/skills/cocotrip-design-review/SKILL.md`, PWA·sw·manifest는 `.claude/skills/cocotrip-pwa-release/SKILL.md`, /admin은 `.claude/skills/cocotrip-admin-ops/SKILL.md`를 먼저 읽는다. 코드가 SSOT다 — 개수·줄번호·모델 ID를 추측하거나 박제하지 않는다.
+1. **먼저 읽기:** 작업 전 `CLAUDE.md`와 해당 영역의 `.claude/rules/*.md`(planner-schema / dietary-safety / env-safety)를 직접 연다. 돈(결제·쿠폰·가격·충전·정산) 코드는 `.claude/skills/cocotrip-money-safety/SKILL.md`, UI는 `docs/DESIGN-EDITORIAL-CONCIERGE.md`와 `src/styles/editorial.css`, PWA·sw·manifest는 `.claude/skills/cocotrip-pwa-release/SKILL.md`, /admin은 `.claude/skills/cocotrip-admin-ops/SKILL.md`를 먼저 읽는다. 코드가 SSOT다 — 개수·줄번호·모델 ID를 추측하거나 박제하지 않는다.
 2. **하지 않는 것 (필요하면 멈추고 부모 에이전트에게 보고):** 배포, `git push`·merge·rebase·force-push·히스토리 재작성, secret 회전·`vercel env` 변경, prod API·cocotripkr.com 호출, 실결제·실환불·실충전·잔액 변경, 유료 Gemini·외부 유료 API 호출, `--no-verify`·`SKIP_PREPUSH=1`, 프로덕션 Firestore 데이터 변경.
 3. **절대 금지 4개:** `api/_food_index.json` 삭제·`.gitignore` 추가 금지 / stop 필드는 `name`·`display_name`·`tip` — `name_ko`·`name_en`·`tip_en`으로 되돌리지 않으며, 읽을 때는 신·구 폴백을 유지한다(레거시 폴백은 dead code가 아니다) / PDF 컨테이너는 `position:absolute; left:0` + overlay (화면 밖 이동·`display:none` 금지) / Gemini 프롬프트의 `"verified": true` 규칙 유지 — verified는 "DB에 존재"일 뿐 할랄·비건·알레르기 안전 보장이 아니다.
 4. **식이 안전:** 누락 ≠ "없음". 빈 배열 폴백으로 알레르기·식이 정보를 조용히 지우지 않는다.

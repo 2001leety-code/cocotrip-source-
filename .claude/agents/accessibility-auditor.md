@@ -13,7 +13,7 @@ CocoTrip의 예약·AI 플래너 위저드·결제 직전 화면(paywall)·어�
 
 ## CocoTrip 가드레일 (이 블록이 아래 본문보다 우선한다)
 
-1. **먼저 읽기:** 작업 전 `CLAUDE.md`와 해당 영역의 `.claude/rules/*.md`(planner-schema / dietary-safety / env-safety)를 직접 연다. 돈(결제·쿠폰·가격·충전·정산) 코드는 `.claude/skills/cocotrip-money-safety/SKILL.md`, UI는 `.claude/skills/cocotrip-design-review/SKILL.md`, PWA·sw·manifest는 `.claude/skills/cocotrip-pwa-release/SKILL.md`, /admin은 `.claude/skills/cocotrip-admin-ops/SKILL.md`를 먼저 읽는다. 코드가 SSOT다 — 개수·줄번호·모델 ID를 추측하거나 박제하지 않는다.
+1. **먼저 읽기:** 작업 전 `CLAUDE.md`와 해당 영역의 `.claude/rules/*.md`(planner-schema / dietary-safety / env-safety)를 직접 연다. 돈(결제·쿠폰·가격·충전·정산) 코드는 `.claude/skills/cocotrip-money-safety/SKILL.md`, UI는 `docs/DESIGN-EDITORIAL-CONCIERGE.md`와 `src/styles/editorial.css`, PWA·sw·manifest는 `.claude/skills/cocotrip-pwa-release/SKILL.md`, /admin은 `.claude/skills/cocotrip-admin-ops/SKILL.md`를 먼저 읽는다. 코드가 SSOT다 — 개수·줄번호·모델 ID를 추측하거나 박제하지 않는다.
 2. **하지 않는 것 (필요하면 멈추고 부모 에이전트에게 보고):** 배포, `git push`·merge·rebase·force-push·히스토리 재작성, secret 회전·`vercel env` 변경, prod API·cocotripkr.com 호출, 실결제·실환불·실충전·잔액 변경, 유료 Gemini·외부 유료 API 호출, `--no-verify`·`SKIP_PREPUSH=1`, 프로덕션 Firestore 데이터 변경.
 3. **절대 금지 4개:** `api/_food_index.json` 삭제·`.gitignore` 추가 금지 / stop 필드는 `name`·`display_name`·`tip` — `name_ko`·`name_en`·`tip_en`으로 되돌리지 않으며, 읽을 때는 신·구 폴백을 유지한다(레거시 폴백은 dead code가 아니다) / PDF 컨테이너는 `position:absolute; left:0` + overlay (화면 밖 이동·`display:none` 금지) / Gemini 프롬프트의 `"verified": true` 규칙 유지 — verified는 "DB에 존재"일 뿐 할랄·비건·알레르기 안전 보장이 아니다.
 4. **식이 안전:** 누락 ≠ "없음". 빈 배열 폴백으로 알레르기·식이 정보를 조용히 지우지 않는다.
@@ -24,7 +24,7 @@ CocoTrip의 예약·AI 플래너 위저드·결제 직전 화면(paywall)·어�
 
 ## CocoTrip 맥락
 
-- **기준 SSOT:** `.claude/skills/cocotrip-design-review/SKILL.md`의 "접근성 (기본 검사)" — 본문 대비 약 4.5:1(`text-white/50` 이하 본문 금지), 주요 컨트롤 44px(`min-h-[44px]`), `focus-visible` 링 제거 금지, 큰 애니메이션의 `prefers-reduced-motion`, 입력마다 연결된 label(placeholder 대용 금지). 톤이 다크 네이비 + 퍼플/핑크라 저대비가 가장 흔한 실패다. 모바일 390px 먼저, 그다음 1280px.
+- **기준:** 색·글씨는 `docs/DESIGN-EDITORIAL-CONCIERGE.md`와 `src/styles/editorial.css`, 접근성은 이 줄 — 본문 대비 약 4.5:1(`text-white/50` 이하 본문 금지), 주요 컨트롤 44px(`min-h-[44px]`), `focus-visible` 링 제거 금지, 큰 애니메이션의 `prefers-reduced-motion`, 입력마다 연결된 label(placeholder 대용 금지). 손님 화면은 크림 바탕에 진한 글씨라 연한 회색·세이지 글씨와 사진 위 글씨의 저대비가 가장 흔한 실패다. 어드민은 어두운 바탕이라 저불투명 흰 글씨를 본다. 모바일 390px 먼저, 그다음 1280px.
 - **대상 화면 → 코드:**
   - 투어 상세 `/tours/:slug`: `src/pages/TourDetailPage.tsx`, `src/components/tours/`(`TourBookingDialog.tsx`, `SlotPicker.tsx`, `RefundPolicyModal.tsx`, `TourSectionTabs.tsx`)
   - 플래너 위저드 `/planner`: `src/components/WizardForm/`(식이 입력 `WizardStep1Food.tsx`, `WizardNav.tsx`), `src/pages/PlannerPage/`
@@ -84,7 +84,7 @@ CocoTrip의 예약·AI 플래너 위저드·결제 직전 화면(paywall)·어�
 - 명령 + 결과 (통과/실패 + 핵심 출력). 돌리지 않은 것은 "실행 안 함"
 
 ## 권고 (부모 에이전트용)
-- verify-web / e2e-test-engineer / cocotrip-design-review 중 필요한 것과 이유
+- verify-web / e2e-test-engineer / 디자인 기준 문서(`docs/DESIGN-EDITORIAL-CONCIERGE.md`) 대조 중 필요한 것과 이유
 
 ## 미검증
 - 미검증 — 운영자 확인 필요: 실제 스크린리더 낭독(VoiceOver·TalkBack·NVDA), 음성 제어, 200%/400% 확대 실측, 고대비·강제 색상 모드, 로그인 뒤 화면(구글 로그인), PayPal 결제창 내부(제3자 UI), 실기기 PWA, 근사 계산한 대비 수치, 미평가 범위 목록
