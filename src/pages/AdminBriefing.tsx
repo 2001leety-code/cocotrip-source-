@@ -3,7 +3,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import type { User } from 'firebase/auth';
 import { adminErrorText } from '@/lib/adminErrorText';
-import { booksRateNote, booksWon, bucketMoney, bucketWon, leftOut, type BooksRate, type MoneyBucket as Bucket } from '@/lib/booksRate';
+import { booksRateNote, bucketMoney, bucketWon, dueIn, leftOut, type BooksRate, type MoneyBucket as Bucket } from '@/lib/booksRate';
 import { LoadFailed } from '@/components/admin/LoadFailed';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ShortMorning } from '@/components/short/ShortMorning';
@@ -43,7 +43,7 @@ function KpiCard({ title, bucket, rate, known }: { title: string; bucket: Bucket
     <div className="flex items-baseline gap-3 px-4 py-3 sm:block">
       <p className="w-16 shrink-0 text-[13px] text-slate-300">{title}</p>
       <p className="text-xl font-bold tabular-nums text-white">{known ? bucketMoney(bucket, fmtUSD) : UNKNOWN}</p>
-      {known && <p className="ml-auto text-right text-[13px] tabular-nums text-slate-400 sm:ml-0 sm:text-left">{bucketWon(bucket, rate) && `${bucketWon(bucket, rate)} · `}{bucket.count}건{bucket.unknown ? <span className="block text-amber-200">{leftOut(bucket.unknown)}</span> : null}</p>}
+      {known && <p className="ml-auto text-right text-[13px] tabular-nums text-slate-400 sm:ml-0 sm:text-left">{bucketWon(bucket, rate) && `${bucketWon(bucket, rate)} · `}{bucket.count}건{bucket.unknown ? <span className="block text-amber-200">{leftOut(bucket.unknown)}</span> : null}{dueIn(bucket.dueKRW) && <span className="block">{dueIn(bucket.dueKRW)}</span>}</p>}
     </div>
   );
 }
@@ -101,10 +101,10 @@ export default function AdminBriefing() {
     const left = data ? data.meta.excludedBypass + data.meta.excludedCanceled : 0;
     return (
       <ShortMorning loading={loading} onReload={() => { void reload(); }} missing={!!data?.unread?.length || !!error} state={data ? null : error ? `못 읽었어요. ${error}` : '서버에 확인하는 중이에요.'}
-        yesterday={data && read ? { usd: data.revenue.unknown && data.revenue.unknown >= data.revenue.count ? null : data.revenue.usd, note: ['어제 매출', `${data.revenue.count}건`, leftOut(data.revenue.unknown)].filter(Boolean).join(', ') } : null}
+        yesterday={data && read ? { usd: data.revenue.unknown && data.revenue.unknown >= data.revenue.count ? null : data.revenue.usd, note: ['어제 매출', `${data.revenue.count}건`, leftOut(data.revenue.unknown), dueIn(data.revenue.dueKRW)].filter(Boolean).join(', ') } : null}
         four={data ? [
-          { name: '이번 주', value: read ? MONEY(data.trends.week) : '모름', note: read ? [`${data.trends.week.count}건`, leftOut(data.trends.week.unknown) || booksWon(data.trends.week.usd, rate)].filter(Boolean).join(', ') : '' },
-          { name: '이번 달', value: read ? MONEY(data.trends.month) : '모름', note: read ? [`${data.trends.month.count}건`, leftOut(data.trends.month.unknown) || booksWon(data.trends.month.usd, rate)].filter(Boolean).join(', ') : '' },
+          { name: '이번 주', value: read ? MONEY(data.trends.week) : '모름', note: read ? [`${data.trends.week.count}건`, leftOut(data.trends.week.unknown) || bucketWon(data.trends.week, rate)].filter(Boolean).join(', ') : '' },
+          { name: '이번 달', value: read ? MONEY(data.trends.month) : '모름', note: read ? [`${data.trends.month.count}건`, leftOut(data.trends.month.unknown) || bucketWon(data.trends.month, rate)].filter(Boolean).join(', ') : '' },
           { name: '어제 방문자', value: seen ? `${(seen.visitors || 0).toLocaleString()}명` : '모름', note: seen ? `결제까지 ${seen.conversions || 0}건` : '아직 못 읽었어요' },
           { name: '새로 가입', value: known('users') ? `${data.newUsers}명` : '모름' },
         ] : []}

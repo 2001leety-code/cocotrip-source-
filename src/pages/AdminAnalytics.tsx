@@ -6,7 +6,7 @@ import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { isKnownTestBooking } from '../../api/_shared/booking-test-flags.js';
 import { isClosedBooking } from '../../api/_shared/admin-cancelled.js';
-import { addBooking, recordedUSD } from '../../api/_shared/booking-amount.js';
+import { addBooking, bookedUSD } from '../../api/_shared/booking-amount.js';
 import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { AgainButton } from '@/components/admin/AgainButton';
@@ -14,7 +14,7 @@ import { ShortWarn } from '@/components/short/ShortParts';
 import { ShortStats } from '@/components/short/ShortStats';
 import { useShortView } from '@/lib/shortView';
 import { adminErrorText } from '@/lib/adminErrorText';
-import { bucketMoney, leftOut, type MoneyBucket } from '@/lib/booksRate';
+import { bucketMoney, bucketWon, leftOut, type MoneyBucket } from '@/lib/booksRate';
 import { readConfirmed, type LiveState } from '@/lib/watchFresh';
 
 // 원화는 **참고 환산** — 매출 화면과 같은 환율만 쓴다(2026-10-23, PR-4).
@@ -31,6 +31,9 @@ interface BookingDoc {
   productType?: string;
   paxCount?: number;
   amountUSD?: string | number;
+  amountKRW?: number;
+  paidCurrency?: string;
+  balanceDueKRW?: number;
   createdBy?: string;
   status?: string;
   adminStatus?: string;
@@ -269,7 +272,7 @@ export default function AdminAnalytics() {
       {
         label: exchangeRate ? '이번 달 총 매출 (참고 환산)' : '이번 달 총 매출 (USD)',
         value: bucketMoney(thisSum, (usd) => (exchangeRate
-          ? `₩${Math.round(usd * exchangeRate).toLocaleString('ko-KR')}`
+          ? bucketWon(thisSum, exchangeRate)
           : `$${usd.toFixed(2)}`)),
         left: leftOut(thisSum.unknown),
         trend: revTrend.trend,
@@ -340,7 +343,7 @@ export default function AdminAnalytics() {
     const ym = bookingYM(b);
     const bucket = monthlyTrend.find((x) => x.ymKey === ym);
     if (bucket) {
-      const usd = recordedUSD(b);
+      const usd = bookedUSD(b);
       bucket.count++;
       if (usd === null) bucket.unknown++;
       else bucket.revenueUSD += usd;

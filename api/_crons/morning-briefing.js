@@ -135,7 +135,7 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
   const yesterday = [];
   if (revenue.count > 0) {
     const month = trends.month.count > 0 ? ` · 이번달 ${fmtBucket(trends.month)}(${trends.month.count}건)` : '';
-    yesterday.push(`💰 어제 매출 <b>${fmtBucket(revenue)}</b> · ${revenue.count}건${revenue.unknown ? `(달러 금액 모름 ${revenue.unknown}건 뺌)` : ''}${allUnknown(revenue) ? '' : krwNote(revenue.usd, rate)}${month}`);
+    yesterday.push(`💰 어제 매출 <b>${fmtBucket(revenue)}</b> · ${revenue.count}건${revenue.unknown ? `(달러 금액 모름 ${revenue.unknown}건 뺌)` : ''}${allUnknown(revenue) ? '' : krwNote(revenue.usd, rate)}${revenue.dueKRW ? ` · 만나는 날 받을 잔금 ${revenue.dueKRW.toLocaleString('ko-KR')}원 포함` : ''}${month}`);
     yesterday.push(...Object.entries(byProduct).filter(([, v]) => v.count > 0).map(([k, v]) => `  · ${esc(k)} ${v.count}건 ${fmtBucket(v)}`));
   }
   if (aiPlanner.paidCount > 0) yesterday.push(`🤖 AI 플래너 유료 <b>${aiPlanner.paidCount}건</b>`);

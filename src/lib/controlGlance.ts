@@ -27,8 +27,8 @@ export interface DecideItem {
   together?: number;
 }
 
-/** unknown = 금액을 몰라 usd 에 못 넣은 예약 수 */
-export interface DayAmount { usd: number; count: number; unknown?: number }
+/** unknown = 금액을 몰라 usd 에 못 넣은 예약 수, dueKRW = usd 가운데 만나는 날 받을 잔금 */
+export interface DayAmount { usd: number; count: number; unknown?: number; dueKRW?: number }
 export interface MonthSales { month: string; today: number; days: number; daily: DayAmount[]; last: DayAmount[] }
 export interface GlanceLine { id: string; link: string; label: string; detail: string }
 export interface RetryLine { id: string; link: string; label: string; count: number; tried: number; limit: number }
@@ -152,11 +152,11 @@ export function decideText(item: DecideItem, nowMs: number): DecideText {
     : { title: '견적을 기다리는 문의', why: `${item.date ? `${day} 여행.` : ''}${guests} ${oldest}`.trim(), primary: '견적 보러 가기', to: item.link };
 }
 
-export interface SalesSummary { /** 이번 달에 금액을 몰라 뺀 예약 */ unknown: number; /** 이번 달 예약의 금액을 하나도 모른다 */ blank: boolean; total: number; lastTotal: number; today: DayAmount; diffText: string; up: boolean; note: string }
+export interface SalesSummary { /** 이번 달 매출 가운데 만나는 날 받을 잔금 */ due: number; /** 이번 달에 금액을 몰라 뺀 예약 */ unknown: number; /** 이번 달 예약의 금액을 하나도 모른다 */ blank: boolean; total: number; lastTotal: number; today: DayAmount; diffText: string; up: boolean; note: string }
 
 export function salesSummary(sales: MonthSales): SalesSummary {
   const sum = (days: DayAmount[]) => days.reduce((all, day) => all + day.usd, 0);
-  const count = (days: DayAmount[], key: 'count' | 'unknown') => days.reduce((all, day) => all + (day[key] || 0), 0);
+  const count = (days: DayAmount[], key: 'count' | 'unknown' | 'dueKRW') => days.reduce((all, day) => all + (day[key] || 0), 0);
   const before = sales.last.slice(0, sales.today);
   const unknown = count(sales.daily, 'unknown');
   /** 한쪽이라도 금액을 다 알지 못하면 늘었는지 줄었는지 말할 수 없다. */
@@ -166,6 +166,7 @@ export function salesSummary(sales: MonthSales): SalesSummary {
   return {
     total,
     unknown,
+    due: count(sales.daily, 'dueKRW'),
     blank: unknown > 0 && unknown >= count(sales.daily, 'count'),
     lastTotal: sum(sales.last),
     today: sales.daily[sales.daily.length - 1] || { usd: 0, count: 0 },

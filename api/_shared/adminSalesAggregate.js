@@ -19,7 +19,7 @@
  */
 import { isAdminBypassBooking } from './admin-bypass-detector.js';
 import { productDisplayLabel } from './pricing.js';
-import { addBooking, recordedUSD } from './booking-amount.js';
+import { addBooking, balanceKRW, bookedUSD, dueKRW, handEnteredClosed } from './booking-amount.js';
 
 // KST 자정 오프셋. KST 달력일(UTC 필드로 표현) → 실 UTC epoch 경계 = Date.UTC(Y,M,D,...) − 9h.
 // (morningBriefingAggregate.js 의 kstYesterdayWindow 와 동일 SSOT 로직 — off-by-9h trap 회피.)
@@ -52,6 +52,9 @@ function startOfYearKST(kstWall) {
   return kstMidnightEpoch(kstWall, { month: 0, day: 1 });
 }
 
+const canceled = (b) => b.status === 'CANCELED' || handEnteredClosed(b);
+const bookedValue = (b) => { const usd = bookedUSD(b); return usd === null ? null : Math.round(usd * 100) / 100; };
+
 export function classifyProduct(productType = '') {
   const p = productType.toString();
   if (/픽업|pickup/i.test(p)) return '픽업';
@@ -77,7 +80,7 @@ export function aggregateAdminSales(rawAll, { now, days }) {
   // (SSOT: _shared/admin-bypass-detector.js).
   const adminBypassBookings = rawAll.filter((b) => isAdminBypassBooking(b));
   const canceledBookings = rawAll.filter(
-    (b) => b.status === 'CANCELED' && !isAdminBypassBooking(b)
+    (b) => canceled(b) && !isAdminBypassBooking(b)
   );
   const all = rawAll.filter((b) => !isAdminBypassBooking(b));
 
@@ -103,7 +106,7 @@ export function aggregateAdminSales(rawAll, { now, days }) {
   const sumBucket = (rows) => {
     const bucket = { usd: 0, count: 0 };
     for (const b of rows) {
-      if (b.status === 'CANCELED') continue;  // 취소 제외
+      if (canceled(b)) continue;  // 취소 제외
       addBooking(bucket, b);
     }
     return { ...bucket, usd: Math.round(bucket.usd * 100) / 100 };
@@ -123,7 +126,7 @@ export function aggregateAdminSales(rawAll, { now, days }) {
     dailyMap.set(key, { date: key, usd: 0, count: 0 });
   }
   for (const b of all) {
-    if (b.status === 'CANCELED') continue;
+    if (canceled(b)) continue;
     if (!b._createdAtMs) continue;
     const key = isoKstDay(b._createdAtMs);  // 실 UTC epoch → KST 달력일 (KST 00:00~09:00 도 오늘로)
     const entry = dailyMap.get(key);
@@ -136,7 +139,7 @@ export function aggregateAdminSales(rawAll, { now, days }) {
   // 상품별 (이번달 기준)
   const byProductMap = {};
   for (const b of all) {
-    if (b.status === 'CANCELED') continue;
+    if (canceled(b)) continue;
     if (!inWindow(b, monthStartMs)) continue;
     const cat = classifyProduct(b.productType);
     if (!byProductMap[cat]) byProductMap[cat] = { usd: 0, count: 0 };
@@ -157,7 +160,8 @@ export function aggregateAdminSales(rawAll, { now, days }) {
       productType: b.productType || '',
       productLabel: b.productType ? productDisplayLabel(b.productType) : '',
       paxCount: b.paxCount || 0,
-      amountUSD: recordedUSD(b), // null = 금액을 모른다
+      amountUSD: bookedValue(b), // 예약의 값(받은 돈 + 만나는 날 잔금). null = 금액을 모른다
+      ...(balanceKRW(b) ? { balanceKRW: balanceKRW(b), dueKRW: dueKRW(b) } : {}),
       amountKRW: Number(b.amountKRW) > 0 ? Number(b.amountKRW) : null,
       status: b.status || 'UNKNOWN',
       customerEmail: b.userEmail || b.payerEmail || '',

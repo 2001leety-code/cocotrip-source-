@@ -13,6 +13,7 @@
  */
 import { resolveKrwAmount, CHARTER_MAP } from './resolve-line-item.js';
 import { isAdminBypassBooking, isOperatorTestEmail } from './admin-bypass-detector.js';
+import { recordedUSD } from './booking-amount.js';
 import { concertVanKrw, isConcertVanProduct } from './concert-van.js';
 
 export const PRICE_TOLERANCE_RATIO = 0.02; // 청구가가 정가의 +2% 초과면 오과금 (USD↔KRW 라운딩 흡수)
@@ -35,6 +36,8 @@ export function checkPaymentInvariants(bookingDocs = [], SPEC, opts = {}) {
     if (!b || String(b.status || '').toUpperCase() !== 'CONFIRMED') continue;
     if (isAdminBypassBooking(b) || isOperatorTestEmail(b.payerEmail || b.userEmail)) continue; // 운영자 테스트 제외
     const usd = parseFloat(b.amountUSD) || 0;
+    // 손으로 넣은 예약은 금액을 안 적었거나(모름), 전부 만나는 날 받기로 했을 수 있다. 결제가 잘못된 것이 아니다.
+    if (b.createdBy === 'admin' && (usd === 0 || recordedUSD(b) === null)) { blindspot++; continue; }
     if (usd <= 0) {
       findings.push({ severity: 'critical', kind: 'integrity', orderID: b.orderID || b.id, productType: b.productType, msg: `결제액 0/음수 ($${usd})` });
       continue;
