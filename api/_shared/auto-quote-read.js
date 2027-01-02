@@ -11,7 +11,7 @@
 import { MARK, unknownWords } from './auto-quote-words.js';
 import { isCalendarDate } from './calendar-date.js';
 
-const plain = (value) => String(value || '').normalize('NFKC').replace(/[\u2018\u2019\u0060]/g, "'").replace(/[\u2013\u2014\u2212\u301c\uff5e]/g, '-').replace(/[ \t\u00a0]+/g, ' ');
+export const plain = (value) => String(value || '').normalize('NFKC').replace(/[\u2018\u2019\u0060]/g, "'").replace(/[\u2013\u2014\u2212\u301c\uff5e]/g, '-').replace(/[ \t\u00a0]+/g, ' ');
 const flat = (value) => plain(value).replace(/\s+/g, ' ').trim().toLowerCase();
 
 const WORD_NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8 };
@@ -429,6 +429,19 @@ function leftWords(whole, { trip = { from: { words: '' }, to: { words: '' }, tim
   if (/[가-힣]/.test(marked)) return marked.replace(/[^가-힣 ]/g, '').trim(); // 한국어 글은 언제나 사람이 본다
   const language = /[\u3040-\u30ff]/.test(marked) ? 'ja' : /[\u4e00-\u9fff]/.test(marked) ? 'zh' : 'en';
   return unknownWords(marked, { language, tour, asks, seats: childSeats, fromAirport: AIRPORT_WORD.test(trip.from.words), toAirport: AIRPORT_WORD.test(trip.to.words), hasDate: dates.length > 0, names, subject });
+}
+
+/**
+ * 숫자 가운데 무엇인지 아는 것의 자리: 날짜, 시각, 사람, 짐, 카시트, 편명, 나이, 가방 크기, 금액. 연락처를 가릴 때 이것만 남긴다(auto-quote-hide.js).
+ * firm = 그 숫자만 보아도 전화번호의 한 토막이 아니다. 편명은 아니다("HP 9123 4567").
+ */
+export function knownNumbers(text, today) {
+  const whole = plain(text);
+  const all = (one) => [...whole.matchAll(new RegExp(one.source, one.flags.includes('g') ? one.flags : `${one.flags}g`))].map((found) => ({ at: found.index, end: found.index + found[0].length }));
+  return [
+    ...[...scanDates(text, today).filter((item) => /^20[2-4]/.test(item.value)), ...scanTimes(text), ...scanPeople(text), ...scanBags(text), ...scanNumbers(text, SEAT_FORMS), ...NO_MATTER.flatMap(all), ...all(HARMLESS[8]), ...all(SIGNS.MONEY)].map(({ at, end }) => ({ at, end, firm: true })),
+    ...FLIGHTS.flatMap(all).map((item) => ({ ...item, firm: false })),
+  ];
 }
 
 /**

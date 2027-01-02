@@ -18,7 +18,8 @@ import { approveExternalInboxReplyDraft, dispatchExternalInboxReply, prepareExte
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { approveAndSendInquiryResponse } from './inquiry-response-delivery.js';
 import { generateAndStoreInquiryDraft } from './inquiry-response-workflow.js';
-import { newPayKey, quotePayUrl } from './quote-pay.js';
+import { hasLeft, newPayKey, quotePayUrl } from './quote-pay.js';
+import { deriveNightFromPickup } from './charter-extras.js';
 import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS } from './closed-days.js';
 import { addDays } from './day-blocks.js';
 import { GUEST_CAP } from '../../src/lib/passengerCap.js';
@@ -69,7 +70,7 @@ export function quoteFrom(row, { nowMs, guestEmail = '' }) {
   const read = readQuote({ guestName: row.guestName || NO_NAME, guestEmail, language: row.language, pax: row.pax, totalKRW, depositKRW, days }, { today: kstDatePlusDays(nowMs) });
   if (!read.ok) return read;
   const rides = [...row.rides].sort((a, b) => (`${a.date}${a.time}` < `${b.date}${b.time}` ? -1 : 1));
-  return { ok: true, quote: { ...read.quote, ...(row.guestName ? {} : { noName: true }), tour: row.tour, bags: row.bags, childSeats: row.childSeats, vehicle: row.vehicle, asks: row.asks || [], night: rides.some((ride) => (ride.lines || []).some((line) => line.key === 'night')),
+  return { ok: true, quote: { ...read.quote, ...(row.guestName ? {} : { noName: true }), tour: row.tour, bags: row.bags, childSeats: row.childSeats, vehicle: row.vehicle, asks: row.asks || [], night: rides.some((ride) => ride.night ?? (ride.lines || []).some((line) => line.key === 'night')),
     rides: rides.map(({ date, time, arrival, from, to, fromKo, toKo, stops, priceKRW, driveMinutes }) => ({ date, time, arrival: arrival === true, flight: placeOf(from).airport === true || placeOf(fromKo).airport === true, from, to, fromKo: fromKo || '', toKo: toKo || '', stops: stops || [], priceKRW, driveMinutes: driveMinutes || null })),
     payByMs: payByFor(rides[0], nowMs), fromInquiry: row.channel } };
 }
@@ -121,7 +122,8 @@ export function readEdit(row, input, nowMs, spec) {
     const priced = was.pricedKRW ?? was.priceKRW ?? null;
     const changed = krw !== null && krw !== priced;
     const moved = ['date', 'time', 'from', 'to'].some((key) => ({ date, time, from, to })[key] !== was[key]);
-    rides.push({ ...was, date, time, from, to, fromKo: from === was.from ? was.fromKo : '', toKo: to === was.to ? was.toKo : '', priceKRW: krw, pricedKRW: changed ? krw : priced, stale: !changed && (was.stale === true || (moved && priced !== null)), ...(krw === was.priceKRW ? {} : { lines: [] }), ...(from === was.from && to === was.to ? {} : { km: null, driveMinutes: null, found: [] }) });
+    rides.push({ ...was, date, time, from, to, fromKo: from === was.from ? was.fromKo : '', toKo: to === was.to ? was.toKo : '', priceKRW: krw, pricedKRW: changed ? krw : priced, stale: !changed && (was.stale === true || (moved && priced !== null)), ...(krw === was.priceKRW ? {} : { lines: [] }), ...(!spec || row.tour || (time === was.time && krw === was.priceKRW) ? {} : { night: deriveNightFromPickup(time, spec) === true }), // 고친 시각과 금액이면 밤 요금의 말도 그 시각을 따른다
+      ...(from === was.from && to === was.to ? {} : { km: null, driveMinutes: null, found: [] }) });
   }
   const pax = given.pax === null ? null : count(given.pax, 45);
   const bags = given.bags === null ? null : count(given.bags, 99);
@@ -263,6 +265,7 @@ export async function sendReady(db, { id, rev, newer = false }, { now = Date.now
     if (old && old.status !== 'draft') return no('ALREADY', '이 문의에는 이미 보낸 견적이 있어요.');
     const made = quoteFrom(row, { nowMs: startedAtMs, guestEmail });
     if (!made.ok) return made;
+    if (hasLeft(made.quote, startedAtMs)) return no('LATE', '첫 차가 떠날 시각이 지나 보내지 않았어요. 날짜와 시각을 다시 봐 주세요.');
     const payKey = newPayKey();
     tx.set(quoteRef, { ...made.quote, payKey, env: payEnv, status: 'draft', rev: 1, hidden: true, createdAtMs: startedAtMs, createdBy: by, updatedAtMs: startedAtMs, updatedBy: by });
     tx.set(ref, { ...row, status: 'sending', updatedAtMs: startedAtMs });

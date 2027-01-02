@@ -1,0 +1,137 @@
+/**
+ * AI 에 보내기 전에 연락처와 이름을 가린다 (세 번째 검수의 2, 3번을 고치며 auto-quote-run.js 에서 나왔다).
+ *
+ * 전화번호의 꼴을 하나씩 막으면 꼴을 조금만 바꿔도 새고, 날짜 곁의 시각까지 지운다. 그래서 거꾸로 본다:
+ *   - 숫자는 무엇인지 아는 것(날짜, 시각, 사람, 짐, 편명 …: knownNumbers)만 남긴다. 나머지가 한 자리에 일곱 자리를 넘으면 어떻게 띄어 썼든 가린다
+ *   - 계정은 이름표("LINE", "WeChatID") 뒤에서, 그리고 이름표가 없어도 글자와 숫자가 섞인 말이면 가린다. 한 줄에 몇 개든
+ * 가린 것이 정말 연락처인지 확실하지 않으면 [more] 를 함께 남긴다: 모르는 말이라 그 글은 저절로 나가지 않는다 (auto-quote-words.js).
+ * 가린 글은 AI 만 읽는다. 화면에는 손님이 쓴 글이 그대로 보인다.
+ */
+import { knownNumbers, plain } from './auto-quote-read.js';
+
+const SAID_MAIL = /[\w.+-]+ ?(?:\(at\)|\[at\]| at ) ?(?:gmail|naver|yahoo|hotmail|outlook|icloud|daum|hanmail|qq|163)\b(?: ?(?:\.|\(dot\)|\[dot\]|dot) ?[a-z]{2,3}\b)*/gi;
+const LINK = /https?:\/\/\S+|\bwww\.\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|me|io|co|app|kr|jp|cn|tw|hk|sg|my|uk|au|ca|de|fr)\b(?:\/\S*)?(?!@)/gi;
+
+// ── 숫자 ──
+const COMPACT_DATE = /(?<!\d)20[2-4]\d[01]\d[0-3]\d(?!\d)/g;
+/** "10.30 - 12.30", "01/20 - 01/25": 숫자 넷이 모두 시각이거나 모두 날짜일 수 있다. */
+const PAIRS = /(?<![\d.:/])(\d{1,2})[.:/](\d{1,2}) ?[-‐-―~] ?(\d{1,2})[.:/](\d{1,2})(?![\d.:/])/g;
+const isPair = ([, ...found]) => { const [a, b, c, d] = found.map(Number); return (a < 24 && c < 24 && b < 60 && d < 60) || (a > 0 && c > 0 && b > 0 && d > 0 && Math.max(a, b, c, d) < 32); };
+const GAP = '[ ().\\-\\/_:,\u00b7\u2010-\u2015\u2212]{0,3}';
+const RUN = new RegExp(`\\d(?:${GAP}\\d)*`, 'g');
+const digits = (words) => words.replace(/\D/g, '').length;
+const YEAR = /^20[2-4]\d$/;
+/** 전화번호가 틀림없는 꼴: +나 0 으로 시작하거나, 해로 볼 수 있는 토막이 없이 서너 자리씩 끊었다. */
+const isPhone = (piece) => /^[+(]*(?:\+|0)/.test(piece) || piece.split(/\D+/).filter(Boolean).every((part) => part.length >= 3 && !YEAR.test(part));
+const SPOKEN = [/(?:\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple|\d)\b[ ,.-]*){7,}/gi, /(?:[零〇一二三四五六七八九幺\d][ -]?){7,}|(?:[공영일이삼사오육륙칠팔구][ -]?){8,}/g];
+
+function hideNumbers(text, today) {
+  const keep = new Uint8Array(text.length);
+  const mark = ({ at, end }) => keep.fill(1, at, end);
+  for (const item of knownNumbers(text, today)) {
+    // 편명처럼 생긴 것 바로 뒤에 숫자가 이어지면("HP 9123 4567") 번호의 앞 토막이다.
+    if (item.firm || !/^[ .\-/]{0,3}\d{3}/.test(text.slice(item.end))) mark(item);
+  }
+  for (const found of text.matchAll(COMPACT_DATE)) mark({ at: found.index, end: found.index + found[0].length });
+  for (const found of text.matchAll(PAIRS)) if (isPair(found)) mark({ at: found.index, end: found.index + found[0].length });
+  const cuts = [];
+  const spare = [];
+  for (const run of text.matchAll(RUN)) {
+    const end = run.index + run[0].length;
+    for (let at = run.index; at < end; at += 1) {
+      if (keep[at] || !/\d/.test(text[at])) continue;
+      let to = at;
+      let last = at;
+      while (to < end && !keep[to]) { if (/\d/.test(text[to])) last = to; to += 1; }
+      const piece = { at, end: last + 1, words: text.slice(at, last + 1) };
+      if (digits(piece.words) >= 7) cuts.push(piece); else if (digits(piece.words) >= 3 && !YEAR.test(piece.words) && !/^\d{1,3}(?:,\d{3})+$/.test(piece.words)) spare.push(piece);
+      at = to;
+    }
+  }
+  let out = text;
+  // 멀리 떼어 쓴 토막("9123 and 4567")도 모으면 번호다.
+  if (spare.reduce((all, piece) => all + digits(piece.words), 0) >= 7) cuts.push(...spare.map((piece) => ({ ...piece, loose: true })));
+  // 번호 바로 곁에 줄을 바꿔 적은 토막("9123 / 4567 8888")도 함께.
+  else cuts.push(...spare.filter((piece) => cuts.some((cut) => piece.end > cut.at - 4 && piece.at < cut.end + 4)).map((piece) => ({ ...piece, loose: true })));
+  for (const { at, end, words, loose } of cuts.sort((a, b) => b.at - a.at)) {
+    const from = at - /[+(]*$/.exec(out.slice(Math.max(0, at - 3), at))[0].length;
+    out = `${out.slice(0, from)}[phone]${loose || !isPhone(out.slice(from, at) + words) ? ' [more]' : ''}${out.slice(end)}`;
+  }
+  return SPOKEN.reduce((left, form) => left.replace(form, (run) => (/\[/.test(run) || digits(run) === run.replace(/[^\p{L}\p{N}]/gu, '').length ? run : '[phone] ')), out);
+}
+
+// ── 계정 ──
+/** 이름표. 낱말의 한가운데("hotel" 의 tel, "airline" 의 line)는 아니고, 붙여 쓴 것("LINEID")은 맞다. */
+const LABEL = "(?<![a-z])(?:phone|mobile|cell|tel|telephone|contact|whats ?-?app|wa|we ?-?chat|wx|line|kakao(?: ?-?talk)?|telegram|instagram|insta|ins|ig|facebook|messenger|fb|zalo|discord|snapchat|viber|skype|signal|twitter|qq|user ?-?name|handle|e-?mail|전화|휴대폰|핸드폰|연락처|카톡|카카오톡?|왓츠앱|라인|위챗|텔레그램|인스타(?:그램)?|이메일|메일|電話|携帯|連絡先|ライン|メール(?:アドレス)?|カカオ(?:トーク)?|インスタ(?:グラム)?|电话|手机|联系(?:方式|电话)|聯絡(?:方式|電話)|微信|邮箱|郵箱|小红书)";
+const KIND = '(?:id|no\\.?|nos\\.?|number|num|details?|info|account|acct|#|아이디|계정|번호|番号|号码|號碼|号|號|账号|帳號|アカウント)';
+const TOKEN = '(?:\\[[a-z]+\\]|\\+?\\(?\\d[\\d .-]*(?:\\) ?)?[\\d .-]{4,}\\d(?!\\d)(?! ?(?:people|persons?|pax|adults?|guests?|child|kids?|bags?|suitcases?|人|名|명|位|大))|@?[A-Za-z0-9][\\w.+-]*|[^\\s,，、。;:：/()（）\\[\\]]+)';
+const IS = '(?:is|are|은|는|이|가|は|が|是|为|為)';
+/** "LINE: mina88", "LINEID:  mina88", "WeChat ID mina88", "my LINE is mina88". 이어 주는 말이 있으면 다음 말은 무엇이든 계정이다. */
+const SAID = new RegExp(`(${LABEL}(?:[ \\t_-]*${KIND})?(?![a-z])[ \\t]*(?:[:=]|-(?=[ \\t])|(?<=${KIND}[ \\t]*)(?:${IS})?(?![a-z])|${IS}(?![a-z]))[ \\t]*(?:\\n[ \\t]*)?)(${TOKEN})`, 'giu');
+/** "WhatsApp mina88", "카톡 mina88": 이어 주는 말이 없으면 숫자나 기호가 섞인 것만. */
+const NEXT = new RegExp(`(${LABEL}(?![a-z])[ \\t]*\\n?[ \\t]*)(@?(?=[\\w.-]*[\\d_.@])[A-Za-z][\\w.-]{3,}|@[\\w.-]{3,})`, 'giu');
+/** 이름표만 있는 줄의 다음 줄. */
+const NEXT_LINE = new RegExp(`(^[ \\t]*${LABEL}(?:[ \\t_-]*${KIND})?[ \\t]*\\n[ \\t]*)([\\w.+@-]{3,})(?=[ \\t]*(?:\\n|$))`, 'gimu');
+const PLAIN_WORD = '(?:please|answer|reply|book\\w*|chat|message|text|contact\\w*|talk\\w*|quote|available|back|order|arriv\\w*|reach\\w*|people|guests?|adults?|child\\w*|there|anytime|also|only|better|easier|directly|write|speak|group|friends?|you|thanks?)';
+/** "mina88 on LINE", "minatrip on LINE". */
+const BEFORE = new RegExp(`(?<![\\w.@\\]])(@?[A-Za-z][\\w.-]{3,})([ \\t]*(?:[(]|\\bon\\b|\\bat\\b|@|-|,)[ \\t]*(?:my )?)(${LABEL})(?![a-z])`, 'giu');
+/** "加微信 minatrip", "insta minatrip": 줄이나 말의 끝에 홀로 선 것. */
+const ALONE = /((?<![a-z])(?:we ?-?chat|line|kakao(?: ?talk)?|telegram|instagram|insta|ig|zalo|snapchat|viber|skype|qq|user ?-?name)|카톡|카카오톡?|라인|위챗|텔레그램|微信|ライン|カカオ)([ \t]+)([A-Za-z][\w.-]{3,})(?=[ \t]*(?:$|[\n,.;/)!?]))/gimu;
+const AT_SIGN = /(?<![\w\]])@(?:[A-Za-z]|[ \t](?=[\w.-]*[\d_])[A-Za-z])[\w.-]{2,}/g;
+/** "live:minatrip": 가린 계정에 이어 붙은 것. */
+const JOINED_ON = /(\[contact\](?: \[more\])?)[:#@]([\w.-]{2,})/g;
+const OR_ANOTHER = /(\[contact\](?: \[more\])?[ \t]*(?:\/|\bor\b|또는|或|か)[ \t]*)(@?[A-Za-z][\w.-]{2,})(?=[ \t]*(?:$|[\n,.)]))/gimu;
+/** 이름표 없이 쓴 계정: 글자 셋 넘게 쓰고 숫자를 둘 넘게 붙인 말. 날, 층, 출구 번호는 아니다. */
+const MIXED = /(?<![\w@[\]-])(?!(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|terminal|gate|exit|room|floor|flight|building|block|unit|pax|people|krw|usd|won|approx|about|from|for|until|till|date|time|total)\d)@?[a-z]{3,}[\w.]*\d{2,}\w*\b/giu;
+const UNDER = /(?<![\w[])(?=\w*[a-z])\w*_\w+/gi;
+const sure = (value) => /\d|[@_]|\w\.\w/.test(value);
+const hidden = (value) => (/^\[/.test(value) ? value : `[contact]${sure(value) ? '' : ' [more]'}`);
+
+function hideHandles(text) {
+  return text
+    .replace(SAID, (_all, label, value) => `${label}${hidden(value)}`)
+    .replace(NEXT, (_all, label) => `${label}[contact]`)
+    .replace(NEXT_LINE, (_all, label, value) => `${label}${hidden(value)}`)
+    .replace(BEFORE, (all, value, link, label) => (!sure(value) && new RegExp(`^${PLAIN_WORD}$`, 'i').test(value) ? all : `${hidden(value)}${link}${label}`))
+    .replace(ALONE, (all, label, gap, value) => (new RegExp(`^${PLAIN_WORD}$`, 'i').test(value) ? all : `${label}${gap}${hidden(value)}`))
+    .replace(AT_SIGN, '[contact] [more]')
+    .replace(JOINED_ON, '$1')
+    .replace(OR_ANOTHER, (_all, before, value) => `${before}${hidden(value)}`)
+    .replace(UNDER, '[contact]')
+    .replace(MIXED, '[contact] [more]');
+}
+
+// ── 이름 ──
+const NAMED = /^([ \t]*(?:(?:my |full |guest |lead |passenger )?names?(?: \(.{1,20}\))?|이름|성함|성명|名前|氏名|お名前|姓名|名字)[ \t]*[:=][ \t]*)(\S.*)$/gimu;
+const LATIN_NAME = /^(?:\[name\]|(?:(?:mr|ms|mrs|dr)\.? )?\p{L}[\p{L}'.-]*(?: \p{L}[\p{L}'.-]*){0,2})/iu;
+const NOT_NAME = /\b(?:and|also|plus|with|baby|babies|infants?|child\w*|kids?|van|car|bus|two|three|one|need|return)\b/i;
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+/** 한 줄에 이어 쓴 말("Name: Mina Test + 1 infant", "姓名：王伟 另加一人")은 남긴다. 함께 지우면 사람이 늘거나 차가 느는 말을 아무도 못 본다. */
+function hideName(value) {
+  if (CJK.test(value)) {
+    const [first] = value.match(/^[^\s,，、。;:/()+&]+/) || [''];
+    // "山田 太郎": 짧은 말 하나가 더 있고 사람이나 수를 말하는 글자가 없으면 그것도 이름이다.
+    const [second] = value.slice(first.length).match(/^ [^\s,，、。;:/()+&\d]{1,4}(?=$|[,，、。;:/()])/) || [''];
+    const also = second && !/[加人位名和与與跟及子孩童大小一二两兩三四五六七八九十另再还還也有외과와명더と他再]/.test(second) ? second : '';
+    return `[name]${first.length > 5 ? ' [more]' : ''}${value.slice(first.length + also.length)}`;
+  }
+  const found = value.match(LATIN_NAME)?.[0] || '';
+  return `[name]${!found || NOT_NAME.test(found) ? ' [more]' : ''}${value.slice(found.length)}`;
+}
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** 보낸 사람의 이름을 알면 글 어디에 있든 가린다. 회사나 곳의 이름처럼 보이면 그대로 둔다. */
+function hideKnown(text, names) {
+  return names.map((name) => plain(name).trim()).filter((name) => /^[\p{L}][\p{L}' .-]{3,40}$/u.test(name) && name.includes(' ') && !/\b(?:airport|hotel|seoul|busan|korea|tours?|travel|trip|van|car|no|one|two|three)\b/i.test(name))
+    .reduce((left, name) => left.replace(new RegExp(`(?<![\\p{L}])${escape(name).replace(/ +/g, '[ \\t]+')}(?![\\p{L}])`, 'giu'), '[name]'), text);
+}
+
+/** @param {string} text @param {{ names?: string[], today?: string }} [known] names = 보낸 사람의 이름, today = 한국의 오늘(날짜를 알아보는 데 쓴다) */
+export function hideContacts(text, { names = [], today = '2027-01-01' } = {}) {
+  const words = plain(text).replace(/\r\n?/g, '\n').replace(/(\d)\ufe0f?\u20e3/g, '$1')
+    .replace(SAID_MAIL, '[email]')
+    .replace(LINK, (found, at, all) => (all[at - 1] === '@' ? found : '[link]'))
+    .replace(/[^\s<>"'()]*@[^\s<>"'()]+\.[^\s<>"'()]+/g, '[email]')
+    .replace(/[\w.+-]{2,}(?:@[\w-]{3,}|[ \t]*@[ \t]*[\w-]{3,}(?:[ \t]*\.[ \t]*[a-z]{2,3}\b)+)/gi, '[email]')
+    .replace(NAMED, (_all, label, value) => `${label}${hideName(value)}`);
+  return hideNumbers(hideHandles(hideKnown(words, names)), today);
+}

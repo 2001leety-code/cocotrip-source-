@@ -1,7 +1,8 @@
 // 두 번째 PC 검수(2027-01-02)의 11, 13, 14와 적어만 둔 것: 연락처, 고친 뒤의 판단, 아직 안 끝난 견적, 실제 연결 파일. 지어낸 것만 쓴다.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import spec from '../../src/data/pricing_spec.json';
-import { hideContacts, readDays, workOut } from '../../api/_shared/auto-quote-run.js';
+import { readDays, workOut } from '../../api/_shared/auto-quote-run.js';
+import { hideContacts } from '../../api/_shared/auto-quote-hide.js';
 import { editReady, readEdit, shownReady } from '../../api/_shared/auto-quote-send.js';
 import { createAdminQuotesHandler } from '../../api/admin-quotes.js';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
@@ -70,6 +71,17 @@ describe('14 아직 안 끝난 견적도 그날의 예약으로 센다', () => {
   const quote = (more: Any) => ({ status: 'draft', days: [{ date: '2027-01-20' }], ...more });
   const busy = async (more: Any) => (await readDays(createFakeFirestore({ 'deposit_quotes/other': quote(more) }), ['2027-01-20'], NOW, 'mine') as Any).busy;
   it.each([['보낸 것', { status: 'sent' }, true], ['다시 보내는 중', { sendWait: true }, true], ['갔는지 모르는 것', { maybeSent: true }, true], ['쓰다 만 것', {}, false], ['못 나간 것', { sendFailed: true }, false], ['그만둔 것', { status: 'canceled', maybeSent: true }, false], ['기한이 지난 것', { sendWait: true, payByMs: NOW - 1 }, false]])('%s', async (_name, more, want) => { expect(await busy(more)).toEqual(want ? ['2027-01-20'] : []); });
+});
+
+describe('고친 시각과 금액이면 밤 요금의 말도 그 시각을 따른다', () => {
+  const words = (row: Any) => shownReady('one', row, NOW).letter!.korean;
+  const night = filled({ rides: [ride({ time: '22:30', priceKRW: 157_200, lines: [{ key: 'night', krw: 26_200 }] })] });
+  it('밤에서 낮으로 고치면 밤 요금을 말하지 않고, 낮에서 밤으로 고치면 말한다', () => {
+    expect(words(night)).toMatch(/야간|밤/);
+    expect(words(edit(night, [{ time: '14:00' }]))).not.toMatch(/야간|밤/);
+    expect(words(edit(night, [{ priceKRW: 160_000 }]))).toMatch(/야간|밤/);
+    expect(words(edit(filled(), [{ time: '22:30', priceKRW: 157_200 }]))).toMatch(/야간|밤/);
+  });
 });
 
 describe('글을 다 읽지 못했거나 이름이 글에 있을 때', () => {

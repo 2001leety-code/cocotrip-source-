@@ -205,7 +205,7 @@ export const AUTO_QUOTE_REASONS = Object.freeze({
   PLACE_LOOSE: '어느 동네인지 확실하지 않아요. 곳과 금액을 한 번 봐 주세요',
   UNSURE: '글에 확실히 알아듣지 못한 말이 있어요. 손님 글을 한 번 봐 주세요',
   SOON: '출발이 너무 가까워요', FAR_AHEAD: '출발이 너무 멀어요', HOLIDAY: '설이나 추석 연휴예요', BLOCKED: '달력에서 막은 날이에요', BUSY: '그날 다른 예약이나 보낸 견적이 있어요', CALENDAR: '달력을 읽지 못했어요', SAME_GUEST: '같은 손님께 같은 날 견적이 이미 있어요', AMOUNT: '저절로 보내기에는 너무 적거나 큰 금액이에요',
-  SENDER: '보낸 사람을 Gmail이 확인하지 못했어요', RECIPIENTS: '다른 사람도 함께 받은 메일이에요', ATTACHMENT: '글이 아닌 것이 함께 왔어요', PARTS: '메일의 모양이 이상해서 빠진 글이 있을 수 있어요', LONG: '글이 길어서 앞부분만 읽었어요', PRICE_KEPT: '내용을 고쳤는데 금액은 그대로예요',
+  SENDER: '보낸 사람을 Gmail이 확인하지 못했어요', RECIPIENTS: '다른 사람도 함께 받은 메일이에요', ATTACHMENT: '글이 아닌 것이 함께 왔어요', PARTS: '메일의 모양이 이상해서 빠진 글이 있을 수 있어요', LONG: '글이 길어서 다 읽지 못했어요', PRICE_KEPT: '내용을 고쳤는데 금액은 그대로예요',
 });
 // 더 물어도 사람이 봐야 하는 것은 그대로라, 되묻지 않고 바로 알린다. 주소로 재는 길은 물어서 채운 뒤에 알린다.
 const STILL_ASK = new Set(['ADDRESS', 'NO_ROUTE', 'STOP_PLACE', 'TWO_RIDES', 'ARRIVAL']);

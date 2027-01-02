@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { GoButton, Stamp } from '@/components/glance/Feel';
@@ -23,7 +23,9 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
   const [ticks, setTicks] = useState<boolean[]>(() => CHECKS.map(() => false));
   const [copied, setCopied] = useState<'' | 'yes' | 'no'>('');
   const [stamp, setStamp] = useState('');
-  const [openedAt] = useState(() => Date.now());
+  // 창을 열어 둔 사이에도 기한과 출발 시각은 지난다. 누르는 그때의 시각으로 본다.
+  const [openedAt, setOpenedAt] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setOpenedAt(Date.now()), 15_000); return () => window.clearInterval(timer); }, []);
   const [checking, setChecking] = useState(false);
   const late = Boolean((quote.payByMs && quote.payByMs < openedAt) || (quote.leavesAtMs && quote.leavesAtMs <= openedAt)); // 글 속의 기한이 지났거나 첫 차가 떠나 그 링크로는 낼 수 없다
   const own = quoteLetter(quote, quote.payLink ? quote.payLink : '') as { guest: { text: string }; korean: { text: string } };
