@@ -20,7 +20,7 @@ type Look = 'look' | 'edit' | 'skip';
 /** 문의에서 채운 견적 하나. 한국어 뜻을 먼저 보고, 한 번 누르면 그 글 그대로 손님께 나간다. */
 export function ReadySheet({ row, today, onAct, onRead, onSent, onClose }: { row: ReadyQuote; today: string; onAct: Act; onRead: () => Promise<boolean>; onSent: (quoteId: string) => void; onClose: () => void }) {
   const [look, setLook] = useState<Look>(row.kind === 'fill' ? 'edit' : 'look');
-  const title = `${row.guestName || '이름 모름'}${row.pax ? ` ${row.pax}명` : ''}`;
+  const title = `${row.guestName ? row.guestName : '이름 모름'}${row.pax ? ` ${row.pax}명` : ''}`;
   const [newer, setNewer] = useState(false); // 손님이 그 뒤에 글을 더 보낸 것을 알고 보낸다
   const job = `quote:ready:${row.id}:${row.rev}:send`;
   const { busy, unsure, error, run } = useAct(job);
