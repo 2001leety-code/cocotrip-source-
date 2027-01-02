@@ -29,7 +29,9 @@ import { trackDateSelect, trackTourBookingStart, trackTourStep } from '@/lib/ana
 import { checkAvailability, REASON_LABELS } from '@/data/tour-availability';
 import { TOUR_CARD_SET } from '../../../api/_shared/day-tour-cards.js';
 import { accessNote, courseSwap } from '../../../api/_shared/closed-days.js';
+import { closedTourStop } from '../../../api/_shared/tour-closed-stop.js';
 import { CourseSwapCard } from '@/components/tours/CourseSwapCard';
+import { ClosedStopCard } from '@/components/tours/ClosedStopCard';
 import { fetchMonthAvailability, type AvailabilityEntry } from '@/lib/tour-availability-store';
 import { rangeHasBlockedDay, useBlockedDays } from '@/lib/dayBlocks';
 import { PayPalBookingButton, type PayWindow } from '@/components/PayPalBookingButton';
@@ -492,8 +494,13 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   const swap = courseSwap(productType, date);
   const [swapAgreedDate, setSwapAgreedDate] = useState('');
   const swapAgreed = !!swap && swapAgreedDate === date;
+  // 들르는 곳 하나가 쉬는 날(경복궁 화요일 등): 막지 않고 알린 뒤 그래도 갈지 묻는다. 답은 같은 칸에 날짜로 기억한다(다른 길을 묻는 투어와 겹치지 않는다).
+  const closedStop = swap ? null : closedTourStop(tour.id, date);
+  const closedStopAgreed = !!closedStop && swapAgreedDate === date;
+  const closedStopMemo = closedStop && closedStopAgreed ? closedStop.memo : '';
+  const mustAnswer = (!!swap && !swapAgreed) || (!!closedStop && !closedStopAgreed);
   // 창을 새로 열면 날짜와 단계는 기억하지만 동의는 (약관처럼) 기억하지 않는다. 동의 없이 결제·장바구니 단추를 보이지 않고 1단계 물음으로 돌려보낸다.
-  if (step === 2 && swap && !swapAgreed) setStep(1);
+  if (step === 2 && mustAnswer) setStep(1);
   const langKey = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
   /** 손님이 지금 예약하는 것의 이름. 다른 길에 동의했으면 그 길까지. */
   const bookedName = `${tour.title[language] || tour.title.en}${swap && swapAgreed ? ` · ${swap.label[langKey]}` : ''}`;
@@ -504,7 +511,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   //   activeSlots.length === 1 이면 SlotPicker 가 자동 선택 → 항상 truthy.
   //   activeSlots.length > 1 이면 사용자가 직접 선택 필요.
   const slotRequirementMet = activeSlots.length === 0 || !!selectedSlotId;
-  const canAdvanceStep1 = productType !== null && totalKRW > 0 && !!date && availability.available && !sharedDateBlocked && slotRequirementMet && (!swap || swapAgreed);
+  const canAdvanceStep1 = productType !== null && totalKRW > 0 && !!date && availability.available && !sharedDateBlocked && slotRequirementMet && !mustAnswer;
   // Step 2 → checkout gate. tourStep2Missing 헬퍼에 위임 (테스트 가능).
   // * 표가 붙은 칸(이름·전화·이메일·타는 곳)과 약관이 필수. minimal=false 면 메신저·메모도.
   const step2Missing = tourStep2Missing(
@@ -535,6 +542,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
       guardianMemoLine(guardian) || 'Child under 14: no',
     ];
     if (swap && swapAgreed) lines.push(`Course on ${date}: ${swap.memo}`);
+    if (closedStopMemo) lines.push(`Course on ${date}: ${closedStopMemo}`);
     if (selectedSlot) {
       const mod = selectedSlot.price_modifier_krw ?? 0;
       const modStr = mod === 0 ? '' : mod > 0 ? ` (+₩${mod.toLocaleString()})` : ` (-₩${Math.abs(mod).toLocaleString()})`;
@@ -542,7 +550,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
       lines.push(`Slot: ${selectedSlot.id} @ ${selectedSlot.start_time}${labelStr ? ` "${labelStr}"` : ''}${modStr}`);
     }
     return lines.join(' | ');
-  }, [tour.title.en, pax, driverLang, phone, pickupAddress, messenger, effectiveAddons, hanbokCount, memoText, selectedSlot, termsAgreed, marketingConsent, guardian, swap, swapAgreed, date]);
+  }, [tour.title.en, pax, driverLang, phone, pickupAddress, messenger, effectiveAddons, hanbokCount, memoText, selectedSlot, termsAgreed, marketingConsent, guardian, swap, swapAgreed, closedStopMemo, date]);
 
   // 투어 적용 가능 addon만 (driver lang 옵션은 lang select에서 자동 처리)
   // batch 9 fix (B9-5): attraction_pass 는 tour.stops 합계가 0 이면 노출 안 함
@@ -784,6 +792,10 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             )}
             {swap && availability.available && (
               <CourseSwapCard swap={swap} language={language} agreed={swapAgreed} labelId={`${step1LabelId}-swap`}
+                onYes={() => setSwapAgreedDate(date)} onNo={() => { setSwapAgreedDate(''); setDate(''); }} />
+            )}
+            {closedStop && availability.available && (
+              <ClosedStopCard place={closedStop.name} date={date} language={language} agreed={closedStopAgreed} labelId={`${step1LabelId}-closed`}
                 onYes={() => setSwapAgreedDate(date)} onNo={() => { setSwapAgreedDate(''); setDate(''); }} />
             )}
             {tour.startTime && (

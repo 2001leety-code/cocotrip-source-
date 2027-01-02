@@ -19,6 +19,7 @@ const SAME: Array<[string, Record<string, string>, boolean, Partial<Record<typeo
   ['한 사람 더', byId.get('CHG-3')!, true, { en: ['Can one more person join us?', 'One more friend wants to come along, is that ok? We are 5 now'], ko: ['한 사람이 더 따라와도 되나요?'], ja: ['もう一人追加できますか？'], zh: ['可以再加一个人吗？'] }],
   ['잘못 적음', byId.get('CHG-4')!, true, { en: ['I typed the wrong flight number in my booking'], ko: ['예약할 때 편명을 잘못 적었어요'], ja: ['便名を間違えました'], zh: ['航班号写错了'] }],
   ['쉬는 날', byId.get('TOUR-59')!, false, { en: ['Which days are the tours closed?'], ko: ['투어 쉬는 날이 언제인가요?'], ja: ['ツアーの休みはいつですか？'], zh: ['一日游哪天休息？'] }],
+  ['단양 화요일', byId.get('TOUR-26')!, false, { en: ['Can I book the Danyang tour on a Tuesday?', 'Is the Danyang tour available on Tuesdays?', 'Is the skywalk open on Tuesday?'], ko: ['단양 투어 화요일에도 예약되나요?', '화요일에 단양 투어 갈 수 있나요?'], ja: ['丹陽ツアーは火曜日も予約できますか？'], zh: ['周二可以预订丹阳一日游吗？'] }],
   ['현금', byId.get('PAY-11')!, false, { en: ['Can I pay the driver in cash on the day?'], ko: ['당일에 기사님께 현금으로 내도 되나요?'], ja: ['当日ドライバーに現金で払えますか？'], zh: ['可以付现金吗？'] }],
   ['찾음', FOUND_AGAIN, true, { en: ['We found him, thank you! He was in the gift shop'], ko: ['아까 못 찾던 아이 찾았어요. 감사합니다'], ja: ['子どもが見つかりました。ありがとうございます'], zh: ['孩子找到了，谢谢'] }],
 ];
@@ -94,5 +95,20 @@ describe('뻔한 한 가지 물음에는 정해진 답', () => {
     expect(taxi('어제는 택시를 탔어요. 기사님이 안 와요. 30분 기다리는 중이에요.', 'ko').korean).toContain('만나기로 한 곳에 계셔');
     expect(taxi('어제 기사님이 안 와서 30분 기다리고 있다가 택시를 탔어요.', 'ko').korean).not.toContain('만나기로 한 곳에 계셔');
     expect(taxi('We took a taxi yesterday. Today our driver is 30 minutes late.', 'en').reply).toContain('stay at the meeting place');
+  });
+});
+
+describe('단양 항목 둘을 함께 골라도 같은 말을 두 번 하지 않는다 (2027-01-02 진짜 사이트)', () => {
+  const both = (customerText: string) => composeChatReply({
+    raw: 'CHECK | status=answer | lang=en | money=no | urgent=no | entries=TOUR-12,TOUR-26', entries, customerText, earlier: [], brief: true });
+  it('코스 답에 화요일 이야기가 이미 있으면 한 번만 말한다', () => {
+    expect(both('What do we see in Danyang, and is everything open on Tuesday?').reply).toBe(byId.get('TOUR-12')!.en);
+  });
+  it('날씨를 물으면 날씨가 적힌 답도 남는다', () => {
+    const { reply } = both('What do we see in Danyang, and what if there is heavy rain?');
+    expect(reply).toContain(byId.get('TOUR-26')!.en);
+  });
+  it.each(['Can I book the Danyang tour on a Tuesday? We are 9 people', 'Can I book the Danyang tour on Tuesday, January 5?', '단양 투어 화요일에 예약했는데 취소되나요?'])('한마디라도 더 있으면 정하지 않는다: %s', text => {
+    expect(sureQuestion(text)).toBeNull();
   });
 });
