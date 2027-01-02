@@ -81,12 +81,44 @@ describe('편도 차와 투어를 바꾸지 않고, 타는 곳을 지어내지 �
   held([['庆州接送\n1月27日从明洞出发，4个人，多少钱？', tour('庆州', { f: '明洞', d: '1月27日' })], ['您好，1月27日釜山一日游多少钱？4个人。', tour('釜山一日游', { f: '釜山', d: '1月27日' })], ['您好，1月20日上午10点从明洞包车去南怡岛，4个人，4个行李箱，多少钱？', { f: '明洞', t: '南怡岛' }]], 'zh');
 });
 
+describe('이름이 비슷한 다른 곳을 표의 값으로 내보내지 않는다', () => {
+  const to = (place: string, from = F): [string, Any] => [`How much is a van from ${from} to ${place} on ${C}? Pickup at 10:00. ${P4}.`, { f: from, t: place }];
+  held([to('Pyeongchang-dong, Seoul'), to('Seomyeon, Hongcheon'), to('Hongik University Sejong Campus'), to('Hilton Busan', 'Gimhae airport'), to('Lotte World Adventure Busan', 'Gimhae airport'), to('Nami Island Petite France'), to('Lotte Hotel Myeongdong Shilla Stay'), to('Grand Hyatt Seoul'), to('Lotte Hotel Seoul')]);
+  held([['How much is the Busan tour for 4 people on January 27, 2027? We are staying at Hilton Busan.', tour('Busan tour', { f: 'Hilton Busan' })]]);
+  held([['1月20日午前10時に仁川空港から平昌洞まで、大人4名、スーツケース4個です。', { t: '平昌洞' }], ['1月20日午前10時に仁川空港からロッテホテルソウルまで、大人4名、スーツケース4個です。', { t: 'ロッテホテルソウル' }]], 'ja');
+  held([['您好，1月20日上午10点从仁川机场到洪川西面，4个人，4个行李箱，多少钱？', { t: '洪川西面' }], ['您好，1月20日上午10点从仁川机场到首尔君悦酒店，4个人，4个行李箱，多少钱？', { t: '首尔君悦酒店' }]], 'zh');
+});
+
+describe('세 번째로 스스로 해 본 시험에서 나온 것', () => {
+  it.each([`Private car to ${F} for 10:00 on ${C}, from our hotel in ${G}. ${P4}. How much?`, `Airport drop-off\n${C} at 10:00\nFrom ${G} to ${F}\n${P4}`, `How much is a van to ${F}, ${C} at 10:00, from ${G}? ${P4}.`])('공항에 닿을 시각일 수 있으면 값을 내보내지 않는다: %s', (text) => expect(judge('en', text, BACK).act).not.toBe('auto'));
+  held([
+    [`Private car with driver for our trip to Nami Island on ${C}. Please pick us up at 10:00 from our hotel in ${G}. 4 people, 4 suitcases. How much?`, { f: G, t: 'Nami Island' }], [`Family trip to Nami Island\nVan from ${G} to Nami Island on ${C}, pickup at 10:00. ${P4}.`, { f: G, t: 'Nami Island' }],
+    [`Van for the day from ${G} to Nami Island on ${C}, pickup at 10:00. ${P4}.\nSam Day`, { f: G, t: 'Nami Island', names: ['Sam Day'] }],
+    [`We need a van\nWe need a car\n${ROAD}`], [`Van\nCar\n${ROAD}`], [`Private van\nPrivate car\n\n${cell(G)}`], [`From ${F} to ${G} on ${C}, pickup at 10:00. 4 people/van, 4 suitcases.`], [`From ${F} to ${G} on ${C}, pickup at 10:00. 4 people a car, 4 suitcases.`],
+    [`${ROAD} Is a child seat available?`, { s: n(1, 'child seat') }], [`${ROAD} Could you quote in USD?`], [`Is there a shuttle service from ${F} to ${G} on ${C}? Pickup at 10:00. ${P4}.`],
+    [`Pickup: ${F}\nDrop-off: ${G}\nDate: ${C}\nArrival time: 10:00\n${P4}`, { tm: ['10:00', 'arrival', '10:00'] }],
+  ]);
+  it('밤 12시인지 낮 12시인지 모르면 값을 내보내지 않는다', () => { for (const words of ['12:00 AM', '12 am']) expect(judge('en', `How much is a van from ${F} to ${G} on ${C}? Pickup at ${words}. ${P4}.`, { tm: ['00:00', 'pickup', words] }).act).not.toBe('auto'); });
+  it('명동에서 공항으로 보내 달라는 중국어의 시각은 타는 때다', () => expect(judge('zh', '您好，1月20日上午10点从明洞送到仁川机场多少钱？4个人，4个行李箱。', { f: '明洞', t: '仁川机场' })).toMatchObject({ act: 'auto', totalKRW: 131_000 }));
+});
+
 describe('또렷한 보통 문의는 그대로 저절로 나간다', () => {
   it.each<[string, string, Any, Any]>([
     ['en', `Hi,\n\nWe are arriving at ${F} on ${C} at 10:00 and need a transfer to our hotel in ${G}. We are 4 people with 4 suitcases. How much would it cost?\n\nThanks`, { tm: ['10:00', 'arrival', '10:00'] }, { totalKRW: 131_000 }],
     ['en', `Private van request\n${ROAD} Please quote a private car.`, {}, { totalKRW: 131_000 }],
     ['en', `${ROAD} We need a child seat for our 5-year-old.`, { s: n(1, 'child seat') }, { totalKRW: 151_000, childSeats: 1 }],
     ['en', 'How much is the DMZ tour for 4 people on January 27, 2027? Please pick us up from our hotel in Myeongdong.', tour('DMZ tour'), { totalKRW: 403_000 }],
+    ['en', `Dear Sir/Madam,\n\nCan I get a quote for a private van from ${F} to our hotel in ${G} on ${C}? Flight KE123, arrival time: 10:00. We are 4 people with 4 suitcases.\n\nBest regards`, { tm: ['10:00', 'arrival', '10:00'] }, { totalKRW: 131_000 }],
+    ['en', `Inquiry\nHi Cocotrip, could you please give me a quote for an airport pick up? We arrive at ${F} on ${C} at 10:00 (flight SQ600) and are staying at Lotte Hotel in ${G}. 2 adults and 2 kids, 4 suitcases. Thanks!`, { tm: ['10:00', 'arrival', '10:00'], t: 'Lotte Hotel in Myeongdong', p: [], a: n(2, '2 adults'), c: n(2, '2 kids') }, { totalKRW: 131_000, pax: 4 }],
+    ['en', 'hi, how much from incheon airport to myeongdong? 20 jan 2027, landing 10:00, 4pax 4 luggage', { d: '20 jan 2027', f: 'incheon airport', t: 'myeongdong', tm: ['10:00', 'arrival', '10:00'], p: n(4, '4pax'), b: n(4, '4 luggage') }, { totalKRW: 131_000 }],
+    ['en', `Airport drop off\nHi, we need a van from our hotel in ${G} to ${F} on ${C}. Please pick us up at 10:00. We have 4 people and 4 suitcases. How much will it cost? Thank you.`, BACK, { totalKRW: 131_000 }],
+    ['ja', 'お世話になります。仁川空港から明洞のホテルまでの車の料金を教えてください。\n日時：1月20日 10:00到着（KE706便）\n人数：大人4名\n荷物：スーツケース4個', { tm: ['10:00', 'arrival', '10:00'] }, { totalKRW: 131_000 }],
+    ['ja', '1月20日に明洞のホテルから仁川空港まで送迎をお願いしたいです。朝10時にホテルを出発したいです。大人4名、スーツケース4個です。おいくらですか？', { f: '明洞', t: '仁川空港', tm: ['10:00', 'pickup', '朝10時'] }, { totalKRW: 131_000 }],
+    ['zh', '接机报价\n您好，我们1月20日上午10点到达仁川机场，想预订接机到明洞的酒店，一共4个人，4个行李箱，请问多少钱？谢谢', { tm: ['10:00', 'arrival', '上午10点'] }, { totalKRW: 131_000 }],
+    ['zh', '您好，请问DMZ一日游的价格是多少？1月27日，4个人，我们住在明洞的酒店。', tour('DMZ一日游', { f: '明洞', d: '1月27日' }), { totalKRW: 403_000 }],
+    ['en', `How much is a van from our hotel in ${G} to ${F} on ${C}? Please pick us up at 10:00. ${P4}.`, BACK, { totalKRW: 131_000 }],
+    ['ja', '以下の通りです。\n1月20日午前10時に明洞から仁川空港まで\n人数：大人4名\nスーツケース4個\n料金を教えてください。', { f: '明洞', t: '仁川空港' }, { totalKRW: 131_000 }],
+    ['zh', '您好，日期：1月20日\n从：仁川机场\n到：明洞\n航班KE123，上午10点落地\n人数：4个人\n4个行李箱\n请问多少钱？', { tm: ['10:00', 'arrival', '上午10点'] }, { totalKRW: 131_000 }],
     ['ja', '1月20日午前10時に仁川空港から明洞まで、送迎をお願いします。大人4名、スーツケース4個です。', {}, { totalKRW: 131_000 }],
     ['zh', '您好，1月20日上午10点从仁川机场到明洞，4个人，4个行李箱，接送多少钱？', {}, { totalKRW: 131_000 }],
   ])('%s %s', (language, text, patch, want) => expect(judge(language, text, patch)).toMatchObject({ act: 'auto', ...want }));
