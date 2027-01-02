@@ -302,7 +302,7 @@ const AFTER = {
   to: new RegExp(`^ ?(?:まで|へ(?!の)|까지|(?:으)?로 |行き|(?:で|に)?(?:降車|到着|着(?!陸))|下车|下車|(?:에서? ?)?(?:하차|내려|도착)|drop ?-?(?:off|s)\\b${NOT_LABEL})`, 'i'),
 };
 /** 그 곳이 그쪽(side)이라는 말이 글에 있는가. right = 있다, wrong = 반대쪽이라는 말이 있다. */
-function directionOf(body, words, side) {
+export function directionOf(body, words, side) {
   const other = side === 'from' ? 'to' : 'from';
   const key = flat(words);
   let right = false;
