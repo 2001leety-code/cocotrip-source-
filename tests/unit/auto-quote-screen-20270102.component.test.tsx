@@ -114,7 +114,7 @@ describe('미리 채운 견적', () => {
     await waitFor(() => expect(screen.getByText('보증금 기다림')).toBeTruthy());
     const path = Object.keys(db.__dump()).find((name) => name.startsWith('deposit_quotes/'))!;
     db.__patch(path, { heldAtMs: 1, auto: true });
-    press('새로고침');
+    press(/새로|refresh|Reload/i);
     await waitFor(() => expect(screen.getByText('그날이 차서 멈춤')).toBeTruthy());
     fireEvent.click(screen.getByText('그날이 차서 멈춤'));
     expect(await screen.findByText('저절로 보낸 글 보기')).toBeTruthy();
