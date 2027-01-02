@@ -151,4 +151,18 @@ describe('미리 채운 견적', () => {
     expect(screen.getByText(/결제 기한이 지났어요/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /글이 맞아요|복사/ })).toBeNull();
   });
+  it('첫 차가 떠난 뒤에는 결제 링크를 복사하지 못하고 왜 그런지 말한다', async () => {
+    serve(row());
+    await opened('손님께 갈 견적');
+    hold(/꾹 눌러 이대로 보내기/);
+    await waitFor(() => expect(screen.getByText('보증금 기다림')).toBeTruthy());
+    const path = Object.keys(db.__dump()).find((name) => name.startsWith('deposit_quotes/'))!;
+    const kst = new Date(Date.now() + 9 * 3_600_000 - 3_600_000).toISOString();
+    db.__patch(path, { payKey: 'K'.repeat(22), env: 'sandbox', rides: [ride({ date: kst.slice(0, 10), time: kst.slice(11, 16) })] });
+    press(/새로|refresh|Reload/i);
+    await waitFor(() => expect(screen.getByText('보증금 기다림')).toBeTruthy());
+    fireEvent.click(screen.getByText('보증금 기다림'));
+    await waitFor(() => expect(screen.getByText(/첫 차가 떠날 시각이 지나 링크로는 낼 수 없어요/)).toBeTruthy());
+    expect(screen.queryByRole('button', { name: '결제 링크 복사' })).toBeNull();
+  });
 });

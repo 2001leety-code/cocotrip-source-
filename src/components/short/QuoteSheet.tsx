@@ -25,7 +25,7 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
   const [stamp, setStamp] = useState('');
   const [openedAt] = useState(() => Date.now());
   const [checking, setChecking] = useState(false);
-  const late = Boolean(quote.payByMs && quote.payByMs < openedAt); // 글 속의 기한이 지나 그 링크로는 낼 수 없다
+  const late = Boolean((quote.payByMs && quote.payByMs < openedAt) || (quote.leavesAtMs && quote.leavesAtMs <= openedAt)); // 글 속의 기한이 지났거나 첫 차가 떠나 그 링크로는 낼 수 없다
   const own = quoteLetter(quote, quote.payLink ? quote.payLink : '') as { guest: { text: string }; korean: { text: string } };
   const letter = quote.letter ? { guest: { text: quote.letter.guest }, korean: { text: quote.letter.korean } } : own;
   const day = nextDay(quote) as QuoteDay | null;
@@ -192,7 +192,7 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
         {quote.pay === 'extra' && <p className="cs-say">링크로 들어온 보증금은 돌려줬어요.</p>}
         {quote.refunding && <p role="status" className="cs-say">PayPal이 보증금을 돌려주는 중이에요.</p>}
         {quote.status === 'paid' && quote.fromInquiry && !quote.arranged && !stamp && <p role="status" className="cs-say">차와 기사님을 아직 안 정했어요.<button type="button" className="ml-2 underline underline-offset-4" onClick={() => go({ kind: 'arranged' })}>정했어요</button></p>}
-        {quote.status === 'sent' && late && <p role="status" className="cs-say">결제 기한이 지나 링크로는 낼 수 없어요. 손님이 다시 원하시면 새 견적을 만들어 주세요.</p>}
+        {quote.status === 'sent' && late && <p role="status" className="cs-say">{quote.leavesAtMs && quote.leavesAtMs <= openedAt ? '첫 차가 떠날 시각이 지나' : '결제 기한이 지나'} 링크로는 낼 수 없어요. 손님이 다시 원하시면 새 견적을 만들어 주세요.</p>}
         {quote.pay === 'busy' && <p role="status" className="cs-say">손님이 지금 내는 중이에요. 끝나면 저절로 바뀌어요.</p>}
         <hr />
         <ShortFacts rows={money} />

@@ -12,7 +12,7 @@ import { createCompanyGmailReplyResolver } from './company-gmail-reply-source.js
 import { featureEnabled } from './feature-flag.js';
 import { searchNaverLocal } from './naverLocalSearch.js';
 import { startOwnerAlert } from './owner-alerts.js';
-import { readWhatsAppInboxConfig } from './whatsapp-inbox-registry.js';
+import { readWhatsAppInboxConfig } from './whatsapp-inbox.js';
 import { createWhatsAppReplySender, readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
 
@@ -35,11 +35,13 @@ export function replyChannels(db, { env = process.env, now = Date.now } = {}) {
   };
 }
 
+export const pricingSpec = () => JSON.parse(readFileSync(join(__dirname, '..', '_pricing_spec.json'), 'utf-8'));
+
 /** readyQuotes 가 쓸 것. */
 export function readyDeps({ db, env = process.env, now = Date.now, fetchImpl = globalThis.fetch }) {
   const config = readCompanyGmailInboxConfig(env, now());
   return {
-    spec: JSON.parse(readFileSync(join(__dirname, '..', '_pricing_spec.json'), 'utf-8')),
+    spec: pricingSpec(),
     flags: { transferEnabled: featureEnabled(env.FEATURE_TRANSFER_CHECKOUT), discountV2: featureEnabled(env.FEATURE_DISCOUNT_V2) }, // 사이트 결제와 같은 스위치
     async readMail(data, maxChars) {
       if (!config.ready || data.accountId !== config.accountId) return null;

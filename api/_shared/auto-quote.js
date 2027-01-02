@@ -59,6 +59,8 @@ const ELSEWHERE = /\b(?:vivaldi|high ?1|muju|jeju|gijang|osiria|incheon(?! ?(?:i
 const NOWHERE = /^(?:(?:our|my|the|a|from|to|at|in|hotel|airbnb|guest ?house|hostel|accommodation|apartment|home|house|airport|city|centre|center|downtown|korea|south|supermarket|super market|ski|rental|shop|store|restaurant|mart|convenience)[ ,.-]*)+$|^(?:호텔|숙소|공항|시내|집|ホテル|空港|宿|自宅|市内|酒店|宾馆|賓館|机场|機場|市区|民宿)$/i;
 
 /** 손님이 적은 곳. key = 가격표 코드, area = 시만 알아 어느 동네인지 물어야 함, 둘 다 없으면 주소로 잴 곳. none = 적힌 것이 없음 */
+/** 그날 투어가 쉬는가: 매주 쉬는 날이나 철이 끝난 코스. */
+export const tourRests = (spec, type, date) => isClosedDay(type, date) || isAfterCourseSeason(spec, type, date);
 export function placeOf(words) {
   const text = String(words || '').normalize('NFKC').trim();
   if (!text || NOWHERE.test(text)) return { none: true };
@@ -242,7 +244,7 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
     // 투어는 탄 곳으로 돌아온다. 다른 데서 내리는 말은 견적에 적을 칸이 없다.
     if (trip.to.words && trip.to.words.toLowerCase() !== trip.from.words.toLowerCase()) reasons.add('TOUR_DROP');
     if (facts.bags > AUTO_QUOTE.maxBags) reasons.add('BAGS_MANY');
-    if (tour && trip.date && (isClosedDay(tour.type, trip.date) || isAfterCourseSeason(spec, tour.type, trip.date))) reasons.add('TOUR_CLOSED');
+    if (tour && trip.date && tourRests(spec, tour.type, trip.date)) reasons.add('TOUR_CLOSED');
     rides = [{ date: trip.date, time: tour?.start || '', arrival: false, from: strip(trip.from.words), to: '', fromKo: trip.from.korean || '', toKo: '', stops: [], start, end: {} }];
   } else {
     rides = facts.trips.map((trip) => ({ date: trip.date, time: trip.timeKind === 'departure' ? '' : trip.time, arrival: trip.timeKind === 'arrival', from: strip(trip.from.words), to: strip(trip.to.words), fromKo: trip.from.korean || '', toKo: trip.to.korean || '',

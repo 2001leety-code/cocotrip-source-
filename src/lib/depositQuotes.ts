@@ -17,6 +17,8 @@ export interface DepositQuote {
   refundedUsdCents?: number;
   /** 문의에서 저절로 채운 견적. letter = 서버가 지은 글 그대로 */
   fromInquiry?: boolean; letter?: { guest: string; korean: string }; payByMs?: number | null; tour?: string; vehicle?: string;
+  /** 첫 차가 떠나는 때. 지나면 링크로 낼 수 없다 */
+  leavesAtMs?: number | null;
   /** 보냈는데 갔는지 모른다 */
   maybeSent?: boolean;
   /** 메일 서버가 답하지 않아 몇 분 뒤 다시 보낸다. 아직 손님께 안 갔다 */

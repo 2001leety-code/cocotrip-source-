@@ -58,13 +58,32 @@ export function personReason(text) {
 
 // ── 연락처 가리기 ──
 // 날짜, 시각, 편명, 인원은 남아야 값을 낼 수 있다. whatsapp-message-korean.js 의 withoutContacts 는 그것까지 지우므로 여기서는 쓰지 않는다.
-const DATE_IN = /((?<!\d)20\d\d ?[-./] ?\d{1,2} ?[-./] ?\d{1,2}(?!\d)|(?<!\d)\d{1,2} ?[-./] ?\d{1,2} ?[-./] ?20\d\d(?!\d)|(?<!\d)20\d\d[01]\d[0-3]\d(?!\d)|(?<!\d)\d{1,2}\.[0-5]\d(?= ?[-–~]| \d{1,2}[./]|$))/g;
-/** 숫자가 이어진 곳에서 날짜만 남긴다. 날짜 옆에 붙여 쓴 전화번호도 가린다. */
+const DATE_IN = /((?<!\d)20\d\d ?[-./] ?\d{1,2} ?[-./] ?\d{1,2}(?!\d)|(?<!\d)\d{1,2} ?[-./] ?\d{1,2} ?[-./] ?20\d\d(?!\d)|(?<!\d)20\d\d[01]\d[0-3]\d(?!\d))/g;
+/** "10.30 - 12.30", "01/20 - 01/25": 숫자 넷이 모두 시각이거나 모두 날짜일 수 있을 때만 남긴다. */
+function pairOnly(part) {
+  const found = part.match(/^\D*(\d{1,2})[.:/](\d{1,2}) ?[-‐-―~] ?(\d{1,2})[.:/](\d{1,2})\D*$/);
+  if (!found) return false;
+  const pairs = [[+found[1], +found[2]], [+found[3], +found[4]]];
+  return pairs.every(([hour, minute]) => hour <= 23 && minute <= 59) || pairs.every(([one, two]) => one >= 1 && one <= 31 && two >= 1 && two <= 31);
+}
+/** 숫자가 이어진 곳에서 날짜만 남긴다. 나머지가 일곱 자리를 넘으면 어떻게 띄어 썼든 번호로 본다. */
 const digits = (words) => words.replace(/\D/g, '').length;
-const hideRun = (run) => run.split(DATE_IN).map((part, i) => (i % 2 === 0 && digits(part) >= 7 ? part.replace(/\S.*\S/, '[phone]') : part)).join('');
+const hideRun = (run) => run.split(DATE_IN).map((part, i) => (i % 2 === 0 && digits(part) >= 7 && !pairOnly(part) ? part.replace(/\S(?:.*\S)?/, '[phone]') : part)).join('');
+/** 일곱, 여덟 자리는 해가 들어 있으면("20 2027 10") 날짜와 시각이다. */
+const hideShort = (run) => (/(?<!\d)20\d\d(?!\d)/.test(run.replace(DATE_IN, ' ')) ? run : hideRun(run));
 const GAP = '[ ().\\-\\/_\u00b7\u2010-\u2015\u2212]{0,3}';
-const PHONES = [new RegExp(`(?:\\+|\\b00) ?\\(?\\d(?:${GAP}\\d){6,}`, 'g'), new RegExp(`\\(?\\d(?:${GAP}\\d){8,}`, 'g'), /(?<![\d:./-])(?!20\d\d[ -]?(?:20\d\d|[01]\d[0-3]\d))\d{3,4}[ -]?\d{4}(?![\d:./-])/g];
-const LABEL = "(?:phone|mobile|cell|tel|telephone|contact(?: ?(?:no|number|details?))?|whats ?-?app|we ?-?chat|line|kakao(?: ?talk)?|telegram|instagram|insta|viber|skype|signal|e-?mail|전화(?:번호)?|휴대폰|핸드폰|연락처|카톡|카카오톡?|왓츠앱|라인|위챗|텔레그램|인스타(?:그램)?|이메일|메일|電話(?:番号)?|携帯(?:番号)?|連絡先|ライン|メール(?:アドレス)?|电话(?:号码)?|手机(?:号码?)?|联系(?:方式|电话)|微信(?:号)?|邮箱)";
+const PHONES = [
+  [new RegExp(`(?:\\+|\\b00) ?\\(?\\d(?:${GAP}\\d){6,}`, 'g'), hideRun],
+  [new RegExp(`\\(?\\d(?:${GAP}\\d){8,}`, 'g'), hideRun],
+  [new RegExp(`(?<!\\d|\\d:)\\(?\\d(?:${GAP}\\d){6,7}(?!\\d|:\\d)`, 'g'), hideShort],
+  // 말로 읽어 쓴 번호
+  [/(?:\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\b[ ,.-]*){7,}/gi, () => '[phone] '],
+  [/(?:[零〇一二三四五六七八九幺][ -]?){7,}|(?:[공영일이삼사오육륙칠팔구][ -]?){8,}/g, () => '[phone] '],
+];
+/** "mina at gmail dot com" */
+const SAID_MAIL = /[\w.+-]+ ?(?:\(at\)|\[at\]| at ) ?(?:gmail|naver|yahoo|hotmail|outlook|icloud|daum|hanmail|qq|163)\b(?: ?(?:\.|\(dot\)|\[dot\]|dot) ?[a-z]{2,3}\b)*/gi;
+/** 이름표. 낱말의 한가운데("hotel" 의 tel, "airline" 의 line)는 이름표가 아니다. */
+const LABEL = "(?<![a-z])(?:phone|mobile|cell|tel|telephone|contact(?: ?(?:no|number|details?))?|whats ?-?app|we ?-?chat|line|kakao(?: ?talk)?|telegram|instagram|insta|ig|facebook|fb|zalo|discord|snapchat|viber|skype|signal|e-?mail|전화(?:번호)?|휴대폰|핸드폰|연락처|카톡|카카오톡?|왓츠앱|라인|위챗|텔레그램|인스타(?:그램)?|이메일|메일|電話(?:番号)?|携帯(?:番号)?|連絡先|ライン|メール(?:アドレス)?|电话(?:号码)?|手机(?:号码?)?|联系(?:方式|电话)|微信(?:号)?|邮箱)(?![a-z])";
 const LABELLED = new RegExp(`(^|[\\s(,;/])(${LABEL})((?: ?(?:id|no\\.?|number|#|아이디|번호|番号|号码|号))? ?[:：=] ?| (?:id|number|아이디|번호) (?:is )?)([^\\n,;]{2,60})`, 'gimu');
 // 표 없이 쓴 계정: "my WeChat is mina88", "카톡 mina88", "mina88 on LINE". 이어 주는 말이 없으면 숫자나 기호가 섞인 것만 계정으로 본다.
 const SAID_HANDLE = new RegExp(`(${LABEL})((?: ?(?:id|account|아이디|계정))?(?: ?(?:is|are|은|는|이|가|は|が|是|为|為) ?| ))(?:(?<=(?:is|are|은|는|이|가|は|が|是|为|為) ?)@?[A-Za-z][\\w.-]{2,}|@?(?=[\\w.-]*[\\d_.])[A-Za-z][\\w.-]{3,})`, 'gimu');
@@ -72,6 +91,7 @@ const HANDLE_ON = new RegExp(`(?<![\\w.@])(@?(?=[\\w.-]*[\\d_])[A-Za-z][\\w.-]{3
 const NAMED = /^([ \t]*(?:(?:my |full |guest |lead |passenger )?names?(?: \(.{1,20}\))?|이름|성함|성명|名前|氏名|お名前|姓名|名字)[ \t]*[:：=][ \t]*)\S.*$/gimu;
 export function hideContacts(text) {
   const words = String(text || '').normalize('NFKC')
+    .replace(SAID_MAIL, '[email]')
     .replace(/https?:\/\/\S+|\bwww\.\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|me|io|co|app|kr|jp|cn|tw|hk|sg|my|uk|au|ca|de|fr)\b(?:\/\S*)?(?!@)/gi, (found, at, all) => (all[at - 1] === '@' ? found : '[link]'))
     .replace(/[^\s<>"'()]*@[^\s<>"'()]+/g, '[email]')
     .replace(LABELLED, (_all, before, label, mark) => `${before}${label}${mark}[contact]`)
@@ -79,7 +99,7 @@ export function hideContacts(text) {
     .replace(HANDLE_ON, (_all, _handle, link, label) => `[contact]${link}${label}`)
     .replace(/(?<![\w[])(?=\w*[a-z])\w*_\w+/gi, '[contact]')
     .replace(NAMED, '$1[name]');
-  return PHONES.reduce((left, form) => left.replace(form, hideRun), words);
+  return PHONES.reduce((left, [form, hide]) => left.replace(form, (run) => hide(run)), words);
 }
 
 // ── AI 가 옮겨 적기 ──
@@ -158,8 +178,9 @@ export async function readDays(db, dates, nowMs, ownQuoteId) {
     const busy = new Set();
     const bookings = await db.collection('bookings').where('tourDate', 'in', dates.slice(0, 10)).get();
     for (const doc of bookings.docs) { const row = doc.data(); if (![row.status, row.adminStatus].some((word) => /cancel|refund|reject/i.test(word || '')) && row.isTest !== true) busy.add(row.tourDate); }
-    const quotes = await db.collection(DEPOSIT_QUOTES).where('status', '==', 'sent').get();
-    for (const doc of quotes.docs) { const row = doc.data(); if (doc.id !== ownQuoteId && !(row.payByMs && row.payByMs < nowMs)) for (const day of row.days) if (dates.includes(day.date)) busy.add(day.date); }
+    // 메일을 다시 보내는 중이거나(sendWait) 갔는지 모르는(maybeSent) 견적도 손님 손에 있을 수 있다.
+    const quotes = (await Promise.all([['status', 'sent'], ['sendWait', true], ['maybeSent', true]].map(([key, value]) => db.collection(DEPOSIT_QUOTES).where(key, '==', value).get()))).flatMap((snap) => snap.docs);
+    for (const doc of quotes) { const row = doc.data(); if (doc.id !== ownQuoteId && ['sent', 'draft'].includes(row.status) && !(row.payByMs && row.payByMs < nowMs)) for (const day of row.days) if (dates.includes(day.date)) busy.add(day.date); }
     return { blocked, busy: [...busy] };
   } catch { console.warn('[auto-quote] days not readable'); return null; }
 }
@@ -195,10 +216,12 @@ export async function workOut({ db, text, whole = text, guestName = '', guestEma
   const person = personReason(whole);
   if (person) return nobody(person);
   const today = kstDatePlusDays(nowMs);
-  const shown = hideContacts(text).slice(0, MAX_TEXT);
+  const hidden = hideContacts(text);
+  if (Math.max(text.length, hidden.length) > MAX_TEXT) more = [...more, 'LONG']; // 뒤를 읽지 못했다
+  const shown = hidden.slice(0, MAX_TEXT);
   const read = await readInquiry({ text: shown, spoken, today, createModel, recordUsage });
   if (!read) return nobody('UNREAD');
-  const facts = readFacts(read.reading, shown, today);
+  const facts = readFacts(read.reading, shown, today, { names: [guestName] });
   const context = { nowMs, language: read.language, spec, flags, asked };
   const dates = [...new Set(facts.trips.map((trip) => trip.date).filter(Boolean))].sort();
   const days = facts.isQuote ? await readDays(db, dates, nowMs, quoteId) : null;

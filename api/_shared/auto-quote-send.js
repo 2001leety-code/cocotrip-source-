@@ -8,7 +8,7 @@
  *   - 금액은 서버가 다시 더한다. 화면이 보낸 합계는 받지 않는다.
  */
 import { randomUUID } from 'node:crypto';
-import { AUTO_QUOTE, AUTO_QUOTE_REASONS, payByMs, placeOf, splitByDay } from './auto-quote.js';
+import { AUTO_QUOTE, AUTO_QUOTE_REASONS, payByMs, splitByDay, placeOf, tourRests } from './auto-quote.js';
 import { QUOTE_VEHICLES, askLetter, letterOf, missingWord } from './auto-quote-letter.js';
 import { AUTO_QUOTES, autoQuoteId, emptied, readDays } from './auto-quote-run.js';
 import { cleanContactName } from './booking-contact.js';
@@ -46,8 +46,10 @@ function missingOf(row) {
     const date = many ? ride.date : '';
     if (!ride.date) found.push({ what: 'date', date: '' });
     if (!ride.time) found.push({ what: 'time', date });
-    if (!ride.from) found.push({ what: 'from', date });
-    if (!ride.to && !row.tour) found.push({ what: 'to', date });
+    // 처음 읽을 때와 같이 본다: 공항 길에 "Seoul" 만 적혀서는 값을 모르고, "our hotel" 은 곳이 아니다.
+    const [start, end] = [placeOf(ride.from), placeOf(ride.to)];
+    if (start.none || (start.area && end.airport)) found.push({ what: 'from', date });
+    if (!row.tour && (end.none || (end.area && start.airport))) found.push({ what: 'to', date });
   }
   if (row.pax === null) found.push({ what: 'pax', date: '' });
   if (row.bags === null && !row.tour) found.push({ what: 'bags', date: '' });
@@ -100,7 +102,7 @@ const text = (value, max) => (typeof value === 'string' ? value.normalize('NFC')
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const count = (value, max) => (Number.isSafeInteger(value) && value >= 0 && value <= max ? value : undefined);
 /** 운영자가 고친 칸을 읽는다. 이동의 수는 바꾸지 않는다. */
-export function readEdit(row, input, nowMs) {
+export function readEdit(row, input, nowMs, spec) {
   const given = input && typeof input === 'object' ? input : {};
   if (!Array.isArray(given.rides) || given.rides.length !== row.rides.length) return CHANGED;
   const today = kstDatePlusDays(nowMs);
@@ -115,7 +117,11 @@ export function readEdit(row, input, nowMs) {
     if (krw !== null && !(Number.isSafeInteger(krw) && krw > 0 && krw <= 30_000_000)) return no('TOTAL', '금액을 다시 봐 주세요.');
     const from = text(ride.from, 60);
     const to = text(ride.to, 60);
-    rides.push({ ...was, date, time, from, to, fromKo: from === was.from ? was.fromKo : '', toKo: to === was.to ? was.toKo : '', priceKRW: krw, ...(krw === was.priceKRW ? {} : { lines: [] }), ...(from === was.from && to === was.to ? {} : { km: null, driveMinutes: null, found: [] }) });
+    // 마지막으로 이 이동에 맞춰 정한 금액. 비웠다가 같은 값을 다시 넣으면 고친 것이 아니다.
+    const priced = was.pricedKRW ?? was.priceKRW ?? null;
+    const changed = krw !== null && krw !== priced;
+    const moved = ['date', 'time', 'from', 'to'].some((key) => ({ date, time, from, to })[key] !== was[key]);
+    rides.push({ ...was, date, time, from, to, fromKo: from === was.from ? was.fromKo : '', toKo: to === was.to ? was.toKo : '', priceKRW: krw, pricedKRW: changed ? krw : priced, stale: !changed && (was.stale === true || (moved && priced !== null)), ...(krw === was.priceKRW ? {} : { lines: [] }), ...(from === was.from && to === was.to ? {} : { km: null, driveMinutes: null, found: [] }) });
   }
   const pax = given.pax === null ? null : count(given.pax, 45);
   const bags = given.bags === null ? null : count(given.bags, 99);
@@ -126,10 +132,10 @@ export function readEdit(row, input, nowMs) {
   const next = { ...row, rides, pax, bags, vehicle: given.vehicle || '', guestName: guestName || '', edited: true };
   const cap = GUEST_CAP[next.vehicle];
   if (cap && pax > cap) return no('CAP', `${QUOTE_VEHICLES[next.vehicle].ko}에는 ${cap}명까지 타요. 차와 금액을 다시 넣어 주세요.`);
-  return { ok: true, row: { ...next, missing: missingOf(next), reasons: againReasons(row, next, nowMs) } };
+  return { ok: true, row: { ...next, missing: missingOf(next), reasons: againReasons(row, next, nowMs, spec) } };
 }
 /** 고친 칸으로 다시 본 까닭. 차, 사람, 짐, 날, 시각, 장소를 바꿨는데 금액이 그대로면 꼭 보인다. */
-function againReasons(was, row, nowMs) {
+function againReasons(was, row, nowMs, spec) {
   const reasons = new Set(was.reasons);
   const mark = (code, yes) => { if (yes) reasons.add(code); else reasons.delete(code); };
   const today = kstDatePlusDays(nowMs);
@@ -139,20 +145,21 @@ function againReasons(was, row, nowMs) {
   mark('SOON', dates.some((date) => date < addDays(today, AUTO_QUOTE.minDaysAhead)));
   mark('FAR_AHEAD', dates.some((date) => date > addDays(today, AUTO_QUOTE.maxDaysAhead) || date > HOLIDAYS_THROUGH));
   mark('HOLIDAY', dates.some((date) => ['seollal', 'chuseok'].includes(PUBLIC_HOLIDAYS[date])));
-  const moved = row.rides.some((ride, i) => ['date', 'time', 'from', 'to'].some((key) => ride[key] !== was.rides[i][key]));
   if (dates.join() !== was.rides.map((ride) => ride.date).filter(Boolean).join()) { reasons.delete('BLOCKED'); reasons.delete('BUSY'); } // 새 날은 보낼 때 다시 본다
-  const samePrice = row.rides.every((ride, i) => ride.priceKRW !== null && ride.priceKRW === was.rides[i].priceKRW);
-  if (!samePrice) reasons.delete('PRICE_KEPT');
-  else if (moved || row.pax !== was.pax || row.bags !== was.bags || row.vehicle !== was.vehicle) reasons.add('PRICE_KEPT');
+  // 이동마다 따로 본다: 첫 이동을 밤으로 바꾸고 둘째의 금액만 고치면 첫 금액은 옛것이다. 사람, 짐, 차는 모든 이동의 값을 바꾼다.
+  const whole = row.pax !== was.pax || row.bags !== was.bags || row.vehicle !== was.vehicle;
+  row.rides.forEach((ride, i) => { if (whole && ride.pricedKRW !== null && ride.pricedKRW === (was.rides[i].pricedKRW ?? was.rides[i].priceKRW)) ride.stale = true; });
+  mark('PRICE_KEPT', row.rides.some((ride) => ride.stale && ride.priceKRW !== null));
+  mark('TOUR_CLOSED', Boolean(row.tour) && dates.some((date) => tourRests(spec, row.tour.type, date)));
   return [...reasons];
 }
 
-export async function editReady(db, { id, rev, quote }, { nowMs, by }) {
+export async function editReady(db, { id, rev, quote }, { nowMs, by, spec }) {
   const ref = db.collection(AUTO_QUOTES).doc(id);
   return db.runTransaction(async (tx) => {
     const row = (await tx.get(ref)).data();
     if (!row || row.status !== 'ready' || row.rev !== rev) return CHANGED;
-    const read = readEdit(row, quote, nowMs);
+    const read = readEdit(row, quote, nowMs, spec);
     if (!read.ok) return read;
     const next = { ...read.row, rev: row.rev + 1, updatedAtMs: nowMs, updatedBy: by };
     tx.set(ref, next);
