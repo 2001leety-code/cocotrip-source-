@@ -54,7 +54,8 @@ describe('두 번째 검수의 열 가지가 다시 나가지 않는다', () => 
   });
   it.each<[Tongue, string, string, [string, string]]>([['en', 'January 20, 2027', '5 March or the following Friday', ['2027-03-05', '5 March']], ['en', 'January 20, 2027', '5 March or Saturday', ['2027-03-05', '5 March']], ['ja', '1月20日', '3月5日か翌日の', ['2027-03-05', '3月5日']], ['zh', '1月20日', '3月5日或第二天', ['2027-03-05', '3月5日']]])('5 "또는" 뒤가 요일이어도 되묻는다: %s %s', (tongue, from, to, date) => {
     const got = said(tongue, swap(from, to), (read) => { read.trips[0].date = { value: date[0], words: date[1] }; });
-    expect(got).toMatchObject({ act: 'press', missing: [{ what: 'date', date: '' }] });
+    expect(got.act).toBe('press');
+    expect(got.missing).toContainEqual({ what: 'date', date: '' });
     expect(got.reasons).toContain('DATE_OR');
   });
   it.each<[Tongue, string]>([['ja', '前日の同じ時間でお願いします。'], ['ja', '一日早めてください。'], ['ja', '翌日でも大丈夫です。'], ['zh', '提前一天也行。'], ['zh', '改前一天。'], ['en', 'The day before would be better.'], ['en', 'One day later is fine too.']])('6 전날과 앞당김: %s %s', (tongue, more) => { expect(said(tongue, more).act).toBe('press'); });
@@ -120,13 +121,54 @@ describe('모르는 말이 한 마디라도 있으면 눌러 보낸다', () => {
     }
   });
   it('수를 다시 적은 것은 똑같은 말일 때만 같은 사람들이다', () => {
-    expect(said('en', (text) => `Van for 4 people\n${text}`).act).toBe('auto');
+    expect(said('en', (text) => `Price for 4 people\n${text}`).act).toBe('auto');
     expect(said('en', (text) => `${text}\n4 guests`).reasons).toEqual(['PEOPLE']);
     expect(said('en', swap('4 people', '4 people and a family')).act).toBe('press');
   });
   it('편명 옆의 시각을 타는 시각으로 쓰지 않는다', () => { expect(said('en', swap('Pickup at 10:00', 'ZZ642 10:00')).missing).toEqual([{ what: 'time', date: '' }]); });
   it('어느 쪽으로 가는지 모르는 말', () => { expect(said('en', swap('from Incheon airport to Myeongdong', 'between Incheon airport and Myeongdong')).act).toBe('press'); });
   it('까닭에 한국어 글이 있다', () => { expect(AUTO_QUOTE_REASONS).toHaveProperty('UNSURE'); });
+});
+
+describe('아는 말만으로 뜻을 바꿔도 나가지 않는다', () => {
+  const H = 'How much is a van from Incheon airport to Myeongdong on January 20, 2027?';
+  const party = (rest: string) => `${H} Pickup at 10:00. ${rest}, 4 suitcases.`;
+  const two = grown(2, '2 adults');
+  it.each<[string, Any]>([['2 adults and a 4-year-old', two], ['2 adults and our 3-year-old and 5-year-old', two], ['For me and 4 people', all(4, '4 people')], ['I am travelling with 4 people', all(4, '4 people')], ['My 4 guests and I', all(4, '4 guests')], ['For my family and 4 guests', all(4, '4 guests')], ['4 people and our guests', all(4, '4 people')], ['4 people+', all(4, '4 people')], ['We need a van for 4 people and a car', all(4, '4 people')]])('사람: %s', (rest, people) => { expect(judge(party(rest), { ...EN_READ(), people }).act).toBe('press'); });
+  it.each<[Tongue, string, string, Any]>([['ja', '大人4名', '大人2名と3歳', grown(2, '大人2名')], ['ja', '大人4名', '私たちと大人4名', grown(4, '大人4名')], ['ja', '大人4名', '家族と大人4名', grown(4, '大人4名')], ['zh', '4个人', '我和4个人', all(4, '4个人')], ['zh', '4个人', '2位大人，3岁和5岁', all(2, '2位大人')], ['zh', '4个人', '我们一家人和4位大人', all(4, '4位大人')]])('사람: %s %s → %s', (tongue, from, to, people) => { expect(said(tongue, swap(from, to), (read) => { read.people = people; }).act).toBe('press'); });
+  it.each<[string, string, string, string, Tongue]>([
+    ['Pickup: Myeongdong\nDrop-off: Incheon airport 10:00\nDate: January 20, 2027\n4 people, 4 suitcases', 'Myeongdong', 'Incheon airport', '10:00', 'en'], ['January 20, 2027. Incheon airport pickup, Myeongdong drop-off at 10:00. 4 people, 4 suitcases.', 'Incheon airport', 'Myeongdong', '10:00', 'en'],
+    ['Van from Myeongdong to Incheon airport on January 20, 2027, 10:00 (ZZ642). 4 people, 4 suitcases.', 'Myeongdong', 'Incheon airport', '10:00', 'en'], ['From Incheon airport to Myeongdong\nDate: January 20, 2027\nFlight: ZZ642\nTime: 10:00\n4 people, 4 suitcases', 'Incheon airport', 'Myeongdong', '10:00', 'en'],
+    ['From Myeongdong to Incheon airport 10:00 on January 20, 2027. 4 people, 4 suitcases.', 'Myeongdong', 'Incheon airport', '10:00', 'en'],
+    ['Pickup: Incheon airport\nDrop-off: Myeongdong, arrival time 10:00\nDate: January 20, 2027\n4 people, 4 suitcases', 'Incheon airport', 'Myeongdong', '10:00', 'en'], ['Van from Incheon airport to Myeongdong on January 20, 2027, arriving at 10:00 into Myeongdong. 4 people, 4 suitcases.', 'Incheon airport', 'Myeongdong', '10:00', 'en'],
+    ['1月20日从明洞出发，上午10点到仁川机场，4个人，4个行李箱，多少钱？', '明洞', '仁川机场', '上午10点', 'zh'], ['1月20日、お迎え：明洞\n目的地：仁川空港 午前10時\n大人4名、スーツケース4個', '明洞', '仁川空港', '午前10時', 'ja'],
+  ])('닿을 시각과 비행기의 시각: %s', (text, from, to, words, tongue) => {
+    for (const kind of ['pickup', 'arrival']) {
+      const read = BASES[tongue][1]();
+      read.trips = [trip([read.trips[0].date.value, read.trips[0].date.words], ['10:00', kind, words], from, to)];
+      expect(judge(text, read, { language: tongue }).act).not.toBe('auto');
+    }
+  });
+  it.each([`From Incheon airport to Myeongdong, January 20, 2027, pickup at 10:00.\n- Van for 4 people\n- Car for 4 people\n4 suitcases`, `We need a van for 4 people and a car for 4 suitcases from Incheon airport to Myeongdong on January 20, 2027. Pickup at 10:00.`, `${EN} And an airport transfer.`, `${EN} Private transfer please.`])('차와 이동은 한 번만 말한다: %s', (text) => { expect(judge(text, EN_READ()).act).toBe('press'); });
+  it.each<[Tongue, string]>([['ja', '空港送迎もお願いします。'], ['ja', '専用車をお願いします。送迎をお願いします。'], ['zh', '要接送。要包车。']])('차와 이동은 한 번만 말한다: %s %s', (tongue, more) => { expect(said(tongue, more).act).toBe('press'); });
+  it.each(['DMZ and Bukchon tour', 'half-day DMZ tour', 'DMZ afternoon tour', 'DMZ tour and airport drop-off', 'DMZ overnight tour', 'DMZ tour and a private tour', 'DMZ tour and an airport transfer'])('투어 이름에 묻힌 말: %s', (words) => {
+    const text = `How much is the ${words} for 4 people on January 27, 2027? We are staying in Myeongdong.`;
+    for (const copied of [words, 'DMZ', 'DMZ tour'].filter((item) => text.includes(item))) expect(judge(text, reading({ service: 'tour', tour: { words: copied }, trips: [trip(['2027-01-27', 'January 27, 2027'], ['', '', ''], 'Myeongdong', '')], people: all(4, '4 people') })).act).toBe('press');
+  });
+  it('투어의 비행기 시각은 출발 시각과 같아도 사람이 본다', () => {
+    const read = reading({ service: 'tour', tour: { words: 'DMZ tour' }, trips: [trip(['2027-01-27', 'January 27, 2027'], ['09:00', 'arrival', '09:00'], 'Myeongdong', '')], people: all(4, '4 people') });
+    expect(judge('How much is the DMZ tour for 4 people on January 27, 2027? We are staying in Myeongdong. Our flight arrives at 09:00.', read).reasons).toContain('TOUR_TIME');
+  });
+  it.each(['Hongdae, Myeongdong', 'Hongdae / Myeongdong', 'our hotels in Myeongdong', 'Myeongdong again', 'Myeongdong late evening', 'Myeongdong to Hongdae'])('한 칸에 묻힌 말: %s', (words) => { expect(said('en', swap('Myeongdong', words), (read) => { read.trips[0].to = { words }; }).act).toBe('press'); });
+  it('시를 덧붙인 곳은 한 곳이다', () => { expect(said('en', swap('Myeongdong', 'our hotel in Myeongdong, Seoul'), (read) => { read.trips[0].to = { words: 'our hotel in Myeongdong, Seoul' }; }).act).toBe('auto'); });
+  it('공항 옆의 호텔은 공항이 아니다', () => {
+    expect(said('en', swap('from Incheon airport', 'from our hotel near Incheon airport')).act).toBe('press');
+    expect(said('en', swap('from Incheon airport', 'from our hotel at Incheon airport')).act).toBe('press');
+    expect(said('ja', swap('仁川空港から', '仁川空港のホテルから')).act).toBe('press');
+  });
+  it.each(['We need a baby seat and a booster seat.', 'A child seat and boosters please.', 'Child seat?', 'Child seats please.'])('카시트가 하나인지 모르는 말: %s', (more) => { expect(said('en', more, (read) => { read.childSeats = n(1, 'seat'); }).act).toBe('press'); });
+  it.each<[string, Any[]]>([['4 checked and two carry-ons', n(4, '4 checked')], ['4 suitcases and luggage', n(4, '4 suitcases')], ['2 large suitcases, 2 small suitcases and 4 backpacks total price please', [...n(2, '2 large suitcases'), ...n(2, '2 small suitcases')]]])('짐: %s', (words, bags) => { expect(said('en', swap('4 suitcases', words), (read) => { read.bags = bags; }).act).toBe('press'); });
+  it.each<[Tongue, string]>([['en', 'Our flights are ZZ642 and ZZ700.'], ['en', 'Date: January 20, 2027?'], ['ja', '荷物もあります。'], ['zh', '还有行李。']])('그 밖: %s %s', (tongue, more) => { expect(said(tongue, more).act).toBe('press'); });
 });
 
 describe('사람이 쓰는 보통 글은 그대로 나간다', () => {

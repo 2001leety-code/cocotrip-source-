@@ -216,7 +216,7 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
     if (start.none) need('from');
     else if (!fits.length || start.airport || start.many || !city) reasons.add('TOUR_PICKUP');
     if (fits.length > 1) { if (!start.none) reasons.add('UNKNOWN_RIDE'); } else if (fits.length === 1) [tour] = fits;
-    if ((trip.time && trip.time !== tour?.start) || facts.unclear.includes('TIME') || facts.times.some((time) => time !== tour?.start)) reasons.add('TOUR_TIME');
+    if (trip.timeKind === 'arrival' || (trip.time && trip.time !== tour?.start) || facts.unclear.includes('TIME') || facts.times.some((time) => time !== tour?.start)) reasons.add('TOUR_TIME');
     // 투어는 탄 곳으로 돌아온다. 다른 데서 내리는 말은 견적에 적을 칸이 없다.
     if (trip.to.words && trip.to.words.toLowerCase() !== trip.from.words.toLowerCase()) reasons.add('TOUR_DROP');
     if (facts.bags > AUTO_QUOTE.maxBags) reasons.add('BAGS_MANY');
