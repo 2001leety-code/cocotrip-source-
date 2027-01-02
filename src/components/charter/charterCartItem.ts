@@ -48,7 +48,7 @@ export function charterDropoffPlace(state: WizardState): string {
  * 차터 결제 가능 항목 → 장바구니 항목. 부적합이면 null(담기 버튼 미노출).
  * 제외: 비결제(payable=false) / 견적문의(charter_custom_estimate, backend SSOT 미해석=INVALID_LINE) / AI플래너(정책).
  */
-export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayment, opts: { hasRoute?: boolean; guardian?: GuardianConsent | null } = {}): CharterCartItem | null {
+export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayment, opts: { hasRoute?: boolean; guardian?: GuardianConsent | null; lookupExpiresAt?: number } = {}): CharterCartItem | null {
   if (!resolved.payable || !resolved.productType || resolved.priceKRW == null || resolved.priceKRW <= 0) return null;
   if (resolved.productType === 'charter_custom_estimate') return null; // backend 미해석 → cart 전체거부 회피
   if (isAiPlannerProduct(resolved.productType)) return null;            // 방어적(차터엔 미발생)
@@ -72,6 +72,14 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
   const isAirport = resolved.productType.startsWith('airport_');
   const airport = cartAirportDetails(resolved.productType, place, state.airport);
 
+  // 기한이 있는 조회값만 표시한다 — 손님이 적거나 고른 값은 표시하지 않아 기한이 지나도 그대로 남는다(cartFlightLookup.ts).
+  const arrivalMemo = charterArrivalMemo(state);
+  const lookedUpTerminal = state.airport?.terminalLookedUp ? airport?.terminal : undefined;
+  const lookedUpArrival = state.flightArrivalTyped === false ? arrivalMemo : '';
+  const flightLookup = isAirport && opts.lookupExpiresAt && !state.airport?.arrival && (lookedUpTerminal || lookedUpArrival)
+    ? { expiresAt: opts.lookupExpiresAt, ...(lookedUpTerminal ? { terminal: lookedUpTerminal } : {}), ...(lookedUpArrival ? { arrival: lookedUpArrival } : {}) }
+    : undefined;
+
   // 2026-06-11: 검수 화면 일관성(운영자) — 투어처럼 풍부한 memo(경로·차종·항공편·연락처·메모)로
   //   번호 리스트 표시. 구조적 booking 필드와 일부 중복은 투어 포맷과 동일. memo 는 가격 키 아님(P311 무관).
   const memo = [
@@ -83,7 +91,7 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
     airport?.terminal ? `Terminal: ${airport.terminal}` : '',
     charterAddOnMemo(state.options),
     isAirport ? charterFlightMemo(state) : '',
-    charterArrivalMemo(state),
+    arrivalMemo,
     state.customerName ? `Name: ${state.customerName}` : '',
     state.customerPhone ? `Phone: ${state.customerPhone}` : '',
     charterMessengerMemo(state),
@@ -112,6 +120,7 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
     pickupLocation: place,
     ...(pickupTime ? { pickupTime } : {}),
     ...(airport ? { airport } : {}),
+    ...(flightLookup ? { flightLookup } : {}),
     vehicleType: vehicle,
     memo,
     // 🔴 2026-07-18 옵션 청구 fix — backend resolve-line-item(charter-extras)이 spec 으로 재계산 가산.

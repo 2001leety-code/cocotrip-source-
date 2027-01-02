@@ -16,6 +16,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { auth } from '@/lib/firebase-auth';
 import { useLanguage } from '@/hooks/useLanguage';
 import type { CartItem, CartItemBooking } from '@/lib/cart-types';
+import { cartLookupExpired, cartTerminalToPick, nextCartLookupExpiry, payableCartItem } from '@/lib/cartFlightLookup';
 import { cartDisplayUsd, cartDisplayTotalUsd } from '@/lib/cart-display';
 import { isMeetingPointProduct, meetingPointFor, memoWithoutPickup } from '@/lib/meetingPoint';
 import { SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
@@ -59,6 +60,9 @@ const REVIEW_TEXT: Record<string, L4> = {
   confirm: { ko: '내용 확인 — 결제 진행', en: 'Confirm & pay', ja: '確認して支払う', zh: '确认并付款' },
   back:    { ko: '← 장바구니 수정', en: '← Edit cart', ja: '← カートを編集', zh: '← 编辑购物车' },
   priceChanged: { ko: '담은 뒤에 값이 바뀐 상품이 있어요. 새 합계를 확인하고 다시 눌러 주세요.', en: 'A price has changed since you added it to your cart. Please check the new total, then confirm again.', ja: 'カートに入れた後に料金が変わった商品があります。新しい合計をご確認のうえ、もう一度押してください。', zh: '加入购物车后，有商品的价格发生了变化。请确认新的总额，然后再次点击。' },
+  lookupExpired: { ko: '조회한 항공편 정보의 기한이 지나 지웠어요. 편명은 그대로 있어요.', en: 'The flight details we looked up have expired, so we removed them. Your flight number is kept.', ja: '照会したフライト情報の有効期限が切れたため、消去しました。便名はそのまま残っています。', zh: '查询到的航班信息已过期，已将其清除。航班号仍保留。' },
+  pickTerminal: { ko: '항공사에서 확인하고 터미널을 골라 주세요. 예약 화면에서 다시 조회해 담아도 돼요.', en: 'Please check with your airline and choose your terminal, or look the flight up again on the booking page and add the trip again.', ja: '航空会社に確認してターミナルを選んでください。予約画面でもう一度照会して、カートに入れ直すこともできます。', zh: '请向航空公司确认后选择航站楼，也可以在预订页面重新查询并再次加入购物车。' },
+  needTerminal: { ko: '위에서 터미널을 골라 주세요.', en: 'Please choose your terminal above.', ja: '上でターミナルを選んでください。', zh: '请在上方选择航站楼。' },
   totalPending: { ko: '결제 진행 시 확정', en: 'Shown at payment', ja: 'お支払い時に確定', zh: '付款时确认' },
 };
 function pickLang(language: string): Lang {
@@ -91,8 +95,26 @@ function formatBookingDetails(input: CartItemBooking, language: string, displayN
   return rows;
 }
 
+// 청구하지 않고 버린 마지막 주문(조회 기한 지남 · PayPal 오류 뒤 다시 · 화면 닫음). 다음 주문 때 서버가 그 주문이 잡은 투어 자리를 먼저 돌려놓는다.
+//   장바구니를 닫았다 다시 열어도 남아 있게 화면 밖에 둔다. 청구를 시작한 주문이면 서버가 거절한다.
+let droppedOrderID: string | undefined;
+// 만드는 중인 주문. 만드는 동안 닫고 바로 다시 결제하면, 앞 주문 번호가 온 뒤에 다음 주문을 보낸다.
+let orderBeingMade: Promise<void> | null = null;
+
 export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?: () => void }) {
-  const { items, clear } = useCart();
+  const { items: cartItems, clear } = useCart();
+  // 항공편 조회값의 기한: 화면에 보이는 줄과 보내는 줄이 같게 여기서 한 번만 거른다. 지난 줄의 터미널은 손님이 고른다.
+  const [now, setNow] = useState(() => Date.now());
+  const [terminals, setTerminals] = useState<Record<string, 'T1' | 'T2'>>({});
+  const terminalKey = (i: CartItem) => `${i.id}|${i.booking?.flightLookup?.expiresAt}`; // 다시 조회한 줄에 옛 선택이 붙지 않게
+  const items = cartItems.map((i) => payableCartItem(i, now, terminals[terminalKey(i)]));
+  const lookupExpiry = nextCartLookupExpiry(cartItems, now);
+  useEffect(() => {
+    if (lookupExpiry === Infinity) return;
+    const timer = window.setTimeout(() => setNow(Math.max(Date.now(), lookupExpiry)), Math.max(0, lookupExpiry - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [lookupExpiry]);
+  const orderLookupExpiry = useRef(Infinity); // 만든 주문에 실린 조회값의 기한
   const { user } = useAuth();
   const { t, language } = useLanguage();
   const c = (t as { cart?: Record<string, string> }).cart || {};
@@ -118,7 +140,12 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   const [notice, setNotice] = useState<string | null>(null);
   const captureInFlight = useRef(false);
   const openOrderRef = useRef<string | null>(null); // the one order that may still be charged (an older PayPal window can stay open)
-  useEffect(() => () => { openOrderRef.current = null; }, []); // screen closed → its window may not charge next to a newly opened one
+  const dropOrder = () => {
+    if (openOrderRef.current && !captureInFlight.current && !pendingRef.current) droppedOrderID = openOrderRef.current;
+    openOrderRef.current = null;
+  };
+  const closed = useRef(false);
+  useEffect(() => { closed.current = false; return () => { closed.current = true; dropOrder(); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps -- screen closed → its window may not charge next to a newly opened one
   // 2026-12-11 ②: screen mirror of captureInFlight — the wait notice shows only while the capture request runs
   //   (the recovery panel below replaces the old 'processing' spinner as soon as the pointer is written).
   const [capturing, setCapturing] = useState(false);
@@ -178,23 +205,39 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   // 1) 주문 생성 — 결제 직전 backend SSOT 재계산 (client priceKRW 무시).
   async function createOrder() {
     if (orderRequestInFlight.current || recovery) return;
+    const at = Date.now();
+    if (lookupExpiry <= at) { setNow(at); setError(REVIEW_TEXT.lookupExpired[lng]); return; } // 방금 지났다(잠들었다 깬 폰) — 비운 것을 보여 주고 다시 누르게 한다
+    if (cartItems.some((i) => cartTerminalToPick(i, at) && !terminals[terminalKey(i)])) return;
+    orderLookupExpiry.current = lookupExpiry;
     orderRequestInFlight.current = true;
-    openOrderRef.current = null; // while the new order is being made, no earlier window may take money
+    dropOrder(); // while the new order is being made, no earlier window may take money
     setSubmittedItems(items);
     setSubmittedBy(user?.uid || '');
     setStatus('creating'); setError(null); setNotice(null);
+    const earlier = orderBeingMade;
+    let made = () => {};
+    const making = new Promise<void>((resolve) => { made = resolve; });
+    orderBeingMade = making;
     try {
+      if (earlier) {
+        await earlier;
+        if (closed.current) return;
+        if (lookupExpiry <= Date.now()) { setNow(Date.now()); setError(REVIEW_TEXT.lookupExpired[lng]); setStatus('idle'); return; } // 기다리는 사이 지났다
+      }
+      const replaces = droppedOrderID;
       const res = await authFetch('/api/createCartOrder', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items, shownLineUSD: priced(items).map(cartDisplayUsd), userEmail: user?.email || '', language: lng }),
+        body: JSON.stringify({ items: items.map((i) => ({ ...i, booking: { ...i.booking, flightLookup: undefined } })), shownLineUSD: priced(items).map(cartDisplayUsd), replacesOrderID: replaces, userEmail: user?.email || '', language: lng }),
       });
       const json = await res.json();
       if (json.code === 'PAYMENT_RECOVERY_PENDING' && typeof json.orderID === 'string') {
         remember({ orderID: json.orderID, flow: json.flow === 'single' ? 'single' : 'cart', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: json.bookingStatus === 'PAYMENT_REVIEW', ...(typeof json.productType === 'string' ? { productType: json.productType } : {}) });
         setStatus('idle');
       } else if (json.ok && json.data && json.data.orderID) {
+        if (droppedOrderID === replaces) droppedOrderID = undefined;
         setOrderID(json.data.orderID);
         openOrderRef.current = json.data.orderID;
+        if (closed.current) { dropOrder(); return; } // 주문을 만드는 동안 장바구니를 닫았다
         rendered.current = false; // a refused payment removed the old buttons with the check panel — this order needs its own
         cartPickupRef.current = snapshotCartPickups(json.data.orderID, items, language);
         setTotal({ usd: json.data.usdAmount, krw: json.data.totalKRW });
@@ -227,6 +270,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       setError(e instanceof Error ? e.message : 'error');
       setStatus('error');
     } finally {
+      made();
+      if (orderBeingMade === making) orderBeingMade = null;
       orderRequestInFlight.current = false;
     }
   }
@@ -266,9 +311,20 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     const pp = getPaypal();
     if (!orderID || !paypalReady || rendered.current || !pp) return;
     rendered.current = true;
+    let windowOpen = false;
     let cancelled = false; // this window was closed by the guest — an error it still fires afterwards says nothing new
     pp.Buttons({
-      createOrder: () => { cancelled = false; return orderID; },
+      // 주문을 만든 뒤 PayPal 을 누르기까지 기한이 지났으면 창을 열지 않고 검수로 돌아간다. 이 주문은 아직 청구 전이고, 다시는 청구하지 않는다.
+      //   창이 열려 있거나, 이미 승인해 처리 중이거나, 결과를 모르는 결제는 건드리지 않는다.
+      onClick: (_data: unknown, actions?: { reject: () => unknown }) => {
+        if (orderLookupExpiry.current > Date.now() || windowOpen || captureInFlight.current || pendingRef.current || openOrderRef.current !== orderID) return undefined;
+        dropOrder();
+        setNow(Date.now());
+        setError(REVIEW_TEXT.lookupExpired[lng]);
+        setStatus('idle');
+        return actions?.reject();
+      },
+      createOrder: () => { cancelled = false; windowOpen = true; return orderID; },
       onApprove: async (data: { orderID: string }) => {
         if (captureInFlight.current || openOrderRef.current !== data.orderID) return;
         captureInFlight.current = true;
@@ -295,8 +351,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       // A late cancel/error of an older window must not touch the newer order. Unlike the single button, a cancel keeps the same
       //   buttons on screen for the same order, also when the closed window fired onError as well (paypal-js issue 613) — so neither
       //   ends the order here; only asking for a new one does.
-      onCancel: () => { if (openOrderRef.current !== orderID) return; cancelled = true; setError(null); setStatus('ready'); rendered.current = false; },
-      onError: (err: unknown) => { if (cancelled || openOrderRef.current !== orderID) return; setError(err instanceof Error ? err.message : String(err)); setStatus('error'); rendered.current = false; },
+      onCancel: () => { windowOpen = false; if (openOrderRef.current !== orderID) return; cancelled = true; setError(null); setStatus('ready'); rendered.current = false; },
+      onError: (err: unknown) => { windowOpen = false; if (cancelled || openOrderRef.current !== orderID) return; setError(err instanceof Error ? err.message : String(err)); setStatus('error'); rendered.current = false; },
       style: { layout: 'vertical', color: 'blue', shape: 'rect', label: 'pay' },
     }).render('#cart-paypal-btn');
   }, [orderID, paypalReady]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -380,7 +436,30 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
 
   // The payable order is fixed at submission even if another tab edits the guest cart.
   const reviewItems = priced(submittedItems && (status === 'creating' || status === 'ready' || status === 'processing') ? submittedItems : items);
+  const terminalNeeded = cartItems.some((i) => cartTerminalToPick(i, now) && !terminals[terminalKey(i)]);
   const displaySumUSD = cartDisplayTotalUsd(reviewItems);
+
+  const expiredLookup = (id: string) => {
+    const original = cartItems.find((i) => i.id === id);
+    if (!original || !cartLookupExpired(original, now)) return null;
+    const pick = cartTerminalToPick(original, now);
+    return (
+      <div role="status" data-testid="cart-lookup-expired" className="mt-2 pt-2 border-t border-white/5">
+        <p className="text-amber-200 text-xs leading-relaxed">{REVIEW_TEXT.lookupExpired[lng]}{pick && ` ${REVIEW_TEXT.pickTerminal[lng]}`}</p>
+        {pick && (
+          <div className="mt-2 flex gap-2">
+            {(['T1', 'T2'] as const).map((terminal) => {
+              const on = terminals[terminalKey(original)] === terminal;
+              return (
+                <button key={terminal} type="button" aria-pressed={on} onClick={() => setTerminals((prev) => ({ ...prev, [terminalKey(original)]: terminal }))}
+                  className={`min-h-[44px] flex-1 rounded-xl border text-sm font-semibold ${on ? 'border-[#7C5CFC] bg-[#7C5CFC] text-white' : 'border-white/12 bg-white/[0.05] text-white/85'}`}>{terminal}</button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="cocotrip-mobile-cart-checkout p-5 customer-checkout-default">
@@ -422,6 +501,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
                 )
               ))}
             </div>
+            {(status === 'idle' || status === 'error') && expiredLookup(item.id)}
           </div>
         ))}
       </div>
@@ -442,10 +522,11 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
 
       {(status === 'idle' || status === 'error') && (
         <>
-          <button onClick={createOrder} disabled={items.length === 0}
+          <button onClick={createOrder} disabled={items.length === 0 || terminalNeeded}
             className="w-full py-3 rounded-xl text-sm font-bold text-white bg-[#7C5CFC] hover:bg-[#6a4ce0] transition-colors disabled:opacity-50">
             {REVIEW_TEXT.confirm[lng]}
           </button>
+          {terminalNeeded && <p className="text-amber-200 text-xs text-center mt-2">{REVIEW_TEXT.needTerminal[lng]}</p>}
           {onBack && (
             <button onClick={onBack} className="w-full mt-2 text-xs text-white/50 hover:text-white/80 py-1.5 customer-checkout-back">
               {REVIEW_TEXT.back[lng]}
@@ -460,7 +541,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         </div>
       )}
       {/* PayPal Buttons 마운트 지점 */}
-      <div id="cart-paypal-btn" className={status === 'ready' ? 'mt-2' : 'hidden'} />
+      <div key={orderID} id="cart-paypal-btn" className={status === 'ready' ? 'mt-2' : 'hidden'} />
       {status === 'ready' && !paypalReady && (
         <p className="text-white/45 text-xs text-center mt-2">{c.loadingPay || 'Loading payment...'}</p>
       )}

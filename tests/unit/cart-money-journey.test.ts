@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const state = vi.hoisted(() => ({ db: null, calls: [], processor: [], processorStatus: 200, charged: '', captureOverride: null }));
+const state = vi.hoisted(() => ({ db: null, calls: [], processor: [], processorStatus: 200, charged: '', captureOverride: null, nextId: '' }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => state.db }));
 vi.mock('firebase-admin/firestore', async () => {
   const { FieldValue } = await import('../../tests/helpers/fake-firestore.js');
   return { FieldValue };
 });
+vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (uid) => ({ uid }) }) }));
 vi.mock('../../api/_shared/paypal.js', () => ({
   getPaypalAccessToken: async () => ({ accessToken: 'synthetic', baseUrl: 'https://paypal.invalid' }),
   resolveIsSandbox: () => true,
@@ -24,9 +26,9 @@ function response() {
 // 2026-10-10 recovery contract: the browser that created the order proves same-order authority with the
 // HttpOnly checkout cookie, so this journey carries the create response cookie into every later call.
 let cookieJar = '';
-async function call(handler, body) {
+async function call(handler, body, uid = '') {
   const res = response();
-  await handler({ method: 'POST', headers: cookieJar ? { cookie: cookieJar } : {}, body }, res);
+  await handler({ method: 'POST', headers: { ...(cookieJar ? { cookie: cookieJar } : {}), ...(uid ? { authorization: `Bearer ${uid}` } : {}) }, body }, res);
   if (res.out.cookie) cookieJar = res.out.cookie.split(';')[0];
   return res.out;
 }
@@ -40,12 +42,12 @@ beforeEach(() => {
     const writes = [];
     return { set(ref, data, options) { writes.push(() => ref.set(data, options)); }, async commit() { for (const write of writes) await write(); } };
   };
-  state.calls = []; state.processor = []; state.processorStatus = 200; state.charged = ''; state.captureOverride = null; cookieJar = '';
+  state.calls = []; state.processor = []; state.processorStatus = 200; state.charged = ''; state.captureOverride = null; state.nextId = ''; cookieJar = '';
   vi.stubGlobal('fetch', vi.fn(async (input, init = {}) => {
     const url = String(input); state.calls.push(url);
     if (url === 'https://paypal.invalid/v2/checkout/orders') {
       state.charged = JSON.parse(init.body).purchase_units[0].amount.value;
-      return new Response(JSON.stringify({ id: ORDER, status: 'CREATED' }), { status: 201 });
+      return new Response(JSON.stringify({ id: state.nextId || ORDER, status: 'CREATED' }), { status: 201 });
     }
     if (url === `https://paypal.invalid/v2/checkout/orders/${ORDER}/capture`) {
       return new Response(JSON.stringify({ id: ORDER, status: 'COMPLETED', payer: { email_address: 'guest@example.invalid', name: { given_name: 'Synthetic' } }, purchase_units: [{ payments: { captures: [{ id: 'CAP-SYNTHETIC', status: 'COMPLETED', amount: { value: state.captureOverride || state.charged, currency_code: 'USD' } }] } }] }), { status: 200 });
@@ -232,6 +234,39 @@ it('stops when a price changed after the item was added, gives the seats back, a
   const created = await call(createCartOrder, { items, shownLineUSD: [259, 323] });
   expect(created.status, JSON.stringify(created.json)).toBe(200);
   expect(created.json.data.usdAmount).toBe('582.00');
+});
+
+it('gives back the seats of an order the screen dropped before payment, and only for that browser and an uncharged order', async () => {
+  await state.db.doc('tours/tour-seoul-city').set({ maxPax: 2, slots: [{ id: 'late', is_active: true, capacity: 2, price_modifier_krw: 0 }] });
+  const items = [{ ...item('late'), booking: { ...item('late').booking, tourId: 'tour-seoul-city', tourSlotId: 'late', bookingDate: '2030-01-05', slotCapacity: 2 } }];
+  expect((await call(createCartOrder, { items })).status).toBe(200);
+  const mine = cookieJar;
+  // the same order number without this browser's proof, and no order number at all: the seats stay held
+  cookieJar = '';
+  expect((await call(createCartOrder, { items, replacesOrderID: ORDER })).json.code).toBe('SLOT_FULL');
+  cookieJar = mine;
+  expect((await call(createCartOrder, { items })).json.code).toBe('SLOT_FULL');
+  expect((await call(createCartOrder, { items, replacesOrderID: '../x' })).json.code).toBe('SLOT_FULL');
+  // a charge was started for it (and ended without money): not ours to release here
+  await state.db.doc(`used_paypal_orders/${ORDER}`).set({ captureState: 'not_captured' });
+  expect((await call(createCartOrder, { items, replacesOrderID: ORDER })).json.code).toBe('SLOT_FULL');
+  await state.db.doc(`used_paypal_orders/${ORDER}`).delete();
+
+  // a member's order, asked by another member or by nobody signed in on the same browser: not theirs to release
+  await state.db.doc(`cart_orders/${ORDER}`).set({ ownerUid: 'someone' }, { merge: true });
+  expect((await call(createCartOrder, { items, replacesOrderID: ORDER }, 'other')).json.code).toBe('SLOT_FULL');
+  expect((await call(createCartOrder, { items, replacesOrderID: ORDER })).json.code).toBe('SLOT_FULL');
+
+  state.nextId = 'SYNTHETICCART002';
+  const again = await call(createCartOrder, { items, replacesOrderID: ORDER }, 'someone');
+  expect(again.status, JSON.stringify(again.json)).toBe(200);
+  // the new order holds both seats now — also when the dropped order is charged late after all
+  await call(captureCartOrder, { orderID: ORDER }, 'someone');
+  expect(state.calls.filter(url => url.endsWith('/capture'))).toHaveLength(1);
+  const day = state.db.__get('tour_availability/tour-seoul-city/dates/2030-01-05');
+  expect(Number((day.slot_bookings || {}).late || 0)).toBe(0);
+  cookieJar = '';
+  expect((await call(createCartOrder, { items })).json.code).toBe('SLOT_FULL');
 });
 
 it('compares only the prices the screen could show', async () => {

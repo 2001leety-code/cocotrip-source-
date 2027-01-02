@@ -31,7 +31,7 @@ import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapaci
 import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
-import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid } from './_shared/payment-fulfillment-recovery.js';
+import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid, isSameOrderProven } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -212,6 +212,7 @@ export default async function handler(req, res) {
     //   booking.slotCapacity 는 "슬롯 상품이다" 신호로만 쓰고, 잠금 기준 정원은 아래에서
     //   서버가 tours/{tourId} 원본으로 재확인한다(2026-08-08 — 단건 createPaypalOrder 와 동시 수리).
     const slotDb = initAdminDb('createCartOrder-slots');
+    await releaseReplacedOrderSeats({ db: slotDb, req, orderID: body.replacesOrderID, verifiedUid: ownerUid });
     for (let i = 0; i < computed.lines.length; i++) {
       const slot = readSlotFields(computed.lines[i].booking);
       if (!slot) continue;
@@ -384,5 +385,28 @@ export default async function handler(req, res) {
     await reportError(err);
     res.writeHead(500, JSON_CORS);
     res.end(JSON.stringify(_err(err.message, 'INTERNAL_ERROR')));
+  }
+}
+
+/**
+ * 화면이 청구하지 않고 버린 주문(항공편 조회 기한 지남 · PayPal 오류 뒤 다시 · 화면 닫음)이 잡아 둔 투어 자리를 돌려놓는다.
+ *   안 돌려놓으면 손님이 자기 옛 주문 때문에 10분 동안 매진 안내를 받는다.
+ * 이 브라우저(또는 이 회원)의 주문이고 청구를 시작한 기록이 없을 때만. 못 풀어도 새 주문은 그대로 간다(10분 뒤 저절로 풀린다).
+ * 그래도 옛 주문이 청구되면 confirmSlotLock 이 정원을 다시 잰다.
+ */
+async function releaseReplacedOrderSeats({ db, req, orderID, verifiedUid }) {
+  if (!db || typeof orderID !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(orderID)) return;
+  try {
+    const snap = await db.collection('cart_orders').doc(orderID).get();
+    const snapshot = snap.exists ? snap.data() : null;
+    if (!snapshot || !isSameOrderProven({ req, flow: 'cart', orderID, snapshot, verifiedUid })) return;
+    if (snapshot.ownerUid && snapshot.ownerUid !== verifiedUid) return; // 회원 주문은 그 회원으로 확인될 때만(같은 브라우저를 쓰는 다른 사람)
+    if ((await db.collection('used_paypal_orders').doc(orderID).get()).exists) return;
+    for (const line of snapshot.lines || []) {
+      const slot = readSlotFields(line.booking);
+      if (slot && slot.lockKey) await releaseSlotLock({ adminDb: db, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, orderId: slot.lockKey });
+    }
+  } catch (err) {
+    console.warn('[createCartOrder] could not release the replaced order seats:', err.message);
   }
 }

@@ -724,13 +724,15 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
                   <input
                     type="time"
                     value={f.arrivalTime}
-                    onChange={(e) => set({ arrivalTime: e.target.value, arrivalTimeFor: flightFor(e.target.value, f.flightNo), arrivalTimeTyped: !!e.target.value })}
+                    onChange={(e) => set({ arrivalTime: e.target.value, arrivalTimeFor: flightFor(e.target.value, f.flightNo), arrivalTimeTyped: true })}
                     style={{ ...C.input, colorScheme: 'dark' }}
                     onFocus={focusable}
                     onBlur={blurable}
                   />
                 </div>
               </div>
+              {/* 항공편 도착정보 자동조회 슬롯 (#1012 /api/flight-status — 호출처가 조회 버튼·결과 렌더). */}
+              {props.flightLookupSlot && <div style={{ marginBottom: 14 }}>{props.flightLookupSlot}</div>}
               {/* 편명을 고치는 중에는 띄우지 않는다. 낭독기가 읽도록 칸은 늘 두고 글만 바꾼다. */}
               <div role="status">
                 {(arrivalUnchecked || lookupDiffers) && !flightFocused && (
@@ -742,8 +744,6 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
                   </div>
                 )}
               </div>
-              {/* 항공편 도착정보 자동조회 슬롯 (#1012 /api/flight-status — 호출처가 조회 버튼·결과 렌더). */}
-              {props.flightLookupSlot && <div style={{ marginBottom: 14 }}>{props.flightLookupSlot}</div>}
               <div style={{ marginBottom: 13 }}>
                 <label style={{ ...C.label, display: 'flex', alignItems: 'center', gap: 6 }}>{s.luggage}</label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
