@@ -50,13 +50,6 @@ export function setLocalCart(items: CartItem[]) {
   window.dispatchEvent(new Event(CART_CHANGED_EVENT));
 }
 
-export function clearLocalCart() {
-  try {
-    localStorage.removeItem(CART_LS_KEY);
-    window.dispatchEvent(new Event(CART_CHANGED_EVENT));
-  } catch { /* noop */ }
-}
-
 /**
  * 같은 차터 cart id 인데 탑승 세부(픽업 장소 · T1/T2 · 짐 개수, 지움 포함)만 바뀌었는지.
  * id 는 요금/경로/시각만 담아 이 값들이 바뀌어도 같다 → 무시하지 말고 교체해야 한다.
@@ -103,18 +96,17 @@ export function removeFromLocalCart(id: string): CartItem[] {
 }
 
 /**
- * 게스트 cart → 로그인 머지. writer(item) 로 각 항목 영속화(Firestore setDoc 주입).
- * 성공 후 localStorage 클리어 → 재호출 시 빈 목록 = 멱등 (재머지 없음).
- * 개별 writer 실패는 무시하고 나머지 진행 (best-effort), 끝에 항상 클리어.
- * @returns 머지 시도한 항목 수
+ * 게스트 cart → 로그인 머지. writer(item) 로 각 항목 영속화(cart-member.ts). 옮긴 줄만 이 브라우저에서 뺀다:
+ * 못 옮긴 줄은 남아 다음에 다시 옮기고, 결과를 모르는 주문의 줄(stays)은 그 결제가 끝날 때까지 건드리지 않는다.
+ * @returns 옮긴 항목 수
  */
-export async function mergeGuestCart(writer: (item: CartItem) => Promise<void>): Promise<number> {
-  const localItems = getLocalCart();
-  if (localItems.length === 0) return 0;
-  for (const item of localItems) {
-    try { await writer(item); }
+export async function mergeGuestCart(writer: (item: CartItem) => Promise<void>, stays: string[] = []): Promise<number> {
+  const moved: string[] = [];
+  for (const item of getLocalCart()) {
+    if (stays.includes(cartLineKey(item))) continue;
+    try { await writer(item); moved.push(cartLineKey(item)); }
     catch (err) { console.warn('[cart-storage] merge writer failed:', err); }
   }
-  clearLocalCart();
-  return localItems.length;
+  if (moved.length) setLocalCart(getLocalCart().filter((item) => !moved.includes(cartLineKey(item))));
+  return moved.length;
 }

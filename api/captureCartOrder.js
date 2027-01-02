@@ -26,8 +26,8 @@ import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
 import { followSeatAlert, hasNoSeat, isSettleRun, seatAlertName, seatCheckBroke, seatWaitPatch, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
-import { confirmSlotLock, readSlotFields, releaseSlotLock } from './_shared/slot-capacity.js';
-import { claimCartLines, holdCartSeatsForCharge, dropPaidMemberLines, orderLineKeys } from './_shared/cart-lines.js';
+import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
+import { dropPaidMemberLines, orderLineKeys } from './_shared/cart-checkout.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
 import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payment-review.js';
 import { internalApiBase } from './_shared/internal-base-url.js';
@@ -110,10 +110,15 @@ export default async function handler(req, res) {
     // DUPLICATE_ORDER via allowRecovery=false). A normal first capture needs no proof — cookie-blocking browsers
     // must still be able to pay (2026-10-20 payments review). Legacy snapshots (no digest/owner) stay open.
     const verifiedUid = await verifyBearerUid(req.headers && req.headers.authorization);
+    /** 2027-01-02: 돈을 받았다는 답에는 이 주문의 줄 표를 함께 준다 — 화면은 그 줄만 장바구니에서 뺀다. 표에 손님 정보는 없다. */
+    const withLines = (answer) => (answer && (answer.paymentCaptured === true || (answer.ok === true && answer.finalized !== false)) ? { ...answer, lines: orderLineKeys(snapshot) } : answer);
     const sameOrderProven = isSameOrderProven({ req, flow: 'cart', orderID, snapshot, verifiedUid });
     // 2026-12-20: signed in as another member than the order's owner = same-order check only (same rule as the single flow).
     const otherMember = isOtherMember(snapshot, verifiedUid);
-    const reconcileOnly = body.reconcile === true || otherMember;
+    // 2027-01-02: an order made signed out is not charged by a request that is signed in now — its lines may have moved into that member's
+    //   cart and be in an order of another device (cart-checkout.js knows this order by the browser only). Nothing sent yet = it is closed.
+    const signedInSince = !settling && !isLegacyOpenSnapshot(snapshot) && !snapshot.ownerUid && /^Bearer\s/.test((req.headers && req.headers.authorization) || '');
+    const reconcileOnly = body.reconcile === true || otherMember || signedInSince;
     if (body.reconcile === true && !sameOrderProven && !isLegacyOpenSnapshot(snapshot)) {
       res.writeHead(403, JSON_CORS);
       return res.end(JSON.stringify(_err('The original checkout session is required for this order', 'RECOVERY_AUTH_REQUIRED')));
@@ -165,7 +170,7 @@ export default async function handler(req, res) {
         }));
       }
       res.writeHead(out.status, JSON_CORS);
-      return res.end(JSON.stringify(out.body));
+      return res.end(JSON.stringify(withLines(out.body)));
     };
     if (acquired.kind === 'absent') return answerAbsent();
     if (acquired.kind === 'unauthorized') {
@@ -180,15 +185,15 @@ export default async function handler(req, res) {
         stored = { status: 202, body: pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState(acquired.lock) }) };
       }
       res.writeHead(stored.status || 200, JSON_CORS);
-      return res.end(JSON.stringify({ ...hideClosed(stored.body, acquired.lock.intent, true), replayed: true }));
+      return res.end(JSON.stringify(withLines({ ...hideClosed(stored.body, acquired.lock.intent, true), replayed: true })));
     }
     if (acquired.kind === 'duplicate') {
       if (acquired.lock.reviewQuarantined === true) {
         const conflict = acquired.lock.voidConflict;
         res.writeHead(202, JSON_CORS);
-        return res.end(JSON.stringify(buildPaymentReviewResponse({ orderID,
+        return res.end(JSON.stringify(withLines(buildPaymentReviewResponse({ orderID,
           capture: conflict ? { purchase_units: [{ payments: { captures: [{ status: 'COMPLETED' }] } }] } : undefined,
-        })));
+        }))));
       }
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err('Order already processed', 'DUPLICATE_ORDER')));
@@ -228,7 +233,7 @@ export default async function handler(req, res) {
         context: { orderID },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState(attempt.lock), review: true })));
+      return res.end(JSON.stringify(withLines(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState(attempt.lock), review: true }))));
     }
     //   r23: only an EXPLICIT false is unproven (pre-r22 records without the field replay like main). Cart inputs carry no coupon.
     if (noPostYet && reconcileOnly && (attempt.lock.intentProven === false || savedByOther)) {
@@ -289,27 +294,12 @@ export default async function handler(req, res) {
       }
       return null;
     };
-    // 담은 상품 한 줄에 청구는 한 번(cart-lines.js): 다른 주문이 먼저 낸 줄이 있으면 이 주문은 보내지 않는다.
-    //   자리는 아직 보낸 적 없는 청구만 다시 확인한다 — 보냈을지도 모르는 청구를 자리 때문에 멈추면 결과를 영영 모른다.
-    let paidLines = []; let seatsHeld = false;
-    const refuseCharge = async ({ retry = false } = {}) => {
-      if (await blockedTrip()) return 'DATE_UNAVAILABLE';
-      const claim = await claimCartLines({ db, orderID, snapshot });
-      paidLines = claim.paid;
-      if (claim.code) return claim.code;
-      if (retry) return null;
-      seatsHeld = true;
-      return holdCartSeatsForCharge({ db, snapshot });
-    };
-    const dropPaid = () => dropPaidMemberLines({ db, uids: [snapshot.ownerUid, verifiedUid], snapshot })
+    const refuseCharge = async () => (await blockedTrip() ? 'DATE_UNAVAILABLE' : null);
+    // 결제된 줄을 회원 장바구니에서 지운다 — 다른 기기에도 남지 않게. 못 지워도 그 줄은 다시 낼 수 없다(cart-checkout.js).
+    const dropPaid = () => dropPaidMemberLines({ db, uid: snapshot.ownerUid, snapshot })
       .catch((e) => console.warn('[captureCartOrder] paid cart lines not removed — the screen hides them:', orderID, e.message));
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid, refuseCharge, settling, bookingIDs });
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || signedInSince || !!laterPaid, refuseCharge, settling, bookingIDs });
     if (reconciled.state === 'not_captured') {
-      // 이 주문이 청구하려고 잡은 자리 — 청구되지 않았으니 돌려놓는다. 이 주문을 닫기 전에: 닫으면 같은 줄의 다른 주문이 그 자리로 청구를 시작할 수 있다.
-      if (seatsHeld) await Promise.allSettled(snapshot.lines.map((line) => {
-        const slot = readSlotFields(line && line.booking);
-        return slot && slot.lockKey ? releaseSlotLock({ adminDb: db, ...slot, orderId: slot.lockKey }) : null;
-      }));
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
       try { await discardAttempt(attempt, reconciled.reason, { voidOrder: sameOrderProven }); } catch (voidErr) {
@@ -318,7 +308,7 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN' })));
       }
       res.writeHead(409, JSON_CORS);
-      return res.end(JSON.stringify({ ...notCapturedResponse({ orderID, flow: 'cart', reason: reconciled.reason }), ...(paidLines.length ? { paidLines } : {}) }));
+      return res.end(JSON.stringify(notCapturedResponse({ orderID, flow: 'cart', reason: reconciled.reason })));
     }
     if (reconciled.state !== 'captured' && reconciled.noPost && !sameOrderProven && (attempt.lock || {}).captureState === 'none') {
       // r23: nothing was sent to PayPal ('posted' write failed) — an unproven request's record is deleted, not kept as 'unknown'.
@@ -425,11 +415,11 @@ export default async function handler(req, res) {
       }).catch((e) => { console.error('[captureCartOrder] mismatch 알림 실패:', e?.message); });
       await updateAttempt(attempt, { status: 'captured', captureState: 'captured', reviewQuarantined: true, captureID, claimUntil: 0, settleOpen: false, moneyMovedAs: notTaken(capture) }).catch(() => {});
 
-      if (captureNode?.status === 'COMPLETED') await dropPaid(); // 이 브라우저도 확인 중인 주문의 줄을 뺀다 — 다른 기기에도 남지 않게
+      if (captureNode?.status === 'COMPLETED') await dropPaid();
       // 202 Accepted — 예약 미확정. retryable:false (재결제 = 이중청구).
       // paymentCaptured 는 실제 capture status 파생 (돈 안 움직인 verdict 에 "결제됨" 이라 하지 않음).
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(buildPaymentReviewResponse({ orderID, capture })));
+      return res.end(JSON.stringify(withLines(buildPaymentReviewResponse({ orderID, capture }))));
     }
 
     // 4. 라인별 child booking doc batch + 부모 carts/{orderID} + cart_orders status.
@@ -480,7 +470,6 @@ export default async function handler(req, res) {
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified, stages, seatToldAtMs: attempt.lock.seatToldAtMs }) })));
     }
-    // 결제된 줄을 회원 장바구니에서 지운다(다른 기기에도 남지 않게). 결제하는 사이 로그인했으면 그 회원의 장바구니로 옮겨 간 줄도.
     await dropPaid();
     // 돈을 받은 예약이 막힌 날에 걸렸으면 예약은 그대로 두고 운영자에게 알린다.
     const paidOnBlocked = await blockedTrip();
@@ -586,7 +575,7 @@ export default async function handler(req, res) {
       if (seatWaits) await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
       await releaseAttemptClaim(attempt);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 || waitsForOperator(attempt.lock) }), reviewReason: seatWaits ? 'seat_wait' : 'seat_check' }));
+      return res.end(JSON.stringify(withLines({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 || waitsForOperator(attempt.lock) }), reviewReason: seatWaits ? 'seat_wait' : 'seat_check' })));
     }
 
     // 5. 라인별 booking-processor fan-out (payload.orderID=childOrderID, retryDocId=childOrderID). Held intents
@@ -604,7 +593,7 @@ export default async function handler(req, res) {
       const now = releaseErr.code === 'BOOKING_CHANGING' ? await answerFromBooking({ db, orderID, flow: 'cart', lock: { ...attempt.lock, captureVerified }, childIDs: bookingIDs }).catch(() => null) : null;
       res.writeHead(202, JSON_CORS);
       if (now && now.body.reviewReason === 'cancel_running') return res.end(JSON.stringify(hideClosed(now.body, intent, attempt.recovering)));
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 || waitsForOperator(attempt.lock) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
+      return res.end(JSON.stringify(withLines({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 || waitsForOperator(attempt.lock) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' })));
     }
     const stoppedLines = children.filter((child) => retryStatus[child.retryDocId] === 'stopped');
     if (stoppedLines.length > 0) {
@@ -644,7 +633,7 @@ export default async function handler(req, res) {
       const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: true }), reviewReason: SEAT_FULL };
       await finalizeAttempt(attempt, { ...(attempt.recovering ? watchForSecondPayment() : {}), ...followSeatAlert(), finalOutcome: SEAT_FULL, finalResponse: { status: 202, body: seatBody } }).catch(() => {});
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(seatBody));
+      return res.end(JSON.stringify(withLines(seatBody)));
     }
 
     // 6. 응답 (+ minimal replay record for later authorized same-order calls — no contact data).
@@ -652,7 +641,7 @@ export default async function handler(req, res) {
       // 2026-12-22 (Astra re-review #5): a guest order's payer goes to the first answer only, never to a later recovery.
       orderID, captureID, ...(mustHideContact(snapshot, verifiedUid, attempt.recovering && !beforePost ? attempt.lock.intent : intent)
         || (attempt.recovering && isGuestOrder(snapshot, attempt.recovering && !beforePost ? attempt.lock.intent : intent)) ? {} : { payerEmail, payerName }),
-      lineCount: children.length, lines: orderLineKeys(snapshot),
+      lineCount: children.length,
       amount: capturedUsd, currency: 'USD',
       message: '장바구니 예약이 확정되었습니다. 상품별 확인 이메일을 발송 중입니다.',
     });
@@ -663,7 +652,7 @@ export default async function handler(req, res) {
       finalResponse: { status: 200, body: { ok: true, finalized: true, data: { orderID, lineCount: children.length, amount: capturedUsd, currency: 'USD', message: 'Cart booking confirmed.' } } },
     }).catch((e) => { console.error('[captureCartOrder] finalize marker failed (bookings durable; replay-safe):', e.message); });
     res.writeHead(200, JSON_CORS);
-    res.end(JSON.stringify(successBody));
+    res.end(JSON.stringify(withLines(successBody)));
   } catch (err) {
     console.error('[captureCartOrder] Error:', err);
     if (preCapture.attempt && !preCapture.proven) {

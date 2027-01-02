@@ -621,8 +621,8 @@ service cloud.firestore {
     match /paypal_order_snapshots/{orderId} { allow read, write: if false; }
     // cart 2차 (2026-06-06): createCartOrder 서버 재계산 스냅샷 (captureCartOrder 가 신뢰할 SSOT).
     match /cart_orders/{orderID}        { allow read, write: if false; }
-    // 2027-01-02: 담은 상품 한 줄을 어느 주문이 청구하는지(api/_shared/cart-lines.js). 해시와 주문 번호만 있다.
-    match /cart_line_claims/{lineHash}  { allow read, write: if false; }
+    // 2027-01-02: 한 사람의 지금 장바구니 주문 하나와 이미 낸 줄의 표(api/_shared/cart-checkout.js). 손님 정보 없음.
+    match /cart_checkouts/{who}         { allow read, write: if false; }
     // cart 2차: captureCartOrder 부모 주문 doc (라인별 child=bookings/{orderID}__{lineId} 는 bookings 룰).
     match /carts/{orderID}              { allow read, write: if false; }
     match /api_stats/{document=**}      { allow read, write: if false; }

@@ -258,7 +258,7 @@ export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgres
 
 /** Product rules that refuse a first charge (refuseCharge below), stored with the closed order as they are. */
 const CHARGE_REFUSALS = ['BOOKING_CLOSED', 'CONCERT_NOT_FOUND', 'CONCERT_CHANGED', 'CONCERT_DATA_UNAVAILABLE', 'DATE_UNAVAILABLE',
-  'LINE_ALREADY_PAID', 'LINE_IN_PAYMENT', 'SLOT_FULL']; // 마지막 셋은 장바구니만(cart-lines.js)
+  'ORDER_REPLACED']; // 마지막 것은 장바구니만(cart-checkout.js)
 /** Why the charge was refused before anything was sent to PayPal, out of the reason stored with the closed order ('coupon-COUPON_REVOKED'). */
 const refusalCode = (reason) => (CHARGE_REFUSALS.includes(reason) ? reason : (/^coupon-(COUPON_[A-Z_]+)$/.exec(reason || '') || [])[1]);
 
@@ -321,7 +321,7 @@ async function paidWithoutRecord(tx, db, orderID, flow) {
  * SAME transaction that checked the record: both or nothing, nothing can arrive in between. A failed write = the order is not
  * closed (callers answer UNKNOWN). Held seats are not touched: they run out after their 10 minutes, as for every closed order.
  */
-function closeUnpaid(tx, { ref, flow, environment, reason, nowMs = Date.now(), couponRef = null, couponSnap = null }) {
+export function closeUnpaid(tx, { ref, flow, environment, reason, nowMs = Date.now(), couponRef = null, couponSnap = null }) {
   tx.set(ref, voidTombstone({ flow, environment, reason, nowMs }));
   freeCoupon(tx, couponRef, couponSnap, ref.id);
 }

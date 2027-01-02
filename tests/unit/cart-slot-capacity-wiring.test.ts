@@ -11,6 +11,9 @@
  *   이미 잡은 1·2번 pending 이 남는다(유령 점유 → 다른 손님 SLOT_FULL 오차단 = 매출손실,
  *   버그#18 과 같은 계열). → releaseSlotLock 으로 되돌린다. cron sweep(10분 TTL)은 백스톱.
  *
+ * 2027-01-02: 장바구니는 이제 자리를 잡지 않는다 — 시간대가 있는 투어는 바로 예약만 된다(BOOK_DIRECTLY).
+ *   아래 readSlotFields·releaseSlotLock 은 단건 결제와 자리 확정이 계속 쓴다.
+ *
  * 검증 방식은 #1255 와 동일 — 순수 로직은 실행 검증, 컴포넌트/엔드포인트 배선은 소스 단언
  * (컴포넌트 import 는 lint R_Phase1_testNoFirebaseClientImport 가 막는다).
  */
@@ -182,70 +185,19 @@ describe('releaseSlotLock — 부분 실패 되돌리기 (유령 pending 방지)
   });
 });
 
-describe('createCartOrder 배선 (소스 잠금)', () => {
+describe('2027-01-02: 시간대 자리가 있는 투어는 장바구니로 팔지 않는다 (소스 잠금)', () => {
   const cart = src('api/createCartOrder.js');
 
-  it('라인마다 잠금을 건다 — 공유 헬퍼 재사용(사본 금지)', () => {
-    expect(cart).toMatch(/from '\.\/_shared\/slot-capacity\.js'/);
-    expect(cart).toMatch(/readSlotFields\(/);
-    expect(cart).toMatch(/await acquireSlotLock\(/);
+  it('장바구니는 자리를 잡거나 풀지 않고, 그런 줄은 주문 전에 거절하며 몇 번째 줄인지 알려 준다', () => {
+    expect(cart).not.toMatch(/slot-capacity\.js/);
+    const refuse = cart.indexOf("'BOOK_DIRECTLY'");
+    expect(refuse).toBeGreaterThan(-1);
+    expect(refuse).toBeLessThan(cart.indexOf('/v2/checkout/orders'));
+    expect(cart).toMatch(/itemIndex: slotIndex/);
   });
 
-  it('🔴 PayPal 주문 생성 **전**에 잠근다 (뒤면 정원 초과 주문이 만들어진다)', () => {
-    const acquire = cart.indexOf('acquireSlotLock(');
-    const paypal = cart.indexOf('/v2/checkout/orders');
-    expect(acquire).toBeGreaterThan(-1);
-    expect(paypal).toBeGreaterThan(-1);
-    expect(acquire, '잠금이 PayPal 주문 생성 뒤로 밀렸다').toBeLessThan(paypal);
-  });
-
-  it('🔴 한 라인이 막히면 이미 잡은 잠금을 되돌린다 (유령 pending 금지)', () => {
-    expect(cart).toMatch(/releaseOrderSeat\(/);
-    // import 줄이 아니라 **실제 호출 지점** 으로 비교한다 (indexOf 가 import 를 먼저 잡는다).
-    const acquire = cart.indexOf('await acquireSlotLock(');
-    expect(acquire, '취득 호출 없음').toBeGreaterThan(-1);
-    const rollback = cart.indexOf('releaseAcquiredSlotLocks(', acquire);
-    expect(rollback, '취득 실패 경로에서 되돌리지 않는다').toBeGreaterThan(acquire);
-  });
-
-  it('막힌 아이템을 손님이 식별할 수 있게 index 를 돌려준다', () => {
-    expect(cart).toMatch(/itemIndex/);
-  });
-});
-
-describe('서버 정원 재확인 배선 — createCartOrder (소스 잠금, 2026-08-08, 단건 경로와 동시 수리)', () => {
-  // booking.slotCapacity 는 클라이언트 출처 — 원본 tours/{tourId}.slots[] 재조회로 교체.
-  // 단건 형제 경로는 tour-slot-capacity-wiring.test.ts 가 같은 계약을 잠근다.
-  const cart = src('api/createCartOrder.js');
-
-  it('공유 헬퍼 fetchServerSlotCapacity 를 라인 잠금 **전**에 호출한다 (사본 금지)', () => {
-    expect(cart).toMatch(/import \{[^}]*fetchServerSlotCapacity[^}]*\} from '\.\/_shared\/slot-capacity\.js'/);
-    const verify = cart.indexOf('await fetchServerSlotCapacity(');
-    const acquire = cart.indexOf('await acquireSlotLock(');
-    expect(verify, '서버 재확인 호출 없음').toBeGreaterThan(-1);
-    expect(acquire).toBeGreaterThan(-1);
-    expect(verify, '검증이 잠금보다 뒤면 부풀린 정원으로 잠근다').toBeLessThan(acquire);
-  });
-
-  it('🔴 잠금 정원 = 서버 검증값 + 스냅샷 booking 에 되쓴다 (captureCartOrder confirm 도 같은 값)', () => {
-    expect(cart).toMatch(/capacity: effectiveCapacity/);
-    expect(cart).not.toMatch(/capacity: slot\.capacity/);
-    const writeback = cart.indexOf('.booking.slotCapacity = verified.capacity');
-    const snapshot = cart.indexOf("collection('cart_orders')");
-    expect(writeback, '검증값을 스냅샷 booking 에 안 되쓴다').toBeGreaterThan(-1);
-    expect(snapshot).toBeGreaterThan(-1);
-    expect(writeback, '되쓰기가 스냅샷 저장 뒤면 capture 가 클라 값을 본다').toBeLessThan(snapshot);
-  });
-
-  it('검증 실패는 잡아둔 앞 라인 잠금을 되돌리고 주문 불성립 (itemIndex 포함)', () => {
-    const verify = cart.indexOf('await fetchServerSlotCapacity(');
-    const reject = cart.indexOf('slot capacity verify rejected', verify);
-    expect(reject, 'fail-closed 거부 경로 없음').toBeGreaterThan(-1);
-    expect(cart).toContain('releaseAcquiredSlotLocks(verified.code)');
-  });
-
-  it('알려진 한계 주석이 사라졌다 (클라 정원 신뢰모델 해소 — 문서가 현실과 어긋나면 안 된다)', () => {
-    expect(cart).not.toContain('정원을 부풀린 요청은 막지 못한다');
+  it('예약창은 그런 투어에 담기 단추를 안 보인다', () => {
+    expect(src('src/components/tours/TourBookingDialog.tsx')).toMatch(/activeSlots\.length === 0 && <CartAddButton/);
   });
 });
 
@@ -305,23 +257,5 @@ describe('CartCheckout 오류 노출 (소스 잠금)', () => {
   it('어떤 아이템이 막혔는지 이름으로 알려준다', () => {
     expect(co).toMatch(/itemIndex/);
     expect(co).toMatch(/displayName/);
-  });
-});
-
-describe('TourBookingDialog 장바구니 담기 배선 (소스 잠금)', () => {
-  const dialog = src('src/components/tours/TourBookingDialog.tsx');
-
-  it('담기 booking 에도 같은 헬퍼로 슬롯 4필드를 싣는다 (결제 경로와 동일 규칙)', () => {
-    expect(dialog).toMatch(/tourSlotBody/);
-    const cartBtn = dialog.indexOf('<CartAddButton');
-    expect(cartBtn).toBeGreaterThan(-1);
-    const tail = dialog.slice(cartBtn, cartBtn + 1200);
-    expect(tail, '담기 booking 에 슬롯 조각이 없다').toMatch(/\.\.\.cartSlotFields|\.\.\.tourSlotBody\(/);
-  });
-
-  it('🔴 슬롯이 다르면 장바구니 라인도 달라야 한다 (같은 id 면 10시/14시가 서로를 덮는다)', () => {
-    const cartBtn = dialog.indexOf('<CartAddButton');
-    const tail = dialog.slice(cartBtn, cartBtn + 400);
-    expect(tail).toMatch(/id=\{`\$\{tour\.id\}-\$\{date\}-\$\{pax\}\$\{[^}]*Slot[^}]*\}`\}/);
   });
 });
