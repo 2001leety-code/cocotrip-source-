@@ -13,7 +13,7 @@ import { ShortProfit } from '@/components/short/ShortProfit';
 import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { isClosedBooking, shownStatus } from '../../../api/_shared/admin-cancelled.js';
 import { kstDatePlusDays } from '@/lib/bookingDateChange';
-import { receiptState } from '../../../api/_shared/hand-amount.js';
+import { paidMethodText, paidReceiptState, receiptState } from '../../../api/_shared/hand-amount.js';
 import { balanceKRW, dueKRW, paidInWon, recordedUSD } from '../../../api/_shared/booking-amount.js';
 
 export interface BookingRow {
@@ -34,6 +34,8 @@ export interface BookingRow {
   dueKRW: number;
   balanceMethod: string;
   cashReceipt: string;
+  paidReceipt: string;
+  paidOnIsEntry: boolean;
   balancePaidAtMs: number;
   status?: string;
   paymentMethod?: string;
@@ -147,13 +149,15 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
             dueKRW: closed ? 0 : dueKRW(data),
             balanceMethod: String(data.balancePaidMethod || ''),
             balancePaidAtMs: closed ? 0 : Number(data.balancePaidAtMs) || 0,
+            paidReceipt: closed ? '' : paidReceiptState(data),
+            paidOnIsEntry: Boolean(data.quoteId),
             cashReceipt: closed ? '' : receiptState(data),
             paidUnknown: !closed && usd === null && !(Number(data.amountKRW) > 0),
             // 회계 엑셀용 거래일 환율/원화 (capturePaypalOrder.js 저장값, PR #425). 없으면 export 가 현재 환율로 추정.
             capturedExchangeRate: Number(data.capturedExchangeRate) || undefined,
             amountKRW: closed ? undefined : Number(data.amountKRW) || undefined,
             status: shownStatus(data),
-            paymentMethod: data.paymentMethod || 'PayPal',
+            paymentMethod: data.createdBy === 'admin' && !data.quoteId ? paidMethodText(data) : data.paymentMethod || 'PayPal', // 직접 넣은 예약은 PayPal 이라고 짐작하지 않는다
             closed,
           });
         });
@@ -323,6 +327,8 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
               dueKRW: b.dueKRW,
               balanceMethod: b.balanceMethod,
               cashReceipt: b.cashReceipt,
+              paidReceipt: b.paidReceipt,
+              paidOnIsEntry: b.paidOnIsEntry,
               balancePaidAtMs: b.balancePaidAtMs,
               paidUnknown: b.paidUnknown,
               capturedExchangeRate: b.capturedExchangeRate,
@@ -341,7 +347,7 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
         }
       }}
       disabled={exporting || saving || exportLocked || rows.length === 0 || allState !== 'live'}
-      title="법인 세무사 제출용 회계자료 (매출장/비용장/월별손익/환율) — 거래일 환율 기준"
+      title="법인 세무사 제출용 회계자료 (매출장/비용장/월별손익/환율) — 결제한 날 환율 기준"
       className="flex items-center gap-2 bg-emerald-600/90 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl px-3 min-h-[44px] transition-colors"
     >
       {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}

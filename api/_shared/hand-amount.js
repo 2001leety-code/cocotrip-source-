@@ -24,8 +24,21 @@ export const BALANCE_STATES = Object.freeze([
   ['missed', '손님이 안 와서 못 받음'],
 ]);
 
-/** 금액 칸의 빈 값. */
-export const EMPTY_HAND_AMOUNT = Object.freeze({ received: '', currency: 'USD', balance: '', state: 'due', receipt: false });
+/** 먼저 받은 돈을 어떻게 받았나. 통장과 현금은 현금영수증 대상이다. 안 고르면 '안 적음' 이고, PayPal 이라고 짐작하지 않는다. */
+export const PAID_METHODS = Object.freeze([
+  ['paypal', 'PayPal'],
+  ['bank', '통장'],
+  ['card', '카드'],
+  ['cash', '현금'],
+  ['platform', '판매 사이트'],
+]);
+const cashLike = (method) => method === 'bank' || method === 'cash';
+
+/**
+ * 금액 칸의 빈 값. receipt 는 현장에서 현금으로 받은 잔금의, paidReceipt 는 먼저 받은 돈의 현금영수증을 끊었는지.
+ * receiptUnknown = 영수증 칸이 없던 때 적은 현금이라 끊었는지 모른다. 체크를 만지지 않으면 모르는 채로 둔다.
+ */
+export const EMPTY_HAND_AMOUNT = Object.freeze({ received: '', currency: 'USD', method: '', paidReceipt: false, balance: '', state: 'due', paidOn: '', receipt: false, receiptUnknown: false, cleared: false });
 
 const say = (error) => ({ ok: false, error, data: null });
 /** 쉼표는 천 단위 자리에 있을 때만 뺀다. "12,50" 을 1250 으로 읽지 않게 남겨 두면 아래에서 막힌다. */
@@ -33,13 +46,39 @@ const clean = (value) => {
   const typed = String(value || '').replace(/\s/g, '');
   return /^\d{1,3}(,\d{3})+(\.\d*)?$/.test(typed) ? typed.replace(/,/g, '') : typed;
 };
+const kstDay = (ms) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
 const commas = (value) => Number(value).toLocaleString('en-US');
 
 /**
+ * 칸 하나를 고친다. 영수증은 끊을 때의 금액에 대한 것이라, 금액이나 받은 방법이 바뀌면 체크를 지우고 알린다(cleared).
+ * 27만 원에 체크해 두고 40만 원으로 올리면 세무사께 전부 끊었다고 나갔다 (2027-01-02 재검수).
+ * @template {Record<string, any>} T
+ * @param {T} form
+ * @param {Record<string, any>} patch
+ * @param {string} [usualDay] 잔금을 받은 날로 먼저 적어 둘 날(투어 날, 아직 안 왔으면 오늘)
+ * @returns {T}
+ */
+export function editHandAmount(form, patch, usualDay = '') {
+  const next = { ...form, ...patch, cleared: false };
+  const differs = (key) => clean(next[key]) !== clean(form[key]);
+  if (form.receipt && (differs('balance') || next.state !== form.state)) { next.receipt = false; next.cleared = true; }
+  if (form.paidReceipt && (differs('received') || next.currency !== form.currency || next.method !== form.method)) { next.paidReceipt = false; next.cleared = true; }
+  if ('receipt' in patch) next.receiptUnknown = false;
+  if ((next.state === 'card' || next.state === 'cash') && !next.paidOn && next.state !== form.state) next.paidOn = usualDay;
+  return next;
+}
+
+/** 잔금 받은 날 → 저장할 때(ms). 날을 안 바꿨으면 전에 적은 때를 그대로 둔다. */
+function paidAt(day, nowMs, before) {
+  if (before && kstDay(before) === day) return before;
+  return day === kstDay(nowMs) ? nowMs : Date.parse(`${day}T12:00:00+09:00`);
+}
+
+/**
  * 적은 글자를 예약에 저장할 칸으로 바꾼다. 안 맞으면 error 에 태윤 님께 보일 말.
- * @param {{ received?: string, currency?: string, balance?: string, state?: string, receipt?: boolean }} form
- * @param {number} nowMs
- * @param {number|null} [paidAtMs] 전에 적어 둔 잔금 받은 때. 그대로 받은 상태면 바꾸지 않는다
+ * @param {Record<string, any>} form EMPTY_HAND_AMOUNT 꼴
+ * @param {number} nowMs 0 이면 셈만 하고 받은 날은 보지 않는다
+ * @param {number|null} [paidAtMs] 전에 적어 둔 잔금 받은 때. 받은 날을 안 바꿨으면 그대로 둔다
  * @returns {{ ok: boolean, error: string, data: Record<string, any>|null }}
  */
 export function readHandAmount(form, nowMs, paidAtMs = null) {
@@ -47,7 +86,7 @@ export function readHandAmount(form, nowMs, paidAtMs = null) {
   const received = clean(form.received);
   const balance = clean(form.balance);
   if (!received && !balance) {
-    return { ok: true, error: '', data: { amountUSD: null, amountKRW: null, paidCurrency: '', balanceDueKRW: null, balanceMissed: false, balancePaidKRW: 0, balancePaidMethod: '', balancePaidAtMs: null, cashReceiptDone: false } };
+    return { ok: true, error: '', data: { amountUSD: null, amountKRW: null, paidCurrency: '', balanceDueKRW: null, balanceMissed: false, balancePaidKRW: 0, balancePaidMethod: '', balancePaidAtMs: null, cashReceiptDone: false, paidMethod: '', paidReceiptDone: false } };
   }
   if (received.includes(',') && !inWon) return say('쉼표는 천 단위에만 써요. 센트는 점으로 적어 주세요. 예: 12.50');
   if (received.includes(',') || balance.includes(',')) return say('쉼표 자리를 봐 주세요. 예: 280,000');
@@ -62,6 +101,12 @@ export function readHandAmount(form, nowMs, paidAtMs = null) {
   if ((inWon && got > 0 && got < 1000) || (due > 0 && due < 1000)) return say('원으로 적은 금액이 너무 작아요. 천 원 단위를 빼고 적었는지 봐 주세요.');
   const state = due > 0 ? form.state : 'due';
   const paid = state === 'card' || state === 'cash';
+  const day = String(form.paidOn || '');
+  if (paid && nowMs) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return say('잔금 받은 날을 골라 주세요.');
+    if (day > kstDay(nowMs)) return say('잔금 받은 날이 오늘보다 뒤예요. 받은 날을 봐 주세요.');
+  }
+  const method = got > 0 && PAID_METHODS.some(([key]) => key === form.method) ? form.method : '';
   return {
     ok: true,
     error: '',
@@ -73,8 +118,10 @@ export function readHandAmount(form, nowMs, paidAtMs = null) {
       balanceMissed: state === 'missed',
       balancePaidKRW: paid ? due : 0,
       balancePaidMethod: paid ? state : '',
-      balancePaidAtMs: paid ? paidAtMs || nowMs : null,
-      cashReceiptDone: state === 'cash' && form.receipt === true,
+      balancePaidAtMs: paid && nowMs ? paidAt(day, nowMs, paidAtMs) : null,
+      cashReceiptDone: state === 'cash' && form.receiptUnknown === true ? null : state === 'cash' && form.receipt === true,
+      paidMethod: method,
+      paidReceiptDone: cashLike(method) && form.paidReceipt === true,
     },
   };
 }
@@ -86,12 +133,18 @@ export function handAmountForm(booking) {
   const inWon = paidInWon(booking);
   const due = Number(booking.balanceDueKRW) || 0;
   const method = booking.balancePaidMethod === 'cash' ? 'cash' : 'card';
+  const collected = Number(booking.balancePaidKRW) > 0 && booking.balanceMissed !== true;
   return {
+    ...EMPTY_HAND_AMOUNT,
     received: String(inWon ? booking.amountKRW : usd),
     currency: inWon ? 'KRW' : 'USD',
     balance: due ? String(due) : '',
-    state: booking.balanceMissed === true ? 'missed' : Number(booking.balancePaidKRW) > 0 ? method : 'due',
+    state: booking.balanceMissed === true ? 'missed' : collected ? method : 'due',
+    method: booking.paidMethod || '',
+    paidReceipt: booking.paidReceiptDone === true,
+    paidOn: collected && booking.balancePaidAtMs ? kstDay(Number(booking.balancePaidAtMs)) : '',
     receipt: booking.cashReceiptDone === true,
+    receiptUnknown: collected && method === 'cash' && typeof booking.cashReceiptDone !== 'boolean',
   };
 }
 
@@ -102,23 +155,47 @@ export function handTotalKRW(data) {
   return (data && paidInWon(data) ? Number(data.amountKRW) : Math.round(usd * WON_PER_USD)) + balanceKRW(data);
 }
 
-/** 현금영수증을 끊어야 하는 잔금인지. 잔금만이 아니라 거래 전체 금액으로 본다. @param {{ received?: string, currency?: string, balance?: string, state?: string }} form */
-export function needsCashReceipt(form) {
+/**
+ * 통장이나 현금으로 받은 돈이 있을 때 현금영수증에 대해 할 말. 없으면 빈 글. 잔금만이 아니라 거래 전체 금액으로 본다.
+ * 여러 날 예약은 날마다 나눠 적으므로 하루 몫이 적어도 안 끊어도 된다고 하지 않는다.
+ * @param {Record<string, any>} form
+ */
+export function receiptHint(form) {
   const { data } = readHandAmount(form, 0);
-  return Boolean(data && data.balancePaidMethod === 'cash') && Number(handTotalKRW(data)) >= HAND_CASH_RECEIPT_KRW;
+  if (!data) return '';
+  const open = (data.balancePaidMethod === 'cash' && data.cashReceiptDone !== true) || (cashLike(data.paidMethod) && !data.paidReceiptDone);
+  if (!open) return '';
+  return Number(handTotalKRW(data)) >= HAND_CASH_RECEIPT_KRW
+    ? '전체가 10만 원 이상인 예약이라 현금영수증을 받은 날부터 5일 안에 끊어야 해요.'
+    : '여러 날 예약을 모두 더해 10만 원 이상이면 현금영수증을 끊어야 해요.';
 }
 
+/** 안 끊은 것이 분명하면 '아직 안 끊음', 이 예약만으로는 의무인지 모르거나 끊었는지 모르면 '확인 필요'. */
+const openReceipt = (booking, done) => (done === true ? '끊음' : done === false && Number(handTotalKRW(booking)) >= HAND_CASH_RECEIPT_KRW ? '아직 안 끊음' : '확인 필요');
+
 /**
- * 현장에서 현금으로 받은 잔금의 현금영수증. 예약 카드와 회계 엑셀이 같이 쓴다. 현금으로 받은 것이 아니거나 거래 전체가 적어서 의무가 아니면 빈 글.
+ * 먼저 받은 돈의 현금영수증(달력에서 직접 넣은 예약). 통장이나 현금으로 받았거나 어떻게 받았는지 안 적었을 때만 말한다. 견적 예약의 보증금은 견적 화면이 안다.
+ * @param {Record<string, any>} booking
+ * @returns {'' | '끊음' | '아직 안 끊음' | '확인 필요'}
+ */
+export function paidReceiptState(booking) {
+  if (!(Number(booking.amountUSD) > 0) || booking.createdBy !== 'admin' || booking.quoteId) return '';
+  if (cashLike(booking.paidMethod)) return openReceipt(booking, booking.paidReceiptDone);
+  return booking.paidMethod ? '' : '확인 필요';
+}
+
+/** 먼저 받은 돈을 어떻게 받았는지. 안 적었으면 '안 적음'. @param {Record<string, any>} booking */
+export const paidMethodText = (booking) => (PAID_METHODS.find(([key]) => key === booking.paidMethod) || ['', '안 적음'])[1];
+
+/**
+ * 현장에서 현금으로 받은 잔금의 현금영수증. 예약 카드와 회계 엑셀이 같이 쓴다. 현금으로 받은 것이 아니면 빈 글.
  * 견적 화면에서 받은 현금은 끊었는지 적는 칸이 없고(cashReceiptDone 없음) 날마다 나뉜 금액이라, 얼마든 확인하라고만 한다.
  * @param {Record<string, any>} booking
  * @returns {'' | '끊음' | '아직 안 끊음' | '확인 필요'}
  */
 export function receiptState(booking) {
   if (booking.balancePaidMethod !== 'cash' || !(Number(booking.balancePaidKRW) > 0)) return '';
-  if (booking.cashReceiptDone === true) return '끊음';
-  if (booking.cashReceiptDone !== false) return '확인 필요';
-  return Number(handTotalKRW(booking)) >= HAND_CASH_RECEIPT_KRW ? '아직 안 끊음' : '';
+  return openReceipt(booking, booking.cashReceiptDone);
 }
 
 /**
@@ -135,6 +212,6 @@ export function amountLines(booking) {
   const lines = [`${due ? '먼저 받은 돈' : '받은 돈'} ${first}`];
   if (due && booking.balanceMissed === true) lines.push(`못 받은 잔금 ${commas(due)}원`);
   else if (due) lines.push(`${dueKRW(booking) > 0 ? '만나는 날 받을' : '현장에서 받은'} 잔금 ${commas(due)}원`);
-  if (receiptState(booking) === '아직 안 끊음') lines.push('현금영수증 아직 안 끊음');
+  if (receiptState(booking) === '아직 안 끊음' || paidReceiptState(booking) === '아직 안 끊음') lines.push('현금영수증 아직 안 끊음');
   return lines;
 }

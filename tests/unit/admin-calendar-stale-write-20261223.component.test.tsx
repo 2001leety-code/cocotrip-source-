@@ -176,7 +176,8 @@ describe('캘린더에서 바꾸고 지우기', () => {
     fireEvent.change(screen.getByLabelText('먼저 받은 돈 (선택)'), { target: { value: '30' } });
     fireEvent.change(screen.getByLabelText('만나는 날 받을 잔금 (원, 선택)'), { target: { value: '150000' } });
     fireEvent.change(screen.getByLabelText('잔금은 지금'), { target: { value: 'cash' } });
-    expect(screen.getByText(/현금영수증을 5일 안에/)).toBeInTheDocument();
+    expect(screen.getByLabelText('잔금 받은 날')).toHaveValue(new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10) < '2027-02-03' ? new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10) : '2027-02-03'); // 아직 안 온 투어면 오늘
+    expect(screen.getByText(/5일 안에 끊어야/)).toBeInTheDocument();
     press('금액 저장');
     await waitFor(() => expect(state.writes).toHaveLength(2));
     const saved = state.writes[1][2] as Data;
@@ -204,7 +205,7 @@ describe('캘린더에서 바꾸고 지우기', () => {
     open();
     press('금액 고치기');
     fireEvent.change(screen.getByLabelText('먼저 받은 돈 (선택)'), { target: { value: '35' } });
-    state.server['bookings/A'] = { ...before, balancePaidKRW: 150000, balancePaidMethod: 'cash', balancePaidAtMs: 1_800_000_000_000, cashReceiptDone: false };
+    state.server['bookings/A'] = { ...before, balancePaidKRW: 150000, balancePaidMethod: 'cash', balancePaidAtMs: 1_790_000_000_000, cashReceiptDone: false };
     act(() => state.send!(false)); // 화면은 저절로 새 값을 받는다
     expect(screen.getByRole('alert')).toHaveTextContent('다른 곳에서 금액이 바뀌었어요');
     expect(screen.getByRole('alert')).toHaveTextContent('현장에서 받은 잔금 150,000원');
@@ -215,11 +216,38 @@ describe('캘린더에서 바꾸고 지우기', () => {
     press('지금 값으로 다시 열기');
     expect(screen.getByLabelText('먼저 받은 돈 (선택)')).toHaveValue('30');
     expect(screen.getByLabelText('잔금은 지금')).toHaveValue('cash');
-    fireEvent.click(screen.getByLabelText('현금영수증 끊었어요'));
+    fireEvent.click(screen.getByLabelText('잔금 현금영수증 끊었어요'));
     press('금액 저장');
     await waitFor(() => expect(state.writes).toHaveLength(1));
-    expect(state.writes[0][2]).toMatchObject({ amountUSD: 30, balancePaidKRW: 150000, balancePaidMethod: 'cash', balancePaidAtMs: 1_800_000_000_000, cashReceiptDone: true });
+    expect(state.writes[0][2]).toMatchObject({ amountUSD: 30, balancePaidKRW: 150000, balancePaidMethod: 'cash', balancePaidAtMs: 1_790_000_000_000, cashReceiptDone: true });
     expect(alerts).toEqual([]);
+  });
+
+  it('영수증을 체크한 뒤 잔금을 올리면 체크가 지워지고 왜인지 말한다', async () => {
+    state.server['bookings/A'] = booking({ createdBy: 'admin', amountUSD: 30, balanceDueKRW: 270000, balancePaidKRW: 270000, balancePaidMethod: 'cash', balancePaidAtMs: 1_790_000_000_000, cashReceiptDone: true, adminStatus: 'confirmed' });
+    open();
+    press('금액 고치기');
+    expect(screen.getByLabelText('잔금 현금영수증 끊었어요')).toBeChecked();
+    fireEvent.change(screen.getByLabelText('만나는 날 받을 잔금 (원, 선택)'), { target: { value: '400000' } });
+    expect(screen.getByLabelText('잔금 현금영수증 끊었어요')).not.toBeChecked();
+    expect(screen.getByRole('status')).toHaveTextContent('체크를 지웠어요');
+    press('금액 저장');
+    await waitFor(() => expect(state.writes).toHaveLength(1));
+    expect(state.writes[0][2]).toMatchObject({ balancePaidKRW: 400000, cashReceiptDone: false, balancePaidAtMs: 1_790_000_000_000 });
+  });
+
+  it('폰 자판이 올라오면 알림과 저장 단추가 자판 위로 올라간다', () => {
+    const view = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, scale: 1 });
+    vi.stubGlobal('visualViewport', view);
+    state.server['bookings/A'] = booking({ createdBy: 'admin', amountUSD: 30, balanceDueKRW: 0, adminStatus: 'confirmed' });
+    open();
+    press('금액 고치기');
+    const bar = screen.getByRole('button', { name: '금액 저장' }).parentElement!.parentElement!;
+    expect(bar).toHaveStyle({ bottom: '0px' });
+    act(() => { view.height = window.innerHeight - 300; view.dispatchEvent(new Event('resize')); });
+    expect(bar).toHaveStyle({ bottom: '300px' });
+    act(() => { view.height = window.innerHeight; view.dispatchEvent(new Event('resize')); });
+    expect(bar).toHaveStyle({ bottom: '0px' });
   });
 
   it('금액 창을 열어 둔 사이 기사만 바뀌었으면 금액은 저장된다', async () => {

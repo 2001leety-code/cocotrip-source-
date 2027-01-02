@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { addBooking, bookedUSD, dueKRW, recordedUSD, WON_PER_USD } from '../../api/_shared/booking-amount.js';
 import { aggregateAdminSales } from '../../api/_shared/adminSalesAggregate.js';
 import { CASH_RECEIPT_KRW, QUOTE_KRW_PER_USD } from '../../api/_shared/deposit-quote.js';
-import { amountLines, HAND_CASH_RECEIPT_KRW, handAmountForm, handTotalKRW, needsCashReceipt, readHandAmount, receiptState } from '../../api/_shared/hand-amount.js';
+import { amountLines, editHandAmount, EMPTY_HAND_AMOUNT, HAND_CASH_RECEIPT_KRW, handAmountForm, handTotalKRW, paidMethodText, paidReceiptState, readHandAmount, receiptHint, receiptState } from '../../api/_shared/hand-amount.js';
 import { WON_PER_USD as SCREEN_RATE, bucketWon, dueIn } from '../../src/lib/booksRate';
 
 const NOW = 1_800_000_000_000;
-const form = (more: Record<string, string>) => ({ received: '', currency: 'USD', balance: '', state: 'due', ...more });
+const form = (more: Record<string, string>) => ({ received: '', currency: 'USD', balance: '', state: 'due', paidOn: '2027-01-15', ...more }); // NOW 의 한국 날짜
 const made = (more: Record<string, string>) => {
   const read = readHandAmount(form(more), NOW);
   expect(read.error).toBe('');
@@ -90,12 +90,15 @@ describe('금액 칸 읽기', () => {
     expect(read.error).toContain(words);
   });
 
-  it('10만 원부터 현금이면 현금영수증을 말한다', () => {
-    const needs = (more: Record<string, string>) => needsCashReceipt(form({ received: '0', ...more }));
-    expect(needs({ balance: '100,000', state: 'cash' })).toBe(true);
-    expect(needs({ balance: '99000', state: 'cash' })).toBe(false);
-    expect(needs({ received: '150', balance: '50000', state: 'cash' })).toBe(true); // 현금은 5만 원이어도 거래 전체가 10만 원을 넘는다
-    expect(needs({ balance: '100000', state: 'card' })).toBe(false);
+  it('통장이나 현금으로 받았으면 거래 전체로 현금영수증을 말하고, 하루 몫이 적어도 안 끊어도 된다고 하지 않는다', () => {
+    const hint = (more: Record<string, unknown>) => receiptHint({ ...form({ received: '0' }), ...more });
+    expect(hint({ balance: '100,000', state: 'cash' })).toContain('5일 안에');
+    expect(hint({ received: '150', balance: '50000', state: 'cash' })).toContain('5일 안에'); // 현금은 5만 원이어도 거래 전체가 10만 원을 넘는다
+    expect(hint({ balance: '50000', state: 'cash' })).toContain('여러 날 예약');
+    expect(hint({ balance: '100000', state: 'card' })).toBe('');
+    expect(hint({ balance: '100000', state: 'cash', receipt: true })).toBe('');
+    expect(hint({ received: '200000', currency: 'KRW', method: 'bank' })).toContain('5일 안에');
+    expect(hint({ received: '200', method: 'paypal' })).toBe('');
     expect(HAND_CASH_RECEIPT_KRW).toBe(CASH_RECEIPT_KRW);
   });
 
@@ -107,12 +110,58 @@ describe('금액 칸 읽기', () => {
     const cash = (more: Record<string, unknown>) => readHandAmount({ ...form({ received: '10', balance: '150000', state: 'cash' }), ...more }, NOW).data!;
     expect(receiptState(cash({}))).toBe('아직 안 끊음');
     expect(receiptState(cash({ receipt: true }))).toBe('끊음');
-    expect(receiptState(cash({ balance: '50000' }))).toBe('');
+    expect(receiptState(cash({ balance: '50000' }))).toBe('확인 필요'); // 여러 날 예약의 하루 몫일 수 있다
     expect(receiptState(cash({ received: '150', balance: '50000' }))).toBe('아직 안 끊음');
     expect(cash({ receipt: true, state: 'card' }).cashReceiptDone).toBe(false);
     expect(receiptState(cash({ receipt: true, state: 'card' }))).toBe('');
     expect(receiptState({ balancePaidMethod: 'cash', balancePaidKRW: 150000 })).toBe('확인 필요'); // 견적 화면에서 받은 현금
     expect(amountLines(cash({}))).toContain('현금영수증 아직 안 끊음');
+  });
+
+  it('끊었다고 체크한 뒤 금액이나 방법이 바뀌면 체크를 지우고 알린다', () => {
+    const ticked = editHandAmount({ ...EMPTY_HAND_AMOUNT, received: '10', balance: '270000', state: 'cash', paidOn: '2027-01-14' }, { receipt: true });
+    expect(ticked).toMatchObject({ receipt: true, cleared: false });
+    const raised = editHandAmount(ticked, { balance: '400000' });
+    expect(raised).toMatchObject({ receipt: false, cleared: true });
+    expect(receiptState(readHandAmount(raised, NOW).data!)).toBe('아직 안 끊음');
+    expect(editHandAmount(ticked, { balance: '270,000' })).toMatchObject({ receipt: true, cleared: false }); // 쉼표만 더했다
+    expect(editHandAmount(ticked, { received: '20' }).receipt).toBe(true); // 잔금의 영수증은 잔금에만 달렸다
+    expect(editHandAmount(ticked, { paidOn: '2027-01-13' }).receipt).toBe(true);
+    const bank = editHandAmount({ ...EMPTY_HAND_AMOUNT, received: '200000', currency: 'KRW', method: 'bank' }, { paidReceipt: true });
+    for (const patch of [{ received: '300000' }, { method: 'cash' }, { currency: 'USD' }]) expect(editHandAmount(bank, patch)).toMatchObject({ paidReceipt: false, cleared: true });
+  });
+
+  it('잔금 받은 날은 적은 날이 아니라 고른 날이다', () => {
+    const on = (paidOn: string, before: number | null = null) => readHandAmount(form({ received: '10', balance: '150000', state: 'card', paidOn }), NOW, before);
+    expect(new Date(on('2027-01-14').data!.balancePaidAtMs).toISOString()).toBe('2027-01-14T03:00:00.000Z');
+    expect(on('2027-01-15').data!.balancePaidAtMs).toBe(NOW);
+    const before = Date.parse('2027-01-14T01:23:45Z');
+    expect(on('2027-01-14', before).data!.balancePaidAtMs).toBe(before); // 날을 안 바꿨으면 그대로
+    expect(handAmountForm(on('2027-01-14').data!).paidOn).toBe('2027-01-14');
+    expect(on('').error).toContain('골라');
+    expect(on('2027-01-16').error).toContain('오늘보다 뒤');
+    expect(editHandAmount(EMPTY_HAND_AMOUNT, { state: 'cash' }, '2027-01-01').paidOn).toBe('2027-01-01'); // 투어 날로 먼저 적어 둔다
+    expect(editHandAmount({ ...EMPTY_HAND_AMOUNT, state: 'cash', paidOn: '2027-01-02' }, { state: 'card' }, '2027-01-01').paidOn).toBe('2027-01-02');
+  });
+
+  it('영수증 칸이 없던 때 받은 현금은 먼저 받은 돈만 고쳐도 확인 필요로 남는다', () => {
+    const old = { createdBy: 'admin', amountUSD: 30, balanceDueKRW: 150000, balancePaidKRW: 150000, balancePaidMethod: 'cash', balancePaidAtMs: NOW - 86_400_000 };
+    const edited = editHandAmount(handAmountForm(old), { received: '35' });
+    expect(receiptState(readHandAmount(edited, NOW, old.balancePaidAtMs).data!)).toBe('확인 필요');
+    expect(receiptState(readHandAmount(editHandAmount(edited, { receipt: true }), NOW).data!)).toBe('끊음');
+  });
+
+  it('먼저 받은 돈: 방법을 안 적었으면 PayPal 이라고 하지 않고, 통장과 현금은 영수증을 말한다', () => {
+    const paid = (more: Record<string, unknown>) => ({ createdBy: 'admin', ...readHandAmount({ ...form({ received: '200000', currency: 'KRW' }), ...more }, NOW).data! });
+    expect([paidMethodText(paid({})), paidReceiptState(paid({}))]).toEqual(['안 적음', '확인 필요']);
+    expect([paidMethodText(paid({ method: 'bank' })), paidReceiptState(paid({ method: 'bank' }))]).toEqual(['통장', '아직 안 끊음']);
+    expect(paidReceiptState(paid({ method: 'bank', paidReceipt: true }))).toBe('끊음');
+    expect(paidReceiptState(paid({ method: 'card', paidReceipt: true }))).toBe('');
+    expect(paid({ method: 'card', paidReceipt: true })).toMatchObject({ paidReceiptDone: false });
+    expect(paidReceiptState(paid({ received: '50', currency: 'USD' }))).toBe('확인 필요');
+    expect(paidReceiptState(paid({ received: '50', currency: 'USD', method: 'paypal' }))).toBe('');
+    expect(paidReceiptState({ amountUSD: 100 })).toBe(''); // 사이트에서 결제한 예약
+    expect(paidReceiptState({ createdBy: 'admin', quoteId: 'Q-가짜', amountUSD: 100 })).toBe('');
   });
 
   it('환율은 견적, 서버, 화면이 같다', () => {

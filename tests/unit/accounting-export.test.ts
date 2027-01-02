@@ -97,6 +97,22 @@ describe('computeAccountingData — 거래일 환율 기준', () => {
     for (const row of salesSheet.data) expect(row).toHaveLength(salesSheet.columns!.length); // 칸이 밀리지 않는다
   });
 
+  it('금액을 아는 예약이 하나도 없는 달은 총 매출과 순이익이 0원이 아니라 금액 모름이다', () => {
+    const d = computeAccountingData([bk({ bookingId: 'U1', amountUSD: 0, wonOnly: true, paidUnknown: true, paymentMethod: '안 적음' }), bk({ bookingId: 'X1', amountUSD: 0, closed: true })], new Map([['U1', cost({ driverFee: 70000 })]]), 1450, '2026-06');
+    const [salesSheet, , summarySheet] = buildAccountingSheets(d);
+    const told = Object.fromEntries(summarySheet.data.map((r) => [v(r[0]), v(r[1])]));
+    expect([told['총 매출 (결제한 날 환율 기준, KRW)'], told['순이익 (KRW)'], told['평균 마진율'], told['총 비용 (KRW)']]).toEqual(['금액 모름', '금액 모름', '금액 모름', 70000]);
+    const head = salesSheet.data[0].map(v);
+    expect(head[0]).toBe('투어 날짜');
+    expect(v(salesSheet.data[1][head.indexOf('결제수단')])).toBe(''); // 모르는 예약을 PayPal 이라고 하지 않는다
+  });
+
+  it('잔금만 있는 예약에는 환율과 결제수단이 없고, 견적에서 받은 잔금의 날은 적은 날이라고 말한다', () => {
+    const d = computeAccountingData([bk({ bookingId: 'B1', amountUSD: 0, balanceKRW: 200000, paidOnIsEntry: true, balanceMethod: 'card', balancePaidAtMs: Date.parse('2026-06-10T03:00:00Z') })], new Map(), 1450, '2026-06');
+    expect(d.sales[0]).toMatchObject({ exchangeRate: 0, exchangeRateSource: '', paymentMethod: '', balancePaidOn: '2026-06-10 (적은 날)' });
+    expect(d.fx).toEqual([]);
+  });
+
   it('원화로 받은 예약: 적힌 원화 그대로, 달러도 환율도 환율기록도 없다(전에는 매출 0원)', () => {
     const d = computeAccountingData([{ ...bk({ bookingId: 'W1', amountUSD: 0, amountKRW: 120000, capturedExchangeRate: undefined }), wonOnly: true, paymentMethod: 'PayPal' }], new Map(), 1450, '2026-06');
     expect(d.sales[0]).toMatchObject({ amountUSD: 0, exchangeRate: 0, exchangeRateSource: '원화로 받음', revenueKRW: 120000, currency: 'KRW', paymentMethod: '' });
@@ -143,10 +159,10 @@ describe('buildAccountingSheets — 4 시트 + 세무 잠정칸', () => {
 
   it('매출장 데이터행: 매출유형/부가세 = 빈칸(잠정), 세무사확인필요 = Y (코드가 세무 단정 안 함)', () => {
     const row = sheets[0].data[1];
-    // 헤더 인덱스: 매출유형(14), 부가세액(15), 세무사확인필요(18). 2027-01-02 현장잔금, 잔금상태, 잔금 받은 날, 현금영수증 칸이 앞에 늘었다
-    expect(v(row[14])).toBe('');
+    // 헤더 인덱스: 매출유형(15), 부가세액(16), 세무사확인필요(19). 2027-01-02 현장잔금, 잔금상태, 잔금 받은 날, 현금영수증 칸이 앞에 늘었다
     expect(v(row[15])).toBe('');
-    expect(v(row[18])).toBe('Y');
+    expect(v(row[16])).toBe('');
+    expect(v(row[19])).toBe('Y');
   });
 
   it('비용장 헤더에 계정과목(추정)·세무사확인필요 포함', () => {

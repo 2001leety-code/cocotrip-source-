@@ -158,7 +158,7 @@ interface FirestoreBooking {
 }
 
 /** 금액과 잔금 칸만. 없는 칸은 null 로 맞춰, 그 사이 금액이 바뀐 예약을 덮거나 지우지 않게 견준다(shownAs). */
-const AMOUNT_FIELDS = ['amountUSD', 'amountKRW', 'paidCurrency', 'balanceDueKRW', 'balanceMissed', 'balancePaidKRW', 'balancePaidMethod', 'balancePaidAtMs', 'cashReceiptDone', 'createdBy'];
+const AMOUNT_FIELDS = ['amountUSD', 'amountKRW', 'paidCurrency', 'balanceDueKRW', 'balanceMissed', 'balancePaidKRW', 'balancePaidMethod', 'balancePaidAtMs', 'cashReceiptDone', 'paidMethod', 'paidReceiptDone', 'createdBy'];
 const amountOf = (data: Record<string, unknown>) => Object.fromEntries(AMOUNT_FIELDS.map((field) => [field, data[field] === undefined ? null : data[field]]));
 
 function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
@@ -999,7 +999,7 @@ export default function AdminCalendar() {
 
                       <div className="mt-4 pt-4 border-t border-white/[0.08] flex flex-col gap-2">
                         {booking.byHand && booking.amount && booking.status !== 'cancelled' && (
-                          <HandAmountEditor id={booking.id} booking={booking.amount} locked={liveOf(booking) !== 'live'} onSave={(amount, base) => handleAmountSave(booking, amount, base)} />
+                          <HandAmountEditor id={booking.id} tourDate={booking.date} booking={booking.amount} locked={liveOf(booking) !== 'live'} onSave={(amount, base) => handleAmountSave(booking, amount, base)} />
                         )}
                         {booking.collectionName === 'bookings' && booking.status !== 'cancelled' && (
                           <button
