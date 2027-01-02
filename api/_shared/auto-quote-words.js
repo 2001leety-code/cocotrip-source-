@@ -11,8 +11,8 @@
  *   - 가족, 일행, 짐을 숫자 없이 부르는 말은 숫자에 들어 있는지 모르니 넣지 않는다.
  */
 
-/** 표. F=떠나는 곳 G=가는 곳 D=날짜 P=타는 시각 A=내리는 시각 X=비행기가 뜨는 시각 N=사람 B=짐 C=카시트 Y=투어 K=편명 J=나이, 가방 크기, 9인승 */
-export const MARK = Object.freeze({ F: '\uE000', G: '\uE001', D: '\uE002', P: '\uE003', A: '\uE004', X: '\uE005', N: '\uE006', B: '\uE007', C: '\uE008', Y: '\uE009', K: '\uE00A', J: '\uE00B' });
+/** 표. F=떠나는 곳 G=가는 곳 D=날짜 P=타는 시각 A=내리는 시각 X=비행기가 뜨는 시각 N=사람 B=짐 C=카시트 Y=투어 K=편명 J=나이, 가방 크기 S=9인승 */
+export const MARK = Object.freeze({ F: '\uE000', G: '\uE001', D: '\uE002', P: '\uE003', A: '\uE004', X: '\uE005', N: '\uE006', B: '\uE007', C: '\uE008', Y: '\uE009', K: '\uE00A', J: '\uE00B', S: '\uE00C' });
 const marks = (source) => source.replace(/«([A-Z])»/g, (_all, key) => MARK[key]);
 /** 일본어와 중국어: 글에서 빈칸을 먼저 없앤다. */
 const cjk = (source) => new RegExp(`(?:${marks(source)})`, 'gu');
@@ -42,15 +42,16 @@ const TIMES_EN = [
   `${FLIGHT} (?:departs|leaves|takes off) ${ABOUT}«X»`,
 ];
 /** 사람: 앞에 다른 사람이 이어지지 않는 자리에서만. "me and 4 people" 의 앞은 여기 걸리지 않는다. */
-const EDGE = '(?<=(?:^|[.,;:!?()\\n\\uE000-\\uE00B]) ?)';
+const EDGE = '(?<=(?:^|[.,;:!?()\\n\\uE000-\\uE00C]) ?)';
 const PARTY = '«N»(?: ?(?:and|\\+|&|,|[(]) ?«N»)*'; // "4 people (2 adults and 2 children)": 셈은 auto-quote-read.js 가 맞춘다
 const PEOPLE_EN = [`(?:date|people|passengers?|guests?|pax|persons?|adults|travell?ers)${TO_LABEL}${PARTY}`, `(?:we are|we're|there are|there will be|for) (?:a )?${PARTY}(?: (?:in total|total))?`, `${EDGE}(?:total )?${PARTY}(?: (?:in total|total))?`];
 const BAGS_EN = [`(?:luggage|bags|baggage|suitcases)${TO_LABEL}«B»(?: ?(?:and|,|\\+|&) ?«B»)*`, `(?:(?:and|with|plus) )?(?:(?:we|i) (?:have|will have|bring) )?(?:total )?(?:${SIZE} )*«B»(?: ?[(]?${SIZE}[)]?)*(?: (?:in total|total(?! price)))?`];
 
 const RIDE = '(?:van|car|vehicle|transfer|transport|transportation|ride|hire|pick ?-?up service|shuttle service)';
 /** 탈것을 부르는 말 하나. "private car transfer with driver" 는 하나다. */
-const CARS_EN = [`(?:a |the |an |your )?(?:(?:private|charter(?:ed)?|one ?-?way|chauffeured|quick|AIRPORT) )*${RIDE}(?: (?:transfer|hire|service|ride))?(?: with (?:a |the )?driver)?`];
-const OUR_CAR = ['(?:vehicle ?: ?)?(?:a |the )?staria(?: «J»)?(?: (?:or similar|is fine|is ok(?:ay)?))?'];
+const CARS_EN = [`(?:a |the |an |your )?(?:(?:private|CHARTER|one ?-?way|chauffeured|quick|AIRPORT) )*(?:«S» )?${RIDE}(?: (?:transfer|hire|service|ride))?(?: with (?:a |the )?driver)?`, '(?:a |the )?staria(?: «S»)?', '(?:a |the )?«S»'];
+/** 우리 차가 좋다는 말은 한 대를 더 부르는 말이 아니다. */
+const OUR_CAR = ['vehicle ?: ?(?:a |the )?staria(?: «S»)?(?: or similar)?', '(?:a |the )?staria(?: «S»)? (?:or similar|is fine|is ok(?:ay)?)'];
 
 const TALK_EN = [
   "and(?= (?:how|what|please|would|the (?:price|total)|our|we|i|i'm|i'd|we're|we'd|;))",
@@ -72,17 +73,17 @@ const TIMES_JA = ['(?:便名?|フライト|飛行機)(?:は|が)?[:：]?(?:«K»
   '(?:お?迎え|出発|ピックアップ)(?:時[刻間])?(?:は)?[:：\\n]?«P»', '«D»の?、?«P»(?:に|頃|ごろ)*(?:お?迎え|出発|ピックアップ)?', '«P»(?:に|頃|ごろ)*(?:お?迎え|出発|ピックアップ)'];
 const PEOPLE_JA = ['(?<=^|[。、,.!?:：;()（）\\n\\uE000-\\uE00B]|人数は|から|まで|家族|合計|全員で)(?:大人|家族|合計|全員で)?«N»(?:(?:と|、|,)?«N»)*(?:様|で|です)*', '人数は?[:：]?(?=«N»)'];
 const BAGS_JA = ['(?:と|、)?(?:荷物|手荷物)?(?:は|が|[:：])?(?:大型|大|中|小)?«B»(?:個|つ|件)*(?:です|と(?=«B»|«C»))?'];
-const CARS_JA = ['(?:専用|貸切|チャーター|送迎用?|AIRPORT|ドライバー付きの?|片道の?)*(?:車|送迎)'];
+const CARS_JA = ['(?:スタリアの?)?(?:専用|CHARTER|送迎用?|AIRPORT|ドライバー付きの?|片道の?)*(?:車|送迎)', 'スタリア'];
 const TALK_JA = ['こんにちは|こんばんは|おはようございます|はじめまして|初めまして|お世話になっ?(?:ております|ています|ります)|(?:どうぞ)?(?:よろしく|宜しく)お願い(?:いた|致)?します|(?:を)?お願い(?:(?:いた|致)?します|できますか|したい(?:のですが|です)?)|ありがとうございます|有難うございます|すみません',
   '(?:お?見積もり?|お?見積り?|料金|値段|お値段|価格|費用|金額)(?:の件|について|のお願い)?', '(?:を|も)?(?:教えて|おしえて)(?:ください|下さい|いただけますか|頂けますか|いただけますでしょうか|ほしいです)', 'を?知りたいです|(?:は|が)?(?:お)?いくら(?:です|でしょう|になります)?か?|を?予約したい(?:です)?|を?希望(?:です|します)|を?利用したい(?:です)?|を?探しています',
-  '片道|韓国旅行|家族旅行', '(?:日付|日時|日程|利用日)[:：は\\n]?(?=«D»)', '(?:便名|フライト|航空便)[:：は]?«K»(?:です)?', '(?:お)?(?:名前|電話|メール|連絡先)[:：は]?\\[(?:name|phone|contact|email)\\]|\\[(?:name|phone|contact|email)\\]', '«D»', '[(（]?«J»[)）]?', 'スタリア'];
+  '片道|韓国旅行|家族旅行', '(?:日付|日時|日程|利用日)[:：は\\n]?(?=«D»)', '(?:便名|フライト|航空便)[:：は]?«K»(?:です)?', '(?:お)?(?:名前|電話|メール|連絡先)[:：は]?\\[(?:name|phone|contact|email)\\]|\\[(?:name|phone|contact|email)\\]', '«D»', '[(（]?«J»[)）]?'];
 const GLUE_JA = ['です|ます|で|に|を|は|が|の'];
 
 const PLACES_ZH = ['(?:从|從|由|自)«F»(?:的?酒店)?(?:出发|出發)?', '(?:到|去|至|前往|送到|送至)«G»(?:的?酒店|的?民宿)?', '«F»(?:到|去|至|->|→)«G»', '(?:上车|上車|出发|出發|起点|接车|接機|接机)(?:地点|地點|地)?[:：\\n]?«F»', '(?:下车|下車|到达|到達|目的)(?:地点|地點|地)?[:：\\n]?«G»', '«F»(?:接机|接機|接车|接車|上车|上車)', '«G»(?:下车|下車)', '在«F»(?:接机|接機|上车|上車)'];
 const TIMES_ZH = ['(?:(?:航班|飞机|飛機)(?:号|號)?[:：]?(?:«K»)?|«K»)[,，]?(?:«D»)?«A»(?:左右)?(?:到达|到達|抵达|抵達|落地|降落)', '(?:航班|飞机|飛機)(?:到达|到達|抵达|抵達|落地)(?:时间|時間)?[:：]?«A»', '«A»(?:左右)?(?:到达|到達|抵达|抵達|落地|降落)«F»', '(?:上车|上車|出发|出發|接车|接車|接机|接機)(?:时间|時間)?[:：\\n]?«P»', '«D»[,，]?«P»(?:出发|出發|上车|上車)?', '«P»(?:出发|出發|上车|上車|接(?:我们|我們|我|机|機))'];
-const PEOPLE_ZH = ['(?<=^|[。、,，.!?？！:：;()（）\\n\\uE000-\\uE00B])(?:我们|我們)?(?:一共|总共|總共|共|有|是|一家)?(?:大人|成人)?«N»(?:大人|成人)?(?:(?:和|、|,|，)?«N»)*', '(?:人数|人數)[:：]?(?=«N»)'];
+const PEOPLE_ZH = ['(?<=^|[。、,，.!?？！:：;()（）\\n\\uE000-\\uE00C])(?:我们|我們)?(?:一共|总共|總共|共|有|是|一家)?(?:大人|成人)?«N»(?:大人|成人)?(?:(?:和|、|,|，)?«N»)*', '(?:人数|人數)[:：]?(?=«N»)'];
 const BAGS_ZH = ['(?:和|有|带|帶|行李[:：]?)?«B»(?:和(?=«B»|«C»))?'];
-const CARS_ZH = ['(?:一辆|一輛)?(?:的)?(?:AIRPORT)?(?:专车|專車|包车|包車|商务车|商務車|接送|车|車)(?:服务|服務)?'];
+const CARS_ZH = ['(?:一辆|一輛)?(?:的)?(?:AIRPORT)?(?:专车|專車|CHARTER|商务车|商務車|接送|车|車)(?:服务|服務)?'];
 const TALK_ZH = ['您好|你好|早上好|下午好|晚上好|请问|請問|谢谢您?|謝謝您?|麻烦(?:您|你)?了?|麻煩(?:您|你)?了?|感谢|感謝|期待(?:您的)?回复', '(?:一共|总共|總共)?(?:是|要|需要)?多少(?:钱|錢)?|(?:怎么|怎麼)收(?:费|費)|(?:价格|價格|费用|費用|价钱|價錢|报价|報價)(?:是多少)?', '(?:请|請)?(?:告诉|告訴|发|發|给|給)(?:我们?|我們)|(?:咨询|諮詢|询问|詢問|了解)(?:一下)?', '(?:我们|我們|我)?(?:想要|想|需要|要|打算)(?:预订|預訂|预约|預約|订|訂|包|租)?', '单程|單程|(?:去|来|來)?(?:韩国|韓國)(?:旅行|旅游|旅遊)', '(?:日期|时间|時間)[:：]?(?=«D»)', '(?:航班|班机)(?:号|號)?[:：]?«K»', '(?:姓名|电话|電話|微信|邮箱|郵箱|联系方式|聯繫方式)[:：]?\\[(?:name|phone|contact|email)\\]|\\[(?:name|phone|contact|email)\\]', '«D»', '[(（]?«J»[)）]?'];
 const GLUE_ZH = ['是|在|的|请|請|您|你'];
 
@@ -96,15 +97,15 @@ const SEAT_YES = [en('(?:(?:and|with|plus) )?(?:(?:we|i) (?:need|want|would like
 const SEAT_NO = [en("(?:(?:we |i )?(?:do not|don't|will not|won't) (?:need|require|want) (?:a |any )?|no need for (?:a |any )?|no |without (?:a |any )?)«C»(?: (?:is |are )?(?:needed|required|necessary))?|«C»(?: (?:is|are))? not (?:needed|required|necessary)|«C» ?: ?(?:no|none|not needed)"), cjk('«C»(?:は)?(?:不要|要りません|いりません|必要ありません|必要ないです)(?:です)?'), cjk('(?:不需要|不用|不要)«C»')];
 
 const TONGUES = {
-  en: { build: en, frames: [...TIMES_EN, ...PLACES_EN, ...PEOPLE_EN, ...BAGS_EN], cars: CARS_EN, talk: TALK_EN, glue: GLUE_EN, pickup: 'airport (?:pick ?-?up|arrival)', drop: 'airport (?:drop ?-?off|departure)', airport: 'airport' },
-  ja: { build: cjk, frames: [...TIMES_JA, ...PLACES_JA, ...PEOPLE_JA, ...BAGS_JA], cars: CARS_JA, talk: TALK_JA, glue: GLUE_JA, pickup: '空港お?迎え', drop: '空港(?:へ|まで)?(?:の)?お?送り', airport: '空港' },
-  zh: { build: cjk, frames: [...TIMES_ZH, ...PLACES_ZH, ...PEOPLE_ZH, ...BAGS_ZH], cars: CARS_ZH, talk: TALK_ZH, glue: GLUE_ZH, pickup: '接机|接機', drop: '送机|送機', airport: '(?:机场|機場)' },
+  en: { build: en, frames: [...TIMES_EN, ...PLACES_EN, ...PEOPLE_EN, ...BAGS_EN], cars: CARS_EN, talk: TALK_EN, glue: GLUE_EN, pickup: 'airport (?:pick ?-?up|arrival)', drop: 'airport drop ?-?off', airport: 'airport', charter: 'charter(?:ed)?' },
+  ja: { build: cjk, frames: [...TIMES_JA, ...PLACES_JA, ...PEOPLE_JA, ...BAGS_JA], cars: CARS_JA, talk: TALK_JA, glue: GLUE_JA, pickup: '空港お?迎え', drop: '空港(?:へ|まで)?(?:の)?お?送り', airport: '空港', charter: '貸切|チャーター' },
+  zh: { build: cjk, frames: [...TIMES_ZH, ...PLACES_ZH, ...PEOPLE_ZH, ...BAGS_ZH], cars: CARS_ZH, talk: TALK_ZH, glue: GLUE_ZH, pickup: '接机|接機', drop: '送机|送機', airport: '(?:机场|機場)', charter: '包车|包車' },
 };
 for (const tongue of Object.values(TONGUES)) {
   const { build } = tongue;
-  // 공항이라는 말은 이 길이 공항 길일 때만 차에 붙는다.
-  tongue.carsAt = list(tongue.cars.map((item) => item.replace('AIRPORT', tongue.airport)), build);
-  tongue.carsNo = list(tongue.cars.map((item) => item.replace('|AIRPORT', '').replace('(?:AIRPORT)?', '')), build);
+  // 공항이라는 말은 이 길이 공항 길일 때만 차에 붙는다. 전세(包车)는 하루 쓰는 차일 수도 있어 공항 길에서만 안다.
+  tongue.carsAt = list(tongue.cars.map((item) => item.replace('AIRPORT', tongue.airport).replace('CHARTER', tongue.charter)), build);
+  tongue.carsNo = list(tongue.cars.map((item) => item.replace('|AIRPORT', '').replace('(?:AIRPORT)?', '').replace('|CHARTER', '')), build);
   for (const key of ['frames', 'talk', 'glue', 'pickup', 'drop']) tongue[key] = list([tongue[key]].flat(), build);
 }
 const OURS = list(OUR_CAR, en);
@@ -112,11 +113,11 @@ const TOUR = [en(`(?:we are |we're |i am |i'm )?staying (?:in|at) ${AT}«F»`), 
 const HOTEL_LATER = { G: [en(`to (?:the|our|my) ${LODGING}`), en(`(?:our|my|the) ${LODGING} is (?:in|at) «G»`)], F: [en(`from (?:the|our|my) ${LODGING}`), en(`(?:our|my|the) ${LODGING} is (?:in|at) «F»`)] };
 const NO_DATE = [en('(?:in )?next (?:month|week)'), en('a family')];
 /** "a hotel near the airport" 는 공항이 아니다. */
-const LODGED = (mark) => new RegExp(`${LODGING} (?:in|at|near|by|close to) (?:the )?${MARK[mark]}|${MARK[mark]}(?:の|の近くの|附近的?|的)?(?:ホテル|酒店|宾馆|賓館|民宿)`, 'i');
+const LODGED = (mark) => new RegExp(`${LODGING}(?: is)? (?:in|at|near|by|close to) (?:the )?${MARK[mark]}|${MARK[mark]}(?:の|の近くの|附近的?|的)?(?:ホテル|酒店|宾馆|賓館|民宿)`, 'i');
 /** "4 people+", "January 20 (?)", "Time: 10:00?" */
-const SPLIT = /[\uE006\uE007][ ]*\+(?![ ]*[\uE006\uE007])|[(（][ ]*[?？][ ]*[)）]|[:=：][ ]*[\uE000-\uE00B][ ]*[?？]|[\uE008][ ]*[?？]|-[ ]*[?？]/;
+const SPLIT = /[\uE006\uE007][ ]*\+(?![ ]*[\uE006\uE007])|[(（][ ]*[?？][ ]*[)）]|[:=：][ ]*[\uE000-\uE00C][ ]*[?？]|[\uE008][ ]*[?？]|-[ ]*[?？]/;
 /** 글자, 숫자, 그림, 표, 값을 바꿀 수 있는 부호. */
-const LEFT = /[\p{L}\p{N}\uE000-\uE00B~≈±<>%×*#^=$€£¥₩]|(?![😊🙂😀😄🙏👋❤])\p{Extended_Pictographic}/u;
+const LEFT = /[\p{L}\p{N}\uE000-\uE00C~≈±<>%×*#^=$€£¥₩←→↔⇄⇆⇋⇔]|(?![😊🙂😀😄🙏👋❤])\p{Extended_Pictographic}/u;
 
 const hit = (one, text) => { one.lastIndex = 0; return one.test(text); };
 /**
@@ -131,28 +132,36 @@ export function unknownWords(marked, { language, tour = false, asks = [], seats 
   // 영어 글에 섞인 CJK 나 그 반대는 남는다. 빈칸은 영어에만 뜻이 있다.
   if (language !== 'en') left = left.replace(/ /g, '');
   if (SPLIT.test(left)) return left.match(SPLIT)[0];
-  if (toAirport && /\uE001,? ?(?:at |around )?\uE003/.test(left)) return 'time'; // "to the airport 10:00" 는 닿을 시각일 수 있다
+  if (toAirport && /\uE001(?:,? ?(?:at |around )?|\ntime ?[:\n] ?)\uE003/i.test(left)) return 'time'; // "to the airport 10:00" 는 닿을 시각일 수 있다
   if (fromAirport && LODGED('F').test(left) || toAirport && LODGED('G').test(left)) return 'hotel';
-  // 한 번만 말한다: 제목(첫 줄)에 한 번, 본문에 한 번. 사람이나 짐이 적힌 첫 줄은 제목이 아니다.
   let cars = 0;
   const cut = (forms, each) => { for (const one of forms) left = left.replace(one, (...found) => { each?.(found.at(-2)); return ' ; '; }); }; // 지운 자리의 앞뒤가 새 말로 이어지지 않게
-  for (const side of ['G', 'F']) if (HOTEL_LATER[side].every((one) => hit(one, left))) cut(HOTEL_LATER[side]);
+  for (const side of ['G', 'F']) if (HOTEL_LATER[side].every((one) => hit(one, left))) cut(HOTEL_LATER[side].map((one) => new RegExp(one.source, 'iu')));
   cut(seats > 0 ? SEAT_YES : SEAT_NO);
   for (const topic of asks) cut((ASKS[topic] || []).map((one) => en(`(?:and )?(?:${one})`)));
   const carForms = fromAirport || toAirport ? tongue.carsAt : tongue.carsNo;
-  const title = left.includes('\n') && !/[\uE006\uE007]/.test(left.slice(0, left.indexOf('\n'))) ? left.slice(0, left.indexOf('\n')) : '';
-  const named = title.length < 90 && [...carForms, ...(fromAirport ? tongue.pickup : []), ...(toAirport ? tongue.drop : [])].some((one) => hit(one, title)) ? 1 : 0;
+  // 한 번만 말한다: 제목(첫 줄)에 한 번, 본문에 한 번. 사람이나 짐이 적힌 첫 줄은 제목이 아니다.
+  const first = left.includes('\n') ? left.slice(0, left.indexOf('\n')) : '';
+  const title = first.length < 90 && !/[\uE006\uE007]|^\d+ ?[.)]/.test(first) && !/^\s*[-*\u2022\u00b7\u30fb]/.test(marked) ? first : '';
+  const body = left.slice(title.length);
+  const count = (text, one) => (text.match(one) || []).length;
+  if (['F', 'G'].some((key) => count(title, new RegExp(MARK[key], 'g')) > 1 || count(body, new RegExp(MARK[key], 'g')) > 1)) return 'places';
+  let named = 0;
+  { let head = title; for (const one of [...carForms, ...(fromAirport ? tongue.pickup : []), ...(toAirport ? tongue.drop : [])]) head = head.replace(one, () => { named += 1; return ' ; '; }); }
+  if (named > 1) return 'two rides';
+  // 제목의 차에 "and also" 로 더한 차는 되풀이가 아니라 또 한 대다.
+  if (named && carForms.some((one) => new RegExp(`(?:\\b(?:and|also|plus)|&|\\+) ?(?:please )?(?:quote )?(?:${one.source})`, one.flags).test(body))) return 'two rides';
   cut(OURS);
   cut([...tongue.frames, ...(tour ? TOUR : [])]);
   // 이름은 보낸 사람의 것과 같을 때만.
-  const own = names.flatMap((name) => String(name || '').split(/\s+/)).filter((part) => /^\p{L}[\p{L}'-]+$/u.test(part));
+  const own = names.flatMap((name) => String(name || '').split(/\s+/)).filter((part) => /^\p{L}[\p{L}'-]+$/u.test(part) && ![...carForms, ...tongue.glue, ...tongue.talk].some((one) => hit(one, part)));
   if (own.length) { const part = `(?:${own.join('|')})`; cut([en(`(?:(?:my name is|this is|i am|i'm|name ?:) )?${part}(?: ${part}){0,3}`)]); }
   // 공항 마중은 이 길이 공항에서 떠날 때만 맞는 말이다.
   if (fromAirport) cut(tongue.pickup, () => { cars += 1; });
   if (toAirport) cut(tongue.drop, () => { cars += 1; });
   if (!hasDate) cut(NO_DATE);
   cut(carForms, () => { cars += 1; });
-  if (cars - named > 1 || (tour && cars > named)) return 'two rides';
+  if (cars - named > 1 || (tour && cars)) return 'two rides';
   cut(tongue.talk);
   if (language !== 'en') cut(TONGUES.en.talk.slice(0, 3)); // 인사말만 영어인 글
   cut(tongue.glue);
