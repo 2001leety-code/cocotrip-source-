@@ -27,6 +27,14 @@ describe('11 연락처는 AI 로 가지 않고, 호텔 이름은 지워지지 �
   it.each(['Our hotel is Skypark in Myeongdong', 'hotel: Skypark Myeongdong', 'The airline is Korean Air', 'Booked online: two rooms', 'We land at 10.30 - 12.30 on 2027-01-20', '01/20 - 01/25', '20 January 2027, 10:30, 4 people', '2027-01-20 10:00', '4 people 4 bags 2027'])('그대로 둔다: %s', (text) => { expect(hideContacts(text)).toBe(text); });
 });
 
+describe('11 연락처를 가리면서 같은 줄의 다른 말까지 지우지 않는다', () => {
+  it.each([
+    ['Name: Mina Test + 1 infant', 'Name: [name] + 1 infant'], ['Name: Mina Test, also need a car on January 25', 'Name: [name], also need a car on January 25'], ['Name: Mina Test', 'Name: [name]'], ['Name: Mina and baby', 'Name: [name] [more]'],
+    ['WhatsApp: +65 9123 4567 (we also need the return on 25 Jan)', 'WhatsApp: [contact] (we also need the return on 25 Jan)'], ['Phone: +65 9123 4567 and please quote 2 vans', 'Phone: [contact] and please quote 2 vans'], ['Contact: +65 9123 4567 / 2 child seats please', 'Contact: [contact] / 2 child seats please'],
+    ['お名前：テスト、他に乳児1名', 'お名前:[name]、他に乳児1名'], ['電話：090-1234-5678（25日の帰りも）', '電話:[contact](25日の帰りも)'], ['微信：mina88 25号还要送机', '微信:[contact] 25号还要送机'], ['姓名：王小明还有两个孩子', '姓名:[name] [more]'],
+  ])('%s', (text, want) => { expect(hideContacts(text)).toBe(want); });
+});
+
 describe('13 고친 견적도 처음 읽은 것과 같은 눈으로 본다', () => {
   const what = (row: Any) => row.missing.map((item: Any) => item.what);
   it('서울만 적힌 공항 길이나 호텔이라고만 적힌 곳은 비어 있는 것이다', () => {
@@ -72,6 +80,8 @@ describe('글을 다 읽지 못했거나 이름이 글에 있을 때', () => {
     expect(await work(`${TEXT}\nMina Test`)).toMatchObject({ act: 'auto' });
     expect((await work(`${TEXT}\nTom Other`)).act).toBe('press');
   });
+  it.each(['Name: Mina Test + 1 infant', 'Name: Mina Test, also need a car on January 25 back to the airport', 'WhatsApp: +65 9123 4567 (we also need the return on 25 Jan)', 'Phone: +65 9123 4567 and please quote 2 vans', 'WhatsApp: +65 9123 4567. Please stop at Hongdae on the way'])('이름이나 번호 뒤에 이어 쓴 말이 있으면 눌러 보낸다: %s', async (line) => { expect((await work(`${TEXT}\n${line}`)).act).toBe('press'); });
+  it('이름과 번호만 적은 줄은 그대로 나간다', async () => { expect((await work(`${TEXT}\nName: Mina Test\nWhatsApp: +65 9123 4567`)).act).toBe('auto'); });
   it('4천 자가 넘는 글은 뒤를 못 읽었다고 적는다', async () => { expect((await work(`${TEXT}\n${'Hello '.repeat(900)}We also need a bus.`)).reasons).toContain('LONG'); });
 });
 
