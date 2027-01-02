@@ -19,7 +19,7 @@ function judge(language: string, text: string, patch: Any = {}): Any {
   const read = reading({ service: o.tour ? 'tour' : 'transfer', tour: o.tour ? { words: o.tour } : null,
     trips: [{ date: { value: o.day || '2027-01-20', words: o.d }, time: { value: o.tm[0], kind: o.tm[1], words: o.tm[2] }, from: { words: o.f }, to: { words: o.t }, stops: [] }],
     people: { adults: o.a || [], children: o.c || [], total: o.p || [] }, bags: o.b || [], childSeats: o.s || [], asks: [] });
-  return judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY, { names: patch.names || [] }), { nowMs: NOW, language, spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, routes: [] } as Any);
+  return judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY, { names: patch.names || [], subject: patch.subject ?? true }), { nowMs: NOW, language, spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, routes: [] } as Any);
 }
 const BACK = { f: G, t: F };
 const ROAD = `From ${F} to ${G} on ${C}, pickup at 10:00. ${P4}.`;
@@ -27,7 +27,7 @@ const TWO = { p: [], a: n(2, '2 adults'), c: n(2, '2 children') };
 const ASK = `How much is a van from ${F} to ${G} on ${C}? Pickup at 10:00.`;
 const cell = (to: string, from = F) => `Pickup: ${from}\nDrop-off: ${to}\nDate: ${C}\nPickup time: 10:00\n${P4}`;
 const tour = (words: string, patch: Any = {}) => ({ tour: words, f: G, t: '', tm: ['', '', ''], day: '2027-01-27', d: 'January 27, 2027', b: [], ...patch });
-const held = (cases: [string, Any?][], language = 'en') => it.each(cases.map(([text, patch]) => [text.replace(/\n/g, ' / '), text, patch] as const))('%s', (_, text, patch) => expect(judge(language, text, patch).act).toBe('press'));
+const held = (cases: [string, Any?][], language = 'en') => it.each(cases.map(([text, patch]) => [text.replace(/\n/g, ' / '), text, patch] as const))('%s', (_, text, patch) => { for (const subject of [true, false]) expect(judge(language, text, { ...patch, subject }).act).toBe('press'); });
 
 describe('차 두 대는 한 대 값으로 나가지 않는다', () => {
   held([
