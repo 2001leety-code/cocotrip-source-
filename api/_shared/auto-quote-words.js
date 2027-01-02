@@ -11,7 +11,7 @@
  *   - 가족, 일행, 짐을 숫자 없이 부르는 말은 숫자에 들어 있는지 모르니 넣지 않는다.
  */
 
-import { LODGING, MARK, marks, notSure } from './auto-quote-sure.js';
+import { ABROAD, LODGING, MARK, marks, notSure } from './auto-quote-sure.js';
 
 export { MARK };
 /** 일본어와 중국어: 글에서 빈칸을 먼저 없앤다. */
@@ -33,7 +33,6 @@ const PLACES_EN = [
 ];
 /** 시각: 타는 때는 타는 말이나 날짜 옆에 있을 때만, 내리는 때는 비행기나 떠나는 공항과 함께 있을 때만. */
 /** 비행기가 떠나온 나라와 도시. 우리나라의 곳은 넣지 않는다: 타는 곳과 헷갈린다. */
-const ABROAD = '(?:singapore|malaysia|kuala lumpur|usa|us|united states|america|new york|los angeles|san francisco|canada|toronto|vancouver|australia|sydney|melbourne|new zealand|auckland|uk|united kingdom|england|london|ireland|germany|frankfurt|france|paris|netherlands|amsterdam|philippines|manila|indonesia|jakarta|bali|thailand|bangkok|vietnam|hanoi|india|delhi|mumbai|hong kong|taiwan|taipei|japan|tokyo|osaka|china|beijing|shanghai|israel|uae|dubai|south africa|brazil|mexico)';
 const FLIGHT = `(?:(?:our|my|the) )?flight(?: «K»)?(?: from ${ABROAD})?`;
 const LANDS = '(?:arriv(?:es|ing|al)|lands|landing)';
 const TIMES_EN = [
@@ -127,7 +126,7 @@ const NO_DATE = [en('(?:in )?next (?:month|week)'), en("(?:we are |we're )?a fam
 /** "a hotel near the airport" 는 공항이 아니다. */
 const LODGED = (mark) => new RegExp(`${LODGING}(?: is)? (?:in|at|near|by|close to) (?:the )?${MARK[mark]}|${MARK[mark]}(?:の|の近くの|附近的?|的)?(?:ホテル|酒店|宾馆|賓館|民宿)`, 'i');
 /** "4 people+", "January 20 (?)", "Time: 10:00?" */
-const SPLIT = /[\uE006\uE007][ ]*\+(?![ ]*[\uE006\uE007])|[(（][ ]*[?？][ ]*[)）]|[:=：][ ]*[\uE000-\uE00C][ ]*[?？]|[\uE008][ ]*[?？]|-[ ]*[?？]/;
+const SPLIT = /[\uE006\uE007]-(?![ ]*[\uE006\uE007])|[\uE006\uE007][ ]*\+(?![ ]*[\uE006\uE007])|[(（][ ]*[?？][ ]*[)）]|[:=：][ ]*[\uE000-\uE00C][ ]*[?？]|[\uE008][ ]*[?？]|-[ ]*[?？]/;
 /** "4 people/van", "4 people a car": 차마다 몇 명이라는 말일 수 있다. */
 const PER_CAR = new RegExp(`[\\uE006\\uE007] ?(?:/|per|each|a|an)(?: |/)?${RIDE}`, 'i');
 /** 카시트가 있는지만 물은 것은 부탁한 것이 아닐 수 있다. */

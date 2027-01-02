@@ -82,7 +82,8 @@ const NOT_THERE = /\b(?:universit\w*|campus|college|branch|outlets?|mall|adventu
 /** 표에 값이 없는 다른 도시. 동네 이름과 함께 있으면 그 도시의 집이다: "Hotel Haeundae Ulsan", "our hotel in Jongno, Cheonan". */
 const OTHER_CITY = /\b(?:ulsan|changwon|masan|jinju|pohang|gumi|cheonan|asan|cheongju|chungju|sejong|iksan|gunsan|mokpo|suncheon|gwangju|gimhae|yangsan|geoje|tongyeong|osan|hwaseong|dongtan|hanam|seongnam|bundang|goyang|ilsan|bucheon|anyang|ansan|siheung|guri|namyangju|uijeongbu|songdo|cheongna|icheon|yangpyeong|wonju|jecheon|donghae|samcheok|taebaek|jeongseon|boryeong|gongju|buyeo|gochang|namhae)\b|蔚山|昌原|晋州|晉州|浦項|浦项|天安|清州|忠州|世宗|光州|金海|順天|顺天|木浦|城南|高陽|高阳|富川|松島|松岛|利川|原州|울산|창원|진주|포항|천안|청주|세종|광주|김해|성남|고양|부천|송도|이천|원주/i;
 function namesOnly(text, table) {
-  if (OTHER_CITY.test(text)) return false;
+  // "Andong Hotel, Seoul", "Hotel Gyeongju Seoul": 다른 도시의 이름을 단 서울의 집이다.
+  if (OTHER_CITY.test(text) || (SEOUL_ONLY.test(text) && ![SEOUL_ONLY, CITIES.SEL_METRO, CITIES.SEL_GANGNAM].includes(table)) || (/\bbusan\b|釜山|부산/i.test(text) && table !== CITIES.BUS_METRO)) return false;
   const found = text.match(new RegExp(table.source, 'gi')) || [];
   const wide = found.every((name) => CITY_WIDE.test(name.trim()));
   let rest = text.replace(new RegExp(table.source, 'gi'), ' \u0000 ');

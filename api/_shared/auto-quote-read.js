@@ -16,7 +16,7 @@ const flat = (value) => plain(value).replace(/\s+/g, ' ').trim().toLowerCase();
 
 const WORD_NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8 };
 const EN_N = '(\\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)';
-const CJK_N = '(\\d{1,3}|[一二两兩三四五六七八九十]|한|두|세|네|다섯|여섯|일곱|여덟)';
+const CJK_N = '((?<!\\d)\\d{1,3}|[一二两兩三四五六七八九十]|한|두|세|네|다섯|여섯|일곱|여덟)';
 const number = (text) => (/^\d+$/.test(text) ? Number(text) : WORD_NUMBERS[text.toLowerCase()] ?? null);
 
 // ── 날짜 ──
@@ -105,7 +105,7 @@ function scanTimes(text) {
     const half = m[1] && (PM.test(m[1]) || AM.test(m[1])) ? m[1] : '';
     if (!m[3] && !half) return false; // "09:30" 은 아래에서
     const hour = +m[2];
-    return push(at, hour, m[4] ? 30 : +(m[5] || m[6] || 0), half, !half && m[3] !== '時' && hour <= 12 && m[2].length < 2);
+    return push(at, hour, m[4] ? 30 : +(m[5] || m[6] || 0), half, !half && hour <= 12 && m[2].length < 2);
   });
   take(/(?<![\d:.])(\d{1,2}):(\d{2})(?::00)?(?![\d:])/g, (m, at) => push(at, +m[1], +m[2], '', m[1].length === 1 && +m[1] > 0));
   take(/\b(\d{1,2})h(\d{2})\b/gi, (m, at) => push(at, +m[1], +m[2], ''));
@@ -526,6 +526,10 @@ export function readFacts(reading, text, today, { names = [], subject = false } 
   const parts = sum(adults) + sum(children);
   // 전체와 나눈 수가 함께 있으면, 둘이 꼭 맞아야 한다. "4 adults + 4 children" 의 한쪽을 전체로 옮겼을 수 있다.
   if (total && parts && !(adults.length && children.length && parts === total)) odd.add('PEOPLE');
+  // "5 people (2 children)", "一共5个人，2个小孩", "4 adults (2 seniors)": 모두를 어른으로 옮기면 안에 든 사람을 두 번 센다.
+  const used = people.filter((found) => found.used);
+  const within = (items) => items.some((found) => items.some((other) => other.at > found.end && /^ ?[(（:：][^)）\n]*$/.test(whole.slice(found.end, other.at))));
+  if (!total && used.length > 1 && (used.some((found) => found.who === 'all') || within(used))) odd.add('PEOPLE');
   const pax = total || parts || null;
   // 읽지 않은 수가 남으면 모른다. 같은 말을 두 번 적은 것도("4pax" 두 줄) 같은 사람들인지 다른 일행인지 모른다.
   // 메일의 제목이 본문의 모두를 한 번 되풀이한 것만 괜찮다. 이동이 여럿이면 이동마다 한 번씩 적는다(그 글은 언제나 사람이 본다).
@@ -541,6 +545,11 @@ export function readFacts(reading, text, today, { names = [], subject = false } 
 
   // "2 suitcases and 1 backpack, 3 bags in total" 의 셋을 모두 옮기면 짐이 곱이 된다.
   if (bagRows.length > 1 && foundBags.some((found) => found.used && isTotal(whole, found))) odd.add('BAGS');
+
+  // "3 bags (2 large, 1 small)": 나눈 것을 모두와 함께 더하면 곱이 된다. 가방이라는 말 없이 크기만 적은 것은 앞의 가방을 나눈 것일 수 있다.
+  const usedBags = foundBags.filter((found) => found.used).sort((a, b) => a.at - b.at);
+  const sizeOnly = ({ at, end }) => !BAG_WORD.test(whole.slice(at, end));
+  if (usedBags.length > 1 && (within(usedBags) || usedBags.some((found, i) => i > 0 && sizeOnly(found) && usedBags.slice(0, i).some((other) => !sizeOnly(other))) || (usedBags.length > 2 && usedBags.some((found) => found.value * 2 === bags)))) odd.add('BAGS');
 
   const signs = signsOf(text);
   let childSeats = 0;
