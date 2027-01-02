@@ -1,9 +1,9 @@
 /**
  * 견적 문의에서 사실만 읽기 (운영자 2027-01-02 "전시스템 자동화하랬자나"). 저장, 발송, 통신은 하지 않는다.
  *
- * AI 는 글에서 찾아 옮겨 적기만 한다: 값마다 글에 있는 그대로의 조각(words)을 붙인다. 그 값을 믿지 않고 여기서 다시 읽는다.
+ * auto-quote-local.js 가 값마다 글에 있는 그대로의 조각(words)을 붙여 찾아 준다. 그 값을 그대로 믿지 않고 여기서 글 전체와 다시 견준다.
  *   1. 조각이 정말 글에 있고, 그 조각에서 코드도 같은 날짜·시각·숫자를 읽는다
- *   2. 그 조각을 글에서 하나씩 지운다. 지우고도 숫자·날짜·요일·아이·장소가 남으면 AI 가 빠뜨린 것이다: odd 에 적는다 (사람이 본다)
+ *   2. 그 조각을 글에서 하나씩 지운다. 지우고도 숫자·날짜·요일·아이·장소가 남으면 빠뜨린 것이다: odd 에 적는다 (사람이 본다)
  *   3. 시각은 타는 때인지, 내리는 때인지, 늦어도 닿을 때인지를 그 문장에서 따로 본다. 떠나는 곳과 가는 곳도 그 앞뒤 말로 본다
  *   4. 그러고도 모르는 말이 한 마디라도 있으면 plain 이 아니다: 저절로 나가지 않는다 (auto-quote-words.js)
  * 확실하지 않은 것은 빈칸으로 둔다. 지어내거나 어림하지 않는다.
@@ -58,7 +58,7 @@ const DAY_WORD = `(?:(?:following|next|same|previous|day|week|mon|tue|wed|thu|fr
 const OR = '(?:or|/|또는|이나|혹은|아니면|か|または|或者?|还是|還是)';
 const OR_AFTER = new RegExp(`^ ?(?:[(][^)\\n]{1,12}[)])?,? ?${OR} ?(?:on |the |either )*(?=\\d|$|${DAY_WORD})`, 'i');
 /** 날짜와 그 자리. either = "5일 또는 6일" 처럼 둘 가운데 하나라는 말이 바로 뒤에 있다. */
-function scanDates(text, today) {
+export function scanDates(text, today) {
   let rest = plain(text);
   const found = [];
   for (const [form, read] of DATE_FORMS) {
@@ -89,7 +89,7 @@ export const findDates = (text, today) => scanDates(text, today).map(({ value, u
 // ── 시각 ──
 const PM = /^(?:p|午後|下午|晚上|傍晚|夜|오후|저녁|밤)/i;
 const AM = /^(?:a|午前|上午|早上|凌晨|朝|오전|아침|새벽)/i;
-function scanTimes(text) {
+export function scanTimes(text) {
   let rest = plain(text);
   const found = [];
   const push = (at, hour, minute, half, unclear = false) => {
@@ -148,7 +148,7 @@ const REACH_CJK = /(?:ホテル|宿|旅館|目的地|酒店|宾馆|賓館|民宿
 const reaches = (part, goal) => REACH_CJK.test(part) || [...part.matchAll(ARRIVE_AT)].some(([, where]) => LODGING.test(where) || (flat(goal) && flat(where).startsWith(flat(goal).replace(/^(?:the|our|my) /, ''))));
 const TO_AIRPORT = /\bairport\b|\b(?:icn|gmp|pus)\b|空港|机场|機場|공항/i;
 /** @returns {'pickup'|'arrival'|'departure'|'deadline'|''} */
-function timeRole(text, { at, end }, goal = '') {
+export function timeRole(text, { at, end }, goal = '') {
   let from = 0;
   let to = text.length;
   for (const stop of text.matchAll(SENTENCE_END)) { if (stop.index < at) from = stop.index + 1; else if (stop.index >= end) { to = stop.index; break; } }
@@ -174,7 +174,7 @@ function timeRole(text, { at, end }, goal = '') {
 }
 
 // ── 사람과 짐 ──
-const EN_PEOPLE = '(?:people|persons?|pax|passengers?|guests?|adults?|kids?|child(?:ren)?|infants?|bab(?:y|ies)|toddlers?|seniors?|teen(?:ager)?s?|travell?ers?|tourists?|of us)';
+const EN_PEOPLE = '(?:people|persons?|pax|passengers?|guests?|adults?|kids?|child(?:ren)?|infants?|bab(?:y|ies)|toddlers?|seniors?|teen(?:ager)?s?|travell?ers?|tourists?|ppl|of us)';
 const CJK_PEOPLE = '(?:명|人(?!乗|乘|座)|名(?!洞)|位|口|大人|大(?!型|号|號|件|的|きい|行|箱)|小孩|孩子|子供)';
 const EN_BAGS = '(?:suitcases?|luggages?|bags?|baggages?|carry-? ?ons?|backpacks?|cases|trunks?|trolleys?)';
 const CJK_BAGS = '(?:スーツケース|トランク|荷物|手荷物|バッグ|行李箱?|箱子|旅行箱|背包|캐리어|짐|수하물|가방|배낭)';
@@ -204,7 +204,7 @@ const CHILD_WORD = /\b(?:kids?|child(?:ren)?|infants?|bab(?:y|ies)|toddlers?|new
 const BABY_WORD = /\b(?:infants?|bab(?:y|ies)|toddlers?|newborns?)\b|아기|애기|유아|영아|赤ちゃん|幼児|乳児|婴儿|嬰兒|宝宝|寶寶|幼儿|幼兒/i;
 const ADULT_WORD = /\b(?:adults?|seniors?)\b|어른|성인|대인|大人|成人/i;
 /** 사람 수와, 그 수가 어른인지 아이인지 모두인지. "아이 4명" 은 앞의 말을 본다. */
-function scanPeople(text) {
+export function scanPeople(text) {
   const whole = plain(text);
   return scanNumbers(text, PEOPLE_FORMS).map((item) => {
     const own = whole.slice(item.at, item.end);
@@ -215,14 +215,14 @@ function scanPeople(text) {
 }
 export const findPeople = (text) => scanPeople(text).map(({ value }) => value);
 const BAG_FORMS = [
-  new RegExp(`\\b${EN_N} (?:x )?(?:[a-z-]+ ){0,3}?${EN_BAGS}\\b`, 'gi'),
+  new RegExp(`\\b${EN_N} (?:x )?(?:(?!(?:no|without|zero|and|with|of|${EN_PEOPLE})\\b)[a-z-]+ ){0,3}?${EN_BAGS}\\b`, 'gi'), // "5 people no luggage" 의 5 는 짐이 아니다
   new RegExp(`\\b${EN_BAGS} ?[:=\\n] ?(\\d{1,2})(?![\\d:/])`, 'gi'),
   new RegExp(`\\b${EN_N} (?:x )?(?:large|big|medium|small|checked|check-?in|cabin|hand|carry-? ?on)\\b(?! ?(?:car|van|group|famil|child|kid))`, 'gi'),
   new RegExp(`${CJK_BAGS}(?:は|が|を|은|는|이|가)? ?[:：]? ?${CJK_N}(?= ?(?:個|个|개|つ|件|$))`, 'g'),
   new RegExp(`${CJK_N} ?(?:個|个|件|개) ?の?(?:大|中|小|大型|28寸|大きな|큰 ?)?${CJK_BAGS}`, 'g'),
 ];
 const NO_BAGS = /\b(?:no|without(?: any)?|zero) (?:large |big |checked )?(?:suitcases?|luggage|bags|baggage)\b|荷物(?:は)?(?:なし|ありません)|(?:没有|沒有|无)行李|짐(?:은|이)? ?없/i;
-function scanBags(text) {
+export function scanBags(text) {
   const none = NO_BAGS.exec(plain(text));
   return [...scanNumbers(text, BAG_FORMS), ...(none ? [{ at: none.index, end: none.index + none[0].length, value: 0 }] : [])];
 }
@@ -235,44 +235,20 @@ const SEAT_FORMS = [
   new RegExp(`${CJK_SEAT}(?:は|が|を|은|는|이|가)? ?[:：]? ?${CJK_N} ?(?:個|个|개|台|つ|대|脚)?`, 'g'),
   new RegExp(`${CJK_N} ?(?:個|个|개|台|대)? ?の?${CJK_SEAT}`, 'g'),
 ];
+export const scanSeats = (text) => scanNumbers(text, SEAT_FORMS);
+/** 카시트라는 말. */
+export const SEATS = new RegExp(`\\b${SEAT}\\b|${CJK_SEAT}`, 'i');
 // "카시트 필요 없음" 은 부탁이 아니다.
-const NO_SEAT = new RegExp(`\\b(?:no|without(?: an?y?)?|not|don'?t (?:need|want|require)(?: an?y?)?|(?:do|does|will|would) not (?:need|want|require)(?: an?y?)?|(?:won't|wouldn't|doesn't|needn't) (?:need|want|require|have)(?: an?y?)?) (?:need (?:for )?)?(?:an? |any )?${SEAT}\\b|\\b${SEAT}(?: is| are)?(?: not| isn't| aren't)(?: needed| required| necessary)|\\b${SEAT} ?[:=]? ?(?:no|none|not needed|0)\\b|${CJK_SEAT}[^\\n.,。、，]{0,6}(?:없|안 ?필요|불필요|괜찮|不要|(?:要|い)りません|(?:要|い)らない|必要(?:は)?(?:ない|ありません|なし)|なし|不用|不需要)|(?:不需要|不用|不要|不必|没有|沒有|无需|無需)[^\\n。，,]{0,4}${CJK_SEAT}`, 'i');
+export const NO_SEAT = new RegExp(`\\b(?:no|without(?: an?y?)?|not|don'?t (?:need|want|require)(?: an?y?)?|(?:do|does|will|would) not (?:need|want|require)(?: an?y?)?|(?:won't|wouldn't|doesn't|needn't) (?:need|want|require|have)(?: an?y?)?) (?:need (?:for )?)?(?:an? |any )?${SEAT}\\b|\\b${SEAT}(?: is| are)?(?: not| isn't| aren't)(?: needed| required| necessary)|\\b${SEAT} ?[:=]? ?(?:no|none|not needed|0)\\b|${CJK_SEAT}[^\\n.,。、，]{0,6}(?:없|안 ?필요|불필요|괜찮|不要|(?:要|い)りません|(?:要|い)らない|必要(?:は)?(?:ない|ありません|なし)|なし|不用|不需要)|(?:不需要|不用|不要|不必|没有|沒有|无需|無需)[^\\n。，,]{0,4}${CJK_SEAT}`, 'i');
 
 const SEAT_DOUBT = new RegExp(`(?:\\b(?:no|not|without|never|own|bring\\w*|brought|unnecessary|optional|\\w+n't)\\b)[^\\n.,;!?]{0,40}\\b${SEAT}|\\b${SEAT}[^\\n.,;!?]{0,40}\\b(?:no|not|own|unnecessary|optional|\\w+n't)\\b|${CJK_SEAT}[^\\n。，,、]{0,14}(?:없|안|괜찮|불필요|가져|ません|ない|不要|なし|持参|結構|不|没|沒|无|無|自带|自帶|自备|自備)|(?:不|没|沒|无|無|自带|自帶|自备|自備|持参)[^\\n。，,、]{0,8}${CJK_SEAT}`, 'i');
-
-// ── AI 가 옮겨 적은 것 ──
-const str = (value, max = 200) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
-const list = (value, max) => (Array.isArray(value) ? value.slice(0, max) : []);
-const rows = (value, max) => list(value, max).map((item) => (item && typeof item === 'object' ? { count: Number.isSafeInteger(item.count) && item.count >= 0 ? item.count : null, words: str(item.words) } : { count: null, words: '' }));
-const SERVICES = ['transfer', 'tour', 'hire', 'unclear'];
-export const OTHER_TOPICS = ['included', 'payment', 'vehicle', 'cancel_terms', 'drive_time', 'other'];
-/** 모르는 꼴이면 null. 여기서 나간 것은 아직 확인하지 않은 말이다. */
-export function parseReading(raw) {
-  let data;
-  try { data = JSON.parse(String(raw).replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')); } catch { return null; }
-  if (!data || typeof data !== 'object' || typeof data.isQuote !== 'boolean' || !SERVICES.includes(data.service)) return null;
-  const place = (value) => ({ words: str(value?.words), korean: str(value?.korean, 60) });
-  return {
-    isQuote: data.isQuote, service: data.service,
-    trips: list(data.trips, 6).filter((trip) => trip && typeof trip === 'object').map((trip) => ({
-      date: { value: str(trip.date?.value, 10), words: str(trip.date?.words) },
-      time: { value: str(trip.time?.value, 5), kind: ['pickup', 'arrival', 'departure'].includes(trip.time?.kind) ? trip.time.kind : '', words: str(trip.time?.words) },
-      from: place(trip.from), to: place(trip.to),
-      stops: list(trip.stops, 6).map((stop) => ({ ...place(stop), minutes: Number.isSafeInteger(stop?.minutes) ? stop.minutes : null })),
-    })),
-    tourWords: str(data.tour?.words),
-    people: { adults: rows(data.people?.adults, 4), children: rows(data.people?.children, 4), total: rows(data.people?.total, 1)[0] || null },
-    bags: rows(data.bags, 5), childSeats: rows(data.childSeats, 1)[0] || null,
-    asks: list(data.asks, 8).map((topic) => (OTHER_TOPICS.includes(topic) ? topic : 'other')),
-  };
-}
 
 // ── 사람이 정해야 하는 말 ──
 const SIGNS = {
   GUIDE: /\b(?:tour )?guides?\b(?! ?books?)|\binterpreter\b|가이드|통역|ガイド|通訳|导游|導遊|翻译|翻譯/i,
   DISCOUNT: /discount|cheaper|best (?:price|rate|offer)|lower price|promo|coupon|할인|깎|쿠폰|割引|安く|値引|クーポン|优惠|優惠|折扣|便宜/i,
   ADVICE: /\b(?:suggest\w*|recommend\w*|advice|ideas?|itinerar(?:y|ies)|what (?:should|can) we (?:see|visit|do))\b|추천|일정 ?(?:을|좀)? ?짜|おすすめ|お勧め|オススメ|提案|推荐|推薦|建议|建議|行程安排/i,
-  ROUND_TRIP: /\b(?:round ?-?trip|return (?:trip|transfer|journey)|both ways|two ?-?way|(?:come|go|get|bring us|take us|and|there and) back|both (?:families|groups|ways|days)|wait(?:ing)? (?:for us|there|and))\b|왕복|대기|往復|待機|往返|来回|來回|等候/i,
+  ROUND_TRIP: /\b(?:round ?-?trip|returning|2 ?-?way|return (?:trip|transfer|journey)|both ways|two ?-?way|(?:come|go|get|bring us|take us|and|there and) back|both (?:families|groups|ways|days)|wait(?:ing)? (?:for us|there|and))\b|왕복|대기|往復|待機|往返|来回|來回|等候/i,
   MULTI_DAY: /\b(?:\d{1,2}|two|three|four|five|six|seven|several|few|multiple|multi) ?-?(?:full )?days?\b|\b\d{1,2} nights?\b|\b(?:whole|entire) (?:trip|stay|week)\b|박 ?\d|\d ?박|며칠|[2-9]일 ?(?:동안|간|여행)|\d泊|日間|[2-9两兩三四五六七]天|多日/i,
   PET: /\b(?:dogs?|cats?|pets?|puppy)\b|강아지|반려|고양이|ペット|愛犬|犬|猫|宠物|寵物|狗/i,
   BIG_ITEM: /\b(?:wheel ?-?chairs?|golf|skis?\b(?! ?(?:resort|rental|shop|trip|area|slope))|snowboards?|surf ?boards?|bicycles?|bikes?|strollers?|prams?|cello|drone case|(?:2[9]|3[0-9]) ?-?(?:inch|"|''))|휠체어|車椅子|车椅子|轮椅|輪椅|골프|스키 ?장비|보드|자전거|유모차|ゴルフ|スキー板|自転車|ベビーカー|高尔夫|高爾夫|雪板|自行车|自行車|婴儿车|嬰兒車/i,
@@ -286,7 +262,7 @@ const SIGNS = {
   CHILD_SEAT: /\b(?:child|baby|car|booster|infant|toddler) ?-?(?:safety )?seats?\b|\bbooster\b|카 ?시트|チャイルドシート|ベビーシート|ジュニアシート|安全座椅|儿童座椅|兒童座椅/i,
 };
 export const signsOf = (text) => Object.keys(SIGNS).filter((name) => SIGNS[name].test(plain(text)));
-/** 다른 까닭과 달리, AI 가 그것을 옮겨 적었는지 견주는 데만 쓴다. */
+/** 다른 까닭과 달리, 그것을 찾았는지 견주는 데만 쓴다. */
 const COMPARED = ['CHILD_SEAT', 'STOP'];
 
 // ── 떠나는 곳과 가는 곳 ──
@@ -302,7 +278,7 @@ const AFTER = {
   to: new RegExp(`^ ?(?:まで|へ(?!の)|까지|(?:으)?로 |行き|(?:で|に)?(?:降車|到着|着(?!陸))|下车|下車|(?:에서? ?)?(?:하차|내려|도착)|drop ?-?(?:off|s)\\b${NOT_LABEL})`, 'i'),
 };
 /** 그 곳이 그쪽(side)이라는 말이 글에 있는가. right = 있다, wrong = 반대쪽이라는 말이 있다. */
-export function directionOf(body, words, side) {
+function directionOf(body, words, side) {
   const other = side === 'from' ? 'to' : 'from';
   const key = flat(words);
   let right = false;
@@ -316,6 +292,18 @@ export function directionOf(body, words, side) {
     if (is(side) || lands) right = true; else if (is(other)) wrong = true;
   }
   return { right, wrong };
+}
+
+/** 글의 그 자리에 있는 곳이 떠나는 곳인가 가는 곳인가. 말이 없거나 둘 다이면 빈 글. */
+export function sideAt(text, at, end) {
+  const before = text.slice(Math.max(0, at - 28), at).replace(/\n+/g, '\n').replace(/\n$/, ': ').replace(/\n/g, ' ');
+  const after = text.slice(end, end + 20).replace(/\n[^]*/, '');
+  const is = (side) => BEFORE[side].test(before) || AFTER[side].test(after);
+  const words = text.slice(at, end);
+  if (AIRPORT_WORD.test(words) && (/(?:到达|到達|抵达|抵達)了? ?$/.test(before) || /^ ?(?:に|へ) ?(?:到着|着)/.test(after))) return 'from';
+  const [start, goal] = [BEFORE.from.test(before), BEFORE.to.test(before)];
+  if (start !== goal) return start ? 'from' : 'to';
+  return is('from') === is('to') ? '' : is('from') ? 'from' : 'to';
 }
 
 // ── 지우고 남은 것 ──
@@ -355,7 +343,7 @@ const MORE_PEOPLE = /\b(?:plus|as well as|also|and) (?:my|our|another|one more|a
 const JOINING = /\b(?:another|one more|additional|extra) (?:\w+ )?(?:child|kid|baby|adult|person|people|guest|passenger|friend|traveler|traveller)\w*\b|\b(?:join(?:s|ing)?|tag(?:ging)? along|come(?:s)? along|coming along|accompan\w+) ?(?:us|me|too|as well)?\b|(?:友人|友達|家族|夫|妻|主人|両親|父|母|兄|姉|弟|妹|祖[父母]|同僚|子|一人|1人)(?:たち)?(?:も|が(?:もう|加))|もう(?:一人|1人|一名|1名)|(?:还有|還有|另外|再加|加上|外加)[^\n，。,.]{0,6}(?:人|位|孩|朋友|父|母|婴|嬰)|(?:朋友|父母|家人|孩子|老人)(?:也|还|還)|(?:친구|가족|엄마|아빠|어머니|아버지|부모님|남편|아내|형|누나|언니|오빠|동생|동료|한 ?명|일행)(?:도|이? ?더|가 ?더| 추가)/i;
 /** "총", "모두" 라는 말이 있어야 합계다. */
 const TOTAL = '(?:\\b(?:total|altogether|in all|all together|overall)\\b|합계|총|모두|전부|合計|全部で|計|一共|总共|總共|共|合计)';
-const isTotal = (whole, { at, end }) => new RegExp(`${TOTAL} ?(?:of|is|で|は)? ?[:：]? ?$`, 'i').test(whole.slice(Math.max(0, at - 20), at)) || new RegExp(`^ ?(?:in )?${TOTAL}(?! ?(?:price|cost|fare|rate|quote))`, 'i').test(whole.slice(end, end + 14));
+export const isTotal = (whole, { at, end }) => new RegExp(`${TOTAL} ?(?:of|is|で|は)? ?[:：]? ?$`, 'i').test(whole.slice(Math.max(0, at - 20), at)) || new RegExp(`^ ?(?:in )?${TOTAL}(?! ?(?:price|cost|fare|rate|quote))`, 'i').test(whole.slice(end, end + 14));
 const sum = (items) => items.reduce((all, item) => all + item.count, 0);
 
 const JOINED = /\b(?:and|or|then|via|plus|to)\b|(?:terminal|\bt) ?1.*(?:terminal|\bt) ?2|(?:terminal|\bt) ?2.*(?:terminal|\bt) ?1|[&+;|>]|(?:와|과|랑|하고|및) |[와과]\s|と(?!う)|和(?!平)|跟|及|或|→| - |[(（)）⇄↔]|\b(?:drop|pick|stop)\w*\b|\b(?:hotels|airbnbs|apartments|terminals|houses)\b/i;
@@ -368,7 +356,7 @@ function twoPlaces(words) {
 }
 /** 투어 이름에 붙어도 같은 투어인 말. 반나절, 오후, 1박, 다른 곳의 이름은 여기 없다. */
 const TOUR_TRIM = /\b(?:private|full-?day|one-?day|day|tours?|trip|the|a|island|folk village|lake)\b|ツアー|観光|日帰り|[1一]日|\bto\b|游|遊|观光|觀光|的|の|투어/gi;
-const TOUR_WORD = /\btours?\b|ツアー|観光|游|遊|观光|觀光/i;
+export const TOUR_WORD = /\btours?\b|ツアー|観光|游|遊|观光|觀光/i;
 const ONE_TOUR = /^(?:dmz|danyang|seoraksan|suwon|majang|gyeongju|winter snow|(?:seoul|busan)(?: city)?|丹陽|丹阳|雪岳山|慶州|庆州|水原|ソウル(?:市内)?|釜山(?:市内|市区)?|首尔(?:市区)?)$/i;
 /** 소문자로 쓴 말은 이것만 곳의 이름이다. "Myeongdong again" 의 again 은 아니다. */
 const PLACE_WORD = /^(?:[^a-z].*|our|my|the|a|in|at|of|de|hotel|airbnb|guest-?house|hostel|accommodation|apartment|airport|terminal|international|intl|station|area|city|district|street|park|resort|beach|island|market|palace|tower|t[12]|incheon|icn|gimpo|gimhae|seoul|busan|korea|south|myeong-?dong|hongdae|hong-?dae|hongik|gangnam|itaewon|insa-?dong|jongno|jamsil|dongdaemun|namdaemun|yongsan|mapo|yeouido|seongsu|haeundae|gwangalli|seomyeon|nampo-?dong|suwon|everland|nami|chuncheon|gapyeong|pyeongchang|yongpyong|gangneung|sokcho|gyeongju|jeonju|andong|yeosu|daegu|daejeon)$/;
@@ -431,21 +419,15 @@ function leftWords(whole, { trip = { from: { words: '' }, to: { words: '' }, tim
   return unknownWords(marked, { language, tour, asks, seats: childSeats, fromAirport: AIRPORT_WORD.test(trip.from.words), toAirport: AIRPORT_WORD.test(trip.to.words), hasDate: dates.length > 0, names, subject });
 }
 
-/**
- * 숫자 가운데 무엇인지 아는 것의 자리: 날짜, 시각, 사람, 짐, 카시트, 편명, 나이, 가방 크기, 금액. 연락처를 가릴 때 이것만 남긴다(auto-quote-hide.js).
- * firm = 그 숫자만 보아도 전화번호의 한 토막이 아니다. 편명은 아니다("HP 9123 4567").
- */
+/** 글에서 날짜, 시각, 사람, 짐, 카시트, 나이, 가방 크기, 금액으로 읽은 자리. 연락처를 바꿀 때 이것을 건드렸는지 본다(auto-quote-hide.js). */
 export function knownNumbers(text, today) {
   const whole = plain(text);
   const all = (one) => [...whole.matchAll(new RegExp(one.source, one.flags.includes('g') ? one.flags : `${one.flags}g`))].map((found) => ({ at: found.index, end: found.index + found[0].length }));
-  return [
-    ...[...scanDates(text, today).filter((item) => /^20[2-4]/.test(item.value)), ...scanTimes(text), ...scanPeople(text), ...scanBags(text), ...scanNumbers(text, SEAT_FORMS), ...NO_MATTER.flatMap(all), ...all(HARMLESS[8]), ...all(SIGNS.MONEY)].map(({ at, end }) => ({ at, end, firm: true })),
-    ...FLIGHTS.flatMap(all).map((item) => ({ ...item, firm: false })),
-  ];
+  return [...scanDates(text, today).filter((item) => /^20[2-4]/.test(item.value)), ...scanTimes(text), ...scanPeople(text), ...scanBags(text), ...scanSeats(text), ...NO_MATTER.flatMap(all), ...all(HARMLESS[8]), ...all(SIGNS.MONEY)];
 }
 
 /**
- * AI 가 옮긴 말(parseReading) + 글 → 확인한 사실. text = AI 가 읽은 바로 그 글. names = 보낸 사람의 이름(글 끝의 서명을 알아보는 데만 쓴다). subject = 첫 줄이 메일의 제목이다.
+ * 찾은 것(readLocally) + 글 → 확인한 사실. text = 찾은 바로 그 글. names = 보낸 사람의 이름(글 끝의 서명을 알아보는 데만 쓴다). subject = 첫 줄이 메일의 제목이다.
  * @returns {{ text: string, isQuote: boolean, service: string, trips: object[], tourWords: string, pax: number|null, bags: number|null, childSeats: number, asks: string[], signs: string[], odd: string[], unclear: string[], plain: boolean, unknown: string, times: string[] }}
  *   plain = 글의 모든 말을 알아들었다. 아니면 unknown 에 남은 말이 있다. times = 글에 있는 시각 모두
  *   odd = 사람이 볼 까닭. unclear = 적혀 있으나 가를 수 없어 손님께 다시 물을 것(DATE, TIME)
@@ -471,7 +453,7 @@ export function readFacts(reading, text, today, { names = [], subject = false } 
   const flown = (part) => FLIGHTS.some((one) => new RegExp(one.source).test(part));
   const besideDate = (spot) => {
     if (!spot) return false;
-    if (/(?:^|\n) ?(?:time|時間|时间|시간) ?[:：\n] ?$/i.test(whole.slice(0, spot.at))) return !flown(reading.trips.length > 1 ? whole.slice(Math.max(0, spot.at - 70), spot.end + 30) : whole);
+    if (/(?:^|[\n;|]) ?(?:time|時間|时间|시간) ?[:：\n] ?$/i.test(whole.slice(0, spot.at))) return !flown(reading.trips.length > 1 ? whole.slice(Math.max(0, spot.at - 70), spot.end + 30) : whole);
     const near = (from, to) => to >= from && /^[\s,.()a-z、，の]{0,14}$/i.test(whole.slice(from, to));
     return !flown(whole) && dates.some((item) => near(item.end, spot.at) || near(spot.end, item.at));
   };
@@ -602,6 +584,9 @@ export function readFacts(reading, text, today, { names = [], subject = false } 
   // 한 칸에 두 곳을 적었으면 들르는 곳을 모르는 것이다.
   if (trips.some((trip) => [trip.from.words, trip.to.words].some((words) => twoPlaces(words)))) odd.add('PLACE');
   const unknown = trips.length > 1 || trips.some((trip) => trip.stops.length) ? 'rides' : leftWords(whole, { trip: trips[0], reading, tourWords, dates, times, people, foundBags, seats, childSeats, asks: reading.asks, names, subject });
+  // 내릴 곳에 닿을 시각일 수 있거나, 공항에 가는 글에 적힌 날이 한국에 오는 날일 수 있으면 채우지 않고 다시 묻는다. 틀린 값이 적혀 있으면 그대로 누르기 쉽다.
+  if (unknown === 'goal time' && trips[0]?.time) { trips[0].time = ''; unclear.add('TIME'); }
+  if (unknown === 'day' && trips[0]?.date && TO_AIRPORT.test(trips[0].to.words)) { trips[0].date = ''; unclear.add('DATE'); }
   return {
     plain: !unknown, unknown, times: [...new Set(times.map((item) => item.value))],
     text: whole, isQuote: reading.isQuote, service: reading.service, trips, tourWords, pax, bags, childSeats, asks: [...new Set(reading.asks)], signs: signs.filter((name) => !COMPARED.includes(name)), odd: [...odd], unclear: [...unclear],

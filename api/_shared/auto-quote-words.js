@@ -88,7 +88,7 @@ const CARS_ZH = ['(?:一辆|一輛)?(?:的)?(?:AIRPORT)?(?:专车|專車|接送|
 const TALK_ZH = ['您好|你好|早上好|下午好|晚上好|请问|請問|谢谢您?|謝謝您?|麻烦(?:您|你)?了?|麻煩(?:您|你)?了?|感谢|感謝|期待(?:您的)?回复', '(?:一共|总共|總共)?(?:是|要|需要)?多少(?:钱|錢)?|(?:怎么|怎麼)收(?:费|費)|(?:价格|價格|费用|費用|价钱|價錢|报价|報價)(?:是多少)?', '(?:请|請)?(?:告诉|告訴|发|發|给|給)(?:我们?|我們)|(?:咨询|諮詢|询问|詢問|了解)(?:一下)?', '(?:我们|我們|我)?(?:想要|想|需要|要|打算)(?:预订|預訂|预约|預約|订|訂)?', '单程|單程|(?:我们|我們)(?=[«D»«P»«A»想]|要(?!不))', '(?:日期|时间|時間)[:：]?(?=«D»)', '(?:航班|班机)(?:号|號)?[:：]?«K»', '(?:姓名|电话|電話|微信|邮箱|郵箱|联系方式|聯繫方式)[:：]?\\[(?:name|phone|contact|email)\\]|\\[(?:name|phone|contact|email)\\]', '«D»', '[(（]?«J»[)）]?'];
 const GLUE_ZH = ['是|在|的|请|請|您|你'];
 
-/** 값 말고 물은 것. AI 도 그렇게 읽었을 때만 지운다(견적 글이 그 답을 싣는다). */
+/** 값 말고 물은 것. 그것을 물었다고 읽었을 때만 지운다(견적 글이 그 답을 싣는다). */
 const ASKS = {
   included: ["what(?:'s| is) included", "(?:is|are) (?:tolls?|fuel|parking|taxe?s?|gas)(?:,? (?:and |or )?(?:tolls?|fuel|parking|taxe?s?|gas))* included"], payment: ['(?:payment|payment terms)', 'how (?:do|can|should) (?:we|i) pay'], cancel_terms: ['(?:payment and )?cancell?ation (?:terms|policy)'],
   drive_time: ['(?:drive|driving|travel) time', 'how long (?:does it take|is the (?:drive|ride|trip))'], vehicle: ['(?:what|which) (?:car|vehicle|van)(?: (?:is it|will it be|do you use))?'],

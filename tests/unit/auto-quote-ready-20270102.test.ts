@@ -2,7 +2,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTO_QUOTES, autoQuoteId, measureRide, personReason, readyQuotes } from '../../api/_shared/auto-quote-run.js';
-import { hideContacts } from '../../api/_shared/auto-quote-hide.js';
 import { askLetter, letterOf } from '../../api/_shared/auto-quote-letter.js';
 import { kindOf, listReady, payByFor, sendReady, sendToInquiry, shownReady } from '../../api/_shared/auto-quote-send.js';
 import { quoteBookings } from '../../api/_shared/deposit-quote.js';
@@ -26,16 +25,11 @@ const mailText = (text: string, more: Any = {}) => ({ text, whole: text, cut: fa
   headers: [{ name: 'From', value: 'Mina Test <guest@example.invalid>' }, { name: 'To', value: 'cocotripkr@gmail.com' }, { name: 'Authentication-Results', value: 'mx.google.com; dkim=pass header.i=@example.invalid; dmarc=pass header.from=example.invalid' }], ...more });
 const body = (item: Any) => item.text.slice(item.text.indexOf('\n') + 1);
 
-function models(reading: Any) {
-  const asked: string[] = [];
-  return { asked, createModel: async () => ({ modelId: 'fake', generateContent: async (prompt: string) => { asked.push(prompt); return { response: { text: () => JSON.stringify(reading), candidates: [{ finishReason: 'STOP' }] } }; } }) };
-}
 async function run(db: Any, { item, mail, now = NOW, ...more }: Any) {
-  const ai = models(item?.read);
   const alert = vi.fn(async () => true);
   const on = (key: string) => db.collection('admin_config').doc('runtime_flags').get().then((snap: Any) => snap.data()?.[key] === true);
-  const result = await readyQuotes({ db, isOn: on, now: () => now, spec: SPEC, flags: FLAGS, readMail: async () => mail || mailText(body(item)), createModel: ai.createModel, searchPlaces: async () => null, drive: async () => null, alert, ...more } as Any);
-  return { result, asked: ai.asked, alert };
+  const result = await readyQuotes({ db, isOn: on, now: () => now, spec: SPEC, flags: FLAGS, readMail: async () => mail || mailText(body(item)), searchPlaces: async () => null, drive: async () => null, alert, ...more } as Any);
+  return { result, alert };
 }
 const saved = (db: Any, id = MAIL) => db.__get(`${AUTO_QUOTES}/${id}`);
 function noUndefined(value: Any, at = ''): void {
@@ -46,18 +40,6 @@ function noUndefined(value: Any, at = ''): void {
 beforeEach(() => { vi.stubGlobal('fetch', vi.fn(() => { throw new Error('REAL_NETWORK_FORBIDDEN'); })); vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
 afterEach(() => { expect(fetch).not.toHaveBeenCalled(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-describe('연락처 가리기', () => {
-  it('전화, 메일, 링크, 아이디, 이름은 가리고 날짜와 시각과 인원은 남긴다', () => {
-    const text = hideContacts('Name: Mina Test\nWhatsApp: +82 10-0000-0000\nPhone 010 0000 0000\nmina@example.invalid https://x.invalid/a?b=1\nkakao id: mina_1\n2027-01-20 17:30, 20/01/2027, KE123, 3 adults, 2 suitcases');
-    expect(text).not.toMatch(/Mina|0000|example|x\.invalid|mina_1/);
-    for (const kept of ['2027-01-20 17:30', '20/01/2027', 'KE123', '3 adults', '2 suitcases']) expect(text).toContain(kept);
-  });
-  it.each(INQUIRIES.map((item) => [item.id, item]))('%s: 가려도 AI 가 옮긴 말이 글에 남아 있다', (_id, item: Any) => {
-    const text = hideContacts(item.text);
-    for (const trip of item.read.trips) for (const words of [trip.date.words, trip.time.words, trip.from.words, trip.to.words]) expect(text).toContain(words.normalize('NFKC'));
-  });
-});
-
 describe('사람이 읽을 글', () => {
   it.each([
     ['My father was injured and is in hospital. How much is a car?', 'PERSONAL'], ['Price? Please let me talk to a real person.', 'PERSON_ASKED'], ['I want to cancel my booking and get a price for another day', 'CHANGE_ASKED'],
@@ -66,12 +48,12 @@ describe('사람이 읽을 글', () => {
 });
 
 describe('미리 채우기', () => {
-  it('스위치가 하나라도 꺼져 있으면 글도 AI 도 부르지 않는다', async () => {
+  it('스위치가 하나라도 꺼져 있으면 글을 읽지 않는다', async () => {
     for (const key of ['auto_quote_ready_enabled', 'deposit_quote_enabled']) {
       const db = createFakeFirestore({ 'admin_config/runtime_flags': { ...ON['admin_config/runtime_flags'], [key]: false }, [`external_inbox_messages/${MAIL}`]: mailDoc() });
-      const { result, asked } = await run(db, { item: row('1 ') });
+      const { result } = await run(db, { item: row('1 ') });
       expect(result).toEqual({ code: 'CLOSED' });
-      expect([asked.length, saved(db)]).toEqual([0, undefined]);
+      expect(saved(db)).toBeUndefined();
     }
   });
 
@@ -86,25 +68,18 @@ describe('미리 채우기', () => {
     expect(JSON.stringify(made)).not.toContain('guest@example.invalid');
     expect(first.alert).toHaveBeenCalledTimes(1);
     const again = await run(db, { item: row('1 ') });
-    expect([again.result.read, again.asked.length, again.alert.mock.calls.length]).toEqual([0, 0, 0]);
-  });
-
-  it('AI 에는 가린 글만 간다', async () => {
-    const db = createFakeFirestore({ ...ON, [`external_inbox_messages/${MAIL}`]: mailDoc() });
-    const { asked } = await run(db, { item: row('1 '), mail: mailText(`${body(row('1 '))}\nWhatsApp: +82 10-0000-0000\nmina@example.invalid`) });
-    expect(asked[0]).toContain('Incheon Terminal 2');
-    expect(asked[0]).not.toMatch(/0000|example\.invalid|Mina/);
+    expect([again.result.read, again.alert.mock.calls.length]).toEqual([0, 0]);
   });
 
   it.each([
-    ['아픈 이야기', mailText('My mother is in hospital with a broken leg. Price for a car?'), 'PERSONAL', 0],
-    ['이어진 대화', mailText('Price please', { headers: [...mailText('').headers, { name: 'In-Reply-To', value: '<x@example.invalid>' }] }), 'CONVERSATION', 0],
-  ])('%s: AI 없이 사람에게 남기고 손님 정보는 적지 않는다', async (_name, mail, why, calls) => {
+    ['아픈 이야기', mailText('My mother is in hospital with a broken leg. Price for a car?'), 'PERSONAL'],
+    ['이어진 대화', mailText('Price please', { headers: [...mailText('').headers, { name: 'In-Reply-To', value: '<x@example.invalid>' }] }), 'CONVERSATION'],
+  ])('%s: 사람에게 남기고 손님 정보는 적지 않는다', async (_name, mail, why) => {
     const db = createFakeFirestore({ ...ON, [`external_inbox_messages/${MAIL}`]: mailDoc() });
-    const { asked, alert } = await run(db, { item: row('1 '), mail });
+    const { alert } = await run(db, { item: row('1 '), mail });
     expect(saved(db)).toMatchObject({ status: 'person', reasons: [why] });
     expect(Object.keys(saved(db))).not.toContain('guestName');
-    expect([asked.length, alert.mock.calls.length]).toEqual([calls, 0]);
+    expect(alert).not.toHaveBeenCalled();
   });
 
   it('견적이 아닌 글과 한국어 글은 사람에게 남긴다', async () => {
@@ -185,22 +160,22 @@ describe('미리 채우기', () => {
 
   it('하루에 읽는 글에는 끝이 있다', async () => {
     const db = createFakeFirestore({ ...ON, [`external_inbox_messages/${MAIL}`]: mailDoc(), 'whatsapp_auto_reply_counters/quote-day-2027-01-11': { count: 60 } });
-    const { result, asked } = await run(db, { item: row('1 ') });
-    expect([result.code, asked.length]).toEqual(['LIMIT', 0]);
+    const { result } = await run(db, { item: row('1 ') });
+    expect([result.code, saved(db)]).toEqual(['LIMIT', undefined]);
   });
 });
 
 describe('주소로 재기', () => {
-  const seoul = { title: '명동', lat: 37.56, lng: 126.98 }; const sokcho = { title: '속초 호텔', lat: 38.2, lng: 128.59 }; const jeju = { title: '제주', lat: 33.5, lng: 126.53 };
-  const ride = { from: 'Myeongdong', to: 'hotel', fromKo: '명동', toKo: '속초 호텔', fromKey: '', toKey: '', stops: [] };
+  const seoul = { title: '명동', lat: 37.56, lng: 126.98 }; const sokcho = { title: '속초', lat: 38.2, lng: 128.59 }; const jeju = { title: '제주', lat: 33.5, lng: 126.53 };
+  const ride = { from: 'our hotel in Myeongdong', to: 'Sokcho', fromKo: '', toKo: '', fromKey: '', toKey: '', stops: [] };
   const measure = (places: Any, km: number) => measureRide(ride as Any, { searchPlaces: async (query: string) => places[query] || null, drive: async () => ({ km, minutes: 140 }) } as Any);
   it('한 곳으로 정해지고 길이가 말이 될 때만 값이 된다', async () => {
-    expect(await measure({ 명동: [seoul], '속초 호텔': [sokcho] }, 190)).toMatchObject({ km: 190, minutes: 140, names: ['명동', '속초 호텔'] });
-    expect(await measure({ 명동: [seoul], '속초 호텔': [sokcho, { ...sokcho, lat: 35 }] }, 190)).toBeNull();
+    expect(await measure({ 명동: [seoul], 속초: [sokcho] }, 190)).toMatchObject({ km: 190, minutes: 140, names: ['명동', '속초'] });
+    expect(await measure({ 명동: [seoul], 속초: [sokcho, { ...sokcho, lat: 35 }] }, 190)).toBeNull();
     expect(await measure({ 명동: [seoul] }, 190)).toBeNull();
-    expect(await measure({ 명동: [seoul], '속초 호텔': [sokcho] }, 20)).toBeNull();
-    expect(await measure({ 명동: [seoul], '속초 호텔': [sokcho] }, 900)).toBeNull();
-    expect(await measure({ 명동: [seoul], '속초 호텔': [jeju] }, 480)).toBeNull();
+    expect(await measure({ 명동: [seoul], 속초: [sokcho] }, 20)).toBeNull();
+    expect(await measure({ 명동: [seoul], 속초: [sokcho] }, 900)).toBeNull();
+    expect(await measure({ 명동: [seoul], 속초: [jeju] }, 480)).toBeNull();
   });
 });
 

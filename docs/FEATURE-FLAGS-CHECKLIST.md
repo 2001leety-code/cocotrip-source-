@@ -22,7 +22,7 @@
 | 키 | 종류 | 기본값(미설정) | 뜻 |
 |---|---|---|---|
 | `deposit_quote_enabled` | 런타임 플래그(어드민 조종석, 🌐Firestore `admin_config/runtime_flags`) | false | 켜면 전체 메뉴와 문의, 회사 메일 화면에서 견적을 만들 수 있다. 전체 금액을 PayPal 보증금과 날마다의 현장 잔금으로 나누고, 손님 글을 만들고, 받은 것을 적는다. 꺼져 있거나 못 읽으면 메뉴와 단추가 안 보이고 서버도 읽거나 쓰지 않는다 |
-| `auto_quote_ready_enabled` | 런타임 플래그(위와 같은 곳) | false | `deposit_quote_enabled` 와 함께 켜져 있으면 `auto-quote-sweep`(5분마다)이 값을 물은 메일, WhatsApp, 사이트 문의(버스, 맞춤 투어)를 읽어 `auto_quotes` 에 견적이나 되물을 글을 채운다. 손님께는 관리자가 `/admin/quotes` 에서 그 글을 보고 눌러야 나간다. `auto_reply_paused` 를 켜면 멈춘다. 보내려면 `quote_pay_enabled` 도 켜져 있어야 한다. 손님 글은 연락처를 가린 뒤 Gemini 로 가므로, 켜기 전에 처리방침에 그 내용이 있는지 본다 |
+| `auto_quote_ready_enabled` | 런타임 플래그(위와 같은 곳) | false | `deposit_quote_enabled` 와 함께 켜져 있으면 `auto-quote-sweep`(5분마다)이 값을 물은 메일, WhatsApp, 사이트 문의(버스, 맞춤 투어)를 읽어 `auto_quotes` 에 견적이나 되물을 글을 채운다. 글은 우리 서버에서만 읽고 AI 를 부르지 않는다(`auto-quote-local.js`). 지도에는 표에 있는 곳의 한국어 이름만 보낸다(`auto-quote-map-names.js`). 손님께는 관리자가 `/admin/quotes` 에서 그 글을 보고 눌러야 나간다. `auto_reply_paused` 를 켜면 멈춘다. 보내려면 `quote_pay_enabled` 도 켜져 있어야 한다. 손님 글은 연락처를 가린 뒤 Gemini 로 가므로, 켜기 전에 처리방침에 그 내용이 있는지 본다 |
 | `quote_pay_enabled` | 런타임 플래그(위와 같은 곳) | false | `deposit_quote_enabled` 와 함께 켜져 있을 때만 손님 글에 결제 링크(`/quote#t=`)가 들어가고, 손님이 PayPal 로 내면 확인과 예약 등록이 저절로 된다. 끄면 새로 낼 수 없고, 이미 보낸 청구의 결과는 끈 뒤에도 웹훅과 5분마다 도는 작업이 마저 적는다. 켜기 전에 PayPal 웹훅이 `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.REFUND.PENDING`, `PAYMENT.REFUND.FAILED` 를 받는지 본다(환불이 나중에 실패하면 견적을 되돌린다) |
 | `paypal_money_enabled` | 런타임 플래그(위와 같은 곳) | false | 전체 메뉴의 돈 갈래에 "PayPal 입금"(`/admin/paypal`)이 생긴다. 날짜, 이름, 금액, 수수료를 PayPal 에서 읽기만 하고 저장하지 않는다. PayPal 앱의 Transaction Search 를 먼저 켜야 한다(켠 뒤 길면 9시간) |
 

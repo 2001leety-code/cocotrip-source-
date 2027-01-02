@@ -1,12 +1,11 @@
-// 두 번째 PC 검수(2027-01-02)의 11, 13, 14와 적어만 둔 것: 연락처, 고친 뒤의 판단, 아직 안 끝난 견적, 실제 연결 파일. 지어낸 것만 쓴다.
+// 두 번째 PC 검수(2027-01-02)의 13, 14와 적어만 둔 것: 고친 뒤의 판단, 아직 안 끝난 견적, 실제 연결 파일. 지어낸 것만 쓴다.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import spec from '../../src/data/pricing_spec.json';
 import { readDays, workOut } from '../../api/_shared/auto-quote-run.js';
-import { hideContacts } from '../../api/_shared/auto-quote-hide.js';
 import { editReady, readEdit, shownReady } from '../../api/_shared/auto-quote-send.js';
 import { createAdminQuotesHandler } from '../../api/admin-quotes.js';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
-import { NOW, reading } from '../helpers/auto-quote-inquiries';
+import { NOW } from '../helpers/auto-quote-inquiries';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const ride = (more: Any = {}) => ({ date: '2027-01-20', time: '13:30', arrival: false, from: 'Incheon airport', to: 'Myeongdong', fromKo: '인천공항', toKo: '명동', stops: [], priceKRW: 131_000, lines: [], km: null, driveMinutes: null, found: [], ...more });
@@ -18,23 +17,6 @@ const edit = (row: Any, rides: Any[] = [], more: Any = {}) => {
 };
 beforeEach(() => { vi.stubGlobal('fetch', vi.fn(() => { throw new Error('REAL_NETWORK_FORBIDDEN'); })); });
 afterEach(() => { expect(fetch).not.toHaveBeenCalled(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-
-describe('11 연락처는 AI 로 가지 않고, 호텔 이름은 지워지지 않는다', () => {
-  it.each(['06.00.00.10.30', '06 12 34 56 78', '9123.4567', 'call 9123 4567.', 'call 9123-4567, thanks', '010.1234.5678', '0 9 1 2 3 4 5 6', '555 01 234', 'zero one zero, one two three four, five six seven eight', '공일공 일이삼사 오육칠팔', '一三八 一二三四 五六七八', 'ＴＥＬ ９１２３４５６７', 'mina at gmail dot com', 'mina88 (at) naver.com', 'IG: mina.travels', 'my Facebook is mina88', 'FB mina88', 'Zalo: 0912345678', 'discord mina_88'])('가린다: %s', (text) => {
-    const got = hideContacts(text);
-    expect(got).toMatch(/\[(phone|contact|email)\]/);
-    expect(got).not.toMatch(/mina|\d{3}|three|삼사|三四/i);
-  });
-  it.each(['Our hotel is Skypark in Myeongdong', 'hotel: Skypark Myeongdong', 'The airline is Korean Air', 'Booked online: two rooms', 'We land at 10.30 - 12.30 on 2027-01-20', '01/20 - 01/25', '20 January 2027, 10:30, 4 people', '2027-01-20 10:00', '4 people 4 bags 2027'])('그대로 둔다: %s', (text) => { expect(hideContacts(text)).toBe(text); });
-});
-
-describe('11 연락처를 가리면서 같은 줄의 다른 말까지 지우지 않는다', () => {
-  it.each([
-    ['Name: Mina Test + 1 infant', 'Name: [name] + 1 infant'], ['Name: Mina Test, also need a car on January 25', 'Name: [name], also need a car on January 25'], ['Name: Mina Test', 'Name: [name]'], ['Name: Mina and baby', 'Name: [name] [more]'],
-    ['WhatsApp: +65 9123 4567 (we also need the return on 25 Jan)', 'WhatsApp: [phone] (we also need the return on 25 Jan)'], ['Phone: +65 9123 4567 and please quote 2 vans', 'Phone: [phone] and please quote 2 vans'], ['Contact: +65 9123 4567 / 2 child seats please', 'Contact: [phone] / 2 child seats please'],
-    ['お名前：テスト、他に乳児1名', 'お名前:[name]、他に乳児1名'], ['電話：090-1234-5678（25日の帰りも）', '電話:[phone](25日の帰りも)'], ['微信：mina88 25号还要送机', '微信:[contact] 25号还要送机'], ['姓名：王小明还有两个孩子', '姓名:[name] [more]'],
-  ])('%s', (text, want) => { expect(hideContacts(text)).toBe(want); });
-});
 
 describe('13 고친 견적도 처음 읽은 것과 같은 눈으로 본다', () => {
   const what = (row: Any) => row.missing.map((item: Any) => item.what);
@@ -86,8 +68,7 @@ describe('고친 시각과 금액이면 밤 요금의 말도 그 시각을 따�
 
 describe('글을 다 읽지 못했거나 이름이 글에 있을 때', () => {
   const TEXT = 'How much is a van from Incheon airport to Myeongdong on January 20, 2027? Pickup at 10:00, 4 people, 4 suitcases.';
-  const work = (text: string, more: Any = {}) => workOut({ db: createFakeFirestore({}), text, guestName: 'Mina Test', quoteId: 'q', spec, flags: { transferEnabled: true, discountV2: true }, nowMs: NOW, recordUsage: () => {},
-    createModel: async () => ({ generateContent: async () => ({ response: { text: () => JSON.stringify(reading({ trips: [{ date: { value: '2027-01-20', words: 'January 20, 2027' }, time: { value: '10:00', kind: 'pickup', words: '10:00' }, from: { words: 'Incheon airport' }, to: { words: 'Myeongdong' }, stops: [] }], people: { adults: [], children: [], total: [{ count: 4, words: '4 people' }] }, bags: [{ count: 4, words: '4 suitcases' }] })) } }) }), ...more } as Any) as Any;
+  const work = (text: string, more: Any = {}) => workOut({ db: createFakeFirestore({}), text, guestName: 'Mina Test', quoteId: 'q', spec, flags: { transferEnabled: true, discountV2: true }, nowMs: NOW, searchPlaces: async () => null, drive: async () => null, ...more } as Any) as Promise<Any>;
   it('보낸 사람의 이름은 모르는 말이 아니고, 다른 이름은 모르는 말이다', async () => {
     expect(await work(`${TEXT}\nMina Test`)).toMatchObject({ act: 'auto' });
     expect((await work(`${TEXT}\nTom Other`)).act).toBe('press');
@@ -98,10 +79,11 @@ describe('글을 다 읽지 못했거나 이름이 글에 있을 때', () => {
 });
 
 describe('실제 연결 파일', () => {
-  it('메일, WhatsApp, 지도, AI 에 잇는 파일이 열리고, 열쇠가 없으면 보내지 못하는 것으로 답한다', async () => {
+  it('메일, WhatsApp, 지도에 잇는 파일이 열리고, 열쇠가 없으면 보내지 못하는 것으로 답한다', async () => {
     const live = await import('../../api/_shared/auto-quote-live.js') as Any;
     expect(Object.keys(live.pricingSpec()).length).toBeGreaterThan(10);
-    expect(Object.keys(live.readyDeps({ db: {}, env: {} }))).toEqual(expect.arrayContaining(['spec', 'flags', 'readMail', 'createModel', 'searchPlaces', 'drive', 'alert']));
+    expect(Object.keys(live.readyDeps({ db: {}, env: {} }))).toEqual(expect.arrayContaining(['spec', 'flags', 'readMail', 'searchPlaces', 'drive', 'alert']));
+    expect(Object.keys(live.readyDeps({ db: {}, env: {} })).join()).not.toMatch(/model|usage/i); // 글을 AI 로 보낼 길이 없다
     const channels = live.replyChannels({}, { env: {} });
     expect([channels.email.ready, channels.whatsapp.ready, typeof channels.inquiry]).toEqual([false, false, 'function']);
   });
