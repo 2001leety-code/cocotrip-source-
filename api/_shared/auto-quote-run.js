@@ -89,17 +89,28 @@ const LABELLED = new RegExp(`(^|[\\s(,;/])(${LABEL})((?: ?(?:id|no\\.?|number|#|
 // 표 없이 쓴 계정: "my WeChat is mina88", "카톡 mina88", "mina88 on LINE". 이어 주는 말이 없으면 숫자나 기호가 섞인 것만 계정으로 본다.
 const SAID_HANDLE = new RegExp(`(${LABEL})((?: ?(?:id|account|아이디|계정))?(?: ?(?:is|are|은|는|이|가|は|が|是|为|為) ?| ))(?:(?<=(?:is|are|은|는|이|가|は|が|是|为|為) ?)@?[A-Za-z][\\w.-]{2,}|@?(?=[\\w.-]*[\\d_.])[A-Za-z][\\w.-]{3,})`, 'gimu');
 const HANDLE_ON = new RegExp(`(?<![\\w.@])(@?(?=[\\w.-]*[\\d_])[A-Za-z][\\w.-]{3,})( ?(?:[(]|on |at |- ?|, ?)(?:my )?)(${LABEL})`, 'gimu');
-const NAMED = /^([ \t]*(?:(?:my |full |guest |lead |passenger )?names?(?: \(.{1,20}\))?|이름|성함|성명|名前|氏名|お名前|姓名|名字)[ \t]*[:：=][ \t]*)\S.*$/gimu;
+const NAMED = /^([ \t]*(?:(?:my |full |guest |lead |passenger )?names?(?: \(.{1,20}\))?|이름|성함|성명|名前|氏名|お名前|姓名|名字)[ \t]*[:：=][ \t]*)(\S.*)$/gimu;
+/**
+ * 이름표 뒤의 이름이나 계정만 가리고, 같은 줄에 이어 쓴 말("Name: Mina Test + 1 infant")은 남긴다. 함께 지우면 사람이 늘거나 차가 느는 말을 아무도 못 본다.
+ * 어디까지가 이름인지 모르면 [more] 를 남긴다: 모르는 말이라 저절로 나가지 않는다.
+ */
+function hideFirst(value, word) {
+  const shape = word === '[name]' ? /^(?:(?:mr|ms|mrs|dr)\.? )?[\p{L}][\p{L}'.-]*(?: [\p{L}][\p{L}'.-]*){0,2}/iu : /^(?:\+?\(?\d[\d .-]*(?:\) ?)?[\d .-]{4,}\d|@?[\w.+-]+|\[[a-z]+\]|\S+)/u;
+  const found = value.match(shape)?.[0] || '';
+  const cjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(found);
+  const more = word === '[name]' && /\b(?:and|also|plus|with|baby|babies|infants?|child\w*|kids?|van|car|bus|two|three|one|need|return)\b/i.test(found);
+  return `${word}${!found || more || (cjk && found.replace(/ /g, '').length > (word === '[name]' ? 6 : 0)) ? ' [more]' : ''}${value.slice(found.length)}`;
+}
 export function hideContacts(text) {
   const words = String(text || '').normalize('NFKC')
     .replace(SAID_MAIL, '[email]')
     .replace(/https?:\/\/\S+|\bwww\.\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|me|io|co|app|kr|jp|cn|tw|hk|sg|my|uk|au|ca|de|fr)\b(?:\/\S*)?(?!@)/gi, (found, at, all) => (all[at - 1] === '@' ? found : '[link]'))
     .replace(/[^\s<>"'()]*@[^\s<>"'()]+/g, '[email]')
-    .replace(LABELLED, (_all, before, label, mark) => `${before}${label}${mark}[contact]`)
+    .replace(LABELLED, (_all, before, label, mark, value) => `${before}${label}${mark}${hideFirst(value, '[contact]')}`)
     .replace(SAID_HANDLE, (_all, label, link) => `${label}${link}[contact]`)
     .replace(HANDLE_ON, (_all, _handle, link, label) => `[contact]${link}${label}`)
     .replace(/(?<![\w[])(?=\w*[a-z])\w*_\w+/gi, '[contact]')
-    .replace(NAMED, '$1[name]');
+    .replace(NAMED, (_all, label, value) => `${label}${hideFirst(value, '[name]')}`);
   return PHONES.reduce((left, [form, hide]) => left.replace(form, (run) => hide(run)), words);
 }
 

@@ -118,7 +118,7 @@ function scanTimes(text) {
 export const findTimes = (text) => scanTimes(text).map(({ value, unclear }) => ({ value, unclear }));
 
 // 그 시각이 무엇인가: 그 문장에서 시각과 가장 가까운 말로 본다.
-const DEADLINE = { before: /(?:\b(?:by|before|until|till|no later than|not later than|latest(?: by)?)(?: around| about)?|늦어도|最迟|最遲|遅くとも) ?$/i, after: /^ ?(?:까지|이전|전에|전까지|まで(?:に)?|前|之前|以前|at the latest|or earlier)/i };
+const DEADLINE = { before: /(?:\b(?:for|by|before|until|till|no later than|not later than|latest(?: by)?)(?: around| about)?|늦어도|最迟|最遲|遅くとも) ?$/i, after: /^ ?(?:까지|이전|전에|전까지|まで(?:に)?|前|之前|以前|at the latest|or earlier)/i };
 const ROLES = [
   ['pickup', /\bpick(?:ed|ing)?(?: ?-?(?:us|me|you))? ?-?up\b|\bcollect(?:ed)?\b|\bstart(?:s|ing)?\b|\bleav(?:e|es|ing)\b|픽업|태우러|타는|출발|お?迎え|ピックアップ|出発|接(?:我|车|車|机|機)|上车|上車|出发|出發/gi],
   ['arrival', /\barriv(?:e|es|ed|ing|al)\b|\bland(?:s|ed|ing)?\b|\btouch(?:es)? down\b|도착|착륙|到着|着陸|着(?!陸)|到达|到達|抵达|抵達|落地|降落/gi],
@@ -131,6 +131,7 @@ const LODGING = /^(?:hotel|airbnb|guest ?house|hostel|accommodation|apartment|re
 const REACH_CJK = /(?:ホテル|宿|旅館|目的地|酒店|宾馆|賓館|民宿|호텔|숙소|목적지)(?:に|へ|까지|에)?[^\n。，,]{0,12}(?:到着|着き|着く|チェックイン|到达|到達|抵达|抵達|入住|도착|체크 ?인)|(?:到达|到達|抵达|抵達|到)(?:酒店|宾馆|賓館|民宿)/;
 /** 가는 곳(goal)이나 숙소에 닿는다는 말인가. */
 const reaches = (part, goal) => REACH_CJK.test(part) || [...part.matchAll(ARRIVE_AT)].some(([, where]) => LODGING.test(where) || (flat(goal) && flat(where).startsWith(flat(goal).replace(/^(?:the|our|my) /, ''))));
+const TO_AIRPORT = /\bairport\b|\b(?:icn|gmp|pus)\b|空港|机场|機場|공항/i;
 /** @returns {'pickup'|'arrival'|'departure'|'deadline'|''} */
 function timeRole(text, { at, end }, goal = '') {
   let from = 0;
@@ -142,6 +143,8 @@ function timeRole(text, { at, end }, goal = '') {
   if (/^ ?(?:에 ?)?(?:到(?!达|達|着)|至)/.test(after)) return 'deadline'; // "上午10点到机场"
   // "arrive at our hotel at 22:30" 는 비행기가 내리는 때가 아니라 가는 곳에 닿을 때다.
   if (reaches(before, goal) || reaches(after, goal)) return 'deadline';
+  // 바로 뒤에 떠나는 곳을 적은 시각("10:00 from our hotel", "上午10点从")은 타는 때다.
+  if (/^ ?(?:に|頃|ごろ|左右)?(?: ?from\b|[、，, ]*(?:从|從))/i.test(after) && !/\b(?:arriv|land|flight)|到着|到达|到達|抵达|抵達|落地|航班|フライト/i.test(before)) return 'pickup';
   let best = '';
   let gap = Infinity;
   for (const [role, words] of ROLES) {
@@ -157,7 +160,7 @@ function timeRole(text, { at, end }, goal = '') {
 
 // ── 사람과 짐 ──
 const EN_PEOPLE = '(?:people|persons?|pax|passengers?|guests?|adults?|kids?|child(?:ren)?|infants?|bab(?:y|ies)|toddlers?|seniors?|teen(?:ager)?s?|travell?ers?|tourists?|of us)';
-const CJK_PEOPLE = '(?:명|人(?!乗|乘|座)|名(?!洞)|位|口|大(?!型|号|號|件|的|きい|行|箱)|小孩|孩子|子供)';
+const CJK_PEOPLE = '(?:명|人(?!乗|乘|座)|名(?!洞)|位|口|大人|大(?!型|号|號|件|的|きい|行|箱)|小孩|孩子|子供)';
 const EN_BAGS = '(?:suitcases?|luggages?|bags?|baggages?|carry-? ?ons?|backpacks?|cases|trunks?|trolleys?)';
 const CJK_BAGS = '(?:スーツケース|トランク|荷物|手荷物|バッグ|行李箱?|箱子|旅行箱|背包|캐리어|짐|수하물|가방|배낭)';
 function scanNumbers(text, forms) {
@@ -177,6 +180,7 @@ function scanNumbers(text, forms) {
 const PEOPLE_FORMS = [
   new RegExp(`\\b(?:family|group|party|total) of ${EN_N}\\b`, 'gi'),
   new RegExp(`\\b${EN_N} (?:[a-z-]+ ){0,2}?${EN_PEOPLE}\\b`, 'gi'),
+  /(?<![\d.,:/-])(\d{1,2})(?:pax|ppl)\b/gi,
   new RegExp(`\\b${EN_PEOPLE} ?(?:count|number)? ?[:=\\n] ?(\\d{1,3})(?![\\d:/])`, 'gi'),
   new RegExp(`${CJK_N} ?(?:个|個)? ?${CJK_PEOPLE}`, 'g'),
   /(?:大人|成人|子供|子ども|こども|儿童|兒童|小孩|성인|어른|아이|아동) ?[:：]? ?(\d{1,2})(?!\d| ?[歳岁歲세살月월/])/g,
@@ -274,8 +278,8 @@ const COMPARED = ['CHILD_SEAT', 'STOP'];
 // 그 장소 바로 앞뒤의 말. 줄로 적는 표("Pickup: … / Drop-off: …")와 화살표도 본다.
 const ARROW = '(?:→|->|=>|➡|➔|⇒)';
 const BEFORE = {
-  from: new RegExp(`(?:\\b(?:from|leaving|between)(?: ?[:=])?(?: the| our| my| a)?|\\b(?:arriv\\w*|land(?:s|ing)?) (?:at|in)(?: the)?|\\b(?:pick ?-?up|origin|departure|start(?:ing)?)(?: (?:point|place|location|address|from|at))?(?: ?[:=-]| in| is)?|从|從|自|(?:출발|타는)(?: ?곳|지|장소)? ?[:：]?|픽업(?: ?장소)? ?[:：]?|(?:お?迎え|出発|乗車)(?:場所|地)? ?[:：]|(?:上车|上車|出发|出發|起点|接车)(?:地点|地點|地)? ?[:：]?) ?$`, 'i'),
-  to: new RegExp(`(?:\\b(?:to|into|towards?|for)(?: ?[:=])?(?: the| our| my| a)?|\\b(?:drop ?-?off|destination|going to|arrival)(?: (?:point|place|location|address|at))?(?: ?[:=-]| in| is)?|到|至|去|往|(?:도착|목적|내리는)(?: ?곳|지|장소)? ?[:：]?|(?:到着|降車)(?:場所|地)? ?[:：]|目的地 ?[:：]?|行き先 ?[:：]?|(?:下车|下車|到达|到達)(?:地点|地點|地)? ?[:：]?|${ARROW}) ?$`, 'i'),
+  from: new RegExp(`(?:\\b(?:from|leaving|between)(?: ?[:=])?(?: the| our| my| a)?|\\b(?:arriv\\w*|land(?:s|ing)?) (?:at|in)(?: the)?|\\b(?:pick ?-?up|origin|departure|start(?:ing)?)(?: (?:point|place|location|address|from|at))?(?: ?[:=-]| in| is)?|(?:从|從|自) ?[:：]?|(?:출발|타는)(?: ?곳|지|장소)? ?[:：]?|픽업(?: ?장소)? ?[:：]?|(?:お?迎え|出発|乗車)(?:場所|地)? ?[:：]|(?:上车|上車|出发|出發|起点|接车)(?:地点|地點|地)? ?[:：]?) ?$`, 'i'),
+  to: new RegExp(`(?:\\b(?:to|into|towards?|for)(?: ?[:=])?(?: the| our| my| a)?|\\b(?:drop ?-?off|destination|going to|arrival)(?: (?:point|place|location|address|at))?(?: ?[:=-]| in| is)?|(?:到|至|去|往) ?[:：]?|(?:도착|목적|내리는)(?: ?곳|지|장소)? ?[:：]?|(?:到着|降車)(?:場所|地)? ?[:：]|目的地 ?[:：]?|行き先 ?[:：]?|(?:下车|下車|到达|到達)(?:地点|地點|地)? ?[:：]?|${ARROW}) ?$`, 'i'),
 };
 const NOT_LABEL = '(?! ?(?:[:：=]|\\d|at\\b|is\\b|time|point|place|location|address|from\\b|to\\b))'; // "Myeongdong drop-off" 와, 다음 줄의 표 "Drop-off: …" 를 가른다
 const AFTER = {
@@ -292,7 +296,9 @@ function directionOf(body, words, side) {
     const before = body.slice(Math.max(0, at - 28), at);
     const after = body.slice(at + key.length, at + key.length + 20);
     const is = (one) => BEFORE[one].test(before) || AFTER[one].test(after);
-    if (is(side)) right = true; else if (is(other)) wrong = true;
+    // "上午10点到达仁川机场", "仁川空港に到着": 비행기가 내리는 공항은 떠나는 곳이다.
+    const lands = side === 'from' && AIRPORT_WORD.test(words) && (/(?:到达|到達|抵达|抵達)了? ?$/.test(before) || /^ ?(?:に|へ) ?(?:到着|着)/.test(after));
+    if (is(side) || lands) right = true; else if (is(other)) wrong = true;
   }
   return { right, wrong };
 }
@@ -348,7 +354,7 @@ function twoPlaces(words) {
   return parts.length > 1 && (parts.length > 3 || parts.filter((part) => WIDER.test(part)).length < parts.length - 1 || parts.every((part) => WIDER.test(part)));
 }
 /** 투어 이름에 붙어도 같은 투어인 말. 반나절, 오후, 1박, 다른 곳의 이름은 여기 없다. */
-const TOUR_TRIM = /\b(?:private|full-?day|one-?day|day|tours?|trip|the|a|island|folk village|lake)\b|ツアー|観光|日帰り|[1一]日|游|遊|观光|觀光|的|の|투어/gi;
+const TOUR_TRIM = /\b(?:private|full-?day|one-?day|day|tours?|trip|the|a|island|folk village|lake)\b|ツアー|観光|日帰り|[1一]日|\bto\b|游|遊|观光|觀光|的|の|투어/gi;
 const TOUR_WORD = /\btours?\b|ツアー|観光|游|遊|观光|觀光/i;
 const ONE_TOUR = /^(?:dmz|danyang|seoraksan|suwon|majang|gyeongju|winter snow|(?:seoul|busan)(?: city)?|丹陽|丹阳|雪岳山|慶州|庆州|水原|ソウル(?:市内)?|釜山(?:市内|市区)?|首尔(?:市区)?)$/i;
 /** 소문자로 쓴 말은 이것만 곳의 이름이다. "Myeongdong again" 의 again 은 아니다. */
@@ -357,7 +363,7 @@ const PLACE_CJK = /[再又还還也或或晚早]|また|もう|後で|(?<![ぁ-�
 const oddPlace = (words) => PLACE_CJK.test(words) || /\d/.test(plain(words).replace(/(?:terminal|\bt|第|제) ?[12](?!\d)/gi, '')) || plain(words).split(/[ ,()]+/).some((word) => /[a-z]/i.test(word) && !PLACE_WORD.test(word));
 /** 곳의 이름 안에 있으면 안 되는 말. 여기 묻히면 아래의 표에서 보이지 않는다. */
 const IN_PLACE = /\b(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day|round|one|later|hours?|mins?|minutes|baby|babies|kids?|child\w*|evening|morning|night|noon|late|early|again|today|tomorrow|person|people|pax|guests?|bags?|luggage|suitcases?|not|no|without|with|by|for|before|after|until|if|return|back|both|each|either|another|extra|only|wait\w*|two|three|separate\w*)\b/i;
-const UNIT_WORDS = new RegExp(`\\b(?:${EN_PEOPLE}|${EN_BAGS}|${SEAT}|family|group|party|total|of|us|count|number|x)\\b`, 'gi');
+const UNIT_WORDS = new RegExp(`\\b(?:${EN_PEOPLE}|${EN_BAGS}|${SEAT}|family|group|party|total|of|us|count|number|x|ppl)\\b`, 'gi');
 const FIRST_NUMBER = new RegExp(`\\b${EN_N}\\b`, 'i');
 /** 확인한 값을 표로 바꾼 글에서 알아듣지 못한 말을 찾는다. */
 function leftWords(whole, { trip = { from: { words: '' }, to: { words: '' }, time: '', timeKind: '' }, reading, tourWords, dates, times, people, foundBags, seats, childSeats, asks, names }) {
@@ -382,7 +388,7 @@ function leftWords(whole, { trip = { from: { words: '' }, to: { words: '' }, tim
   const city = (words) => /(?:^|, ?)(seoul|busan)$/i.exec(words)?.[1].toLowerCase() || '';
   const [home, away] = places.map(city);
   if (home !== away) for (const [name, mark] of [[home, MARK.F], [away, MARK.G]]) if (name) put([...whole.matchAll(new RegExp(`\\b${name}\\b`, 'gi'))].map((found) => ({ at: found.index, end: found.index + name.length })), mark);
-  const inner = (piece) => (/[a-z]/i.test(piece) ? piece.replace(FIRST_NUMBER, ' ').replace(UNIT_WORDS, ' ').replace(/\d+/g, 'number').replace(/[^a-z'-]+/gi, ' ').trim() : '');
+  const inner = (piece) => (/[a-z]/i.test(piece) ? piece.replace(/(\d)(?=(?:pax|ppl)\b)/i, '$1 ').replace(FIRST_NUMBER, ' ').replace(UNIT_WORDS, ' ').replace(/\d+/g, 'number').replace(/[^a-z'-]+/gi, ' ').trim() : '');
   const weekdayOf = (value) => `(?:${WEEKDAYS[new Date(`${value}T00:00:00Z`).getUTCDay()].source})`;
   for (const { at, end, value } of dates) {
     const before = new RegExp(`(?<![a-z])${weekdayOf(value)}[.,]? ?(?:the )?$`, 'i').exec(whole.slice(Math.max(0, at - 20), at));
@@ -444,6 +450,8 @@ export function readFacts(reading, text, today, { names = [] } = {}) {
     const near = (from, to) => to >= from && /^[\s,.()a-z、，の]{0,14}$/i.test(whole.slice(from, to));
     return !flown(whole) && dates.some((item) => near(item.end, spot.at) || near(spot.end, item.at));
   };
+  // 공항에 가는 길에 무슨 시각인지 말이 없으면("to the airport on January 20 at 10:00") 공항에 닿을 때일 수 있어 다시 묻는다. "10時に明洞から" 는 타는 때다.
+  const leavesNext = (spot, from) => { const next = flat(whole.slice(spot.end, spot.end + from.length + 8)).replace(/^(?:に|頃|ごろ|、|，|,)+/, ''); return flat(from) !== '' && next.startsWith(flat(from)) && /^(?:の?ホテル)?(?:から|より|出発|发车|出发)/.test(flat(whole.slice(spot.end, spot.end + from.length + 24)).replace(/^(?:に|頃|ごろ|、|，|,)+/, '').slice(flat(from).length)); };
   const trips = reading.trips.map((trip) => {
     const date = inText(trip.date.words) ? findDates(trip.date.words, today).find((item) => item.value === trip.date.value) : null;
     const wrong = date && dates.find((item) => item.value === date.value)?.unclear;
@@ -452,8 +460,10 @@ export function readFacts(reading, text, today, { names = [] } = {}) {
     // 시각: 그 조각이 있는 자리에서, 적은 때가 정말 타는 때(pickup)나 내리는 때(arrival)인지 본다.
     const spot = inText(trip.time.words) ? times.find((item) => (item.value === trip.time.value || item.unclear) && inside(item, spansOf(whole, trip.time.words))) : null;
     const role = spot ? timeRole(whole, spot, trip.to.words) : '';
-    const fits = trip.time.kind === 'arrival' ? role === 'arrival' : trip.time.kind === 'pickup' ? role === 'pickup' || (role === '' && besideDate(spot)) : false;
+    const fits = trip.time.kind === 'arrival' ? role === 'arrival' : trip.time.kind === 'pickup' ? role === 'pickup' || (role === '' && besideDate(spot) && !(TO_AIRPORT.test(trip.to.words) && !leavesNext(spot, trip.from.words))) : false;
     if (spot) usedTimes.add(spot.value);
+    const midnight = Boolean(spot) && /^0?0:/.test(spot.value) && /12/.test(whole.slice(spot.at, spot.end));
+    if (midnight) unclear.add('TIME'); // "12:00 AM" 을 낮 12시로 쓰는 사람이 많다
     if (spot && (spot.unclear || (!fits && trip.time.kind !== 'departure'))) unclear.add('TIME');
     const from = place(trip.from);
     const to = place(trip.to);
@@ -464,7 +474,7 @@ export function readFacts(reading, text, today, { names = [] } = {}) {
       if (reading.trips.length > 1 ? (start.wrong && !start.right) || (end.wrong && !end.right) : start.wrong || end.wrong || (!start.right && !end.right)) odd.add('PLACE');
     }
     return {
-      date: date && !wrong ? date.value : '', time: spot && !spot.unclear && fits ? spot.value : '', timeKind: trip.time.kind, from, to,
+      date: date && !wrong ? date.value : '', time: spot && !spot.unclear && fits && !midnight ? spot.value : '', timeKind: trip.time.kind, from, to,
       stops: trip.stops.map((stop) => { if (!stop.words) odd.add('PLACE'); return { ...place(stop), minutes: stop.minutes }; }),
     };
   });
