@@ -23,7 +23,7 @@ export const isCartOrderSettled = (orderID: string) => readCartPaid().includes(o
 
 const BROWSER_KEY = 'cocotrip:cart-browser';
 let inPage = '';
-/** 이 브라우저의 표. 비회원이 주문을 다시 만들 때 서버가 자기가 잡은 투어 자리를 알아보게 한다. 손님 정보는 없다. */
+/** 이 브라우저의 표. 새 주문을 만들 때 서버가 이 브라우저의 앞 주문을 찾아 닫게 한다(api/_shared/cart-checkout.js). 손님 정보는 없다. */
 export function cartBrowserKey(): string {
   try { inPage = localStorage.getItem(BROWSER_KEY) || inPage; } catch { /* 아래 */ }
   inPage ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');

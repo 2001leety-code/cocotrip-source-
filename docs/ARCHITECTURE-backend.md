@@ -133,6 +133,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 |---|---|
 | `admin-auth.js` | Verifies admin Firebase ID token; matches `ADMIN_EMAIL`. |
 | `paypal.js` | PayPal 자격증명 + access token. `resolveIsSandbox()` 이중 가드 — `VERCEL_ENV !== 'production'` (HARD) **and** `PAYPAL_ENV === 'sandbox'` (SOFT). prod 는 코드상 무조건 live. |
+| `cart-checkout.js` | 💰 장바구니: 한 사람(회원·브라우저)에게 살아 있는 주문은 하나 — 새 주문을 저장하는 트랜잭션에서 앞 주문을 닫거나 새 주문을 거절하고, 이미 낸 줄을 기억한다(`cart_checkouts`). 단건 결제는 쓰지 않는다. `docs/KNOWN-RISKS.md` §12. |
 | `paypal-capture-verify.js` | 💰 capture 무결성 SSOT (순수 함수) — amount(통화 최소단위 **정수** 비교, float 금지) + currency + 개별 capture status + purchase-unit/capture cardinality. 단건·cart 공통. |
 | `paypal-refund.js` | PayPal capture 환불 헬퍼. `idempotencyKey` **필수** (cart 는 자식 N개가 captureID 공유 → captureID 를 키로 쓰면 안 됨). user cancelBooking + admin mark-refunded 공용. |
 | `payment-review.js` | capture 검증 실패 시 durable 격리 (`payment_reviews`) + 202 응답 작성. |

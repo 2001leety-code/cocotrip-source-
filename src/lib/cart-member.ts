@@ -5,6 +5,7 @@ import { collection, deleteDoc, doc, onSnapshot, runTransaction, serverTimestamp
 import { db } from '@/lib/firebase.js';
 import { cartLineKey, mergeGuestCart, subscribeLocalCart, withoutPaid } from './cart-storage';
 import { stripUndefined, type CartItem } from './cart-types';
+import { readPaymentRecovery } from './paymentRecovery';
 
 const itemRef = (uid: string, id: string) => doc(db, 'users', uid, 'cart', id);
 
@@ -17,16 +18,18 @@ const deletePaidItem = (uid: string, paid: CartItem) => runTransaction(db, async
   if (now.exists() && cartLineKey(now.data() as CartItem) === cartLineKey(paid)) tx.delete(now.ref);
 });
 
+/** 로그인 전에 담은 줄을 옮긴다. 같은 상품이 이미 있으면 나중에 담은 것만 남긴다(통째로 바꾼다 — 지운 짐이나 터미널이 섞이지 않게). */
+const moveGuestItem = (uid: string, item: CartItem) => runTransaction(db, async (tx) => {
+  const now = await tx.get(itemRef(uid, item.id));
+  if (now.exists() && (now.data() as CartItem).addedAt >= item.addedAt) return;
+  tx.set(itemRef(uid, item.id), { ...stripUndefined(item), serverAddedAt: serverTimestamp() });
+});
+
 /** 게스트 장바구니를 옮겨 담고, 회원 장바구니가 바뀔 때마다 알린다. @returns 그만 보기 */
 export function subscribeMemberCart(uid: string, onItems: (items: CartItem[]) => void): () => void {
-  // 게스트 cart → 로그인 머지 (1회, 멱등). writer = Firestore setDoc 주입.
-  // 차터는 booking 맵을 통째 교체(mergeFields) — merge:true 면 지운 짐/터미널이 남는다.
-  void mergeGuestCart((item) => {
-    const data = { ...stripUndefined(item), serverAddedAt: serverTimestamp() };
-    const charter = typeof item.id === 'string' && item.id.startsWith('charter-')
-      && !!item.booking && typeof item.booking.productType === 'string';
-    return setDoc(itemRef(uid, item.id), data, charter ? { mergeFields: Object.keys(data) } : { merge: true });
-  });
+  // 결과를 모르는 결제의 줄은 옮기지 않는다: 옮기면 새로 담은 줄처럼 보여 한 번 더 낼 수 있다. 그 결제가 끝나면 아래 알림에서 다시 본다.
+  const move = () => void mergeGuestCart((item) => moveGuestItem(uid, item), readPaymentRecovery('cart')?.lines);
+  move();
 
   let all: CartItem[] | null = null;
   const tried = new Set<string>();
@@ -41,7 +44,7 @@ export function subscribeMemberCart(uid: string, onItems: (items: CartItem[]) =>
     }
     onItems(left);
   };
-  const stopPaid = subscribeLocalCart(show); // 결제된 줄이 적히면 바로 가린다
+  const stopPaid = subscribeLocalCart(() => { show(); move(); }); // 결제된 줄이 적히면 바로 가린다
   const stopCart = onSnapshot(collection(db, 'users', uid, 'cart'), (snap) => {
     all = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CartItem, 'id'>) }));
     all.sort((a, b) => b.addedAt - a.addedAt);

@@ -42,7 +42,6 @@
 import { hhmm } from './pickup-time.js';
 
 const WAIT_TTL_MS = 15 * 60 * 1000; // 돈을 내고 자리를 기다린다는 표시 — 5분마다 보는 스윕이 한 번 걸러도 남는다
-const CHARGING_MS = 2 * 60 * 1000; // 청구 한 번이 걸릴 수 있는 시간(결제 기록의 CLAIM_LEASE_MS 와 같다)
 const PENDING_TTL_MS = 10 * 60 * 1000; // 10분 — PayPal capture 평균 + safety margin
 
 // 하위호환: orderId 없는 옛 단일 엔트리를 식별하는 합성 키. acquire 가 새로
@@ -187,13 +186,10 @@ export function summarizeSlot(data, slotId, now = Date.now()) {
  * @param {number} args.capacity    슬롯 정원 (tour.slots[].capacity 또는 tour.maxPax)
  * @param {string} args.orderId     PayPal order id (또는 pre-PayPal 식별자)
  * @param {Date}   [args.now]       (테스트용)
- * @param {{prefixes?: string[], keep?: string[], charging?: boolean}} [args.own]  장바구니만(cart-lines.js). 단건은 주지 않는다 = 아래 규칙 없음.
- *   자리 이름이 "누구의 어느 줄"이라, 같은 이름을 다시 잡으면 더하지 않고 새 인원으로 바꾼다.
- *   prefixes = 같은 손님의 자리 이름 앞부분: 이 요청에 없는 줄(keep 밖)의 자리는 돌려놓는다. 지금 청구하는 중인 자리(charging — 2분 동안만 표시)는 남긴다.
- * @returns {Promise<{ ok: true, remaining: number, renewed: boolean }>}  renewed = 이 이름의 자리가 이미 있었다
+ * @returns {Promise<{ ok: true, remaining: number }>}
  * @throws  Error { code: 'SLOT_FULL'|'SLOT_INVALID_PAX' }
  */
-export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now, own = null }) {
+export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now }) {
   if (!Number.isFinite(pax) || pax <= 0) {
     const e = new Error(`Invalid pax: ${pax}`);
     e.code = 'SLOT_INVALID_PAX';
@@ -214,13 +210,7 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
     }
 
     const summary = summarizeSlot(data, slotId, nowMs);
-    const entries = normalizeSlotPendingEntry(data.slot_pending?.[slotId]);
-    const key = orderId || LEGACY_ENTRY_KEY;
-    const active = (eid) => !!entries[eid] && !isPendingExpired(entries[eid], nowMs) && Number(entries[eid].count) > 0;
-    const given = own ? Object.keys(entries).filter((eid) => eid !== key && active(eid) && !(Number(entries[eid].chargingUntilMs) > nowMs)
-      && !(own.keep || []).includes(eid) && (own.prefixes || []).some((prefix) => eid.startsWith(prefix))) : [];
-    if (own) summary.pending -= [...given, ...(active(key) ? [key] : [])].reduce((sum, eid) => sum + Number(entries[eid].count), 0);
-    if (summary.confirmed + summary.pending + pax > capacity) {
+    if (summary.total + pax > capacity) {
       const e = new Error(
         `Slot full: requested=${pax}, confirmed=${summary.confirmed}, pending=${summary.pending}, capacity=${capacity}`,
       );
@@ -232,19 +222,19 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
     // 버그#18: 슬롯의 pending 을 orderId 별 엔트리 맵으로 정규화(옛 단일 엔트리도
     // 처리). 만료된 엔트리는 신규 acquire 기회에 정리(드리프트 방지). 그 후 이
     // 주문의 orderId 키에만 +pax — 다른 주문 pending 을 덮어쓰지 않음.
+    const entries = normalizeSlotPendingEntry(slotPending[slotId]);
     const nextEntries = {};
     for (const [eid, entry] of Object.entries(entries)) {
       if (!isPendingExpired(entry, nowMs)) nextEntries[eid] = entry;
     }
-    const baseCount = !own && nextEntries[key] && !isPendingExpired(nextEntries[key], nowMs)
+    const key = orderId || LEGACY_ENTRY_KEY;
+    const baseCount = nextEntries[key] && !isPendingExpired(nextEntries[key], nowMs)
       ? Number(nextEntries[key].count || 0)
       : 0;
     nextEntries[key] = {
       count: baseCount + pax,
       expiresAt: new Date(nowMs + PENDING_TTL_MS).toISOString(),
-      ...(own ? { chargingUntilMs: own.charging ? nowMs + CHARGING_MS : Number(entries[key]?.chargingUntilMs) || 0 } : {}),
     };
-    for (const eid of given) nextEntries[eid] = { count: 0, expiresAt: new Date(nowMs - 1000).toISOString() };
     slotPending[slotId] = neutralizeLegacyRoot(slotPending[slotId], nextEntries, nowMs);
 
     tx.set(ref, {
@@ -255,7 +245,7 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
       updatedAt: new Date(nowMs).toISOString(),
     }, { merge: true });
 
-    return { ok: true, remaining: capacity - (summary.confirmed + summary.pending + pax), renewed: active(key) };
+    return { ok: true, remaining: capacity - (summary.total + pax) };
   });
 }
 

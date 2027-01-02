@@ -1,6 +1,6 @@
 /**
  * CartCheckout — 장바구니 멀티상품 결제 (PR2e, cart sum-one-order 마지막 단계).
- *   검수(각 항목 전체 내역 확인) → createCartOrder(items) → PayPal Buttons → captureCartOrder → 성공(cart clear).
+ *   검수(각 항목 전체 내역 확인) → createCartOrder(items) → PayPal Buttons → captureCartOrder → 성공(서버가 알려 준 낸 줄만 뺀다).
  *
  * 2026-06-11: 결제 전 "검수" 단계 추가 (운영자 "전체 내역 보여주고 맞습니까 확인시키고 결제").
  *   항목별 booking 상세(날짜·인원·경로·차종·픽업·요청사항·기간) 표시 + 확인 후 결제. 단건 차터 검수편집의 cart 버전.
@@ -18,7 +18,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import type { CartItem, CartItemBooking } from '@/lib/cart-types';
 import { cartLookupExpired, cartTerminalToPick, nextCartLookupExpiry, payableCartItem } from '@/lib/cartFlightLookup';
 import { cartDisplayUsd, cartDisplayTotalUsd } from '@/lib/cart-display';
-import { cartLineKey, readCartPaid } from '@/lib/cart-storage';
+import { cartLineKey, readCartPaid, subscribeLocalCart } from '@/lib/cart-storage';
 import { cartBrowserKey, isCartOrderSettled, markCartPaid } from '@/lib/cartPaid';
 import { isMeetingPointProduct, meetingPointFor, memoWithoutPickup } from '@/lib/meetingPoint';
 import { SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
@@ -68,7 +68,12 @@ const REVIEW_TEXT: Record<string, L4> = {
   accountChanged: { ko: '로그인한 계정이 바뀌어 멈췄어요. 결제된 금액은 없어요. 예약 내용을 확인하고 다시 눌러 주세요.', en: 'The signed-in account changed, so we stopped. Nothing was charged. Please check your booking, then confirm again.', ja: 'ログイン中のアカウントが変わったため、中断しました。お支払いは発生していません。予約内容をご確認のうえ、もう一度押してください。', zh: '登录账户已变更，操作已停止，未产生任何扣款。请确认预订内容后再次点击。' },
   cartChanged: { ko: '주문한 뒤에 장바구니가 바뀌어 멈췄어요. 결제된 금액은 없어요. 지금 내용을 확인하고 다시 눌러 주세요.', en: 'Your cart changed after this order was made, so we stopped. Nothing was charged. Please check what is in it now, then confirm again.', ja: 'ご注文後にカートの内容が変わったため、中断しました。お支払いは発生していません。現在の内容をご確認のうえ、もう一度押してください。', zh: '下单后购物车内容有变动，操作已停止，未产生任何扣款。请确认当前内容后再次点击。' },
   linePaid: { ko: '이미 결제된 예약이 있어 장바구니에서 뺐어요. 이번에 결제된 금액은 없어요. 남은 예약이 있으면 확인하고 다시 눌러 주세요.', en: 'Some of these bookings are already paid, so we removed them from your cart. Nothing was charged this time. If anything is left, please check it, then confirm again.', ja: 'すでにお支払い済みの予約があったため、カートから外しました。今回のお支払いは発生していません。残りの予約があれば、ご確認のうえもう一度押してください。', zh: '部分预订已付款，已从购物车中移除。本次未产生任何扣款。如有剩余预订，请确认后再次点击。' },
-  lineBusy: { ko: '같은 예약을 다른 창에서 결제하는 중이에요. 이 창에서 결제된 금액은 없어요. 그 창의 결과를 먼저 확인해 주세요.', en: 'The same booking is being paid in another window. Nothing was charged here. Please check the result there first.', ja: '同じ予約を別の画面でお支払い中です。この画面でのお支払いは発生していません。先にそちらの結果をご確認ください。', zh: '同一预订正在另一个窗口付款。此窗口未产生任何扣款。请先查看那边的结果。' },
+  replaced: { ko: '다른 창이나 기기에서 새로 주문해서 이 주문은 멈췄어요. 이 창에서 결제된 금액은 없어요. 그 창의 결과를 먼저 확인해 주세요.', en: 'A newer order was made in another window or device, so this one was stopped. Nothing was charged here. Please check the result there first.', ja: '別の画面または端末で新しくご注文されたため、このご注文は中断しました。この画面でのお支払いは発生していません。先にそちらの結果をご確認ください。', zh: '您在其他窗口或设备上重新下了订单，因此此订单已停止。此窗口没有扣款。请先查看那边的结果。' },
+  bookDirectly: { ko: '시간을 골라 예약하는 투어라 장바구니로는 결제할 수 없어요. 장바구니에서 빼고 투어 화면에서 바로 예약해 주세요. 결제된 금액은 없어요.', en: 'This tour is booked by time slot, so it can’t be paid for in the cart. Please remove it and book it on the tour page. Nothing was charged.', ja: '時間帯を選んで予約するツアーのため、カートではお支払いいただけません。カートから外し、ツアーの画面から直接ご予約ください。お支払いは発生していません。', zh: '此行程需要选择时段预订，无法通过购物车付款。请将其移出购物车，并在行程页面直接预订。尚未扣款。' },
+  offline: { ko: '연결이 끊겨 주문을 만들지 못했어요. 결제된 금액은 없어요. 잠시 뒤 다시 눌러 주세요.', en: 'The connection dropped, so the order was not made. Nothing was charged. Please try again in a moment.', ja: '接続が切れたため、ご注文を作成できませんでした。お支払いは発生していません。しばらくしてからもう一度押してください。', zh: '连接中断，未能创建订单。尚未扣款。请稍后再试。' },
+  // 돈을 못 받은 주문을 우리가 확인하는 중(PayPalBookingButton 의 같은 화면과 같은 말)
+  notTaken: { ko: '결제를 완료하지 못했습니다', en: 'We could not complete your payment', ja: 'お支払いを完了できませんでした', zh: '未能完成付款' },
+  notTakenSub: { ko: '담당자가 확인 중입니다. 다시 결제하지 마시고 문의해 주세요.', en: 'Our team is looking into it. Please do not pay again and contact us.', ja: '担当者が確認中です。再度お支払いせず、お問い合わせください。', zh: '我们正在核查。请勿重复付款，请直接联系我们。' },
   totalPending: { ko: '결제 진행 시 확정', en: 'Shown at payment', ja: 'お支払い時に確定', zh: '付款时确认' },
 };
 function pickLang(language: string): Lang {
@@ -101,8 +106,24 @@ function formatBookingDetails(input: CartItemBooking, language: string, displayN
   return rows;
 }
 
-export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?: () => void }) {
-  const { items: cartItems, clear } = useCart();
+type Props = { onClose: () => void; onBack?: () => void };
+/** 계정이 바뀌면 화면을 통째로 새로 만든다: 앞 사람의 예약 내용, 열린 주문, 늦게 온 답이 새 사람의 화면에 남지 않는다. 넘기는 것은 한마디뿐이다. */
+type Carried = 'stopped' | 'confirmed' | null;
+export function CartCheckout(props: Props) {
+  const { user } = useAuth();
+  const uid = user?.uid || '';
+  const [stage, setStage] = useState<Carried>(null); // 지금 계정이 바뀌면 새 화면에 할 말
+  const [shown, setShown] = useState<{ uid: string; carried: Carried }>({ uid, carried: null });
+  if (shown.uid !== uid) {
+    // "예약 확정"은 결제한 비회원이 그 화면에서 가입했을 때만 이어진다.
+    setShown({ uid, carried: stage === 'confirmed' && shown.uid ? null : stage });
+    setStage(null);
+  }
+  return <CheckoutOf key={shown.uid} uid={shown.uid} carried={shown.carried} onStage={setStage} {...props} />;
+}
+
+function CheckoutOf({ uid, carried, onStage, onClose, onBack }: Props & { uid: string; carried: Carried; onStage: (stage: Carried) => void }) {
+  const { items: cartItems } = useCart();
   // 항공편 조회값의 기한: 화면에 보이는 줄과 보내는 줄이 같게 여기서 한 번만 거른다. 지난 줄의 터미널은 손님이 고른다.
   const [now, setNow] = useState(() => Date.now());
   const [terminals, setTerminals] = useState<Record<string, 'T1' | 'T2'>>({});
@@ -120,28 +141,30 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   const c = (t as { cart?: Record<string, string> }).cart || {};
   const lng = pickLang(language);
   const [submittedItems, setSubmittedItems] = useState<CartItem[] | null>(null);
-  const [submittedBy, setSubmittedBy] = useState(''); // 이 장바구니를 낸 회원 uid('' = 비회원)
   const [confirmedOrder, setConfirmedOrder] = useState<string | null>(null);
   const [orderID, setOrderID] = useState<string | null>(null);
   const cartPickupRef = useRef<CartPickupSnapshot | null>(null);
-  const orderLines = useRef<{ orderID: string; lines: string[]; by: string } | null>(null); // 이 주문으로 낸 줄(결제 뒤 이 줄만 뺀다)과 낸 계정
+  const orderLines = useRef<string[]>([]); // 지금 주문의 줄
   const [confirmedRides, setConfirmedRides] = useState<CartPickupRide[]>([]);
   const [total, setTotal] = useState<{ usd: string; krw: number } | null>(null);
   const [newPrices, setNewPrices] = useState<Record<string, number>>({}); // 담은 뒤 값이 바뀐 상품 → 서버가 알려 준 새 USD
   const priced = (list: CartItem[]) => list.map((i) => (newPrices[i.id] ? { ...i, priceUSD: newPrices[i.id] } : i));
-  const [status, setStatus] = useState<Status>('idle');
-  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status>(carried === 'confirmed' ? 'success' : 'idle');
+  const [error, setError] = useState<string | null>(carried === 'stopped' ? REVIEW_TEXT.accountChanged[lng] : null);
+  // 바로 예약으로 이미 낸 같은 종류가 있다 — 단건 결제와 같은 물음을 한 번 한다. 답(ack)은 상품 종류마다 둔다.
+  const [paidQuestion, setPaidQuestion] = useState<{ productType: string; ack: string; dates: string[]; refundPending: boolean } | null>(null);
+  const paidSameAcks = useRef<Record<string, string>>({});
   const [paypalReady, setPaypalReady] = useState(false);
   const rendered = useRef(false);
   const orderRequestInFlight = useRef(false);
   // 🔴 2026-10-10 payment recovery (cart): pointer before capture, duplicate guard, same-order reconcile via
-  //   /api/captureCartOrder {orderID}. The cart stays intact while pending; it is cleared only on durable success.
+  //   /api/captureCartOrder {orderID}. The cart stays intact while pending; only the lines the server names as paid leave it.
   const { recovery, pendingRef, remember, clearRecovery } = usePaymentRecovery('cart');
   // 2026-12-09 C-1: neutral line when a single (non-cart) order checked here turns out final — the cart is kept.
   const [notice, setNotice] = useState<string | null>(null);
   const captureInFlight = useRef(false);
   const openOrderRef = useRef<string | null>(null); // the one order that may still be charged (an older PayPal window can stay open)
-  const dropOrder = () => { openOrderRef.current = null; }; // 잡아 둔 투어 자리는 같은 줄의 다음 주문이 그대로 이어 쓴다(서버 cart-lines.js)
+  const dropOrder = () => { openOrderRef.current = null; }; // 서버에서는 다음 주문을 만들 때 닫힌다(cart-checkout.js)
   const closed = useRef(false);
   useEffect(() => { closed.current = false; return () => { closed.current = true; dropOrder(); }; }, []); // screen closed → its window may not charge next to a newly opened one
   // 2026-12-11 ②: screen mirror of captureInFlight — the wait notice shows only while the capture request runs
@@ -152,91 +175,80 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   // 2026-10-24: 결제 성공 화면 게스트 → 회원 전환 넛지 (PayPalBookingButton 과 같은 훅). 결제 상태와 별개.
   const { signupLoading, signupError, handleGuestSignup } = useGuestSignup();
   const [payerEmail, setPayerEmail] = useState<string | null>(null);
-  // 결제한 계정이 바뀌면 이 주문의 무료 이용권 안내를 버린다 — 다시 로그아웃해도 되살아나지 않는다.
-  const uid = user?.uid || '';
-  if (confirmedOrder && submittedBy !== uid) setConfirmedOrder(null);
-  // 낸 뒤에 계정이 바뀌었으면(다른 탭에서 로그아웃 · 다른 회원으로 로그인) 앞 사람의 예약 내용을 이 화면에서 거두고, 열린 주문은 닫는다.
-  const [shownTo, setShownTo] = useState(uid);
-  if (shownTo !== uid) {
-    setShownTo(uid);
-    setTerminals({}); setNewPrices({});
-    if (submittedItems && submittedBy !== uid) {
-      setSubmittedItems(null);
-      if (submittedBy) { setConfirmedRides([]); setPayerEmail(null); }
-      // 'error' 는 돈이 어떻게 됐는지 말하고 있을 수 있어 "결제된 금액은 없어요"로 바꾸지 않고 지우기만 한다(앞 사람의 상품 이름이 들어 있다).
-      if (status === 'creating' || status === 'ready' || status === 'error') { setTotal(null); setOrderID(null); setStatus('idle'); setError(status === 'error' ? null : REVIEW_TEXT.accountChanged[lng]); }
-    }
-  }
-  const openFor = useRef(uid);
-  useEffect(() => {
-    if (openFor.current === uid) return;
-    if (openFor.current) cartPickupRef.current = null; // 회원이었던 사람의 픽업 안내는 늦게 온 확정에도 붙이지 않는다
-    openFor.current = uid;
-    dropOrder();
-  }, [uid]);
-  /** 청구하지 않은 까닭을 손님 말로. 모르는 코드는 undefined. */
-  const refusedText = (code?: string) => (code === 'DATE_UNAVAILABLE' ? dayClosedCopy(language) : code === 'LINE_ALREADY_PAID' ? REVIEW_TEXT.linePaid[lng]
-    : code === 'LINE_IN_PAYMENT' ? REVIEW_TEXT.lineBusy[lng] : code === 'SLOT_FULL' ? (SLOT_REJECT_LABELS[lng] || SLOT_REJECT_LABELS.en).SLOT_FULL : undefined);
+  const open = status === 'creating' || status === 'ready' || error === REVIEW_TEXT.accountChanged[lng];
+  useEffect(() => { onStage(open ? 'stopped' : status === 'success' ? 'confirmed' : null); }, [open, status, onStage]);
+  /** 청구하지 않은 까닭을 손님 말로. */
+  const refusedText = (code?: string) => (code === 'DATE_UNAVAILABLE' ? dayClosedCopy(language) : code === 'ORDER_REPLACED' ? REVIEW_TEXT.replaced[lng] : rc.notCaptured);
   // 주문한 줄이 그 사이 장바구니에서 빠졌거나 바뀌었으면(다른 탭이나 기기에서 고치고 거기서 결제했을 수 있다) 옛 주문을 청구하지 않는다.
   const inCartNow = useRef(cartItems);
-  useEffect(() => { inCartNow.current = cartItems; }, [cartItems]);
   const cartMoved = () => {
     const now = new Set(inCartNow.current.map(cartLineKey));
-    const gone = (orderLines.current?.lines || []).filter((key) => !now.has(key));
+    const gone = orderLines.current.filter((key) => !now.has(key));
     if (!gone.length) return false;
     dropOrder(); setError(REVIEW_TEXT[gone.some((key) => readCartPaid().includes(key)) ? 'linePaid' : 'cartChanged'][lng]); setStatus('idle');
     return true;
   };
-  const accountMoved = (by: string) => {
-    if ((auth.currentUser?.uid || '') === by) return false;
+  useEffect(() => {
+    inCartNow.current = cartItems;
+    if (status === 'ready' && !captureInFlight.current) cartMoved(); // 결제 단추를 보고 있어도 바로 알린다
+  }, [cartItems, status]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 다른 탭(또는 계정이 바뀌기 전의 화면)이 이 주문을 확정으로 끝냈다 — "확인 중"에 머물지 않는다.
+  useEffect(() => {
+    const look = () => {
+      const held = pendingRef.current;
+      if (!held || !isCartOrderSettled(held.orderID)) return;
+      clearRecovery(held.orderID); setStatus('success');
+    };
+    look();
+    return subscribeLocalCart(look);
+  }, [pendingRef, clearRecovery]);
+  /** 다른 탭에서 계정이 바뀐 것을 이 화면이 아직 못 그렸다 — 청구하지 않는다. */
+  const accountMoved = () => {
+    if ((auth.currentUser?.uid || '') === uid) return false;
     dropOrder(); setSubmittedItems(null); setError(REVIEW_TEXT.accountChanged[lng]); setStatus('idle');
     return true;
   };
   async function applyOutcome(outcome: CaptureOutcome, orderId: string, fresh: boolean, asGuest: boolean) {
-    // C-1: a restored single order (another tab / create-409) is not this cart: never clear the cart for it.
+    // C-1: a restored single order (another tab / create-409) is not this cart.
     const held = pendingRef.current || recovery;
     const foreign = !fresh && !!held && held.orderID === orderId && isForeignPointer(held, 'cart');
-    const emptied = !!held && held.orderID === orderId && held.emptied === true;
-    // 낸 줄만 뺀다: 서버가 알려 준 줄, 아니면 이 화면이나 기록이 아는 줄. 결제하는 사이 새로 담은 것은 같은 상품이어도 표가 달라 남는다.
-    //   아무도 모르면(이 고침 전의 주문) 예전처럼 다 비운다 — 그 주문의 줄은 서버도 몰라서, 남아 있으면 두 번 낼 수 있다.
-    const told = outcome.kind === 'final' && Array.isArray(outcome.data.lines) && outcome.data.lines.length ? outcome.data.lines as string[] : undefined;
-    const paidLines = told || (orderLines.current?.orderID === orderId ? orderLines.current.lines : held?.orderID === orderId ? held.lines : undefined);
-    const empty = async (settled?: string) => {
-      markCartPaid(paidLines || [], settled);
-      if (!paidLines && !emptied) await clear();
-    };
     if (outcome.kind === 'final' && foreign && held) {
       if (!foreignPointerStays(held)) clearRecovery(orderId);
       setNotice(rc.otherOrder); setStatus('idle'); return;
     }
-    // 이미 확정으로 끝난 주문인데 다른 탭이 먼저 물어본 "처리 중"이 늦게 왔다 — 믿으면 끝난 주문이 되살아나 새로 담은 것까지 막는다.
+    // 이미 확정으로 끝난 주문인데 다른 탭이 먼저 물어본 "처리 중"이 늦게 왔다 — 믿으면 끝난 주문이 되살아난다.
     if (!foreign && isCartOrderSettled(orderId) && (outcome.kind === 'pending' || outcome.kind === 'auth_required' || outcome.kind === 'error')) {
       clearRecovery(orderId); setStatus('success'); return;
     }
+    // 돈을 받았다고 서버가 알려 준 줄만 뺀다. 아무 말이 없으면 아무것도 빼지 않는다(남은 줄을 다시 내려 해도 서버가 막거나 묻는다).
+    const lines = 'lines' in outcome && outcome.lines ? outcome.lines : [];
     if (outcome.kind === 'final') {
       // 표시 전용 — 서버 확정 응답(captureCartOrder data.payerEmail)의 결제자 이메일.
       //   Only guests see it. An answer a member asked for can arrive after the sign-out: that address is not shown.
       setPayerEmail(asGuest && typeof outcome.data.payerEmail === 'string' && outcome.data.payerEmail ? outcome.data.payerEmail : null);
       setConfirmedRides(cartPickupsForOrder(cartPickupRef.current, orderId));
       setConfirmedOrder(orderId);
-      clearRecovery(orderId); setStatus('success'); await empty(orderId); return;
+      clearRecovery(orderId); setStatus('success'); markCartPaid(lines, orderId); return;
     }
-    if (outcome.kind === 'review') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true, ...(foreign ? {} : { emptied: true }) }); setStatus('review'); if (!foreign) await empty(); return; }
+    if (lines.length) markCartPaid(lines);
+    if (outcome.kind === 'review') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true }); setStatus('review'); return; }
     if (outcome.kind === 'pending') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.status, review: false, moneyMoved: outcome.moneyMoved }); setStatus('idle'); return; }
     if (outcome.kind === 'auth_required') {
       // 403 precedes the provider call (no charge). A fresh order never locks the flow (2026-10-10 R2).
       if (fresh) { clearRecovery(orderId); setError(rc.authRequired); setStatus('error'); return; }
       remember({ orderID: orderId, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false, authRequired: true }); setStatus('idle'); return;
     }
-    if (outcome.kind === 'not_captured') { clearRecovery(orderId); if (outcome.paidLines) markCartPaid(outcome.paidLines); setError(refusedText(outcome.code) || outcome.message); setStatus('error'); return; }
+    // 끝난 주문: 로그인 전 장바구니에 남겨 둔 그 주문의 줄도 이제 옮겨도 된다(markCartPaid 가 장바구니를 다시 보게 한다 — cart-member.ts).
+    const over = (text: string) => { clearRecovery(orderId); markCartPaid([]); setError(text); setStatus('error'); };
+    if (outcome.kind === 'not_captured') { over(refusedText(outcome.code)); return; }
     // Server-proven full refund: terminal, not a booking — the cart is kept, no success state.
-    if (outcome.kind === 'refunded') { clearRecovery(orderId); setError(closedCopy(outcome, language)); setStatus('error'); return; }
+    if (outcome.kind === 'refunded') { over(closedCopy(outcome, language)); return; }
     // Generic error: keep the pointer unless the server gives durable evidence of no capture.
     setError(outcome.message); setStatus('error');
     if (fresh) {
       const evidenceForGuest = !auth.currentUser;
       const evidence = await reconcilePayment('cart', orderId);
-      if (evidence.kind === 'not_captured') { clearRecovery(orderId); return; }
+      if (evidence.kind === 'not_captured') { over(refusedText(evidence.code)); return; }
       if (evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyOutcome(evidence, orderId, false, evidenceForGuest); return; }
     }
     remember({ orderID: orderId, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false });
@@ -260,23 +272,22 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     orderRequestInFlight.current = true;
     dropOrder(); // while the new order is being made, no earlier window may take money
     setSubmittedItems(items);
-    setSubmittedBy(uid);
-    setStatus('creating'); setError(null); setNotice(null);
+    setStatus('creating'); setError(null); setNotice(null); setPaidQuestion(null);
     try {
-      if (accountMoved(uid)) return; // 다른 탭에서 계정이 바뀐 것을 이 화면이 아직 못 그렸다
+      if (accountMoved()) return;
       const res = await authFetch('/api/createCartOrder', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: items.map((i) => ({ ...i, key: cartLineKey(i), booking: { ...i.booking, flightLookup: undefined } })), shownLineUSD: priced(items).map(cartDisplayUsd), browserKey: cartBrowserKey(), userEmail: user?.email || '', language: lng }),
+        body: JSON.stringify({ items: items.map((i) => ({ ...i, key: cartLineKey(i), booking: { ...i.booking, flightLookup: undefined } })), shownLineUSD: priced(items).map(cartDisplayUsd), browserKey: cartBrowserKey(), askPaidSame: true, paidSameAcks: paidSameAcks.current, userEmail: user?.email || '', language: lng }),
       });
       const json = await res.json();
-      if (accountMoved(uid)) return; // 만드는 사이 바뀌었다: 이 주문은 결제 창을 열지 않는다
+      if (accountMoved()) return; // 만드는 사이 바뀌었다: 이 주문은 결제 창을 열지 않는다
       if (json.code === 'PAYMENT_RECOVERY_PENDING' && typeof json.orderID === 'string') {
         remember({ orderID: json.orderID, flow: json.flow === 'single' ? 'single' : 'cart', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: json.bookingStatus === 'PAYMENT_REVIEW', ...(typeof json.productType === 'string' ? { productType: json.productType } : {}), ...(Array.isArray(json.lines) && json.lines.length ? { lines: json.lines } : {}) });
         setStatus('idle');
       } else if (json.ok && json.data && json.data.orderID) {
         if (closed.current) return; // 주문을 만드는 동안 장바구니를 닫았다
         setOrderID(json.data.orderID);
-        orderLines.current = { orderID: json.data.orderID, lines: items.map(cartLineKey), by: uid };
+        orderLines.current = items.map(cartLineKey);
         openOrderRef.current = json.data.orderID;
         rendered.current = false; // a refused payment removed the old buttons with the check panel — this order needs its own
         cartPickupRef.current = snapshotCartPickups(json.data.orderID, items, language);
@@ -288,19 +299,24 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         setNewPrices(Object.fromEntries(items.map((i, n) => [i.id, Number(json.lineUSD[n])])));
         setError(REVIEW_TEXT.priceChanged[lng]);
         setStatus('error');
-      } else if (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE' || json.code === 'DATE_CLOSED' || json.code === 'SEASON_ENDED' || json.code === 'BOOKING_CLOSED' || json.code === 'TOUR_DATE_CHECK_UNAVAILABLE' || sharedTourRejectText(json.code, lng)) {
+      } else if (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE' || json.code === 'DATE_CLOSED' || json.code === 'SEASON_ENDED' || json.code === 'BOOKING_CLOSED' || json.code === 'TOUR_DATE_CHECK_UNAVAILABLE' || json.code === 'BOOK_DIRECTLY' || sharedTourRejectText(json.code, lng)) {
         // 🔴 슬롯 정원 거절 — 서버 문구는 진단용 영어("Slot full: requested=3, …")라 그대로 보이면 안 된다.
         //   돈은 아직 안 움직였다(주문 미생성). 장바구니는 여러 항목이라 **어느 항목이** 막혔는지가 핵심 —
         //   서버가 준 itemIndex 로 그 항목 이름을 앞에 붙인다(PayPalBookingButton 과 같은 라벨 재사용).
         const sl = SLOT_REJECT_LABELS[lng] || SLOT_REJECT_LABELS.en;
-        const msg = sl[json.code as keyof typeof sl] || sharedTourRejectText(json.code, lng);
+        const msg = json.code === 'BOOK_DIRECTLY' ? REVIEW_TEXT.bookDirectly[lng] : sl[json.code as keyof typeof sl] || sharedTourRejectText(json.code, lng);
         const blocked = typeof json.itemIndex === 'number' ? items[json.itemIndex] : undefined;
         setError(blocked ? `${bookingRoute(blocked.displayName, language)} — ${msg}` : msg);
         setStatus('error');
-      } else if (json.code === 'LINE_ALREADY_PAID' || json.code === 'LINE_IN_PAYMENT') {
-        // 돈은 움직이지 않았다(주문 미생성). 이미 낸 줄은 장바구니에서 빠지고, 내는 중인 줄은 그대로 둔다.
-        if (Array.isArray(json.paidLines)) markCartPaid(json.paidLines);
-        setError(refusedText(json.code) || null);
+      } else if (json.code === 'LINE_ALREADY_PAID' && Array.isArray(json.paidLines)) {
+        markCartPaid(json.paidLines); // 돈은 움직이지 않았다(주문 미생성). 이미 낸 줄만 빠진다.
+        setError(REVIEW_TEXT.linePaid[lng]);
+        setStatus('error');
+      } else if (json.code === 'ALREADY_PAID_SAME' && typeof json.ack === 'string' && typeof json.productType === 'string') {
+        setPaidQuestion({ productType: json.productType, ack: json.ack, dates: Array.isArray(json.dates) ? json.dates.filter((d: unknown): d is string => typeof d === 'string') : [], refundPending: json.refundPending === true });
+        setStatus('idle');
+      } else if (json.code === 'RECOVERY_CHECK_UNAVAILABLE') {
+        setError(rc.checkUnavailable);
         setStatus('error');
       } else if (json.code === OVER_CAPACITY_CODE) {
         const over = typeof json.itemIndex === 'number' ? items[json.itemIndex] : undefined;
@@ -311,8 +327,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         setError(json.error || 'Cart order failed');
         setStatus('error');
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'error');
+    } catch {
+      setError(REVIEW_TEXT.offline[lng]); // 답을 못 들은 주문이 만들어졌어도 청구 전이고, 다음 주문이 닫는다
       setStatus('error');
     } finally {
       orderRequestInFlight.current = false;
@@ -370,10 +386,10 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       createOrder: () => { cancelled = false; windowOpen = true; return orderID; },
       onApprove: async (data: { orderID: string }) => {
         if (captureInFlight.current || openOrderRef.current !== data.orderID) return;
-        if (accountMoved(orderLines.current?.by || '') || cartMoved()) return; // 승인하는 사이 바뀌었다 — 청구하지 않는다
+        if (accountMoved() || cartMoved()) return; // 승인하는 사이 바뀌었다 — 청구하지 않는다
         captureInFlight.current = true;
         setCapturing(true);
-        remember({ orderID: data.orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false, ...(orderLines.current?.orderID === data.orderID ? { lines: orderLines.current.lines } : {}) }, { start: true });
+        remember({ orderID: data.orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false, lines: orderLines.current }, { start: true });
         setStatus('processing');
         try {
           const asGuest = !auth.currentUser;
@@ -382,7 +398,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
             body: JSON.stringify({ orderID: data.orderID, userEmail: user?.email || '' }),
           });
           // 🔴 review / recovery-pending are neither success nor failure (double-charge guard); only a durable
-          //   finalized answer for this orderID clears the pointer and the cart. Exceptions stay pending.
+          //   finalized answer for this orderID clears the pointer. Exceptions stay pending.
           await applyOutcome(classifyCaptureResponse(await res.json(), data.orderID), data.orderID, true, asGuest);
         } catch {
           await applyOutcome({ kind: 'pending', status: 'CAPTURE_UNKNOWN' }, data.orderID, true, false);
@@ -402,12 +418,13 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
 
   // 🔴 결제 접수 · 예약 확인 중 — "확정" 표현 금지 + 재결제 만류(이중청구 방지).
   if (status === 'review') {
+    const notTaken = recovery?.paymentStatus === 'NOT_CAPTURED'; // 거절된 결제를 "접수됐다"고 하지 않는다
     return (
       <div className="cocotrip-mobile-cart-checkout p-6 text-center">
         <div className="text-4xl mb-3 customer-checkout-review-icon" aria-hidden="true">🕒</div>
-        <p className="text-white font-semibold mb-1 customer-checkout-state-title">{c.checkoutReview || 'Payment received'}</p>
+        <p className="text-white font-semibold mb-1 customer-checkout-state-title">{notTaken ? REVIEW_TEXT.notTaken[lng] : c.checkoutReview || 'Payment received'}</p>
         <p className="text-white/55 text-sm mb-3">
-          {c.checkoutReviewSub || 'Your booking is pending verification. We will contact you by email once confirmed.'}
+          {notTaken ? REVIEW_TEXT.notTakenSub[lng] : c.checkoutReviewSub || 'Your booking is pending verification. We will contact you by email once confirmed.'}
         </p>
         <p className="text-amber-300 text-xs mb-5 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">
           {c.checkoutReviewWarn || 'Please do not pay again — it may result in a duplicate charge.'}
@@ -453,7 +470,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
           <p className="text-white/55 text-sm mb-5">{c.checkoutDoneSub || 'Confirmation emails are on the way.'}</p>
         )}
         <CartConfirmedPickups rides={confirmedRides} lang={language} />
-        {/* 확정된 주문이 이 화면에서 낸 그 장바구니이고, 계정이 그대로일 때만(PayPalBookingButton 완료 화면과 같은 규칙). */}
+        {/* 확정된 주문이 이 화면에서 낸 그 장바구니일 때만. 계정이 바뀌면 이 화면은 새로 만들어진다. */}
         <div className="mb-5 empty:hidden">
           <CharterPlanPerkDone productTypes={submittedItems && confirmedOrder && confirmedOrder === orderID ? submittedItems.map((item) => item.booking.productType) : []} language={language} guest={!user} onNavigate={onClose} />
         </div>
@@ -563,7 +580,19 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         </span>
       </div>
 
-      {(status === 'idle' || status === 'error') && (
+      {paidQuestion && (
+        /* 바로 예약으로 같은 종류를 이미 냈다 — 막지 않고 한 번 묻는다(단건 결제와 같은 말). */
+        <div role="status" data-testid="cart-paid-same" className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 space-y-2">
+          <p className="text-sm font-semibold text-amber-200">{rc.paidSame}</p>
+          <p className="text-xs text-white/80">{items.filter((i) => i.booking.productType === paidQuestion.productType).map((i) => bookingRoute(i.displayName, language)).join(', ')}</p>
+          {paidQuestion.dates.length > 0 && <p className="text-xs text-white/80">{rc.paidDate}: {paidQuestion.dates.join(', ')}</p>}
+          {paidQuestion.refundPending && <p className="text-xs text-white/70">{rc.paidRefund}</p>}
+          <button type="button" disabled={items.length === 0 || terminalNeeded} onClick={() => { paidSameAcks.current[paidQuestion.productType] = paidQuestion.ack; void createOrder(); }}
+            className="w-full min-h-[44px] rounded-lg border border-white/25 text-sm text-white/85 disabled:opacity-50">{rc.bookAgain}</button>
+          {onBack && <button type="button" onClick={onBack} className="w-full min-h-[44px] rounded-lg text-sm font-semibold bg-[#7C5CFC] text-white">{REVIEW_TEXT.back[lng]}</button>}
+        </div>
+      )}
+      {!paidQuestion && (status === 'idle' || status === 'error') && (
         <>
           <button onClick={createOrder} disabled={items.length === 0 || terminalNeeded}
             className="w-full py-3 rounded-xl text-sm font-bold text-white bg-[#7C5CFC] hover:bg-[#6a4ce0] transition-colors disabled:opacity-50">

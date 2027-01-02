@@ -73,11 +73,21 @@ describe('cart-storage — 게스트→로그인 머지 (useWishlist 미구현�
     expect(writer).not.toHaveBeenCalled();
   });
 
-  it('개별 writer 실패 무시 + localStorage 여전히 클리어 (부분실패 안전)', async () => {
-    setLocalCart([mkItem('a'), mkItem('b')]);
+  it('못 옮긴 줄은 남아 다음에 다시 옮긴다. 옮긴 줄만 이 브라우저에서 빠진다', async () => {
+    setLocalCart([mkItem('a'), mkItem('b')].map((i, n) => ({ ...i, key: `k${n}` })));
     const writer = vi.fn(async (item: CartItem) => { if (item.id === 'a') throw new Error('fail'); });
-    const n = await mergeGuestCart(writer);
-    expect(n).toBe(2);
+    expect(await mergeGuestCart(writer)).toBe(1);
+    expect(getLocalCart().map((i) => i.id)).toEqual(['a']);
+    expect(await mergeGuestCart(vi.fn(async () => {}))).toBe(1);
     expect(getLocalCart()).toEqual([]);
   });
+
+  it('옮기는 사이 새로 담은 줄과, 결과를 모르는 결제의 줄은 남는다', async () => {
+    setLocalCart([mkItem('a'), mkItem('b')].map((i, n) => ({ ...i, key: `k${n}` })));
+    const writer = vi.fn(async () => { setLocalCart([...getLocalCart().filter((i) => i.id !== 'n'), { ...mkItem('n'), key: 'new' }]); });
+    expect(await mergeGuestCart(writer, ['k1'])).toBe(1);
+    expect(writer).toHaveBeenCalledTimes(1);
+    expect(getLocalCart().map((i) => i.id)).toEqual(['b', 'n']);
+  });
+
 });

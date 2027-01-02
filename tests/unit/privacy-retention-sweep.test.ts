@@ -728,6 +728,8 @@ describe('날짜 경계 (한국 자정)', () => {
     ['inquiry_auto_ack_recipients', 'inquiry_auto_ack_recipients', { reservedAtMs: BASE }, '2026-10-24'],
     // 인스타그램 대화의 시각 기록: 마지막으로 바뀐 날 + 30일
     ['instagram_talks', 'instagram_talks', { updatedAtMs: BASE }, '2026-11-21'],
+    // 장바구니에서 이미 낸 줄의 표: 마지막 주문 + 1년
+    ['cart_checkouts', 'cart_checkouts', { orderID: 'O', paid: [], updatedAtMs: BASE }, '2027-10-22'],
     ...IP_RATE_LIMIT_COLLECTIONS.map((name: string): [string, string, Data, string] => [name, name, { count: 1, lastSeenAtMs: BASE }, '2026-10-23']),
   ];
   it.each(RULES)('%s: 전날 23:59:59 KST 에는 아직, %s 00:00 KST 부터', async (target, collection, data, from, extra = {}) => {

@@ -75,7 +75,7 @@ describe('guest cart display regression', () => {
     expect(peer.result.current.count).toBe(0);
   });
 });
-it('pins review lines during creation and after ready when another tab changes the cart', async () => {
+it('pins review lines during creation; once the order is ready, lines that left the cart in another tab stop it at once', async () => {
   setLocalCart([tour, charter]);
   let answer: (value: unknown) => void = () => {};
   mocks.authFetch.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
@@ -91,14 +91,14 @@ it('pins review lines during creation and after ready when another tab changes t
     expect(screen.getByText('$342.00')).toBeTruthy();
     expect(screen.queryByText('Later item')).toBeNull();
     await act(async () => { answer({ json: async () => ({ ok: true, data: { orderID: 'OFFLINE-TEST-ORDER', usdAmount: '342.00', totalKRW: 462300 } }) }); });
-    act(() => setLocalCart([]));
-    expect(screen.getByText('Test tour')).toBeTruthy();
-    expect(screen.getByText('Test charter')).toBeTruthy();
-    expect(screen.getByText(/342.00/)).toBeTruthy();
+    expect(screen.getByText(/Your cart changed after this order was made/)).toBeTruthy();
+    expect(screen.getByText('Later item')).toBeTruthy();
+    expect(screen.queryByText('Test tour')).toBeNull();
     const request = JSON.parse(mocks.authFetch.mock.calls[0][1].body);
     expect(request.items.map((item: CartItem) => item.id)).toEqual(['tour-test', 'charter-test']);
     expect(mocks.authFetch).toHaveBeenCalledTimes(1);
-    act(() => { setLocalCart([{ ...tour, id: 'later-item', displayName: 'Later item', priceUSD: 100 }]); buttonConfig!.onError(new Error('Offline SDK error')); });
+    act(() => { buttonConfig?.onError(new Error('Offline SDK error')); }); // the closed order's window says nothing any more
+    expect(screen.queryByText('Offline SDK error')).toBeNull();
     expect(screen.getByText('Later item')).toBeTruthy();
     expect(screen.getByText('$100.00')).toBeTruthy();
     expect(screen.queryByText(/342.00/)).toBeNull();

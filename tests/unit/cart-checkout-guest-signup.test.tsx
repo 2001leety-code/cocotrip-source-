@@ -74,8 +74,8 @@ describe('CartCheckout success — guest signup nudge', () => {
     expect(mocks.signIn).not.toHaveBeenCalled();
   });
 
-  it('the cart is emptied once for an order under review: what is added later stays, also when it is booked', async () => {
-    const review = { ok: false, code: 'PAYMENT_RECOVERY_PENDING', orderID: 'CART-1', flow: 'cart', paymentStatus: 'CAPTURED', bookingStatus: 'PAYMENT_REVIEW', paymentCaptured: true, finalized: false };
+  it('only the lines the server names leave, for an order under review and when it is booked', async () => {
+    const review = { ok: false, code: 'PAYMENT_RECOVERY_PENDING', orderID: 'CART-1', flow: 'cart', paymentStatus: 'CAPTURED', bookingStatus: 'PAYMENT_REVIEW', paymentCaptured: true, finalized: false, lines: [PAID_LINE] };
     let answer: unknown = review;
     mocks.authFetch.mockImplementation(async (url: string) => ({ ok: true, status: 200, json: async () => (url === '/api/createCartOrder' ? cartCreate : answer) }));
     const screenOf = () => render(<CartCheckout onClose={() => {}} />);
@@ -83,9 +83,9 @@ describe('CartCheckout success — guest signup nudge', () => {
     fireEvent.click(screen.getByText('Confirm & pay'));
     await waitFor(() => expect(buttons).toHaveLength(1));
     await act(async () => { await buttons[0].onApprove({ orderID: 'CART-1' }); });
-    await waitFor(() => expect(readPaymentRecovery('cart')).toMatchObject({ orderID: 'CART-1', review: true, emptied: true }));
+    await waitFor(() => expect(readPaymentRecovery('cart')).toMatchObject({ orderID: 'CART-1', review: true }));
     expect(readCartPaid()).toEqual([PAID_LINE]); // only the line of this order is taken out
-    for (const next of [review, cartFinal]) {
+    for (const next of [review, { ...cartFinal, lines: [PAID_LINE] }]) {
       answer = next;
       cleanup(); screenOf();
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check this order' })); });
@@ -114,6 +114,22 @@ describe('CartCheckout success — guest signup nudge', () => {
     expect(screen.queryByTestId('charter-plan-perk-done')).toBeNull();
     mocks.user = null; view.rerender(cart());
     expect(screen.queryByTestId('charter-plan-perk-done')).toBeNull();
+  });
+
+  // review 4, #8
+  it('the guest’s pickup and e-mail leave the screen when somebody signs in, and do not come back after the sign-out', async () => {
+    const cart = () => <CartCheckout onClose={() => {}} />;
+    const view = render(cart());
+    fireEvent.click(screen.getByText('Confirm & pay'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(async () => { await buttons[0].onApprove({ orderID: 'CART-1' }); });
+    expect(await screen.findByText(/payer@example\.invalid/)).toBeInTheDocument();
+    mocks.user = { uid: 'B', email: 'b@example.invalid' }; view.rerender(cart());
+    // the guest may have signed up from this very screen: only the bare confirmation stays
+    expect(screen.getByText('Booking confirmed!')).toBeInTheDocument();
+    for (const text of [/payer@example\.invalid/, /08:30 KST/, /Sample Park/]) expect(screen.queryByText(text)).toBeNull();
+    mocks.user = null; view.rerender(cart());
+    for (const text of ['Booking confirmed!', /payer@example\.invalid/]) expect(screen.queryByText(text)).toBeNull();
   });
 
   it('signed-in user: retains confirmation status without a guest invitation', async () => {

@@ -20,18 +20,17 @@ import { isOldNamiCartLine, oldNamiCartText } from './_shared/old-nami-page.js';
 import { stopsNotPriced, stopsReaddText } from './_shared/multiday-stops.js';
 import { agreedSwap, isClosedDay } from './_shared/closed-days.js';
 import { blockedTripStart } from './_shared/day-blocks.js';
-import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
+import { computeCartTotalKrw } from './_shared/resolve-line-item.js';
 import { cartPriceChanged, storedLineUSD, REFRESH_FOR_NEW_PRICE } from './_shared/cart-price-check.js';
 import { READD_OLD_TOUR } from './_shared/day-tour-cards.js';
 import { checkCourseDate } from './_shared/course-season.js';
 import { isPastCutoff } from './_shared/booking-cutoff.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
-import { acquireSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
-import { cartLineKeys, cartSeatNames, findTakenCartLines, orderLineKeys, releaseOrderSeat, LINE_PAID, LINE_BUSY } from './_shared/cart-lines.js';
+import { cartLineKeys, openCartOrder, refuseCartOrder, orderLineKeys } from './_shared/cart-checkout.js';
 import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
-import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid, SNAPSHOT_COLLECTION } from './_shared/payment-fulfillment-recovery.js';
+import { findPaidSameProduct, findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid, SNAPSHOT_COLLECTION } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -75,18 +74,6 @@ export default async function handler(req, res) {
     return res.end(JSON.stringify(_err(`Pricing spec load failed: ${SPEC_LOAD_ERROR}`, 'SPEC_MISSING')));
   }
 
-  // 🔴 슬롯 정원 pre-lock 롤백 대장 — 아래 라인 루프가 잡은 잠금을 기록해 두고,
-  //   주문이 성립하지 못한 모든 경로(다음 라인 SLOT_FULL · PayPal 실패 · 스냅샷 실패)에서 되돌린다.
-  //   되돌리지 않으면 결제로 이어지지도 않을 pending 이 10분간 남아 다른 손님을 오차단한다.
-  //   해제 실패는 치명적이지 않다 — slot-pending-sweep cron 의 TTL 회수가 백스톱.
-  const slotLocks = [];
-  async function releaseAcquiredSlotLocks(reason) {
-    if (slotLocks.length === 0) return;
-    console.warn(`[createCartOrder] slot lock rollback (${reason}) — ${slotLocks.length} lock(s)`);
-    const pending = slotLocks.splice(0, slotLocks.length);
-    await Promise.allSettled(pending.map((l) => releaseOrderSeat(l)));
-  }
-
   try {
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
@@ -94,34 +81,42 @@ export default async function handler(req, res) {
     const items = Array.isArray(body.items) ? body.items : null;
     if (!items) { res.writeHead(400, JSON_CORS); return res.end(JSON.stringify(_err('items array required', 'MISSING_ITEMS'))); }
 
+    // 시간대 자리가 있는 투어는 바로 예약만 된다: 장바구니는 자리를 잡지 않는다(cart-checkout.js). 화면도 담기 단추를 안 보인다.
+    const slotIndex = items.findIndex((item) => item && item.booking && item.booking.tourSlotId);
+    if (slotIndex >= 0) {
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err('This tour has timed sessions. Please book it on the tour page.', 'BOOK_DIRECTLY'), itemIndex: slotIndex }));
+    }
+
     // 🔴 2026-10-10 recovery contract: unresolved earlier capture in this browser (either flow) blocks new orders.
+    // 2027-01-02: 그다음 이 사람의 앞 장바구니 주문과 이미 낸 줄(cart-checkout.js), 그다음 바로 예약으로 낸 같은 상품(단건과 같은 물음, 막지 않고 한 번 묻는다).
+    const checkoutCapability = newCheckoutCapability();
+    const ownerUid = await verifyBearerUid(req.headers && req.headers.authorization);
+    const who = { uid: ownerUid, browserKey: body.browserKey, lineKeys: cartLineKeys(items) };
     try {
-      const unfinished = await findUnfinishedCheckout({ db: initAdminDb('createCartOrder-recovery'), req });
-      if (unfinished) {
-        // 그 주문이 어느 줄로 만들어졌는지 함께 알린다 — 결제가 끝나면 화면이 그 줄만 뺀다.
-        const own = unfinished.flow === 'cart' ? await initAdminDb('createCartOrder-recovery').collection(SNAPSHOT_COLLECTION.cart).doc(unfinished.orderID).get() : null;
+      // 로그인했다고 하는데 누구인지 확인이 안 되면 만들지 않는다: 비회원 주문이 되면 이 회원의 다른 기기 주문과 서로 모른다.
+      if (!ownerUid && /^Bearer\s/.test((req.headers && req.headers.authorization) || '')) throw new Error('sign-in could not be verified');
+      const db = initAdminDb('createCartOrder-recovery');
+      let refusal = await findUnfinishedCheckout({ db, req });
+      // 그 주문이 어느 줄로 만들어졌는지 함께 알린다 — 결제가 끝나면 화면이 그 줄만 뺀다.
+      if (refusal && refusal.flow === 'cart') refusal.lines = orderLineKeys((await db.collection(SNAPSHOT_COLLECTION.cart).doc(refusal.orderID).get()).data());
+      if (!db) throw new Error('order storage unavailable');
+      refusal ||= await refuseCartOrder({ db, ...who });
+      const acks = body.paidSameAcks || {};
+      for (const productType of new Set(items.map((item) => item && item.booking && item.booking.productType).filter(Boolean))) {
+        if (refusal) break;
+        refusal = await findPaidSameProduct({ db, req, productType, verifiedUid: ownerUid, canAsk: body.askPaidSame === true, ack: acks[productType] });
+        if (refusal) refusal.productType = productType;
+      }
+      if (refusal) {
         res.writeHead(409, JSON_CORS);
-        return res.end(JSON.stringify({ ...unfinished, ...(own && own.exists ? { lines: orderLineKeys(own.data() || {}) } : {}) }));
+        return res.end(JSON.stringify(refusal));
       }
     } catch (recoveryErr) {
       console.error('[createCartOrder] unfinished-checkout check failed → blocked (fail-closed):', recoveryErr.message);
       await reportError(recoveryErr);
       res.writeHead(503, JSON_CORS);
       return res.end(JSON.stringify(_err('Could not verify earlier payments right now — please retry', 'RECOVERY_CHECK_UNAVAILABLE')));
-    }
-    const checkoutCapability = newCheckoutCapability();
-    const ownerUid = await verifyBearerUid(req.headers && req.headers.authorization);
-
-    // 이미 낸 줄로는 주문을 만들지 않는다(다른 탭이나 기기에서 결제했는데 이 화면에 남아 있던 것). 마지막 확인은 청구 직전에 한 번 더 한다(captureCartOrder).
-    const lineKeys = cartLineKeys(items);
-    if (lineKeys.some(Boolean)) {
-      const taken = await findTakenCartLines({ db: initAdminDb('createCartOrder-lines'), lineKeys });
-      if (taken.paid.length || taken.busy.length) {
-        res.writeHead(409, JSON_CORS);
-        return res.end(JSON.stringify(taken.paid.length
-          ? { ..._err('Some of these bookings are already paid.', LINE_PAID), paidLines: taken.paid }
-          : _err('Some of these bookings are being paid in another window.', LINE_BUSY)));
-      }
     }
 
     // 라인별 flag — createPaypalOrder 와 동일 env. transfer 마진가드는 런타임 override(fail-safe OFF).
@@ -217,111 +212,12 @@ export default async function handler(req, res) {
       }
     }
 
-    // 🔴 2026-08-08 투어 슬롯 정원 pre-lock (단건 createPaypalOrder 의 형제 경로).
-    //   라인 booking 에 tourId·tourSlotId·bookingDate·slotCapacity·passengers 가 전부 있으면
-    //   PayPal 주문을 만들기 **전에** capacity 를 검증하고 pending 을 올린다(10분 TTL).
-    //   슬롯 없는 상품(차터 등)은 readSlotFields 가 null → 자동 스킵 = 기존 동작 그대로.
-    //   선택한 시간대의 서버 가격 조정도 확인한 뒤 단건과 같은 순서로 옵션·야간할증을 계산한다.
-    //   confirm(pending → confirmed)은 captureCartOrder 가 결제 확정 후 수행.
-    //   booking.slotCapacity 는 "슬롯 상품이다" 신호로만 쓰고, 잠금 기준 정원은 아래에서
-    //   서버가 tours/{tourId} 원본으로 재확인한다(2026-08-08 — 단건 createPaypalOrder 와 동시 수리).
-    const slotDb = initAdminDb('createCartOrder-slots');
-    const mySeats = []; // 이 요청이 이미 이름을 정한 자리
-    for (let i = 0; i < computed.lines.length; i++) {
-      const slot = readSlotFields(computed.lines[i].booking);
-      if (!slot) continue;
-      if (!slotDb) {
-        await releaseAcquiredSlotLocks('SLOT_VERIFY_FAILED');
-        await reportError(new Error('Firestore unavailable'));
-        res.writeHead(503, JSON_CORS);
-        return res.end(JSON.stringify(_err('Could not verify the selected session — please retry', 'SLOT_VERIFY_FAILED')));
-      }
-      // 🔴 2026-08-08 서버 정원 재확인 — booking.slotCapacity 는 클라이언트 출처라 부풀릴 수 있다.
-      //   원본 tours/{tourId}.slots[] 재조회 값으로만 잠근다(미설정 슬롯 = maxPax 폴백).
-      //   검증 실패·Firestore 장애는 앞 라인 잠금을 되돌린 후 거부한다. 검증값은 라인 booking 에
-      //   되써서 cart_orders 스냅샷·captureCartOrder(confirmSlotLock)도 같은 값을 쓰게 한다.
-      //   형제 경로 createPaypalOrder.js 도 같은 검증(한쪽만 고침 금지 — 각 wiring 테스트가 잠근다).
-      let effectiveCapacity = slot.capacity;
-      try {
-        const verified = await fetchServerSlotCapacity({ adminDb: slotDb, tourId: slot.tourId, slotId: slot.slotId });
-        if (!verified.ok) {
-          await releaseAcquiredSlotLocks(verified.code);
-          console.warn('[createCartOrder] slot capacity verify rejected:', verified.code,
-            '| itemIndex:', i, '| tour:', slot.tourId, '| slot:', slot.slotId, '| bodyCapacity:', slot.capacity);
-          res.writeHead(409, JSON_CORS);
-          return res.end(JSON.stringify({
-            ..._err('선택하신 시간대를 확인할 수 없습니다. 새로고침 후 다시 시도해주세요.', verified.code),
-            itemIndex: i,
-          }));
-        }
-        if (verified.capacity !== slot.capacity) {
-          console.warn('[createCartOrder] slot capacity mismatch — 서버 값 사용:',
-            { itemIndex: i, tourId: slot.tourId, slot: slot.slotId, bodyCapacity: slot.capacity, serverCapacity: verified.capacity });
-        }
-        effectiveCapacity = verified.capacity;
-        computed.lines[i].booking.slotCapacity = verified.capacity;
-        const priceModifierKrw = Number(verified.priceModifierKrw || 0);
-        const lineKrw = resolveLineItemKrw(SPEC, computed.lines[i].booking, { ...opts, priceModifierKrw });
-        if (!Number.isSafeInteger(priceModifierKrw) || !Number.isSafeInteger(lineKrw) || lineKrw <= 0) {
-          await releaseAcquiredSlotLocks('INVALID_SLOT_PRICE');
-          res.writeHead(409, JSON_CORS);
-          return res.end(JSON.stringify(_err('The selected session price could not be verified', 'INVALID_SLOT_PRICE')));
-        }
-        computed.totalKRW += lineKrw - computed.lines[i].amountKRW;
-        computed.lines[i].amountKRW = lineKrw;
-      } catch (verifyErr) {
-        console.warn('[createCartOrder] slot verification failed before payment:', verifyErr.message, '| itemIndex:', i);
-        await releaseAcquiredSlotLocks('SLOT_VERIFY_FAILED');
-        await reportError(verifyErr);
-        res.writeHead(503, JSON_CORS);
-        return res.end(JSON.stringify(_err('Could not verify the selected session — please retry', 'SLOT_VERIFY_FAILED')));
-      }
-      // 실제 PayPal orderId 는 아직 없다 — 단건 경로와 같은 PRELOCK 식별자 방식.
-      // 스냅샷의 줄에 남겨 captureCartOrder 가 그 이름의 자리만 확정한다.
-      // 이름은 "누구의 어느 줄" — 같은 줄을 다시 주문하면(답이 끊김 · 브라우저가 다시 보냄 · 탭 복제) 같은 자리를 쓰고,
-      // 장바구니에서 빠졌거나 인원을 바꾼 옛 줄의 자리는 이 안에서 함께 돌려놓는다(cart-lines.js).
-      const names = cartSeatNames({ uid: ownerUid, browserKey: body.browserKey, lineKeys, slot });
-      const lockOrderId = names.nameOf(lineKeys[i]);
-      computed.lines[i].booking.slotLockKey = lockOrderId;
-      mySeats.push(lockOrderId);
-      try {
-        const held = await acquireSlotLock({
-          adminDb: slotDb,
-          tourId: slot.tourId,
-          date: slot.date,
-          slotId: slot.slotId,
-          pax: slot.pax,
-          capacity: effectiveCapacity,
-          orderId: lockOrderId,
-          own: { prefixes: names.prefixes, keep: [...names.keep, ...mySeats] },
-        });
-        // 앞 주문이 이미 잡아 둔 자리였으면 이 요청이 실패해도 놓지 않는다(그 주문의 결제 창이 열려 있을 수 있다).
-        if (!held.renewed) slotLocks.push({
-          adminDb: slotDb, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, orderId: lockOrderId,
-        });
-      } catch (slotErr) {
-        const code = slotErr.code || 'SLOT_LOCK_FAILED';
-        // 앞 라인이 잡아둔 좌석부터 돌려놓는다 (이 주문은 성립하지 않는다).
-        await releaseAcquiredSlotLocks(code);
-        if (!/^(SLOT_(?!LOCK_FAILED)|DATE_)/.test(code)) await reportError(slotErr); // 우리 거절 코드가 아니면 뜻밖의 오류
-        const status = code === 'SLOT_FULL' ? 409
-                     : code === 'DATE_UNAVAILABLE' ? 410
-                     : 400;
-        console.warn('[createCartOrder] slot lock rejected:', code, slotErr.message, '| itemIndex:', i);
-        res.writeHead(status, JSON_CORS);
-        // itemIndex = 프론트가 보낸 items 배열의 위치(computeCartTotalKrw 는 1아이템=1라인 순서 보존).
-        //   어떤 상품이 막혔는지 손님에게 이름으로 알려주기 위한 유일한 단서.
-        return res.end(JSON.stringify({ ..._err(slotErr.message, code), itemIndex: i }));
-      }
-    }
-
     // 상품마다 단건과 같은 정수 USD를 확정한 뒤 합산한다. 장바구니에 담아도 가격이 달라지지 않는다.
     const usdToKrw = SPEC.charter_usd_fix_rate || 1350;
     const lineUsdAmounts = computed.lines.map(line => Math.round(line.amountKRW / usdToKrw).toFixed(2));
     const lineMinor = lineUsdAmounts.map(value => toMinorUnits(value, 'USD'));
     const totalMinor = lineMinor.reduce((sum, value) => sum + (value || 0), 0);
     if (lineMinor.some(value => value === null) || !Number.isSafeInteger(totalMinor) || totalMinor <= 0) {
-      await releaseAcquiredSlotLocks('INVALID_LINE_AMOUNT');
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err('Cart amounts are invalid', 'INVALID_LINE_AMOUNT')));
     }
@@ -329,7 +225,6 @@ export default async function handler(req, res) {
     // 담아 둔 뒤 값이 바뀐 상품이 있으면 주문을 만들지 않고 새 값을 돌려준다 — 화면이 보여 주고 다시 확인받는다.
     const shownLineUSD = Array.isArray(body.shownLineUSD) ? body.shownLineUSD : null;
     if (cartPriceChanged(lineUsdAmounts, shownLineUSD || storedLineUSD(items, usdToKrw))) {
-      await releaseAcquiredSlotLocks('PRICE_CHANGED');
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify({ ..._err(shownLineUSD ? 'A price changed after it was added to the cart. Please check the new total.' : REFRESH_FOR_NEW_PRICE[body.language] || REFRESH_FOR_NEW_PRICE.en, 'PRICE_CHANGED'), lineUSD: lineUsdAmounts }));
     }
@@ -357,7 +252,8 @@ export default async function handler(req, res) {
       const db = initAdminDb('createCartOrder');
       if (db) {
         const { FieldValue } = await import('firebase-admin/firestore');
-        await db.collection('cart_orders').doc(order.id).set({
+        // 이 사람의 앞 주문을 닫는 것과 이 주문을 저장하는 것은 한 번에 된다. 저장되지 않은 주문은 청구할 수 없다.
+        const refusal = await openCartOrder({ db, ...who, orderID: order.id, environment: isSandbox ? 'sandbox' : 'live', snapshot: {
           orderID: order.id,
           status: 'created',
           totalKRW: computed.totalKRW,
@@ -369,21 +265,24 @@ export default async function handler(req, res) {
             amountKRW: l.amountKRW,
             amountUSD: lineUsdAmounts[i],
             booking: l.booking,
-            ...(lineKeys[i] ? { lineKey: lineKeys[i] } : {}), // 청구 직전 확인과 결제 뒤 비우기에 쓴다(cart-lines.js). 뜻 없는 표
+            ...(who.lineKeys[i] ? { lineKey: who.lineKeys[i] } : {}), // 이미 낸 줄 확인과 결제 뒤 비우기에 쓴다(cart-checkout.js). 뜻 없는 표
           })),
           recoveryDigest: checkoutCapability.digest,
           ownerUid: ownerUid || null,
           // 2026-12-20: 손님이 보던 화면 언어(확인 메일·후속 메일 언어). 주문 기록에 두어야 끊긴 결제를 다시 처리해도 같은 언어로 나간다.
           language: ['ko', 'en', 'ja', 'zh'].includes(body.language) ? body.language : null,
           createdAt: FieldValue.serverTimestamp(),
-        });
+        } });
+        if (refusal) {
+          res.writeHead(409, JSON_CORS);
+          return res.end(JSON.stringify(refusal));
+        }
       } else {
         throw new Error('Firestore unavailable');
       }
     } catch (snapErr) {
       console.error('[createCartOrder] snapshot write failed:', snapErr.message);
       // 이 주문은 캡처 불가(capture 가 스냅샷을 못 읽는다) → 잡아둔 좌석을 붙들고 있을 이유가 없다.
-      await releaseAcquiredSlotLocks('SNAPSHOT_FAILED');
       await reportError(snapErr);
       res.writeHead(500, JSON_CORS);
       return res.end(JSON.stringify(_err('Cart order snapshot failed — please retry', 'SNAPSHOT_FAILED')));
@@ -401,8 +300,6 @@ export default async function handler(req, res) {
     })));
   } catch (err) {
     console.error('[createCartOrder] Error:', err);
-    // PayPal 주문 생성 실패 등 — 주문이 없으니 잡아둔 좌석도 풀어준다.
-    await releaseAcquiredSlotLocks('INTERNAL_ERROR');
     await reportError(err);
     res.writeHead(500, JSON_CORS);
     res.end(JSON.stringify(_err(err.message, 'INTERNAL_ERROR')));

@@ -14,7 +14,7 @@ vi.mock('@/lib/firebase-auth', () => ({ auth: { currentUser: null } }));
 vi.mock('../../api/_shared/firebase-admin.js', () => {
   const none = { forEach: () => {}, docs: [], empty: true };
   const query = { where: () => query, get: async () => none };
-  return { initAdminDb: () => ({ collection: () => ({ ...query, doc: () => ({ set: async () => {}, get: async () => ({ exists: false, data: () => ({}) }) }) }) }) };
+  return { initAdminDb: () => ({ runTransaction: async (run: (tx: unknown) => unknown) => run({ get: (ref: { get: () => unknown }) => ref.get(), set: (ref: { set: (d: unknown) => unknown }, d: unknown) => ref.set(d) }), collection: () => ({ ...query, doc: () => ({ set: async () => {}, get: async () => ({ exists: false, data: () => ({}) }) }) }) }) };
 });
 vi.mock('../../api/_shared/paypal.js', () => ({
   getPaypalAccessToken: async () => ({ accessToken: 'synthetic', baseUrl: 'https://paypal.invalid' }), resolveIsSandbox: () => true,

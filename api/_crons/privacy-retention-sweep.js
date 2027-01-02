@@ -23,6 +23,7 @@ import { tripEndMs } from '../_shared/guest-messenger.js';
 const MONTH = Object.freeze({ months: 1 });
 const THIRTY_DAYS = Object.freeze({ days: 30 });
 const THREE_YEARS = Object.freeze({ years: 3 });
+const ONE_YEAR = Object.freeze({ years: 1 });
 /** 속도 제한·자동 답장 표(운영자 11/22): 창이 1시간(IP)·하루(대화·자동 답장)라 그 뒤엔 쓸 데가 없다. */
 const ONE_DAY = Object.freeze({ days: 1 });
 const TWO_DAYS = Object.freeze({ days: 2 });
@@ -694,6 +695,9 @@ function wholeDocTargets(run, ctx) {
       baseOf: d => (d.bookingID ? guestTalkBase(run, d) : d.lastMessageAt), remove: (doc, d) => deleteChatSession(run, doc, d) }),
     target('instagram_talks', 'updatedAtMs', cutoffMs(run, THIRTY_DAYS), THIRTY_DAYS, {
       baseOf: d => d.updatedAtMs, remove: doc => deleteInstagramTalk(run, doc) }),
+    // 장바구니에서 이미 낸 줄의 표(cart-checkout.js). 손님 정보는 없고 회원 번호도 해시뿐이다. 옛 장바구니로 두 번 내는 것을 막는
+    //   기록이라 마지막 주문 뒤 1년까지 둔다(여행 날짜가 지난 줄은 어차피 주문이 안 된다).
+    target('cart_checkouts', 'updatedAtMs', cutoffMs(run, ONE_YEAR), ONE_YEAR, { baseOf: d => d.updatedAtMs }),
     // 재시도 대기열: 끝난(done) 것만. 정상 경로는 sweptAt 없이 completedAt·updatedAt 만 남긴다 → 가장 늦은 시각.
     // 사람이 봐야 하는 것(manual-intervention 등)은 done 이 아니라 아예 안 잡힌다.
     ...['pending_email_retries', 'pending_processor_retries', 'pending_ai_planner_retries'].map(name => [name, {

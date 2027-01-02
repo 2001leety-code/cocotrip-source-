@@ -24,6 +24,7 @@ vi.mock('firebase/firestore', () => ({
   deleteDoc: async (ref: string) => { fake.deletes.push(ref); if (fake.denied) throw new Error('permission-denied'); fake.docs.delete(ref); fake.watchers.forEach((w) => w()); },
   runTransaction: async (_d: unknown, run: (tx: unknown) => Promise<void>) => run({
     get: async (ref: string) => ({ ref, exists: () => fake.docs.has(ref), data: () => fake.docs.get(ref) }),
+    set: (ref: string, data: Record<string, unknown>) => { if (fake.denied) throw new Error('permission-denied'); fake.docs.set(ref, data); fake.watchers.forEach((w) => w()); },
     delete: (ref: string) => { fake.deletes.push(ref); if (fake.denied) throw new Error('permission-denied'); fake.docs.delete(ref); fake.watchers.forEach((w) => w()); },
   }),
   onSnapshot: (col: string, cb: (s: unknown) => void) => {
@@ -58,7 +59,9 @@ let orders: number;
 let capture: (orderID: string) => unknown;
 const posts = (path: string) => vi.mocked(fetch).mock.calls.filter(([u]) => u === path).map(([, i]) => ({ body: JSON.parse(String(i?.body)), token: new Headers(i?.headers).get('Authorization') }));
 const created = () => posts('/api/createCartOrder');
-const final = (orderID: string) => ({ ok: true, finalized: true, data: { orderID, lineCount: 1 } });
+/** The server names the lines of the order it was paid for. */
+const linesOf = (orderID: string) => created()[Number(orderID.slice(5)) - 1]?.body.items.map((i: CartItem) => i.key) || [];
+const final = (orderID: string) => ({ ok: true, finalized: true, data: { orderID, lineCount: 1 }, lines: linesOf(orderID) });
 const approve = async (n: number, orderID: string) => { await act(async () => { buttons[n].createOrder(); await buttons[n].onApprove({ orderID }); }); await flush(); };
 /** Holds the next create request on the way back: the server made the order, the answer is not here yet. */
 function holdNext() {
@@ -169,6 +172,9 @@ describe('the account changes in another tab after the order was sent', () => {
   });
 });
 
+/** 한국어 화면은 관리자에게만 보인다(lib/languageAccess.ts). */
+const speak = (lang: string) => { localStorage.setItem('cocotrip_lang', lang); if (lang === 'ko') localStorage.setItem('cocotrip_admin_confirmed', '1'); };
+
 describe('what leaves the cart after a payment', () => {
   const ride = (terminal: 'T1' | 'T2', addedAt: number): CartItem => ({ ...tour('charter-air', addedAt), booking: { productType: 'airport_seoul_central', passengers: 2, dateStart: '2030-01-25', airport: { terminal } } });
 
@@ -232,9 +238,39 @@ describe('what leaves the cart after a payment', () => {
     vi.mocked(fetch).mockImplementationOnce(async (...args) => { await new Promise<void>((r) => { answer = r; }); return reply(...args); });
     await act(async () => { buttons[0].createOrder(); void buttons[0].onApprove({ orderID: 'ORDER1' }); });
     await signIn(member('a')); await flush();
-    expect(cartOf('a')).toHaveLength(4); // moved into the member's cart
+    expect(cartOf('a').sort()).toEqual([tour('t3', 3).key, tour('t4', 4).key]); // the trips being paid stay here until that is settled
+    expect(getLocalCart().map((i) => i.id)).toEqual(['t1', 't2']);
     await act(async () => { answer(); }); await flush();
     expect(cartOf('a').sort()).toEqual([tour('t3', 3).key, tour('t4', 4).key]);
+    expect(getLocalCart()).toEqual([]);
+    expect(screen.getByText('Booking confirmed!')).toBeTruthy(); // the new screen learns it from the old one's answer
+  });
+
+  it('… and when that payment did not go through, they move into the member’s cart', async () => {
+    setLocalCart([tour('t1')]);
+    capture = () => { throw new TypeError('connection lost'); };
+    await open(); await press(pay()); await approve(0, 'ORDER1');
+    await signIn(member('a')); await flush();
+    expect(cartOf('a')).toEqual([]);
+    capture = (orderID) => ({ ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID, error: 'synthetic' });
+    await press(screen.getByRole('button', { name: 'Check this order' }));
+    expect(screen.getByText(/Payment was not completed\. You can pay again/)).toBeTruthy();
+    expect(cartOf('a')).toEqual([tour('t1').key]);
+    expect(getLocalCart()).toEqual([]);
+  });
+
+  // review 4, #6
+  it('signing in: the same trip already in the member’s cart keeps whichever was added later; what could not be saved stays in the browser', async () => {
+    setLocalCart([ride('T1', 5), tour('t1', 9)]);
+    inCart('a', ride('T2', 7), tour('t1', 2));
+    fake.auth.currentUser = member('a');
+    renderHook(() => useCart()); await flush();
+    expect(cartOf('a').sort()).toEqual([tour('t1', 9).key, ride('T2', 7).key].sort());
+    expect(getLocalCart()).toEqual([]);
+    cleanup();
+    setLocalCart([tour('t5', 10)]); fake.denied = true;
+    renderHook(() => useCart()); await flush();
+    expect(getLocalCart().map((i) => i.id)).toEqual(['t5']);
   });
 
   it('removing a paid line fails: it is hidden at once, not retried in a loop, and removed the next time', async () => {
@@ -270,7 +306,7 @@ describe('what leaves the cart after a payment', () => {
     expect(JSON.stringify(Object.entries(localStorage).filter(([k]) => k.includes('recovery')))).not.toContain('typed address');
     cleanup();
     addToLocalCart(tour('t2', 2));
-    capture = (orderID) => ({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', orderID, flow: 'cart', paymentStatus: 'CAPTURED', bookingStatus: 'PAYMENT_REVIEW', paymentCaptured: true, finalized: false });
+    capture = (orderID) => ({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', orderID, flow: 'cart', paymentStatus: 'CAPTURED', bookingStatus: 'PAYMENT_REVIEW', paymentCaptured: true, finalized: false, lines: linesOf(orderID) });
     await open();
     await press(screen.getByRole('button', { name: 'Check this order' }));
     expect(getLocalCart().map((i) => i.id)).toEqual(['t2']);
@@ -284,17 +320,32 @@ describe('what leaves the cart after a payment', () => {
   it('an order known only from the server: its own lines leave, told by the server', async () => {
     setLocalCart([tour('t1'), tour('t2', 2)]);
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', orderID: 'OTHER', flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', lines: [tour('t1').key] }), { status: 409 }));
+    capture = (orderID) => ({ ...final(orderID), lines: [tour('t1').key] });
     await open(); await press(pay());
     await press(screen.getByRole('button', { name: 'Check this order' }));
     expect(getLocalCart().map((i) => i.id)).toEqual(['t2']);
   });
 
-  it('a record without a line list (made before this change) still empties the cart', async () => {
+  // review 4, #5
+  it('the answer names no lines: nothing leaves the cart, also not what was added meanwhile', async () => {
     setLocalCart([tour('t1')]);
     localStorage.setItem('cocotrip:payment-recovery:cart', JSON.stringify({ orderID: 'OLD1', flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false, updatedAt: 1 }));
     await open();
+    act(() => { addToLocalCart(tour('t2', 2)); });
     await press(screen.getByRole('button', { name: 'Check this order' }));
-    expect(getLocalCart()).toEqual([]);
+    expect(screen.getByText('Booking confirmed!')).toBeTruthy();
+    expect(getLocalCart().map((i) => i.id).sort()).toEqual(['t1', 't2']);
+  });
+
+  // review 4, #7
+  it.each([['en', 'We could not complete your payment'], ['ko', '결제를 완료하지 못했습니다'], ['ja', 'お支払いを完了できませんでした'], ['zh', '未能完成付款']])('%s: PayPal says it did not get the money: the screen says so and the cart stays', async (lang, title) => {
+    speak(lang);
+    setLocalCart([tour('t1')]);
+    capture = (orderID) => ({ ok: true, finalized: false, retryable: false, orderID, bookingStatus: 'PAYMENT_REVIEW', paymentStatus: 'NOT_CAPTURED', paymentCaptured: false });
+    const view = await open(); await press(view.container.querySelector('button')!); await approve(0, 'ORDER1');
+    expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.queryByText(/Payment received|결제가 접수되었습니다|お支払いを受け付けました|已收到您的付款/)).toBeNull();
+    expect(getLocalCart().map((i) => i.id)).toEqual(['t1']);
   });
 
   it('a late "still processing" answer after the order was confirmed does not bring it back', async () => {
@@ -317,7 +368,7 @@ describe('what leaves the cart after a payment', () => {
 
 describe('a trip that another tab or device already paid', () => {
   it.each([['en', /already paid, so we removed them/], ['ja', /すでにお支払い済み/], ['zh', /部分预订已付款/]])('%s: no order; it leaves the cart and the rest can be paid', async (lang, text) => {
-    localStorage.setItem('cocotrip_lang', lang);
+    speak(lang);
     setLocalCart([tour('t1'), tour('t2', 2)]);
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, code: 'LINE_ALREADY_PAID', error: 'x', paidLines: [tour('t1').key] }), { status: 409 }));
     const view = await open();
@@ -339,23 +390,80 @@ describe('a trip that another tab or device already paid', () => {
     expect(screen.getByText('Synthetic t2')).toBeTruthy();
   });
 
-  it('found only at the charge: nothing is charged, the trip leaves the cart; being paid elsewhere or no seat keeps it', async () => {
-    const refused = (preCaptureCode: string, more = {}) => (orderID: string) => ({ ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID, preCaptureCode, error: 'synthetic', ...more });
-    for (const [code, more, text, left] of [
-      ['LINE_IN_PAYMENT', {}, /being paid in another window/, 1],
-      ['SLOT_FULL', {}, /full|sold out|seats/i, 1],
-      ['LINE_ALREADY_PAID', { paidLines: [tour('t1').key] }, /already paid/, 0],
-    ] as const) {
-      setLocalCart([tour('t1')]);
-      capture = refused(code, more);
-      await open(); await press(pay());
-      await approve(buttons.length - 1, `ORDER${orders}`);
-      expect(screen.getByText(text), code).toBeTruthy();
-      expect(screen.queryByText('synthetic')).toBeNull();
-      expect(getLocalCart()).toHaveLength(left);
-      expect(readPaymentRecovery('cart')).toBeNull();
-      cleanup();
-    }
+  it.each([['en', /A newer order was made in another window or device/], ['ko', /새로 주문해서 이 주문은 멈췄어요/], ['ja', /新しくご注文されたため/], ['zh', /重新下了订单/]])('%s: a newer order of the same guest closed this one: nothing is charged, the cart stays, and it says why', async (lang, text) => {
+    speak(lang);
+    setLocalCart([tour('t1')]);
+    capture = (orderID) => ({ ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID, preCaptureCode: 'ORDER_REPLACED', error: 'synthetic' });
+    const view = await open(); await press(view.container.querySelector('button')!); await approve(0, 'ORDER1');
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText('synthetic')).toBeNull();
+    expect(getLocalCart()).toHaveLength(1);
+    expect(readPaymentRecovery('cart')).toBeNull();
+  });
+
+  it('the second tab does not keep a bare total: as soon as the other tab paid, it says so and offers the way back', async () => {
+    setLocalCart([tour('t1'), tour('t2', 2)]);
+    render(<MemoryRouter><LanguageProvider><CartCheckout onClose={() => {}} onBack={() => {}} /></LanguageProvider></MemoryRouter>); await flush();
+    await press(pay());
+    act(() => markCartPaid([tour('t1').key!], 'OTHER')); await flush();
+    expect(screen.getByText(/already paid, so we removed them/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Edit cart/ })).toBeTruthy();
+    expect(pay().disabled).toBe(false);
+  });
+
+  it('this tab waits for a result that another tab gets first: it shows the confirmation by itself', async () => {
+    setLocalCart([tour('t1')]);
+    capture = () => { throw new TypeError('connection lost'); };
+    await open(); await press(pay()); await approve(0, 'ORDER1');
+    act(() => markCartPaid([tour('t1').key!], 'ORDER1')); await flush();
+    expect(screen.getByText('Booking confirmed!')).toBeTruthy();
+    expect(readPaymentRecovery('cart')).toBeNull();
+  });
+
+  const refuse = (json: object, status = 409) => vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, error: 'synthetic', ...json }), { status }));
+
+  it.each([['en', /booked by time slot/], ['ko', /시간을 골라 예약하는 투어라/], ['ja', /時間帯を選んで予約/], ['zh', /需要选择时段预订/]])('%s: a tour with time slots that is still in an old cart: the trip is named and no order is made', async (lang, text) => {
+    speak(lang);
+    setLocalCart([tour('t1'), tour('t2', 2)]);
+    refuse({ code: 'BOOK_DIRECTLY', itemIndex: 1 });
+    const view = await open(); await press(view.container.querySelector('button')!);
+    expect(screen.getByText(text).textContent).toMatch(/^Synthetic t2/);
+  });
+
+  it.each([['en', /The connection dropped/], ['ko', /연결이 끊겨/], ['ja', /接続が切れた/], ['zh', /连接中断/]])('%s: the connection drops while ordering: no browser error in English', async (lang, text) => {
+    speak(lang);
+    setLocalCart([tour('t1')]);
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const view = await open(); await press(view.container.querySelector('button')!);
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText('Failed to fetch')).toBeNull();
+  });
+
+  it('earlier payments cannot be checked right now: it says not to pay another way', async () => {
+    setLocalCart([tour('t1')]);
+    refuse({ code: 'RECOVERY_CHECK_UNAVAILABLE' }, 503);
+    await open(); await press(pay());
+    expect(screen.getByText(/We could not check your earlier payments right now/)).toBeTruthy();
+  });
+
+  it('the same kind was already booked directly: it asks once for each kind and orders with the answers', async () => {
+    const van = { ...tour('van', 2), booking: { ...tour('van', 2).booking, productType: 'charter_suwon' } };
+    setLocalCart([tour('t1'), van]);
+    await open();
+    refuse({ code: 'ALREADY_PAID_SAME', productType: 'charter_seoul_city', ack: 'A1', dates: ['2030-01-20'], refundPending: false });
+    await press(pay());
+    const box = screen.getByTestId('cart-paid-same');
+    expect(box.textContent).toMatch(/already paid for the same kind/);
+    expect(box.textContent).toContain('Synthetic t1'); expect(box.textContent).not.toContain('Synthetic van');
+    expect(box.textContent).toContain('2030-01-20');
+    expect(screen.queryByRole('button', { name: 'Confirm & pay' })).toBeNull();
+    refuse({ code: 'ALREADY_PAID_SAME', productType: 'charter_suwon', ack: 'A2', dates: [], refundPending: true });
+    await press(screen.getByRole('button', { name: 'Book one more' }));
+    expect(screen.getByTestId('cart-paid-same').textContent).toContain('Synthetic van');
+    expect(buttons).toHaveLength(0);
+    await press(screen.getByRole('button', { name: 'Book one more' }));
+    expect(created()[2].body).toMatchObject({ askPaidSame: true, paidSameAcks: { charter_seoul_city: 'A1', charter_suwon: 'A2' } });
+    expect(buttons).toHaveLength(1);
   });
 
   it('every order names the line and this browser, also where nothing can be stored', async () => {

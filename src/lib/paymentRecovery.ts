@@ -21,16 +21,15 @@ export type PaymentRecovery = {
   updatedAt: number;
   /** When this browser started charging this order (2026-12-22). Kept across later answers for the same order. */
   startedAt?: number;
-  /** This browser emptied the cart for this order once: what the guest adds afterwards is never removed because of it. */
-  emptied?: boolean;
-  /** Cart order: the keys of the lines it was made from (cart-storage cartLineKey, 2027-01-02). Only these leave the cart. Missing in older records. */
+  /** Cart order: the keys of the lines it was made from (cart-storage cartLineKey, 2027-01-02). While the order is unresolved they stay where they are (cart-member.ts). */
   lines?: string[];
 };
+/** `lines` (cart only) = the cart lines of an order whose money the server says it received. Only these leave the cart. */
 export type CaptureOutcome =
-  | { kind: 'final'; data: Record<string, unknown> }
-  | { kind: 'pending'; status: PaymentStatus; answered?: boolean; moneyMoved?: boolean } // answered = the server said so (not a lost connection)
-  | { kind: 'review'; captured: boolean }
-  | { kind: 'not_captured'; message: string; code?: string; paidLines?: string[] } // code = why nothing was charged (server preCaptureCode); paidLines = cart lines another order already paid
+  | { kind: 'final'; data: Record<string, unknown>; lines?: string[] }
+  | { kind: 'pending'; status: PaymentStatus; answered?: boolean; moneyMoved?: boolean; lines?: string[] } // answered = the server said so (not a lost connection)
+  | { kind: 'review'; captured: boolean; lines?: string[] }
+  | { kind: 'not_captured'; message: string; code?: string } // code = why nothing was charged (server preCaptureCode)
   | { kind: 'refunded'; message: string; refundID: string; closedAs?: ClosedAs }
   | { kind: 'auth_required' }
   | { kind: 'error'; message: string; code?: string };
@@ -50,7 +49,6 @@ function parsePointer(raw: string | null): PaymentRecovery | null {
       productType: typeof value.productType === 'string' ? value.productType : undefined,
       updatedAt: Number(value.updatedAt) || 0,
       ...(Number(value.startedAt) > 0 ? { startedAt: Number(value.startedAt) } : {}),
-      ...(value.emptied === true ? { emptied: true } : {}),
       ...(Array.isArray(value.lines) && value.lines.every((v: unknown) => typeof v === 'string') ? { lines: value.lines } : {}),
     };
   } catch {
@@ -199,7 +197,6 @@ export function nextPointer(held: PaymentRecovery | null, value: RememberValue, 
   const product = productFromServer && value.productType ? value.productType : held.productType;
   const next: PaymentRecovery = { ...base, flow: held.flow, productType: product };
   if (!product) delete next.productType;
-  if (held.emptied) next.emptied = true;
   if (held.lines) next.lines = held.lines;
   if (!value.review && !moneyMoved) {
     if (value.paymentStatus === 'CAPTURE_UNKNOWN' && held.paymentStatus === 'CAPTURED') next.paymentStatus = 'CAPTURED';
@@ -226,9 +223,10 @@ export function isFinalPayment(json: Record<string, unknown>, orderID: string): 
  */
 export function classifyCaptureResponse(json: Record<string, unknown> | null, orderID: string): CaptureOutcome {
   if (!json || typeof json !== 'object') return { kind: 'pending', status: 'CAPTURE_UNKNOWN' };
-  if (isFinalPayment(json, orderID)) return { kind: 'final', data: (json.data as Record<string, unknown>) || {} };
+  const lines = Array.isArray(json.lines) && json.lines.length ? { lines: json.lines as string[] } : {};
+  if (isFinalPayment(json, orderID)) return { kind: 'final', data: (json.data as Record<string, unknown>) || {}, ...lines };
   if (json.code === 'PAYMENT_NOT_CAPTURED' && json.paymentStatus === 'NOT_CAPTURED' && json.orderID === orderID) {
-    return { kind: 'not_captured', message: typeof json.error === 'string' ? json.error : 'Payment was not completed.', ...(typeof json.preCaptureCode === 'string' ? { code: json.preCaptureCode } : {}), ...(Array.isArray(json.paidLines) ? { paidLines: json.paidLines as string[] } : {}) };
+    return { kind: 'not_captured', message: typeof json.error === 'string' ? json.error : 'Payment was not completed.', ...(typeof json.preCaptureCode === 'string' ? { code: json.preCaptureCode } : {}) };
   }
   // Server-proven full refund of THIS order (terminal, never a booking success). Any missing field — e.g. a
   // legacy promo 409 or a refund still pending — falls through and keeps the pointer.
@@ -247,10 +245,10 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
     return { kind: 'refunded', message: typeof json.error === 'string' ? json.error : 'This order is closed.', refundID: '', closedAs };
   }
   if (json.bookingStatus === 'PAYMENT_REVIEW') {
-    return { kind: 'review', captured: json.paymentCaptured !== false };
+    return { kind: 'review', captured: json.paymentCaptured !== false, ...lines };
   }
   if (json.code === 'PAYMENT_RECOVERY_PENDING' || json.finalized === false) {
-    return { kind: 'pending', status: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', answered: true, ...(json.moneyMoved === true ? { moneyMoved: true } : {}) };
+    return { kind: 'pending', status: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', answered: true, ...(json.moneyMoved === true ? { moneyMoved: true } : {}), ...lines };
   }
   if (json.code === 'RECOVERY_AUTH_REQUIRED') return { kind: 'auth_required' };
   return { kind: 'error', message: typeof json.error === 'string' ? json.error : 'Payment failed', ...(typeof json.code === 'string' ? { code: json.code } : {}) };

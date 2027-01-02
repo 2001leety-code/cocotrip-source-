@@ -155,7 +155,7 @@ describe('paying a cart with looked-up flight details', () => {
     expect(reject).toHaveBeenCalledTimes(1);
   });
 
-  // The server knows the earlier order's seats by the guest and the line (api/_shared/cart-lines.js), so each request names both.
+  // The server closes this guest's earlier order when it saves the next one (api/_shared/cart-checkout.js), so each request names the browser and the line.
   it('names the same browser and the same line in every order: after a PayPal error, and after the cart was closed', async () => {
     open(trip());
     await press(pay());

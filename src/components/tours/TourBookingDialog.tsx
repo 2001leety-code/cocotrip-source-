@@ -40,7 +40,7 @@ import { charterUsdFromKrw } from '@/lib/charterUsd';
 import { FEATURE_TOUR_BOOKING_MINIMAL, tourStep2Missing, computeTourBookingTotalKRW, clampHanbokCount } from './tourBookingValidation';
 import { STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from '@/components/charter/charterStep5Missing';
 import { SlotPicker } from '@/components/tours/SlotPicker';
-import { resolveSlotCapacity, tourSlotBody } from '@/lib/tourSlotBooking';
+import { resolveSlotCapacity } from '@/lib/tourSlotBooking';
 import { useAuth } from '@/hooks/useAuth';
 import { useBackDepth } from '@/hooks/useBackDepth';
 import type { Tour, DriverLanguage } from '@/data/tours';
@@ -435,20 +435,6 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   //   슬롯별 capacity 가 비어 있으면 tour.maxPax 로 폴백한다 — 규칙 정본은
   //   api/_shared/slot-capacity.js 헤더 + admin-product-publish-validation.validateSlotNumeric.
   const slotCapacityForOrder = resolveSlotCapacity(selectedSlot?.capacity, tour.maxPax);
-
-  // 장바구니 담기도 같은 4필드를 실어야 한다 — 담아서 결제하면 createCartOrder 가
-  //   acquireSlotLock 을, captureCartOrder 가 confirmSlotLock 을 부른다. 안 실으면
-  //   "장바구니로 사면 정원 강제가 없다" 는 반쪽 수정이 된다(결제 경로와 동일 규칙 재사용).
-  const cartSlotFields = tourSlotBody({
-    tourId: tour.id,
-    tourSlotId: selectedSlot ? selectedSlot.id : '',
-    bookingDate: date,
-    slotCapacity: slotCapacityForOrder,
-  });
-  // 슬롯이 다르면 장바구니 라인도 달라야 한다 — id 가 같으면 10시 담고 14시 담을 때
-  //   isInCart 가 이미 담김으로 보고 add 가 앞 항목을 덮는다(정원 계산도 한 슬롯만 남는다).
-  //   슬롯 없는 투어는 접미사가 빈 문자열 = 기존 id 그대로.
-  const cartSlotSuffix = cartSlotFields.tourSlotId ? `-${cartSlotFields.tourSlotId}` : '';
 
   // P311 (2026-06-30 운영자 확정): 투어 애드온(한복/카시트/가이드)=무료/현장결제 →
   //   PayPal 청구에 미포함(백엔드 resolveKrwAmount = dailyPrice×days = baseKRW 만 청구).
@@ -1136,9 +1122,10 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                   {/* 2026-06-06 PR2b: 장바구니 담기 (VITE_FEATURE_CART OFF=null 미렌더).
                       예약 상세(productType/날짜/인원/픽업/메모) 채운 뒤 = 완전한 결제 항목
                       (PR1 카드 담기는 productType만이라 결제 불가였음 → 올바른 진입점).
-                      운영자 "위시리스트=장바구니, 투어 담아 한번에 결제" 비전. */}
-                  <CartAddButton
-                    id={`${tour.id}-${date}-${pax}${cartSlotSuffix}`}
+                      운영자 "위시리스트=장바구니, 투어 담아 한번에 결제" 비전.
+                      2027-01-02: 시간대 자리가 있는 투어는 바로 예약만 된다 — 장바구니는 자리를 잡지 않는다(서버도 BOOK_DIRECTLY 로 거절). */}
+                  {activeSlots.length === 0 && <CartAddButton
+                    id={`${tour.id}-${date}-${pax}`}
                     booking={{
                       productType,
                       tourCards: TOUR_CARD_SET,
@@ -1151,15 +1138,13 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                       memo: fullMemo,
                       ...(swap && swapAgreed ? { courseSwap: swap.id } : {}),
                       ...(tour.startTime ? { pickupTime: tour.startTime } : {}),
-                      // 🔴 슬롯 정원 — 4필드 전부이거나 전무(tourSlotBody). 백엔드가 이 값들로 잠근다.
-                      ...cartSlotFields,
                     }}
                     displayName={`${bookedName} (${date})`}
                     thumbnailUrl={tour.thumbnail}
                     priceKRW={totalKRW}
                     priceUSD={expectedUSD}
                     className="w-full inline-flex items-center justify-center gap-1.5 py-3 rounded-xl text-[13px] font-semibold bg-white/[0.05] text-white/75 border border-white/12 hover:bg-white/[0.09] transition-colors"
-                  />
+                  />}
                 </>
               ) : (
                 <>
