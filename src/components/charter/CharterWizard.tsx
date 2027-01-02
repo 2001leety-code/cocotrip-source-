@@ -20,6 +20,7 @@ import { useCharterFunnelTracking } from './useCharterFunnelTracking';
 import { originCodeLabel, resolveDestinationKeyLabel } from './destinationDisplayLabels';
 import { INITIAL_WIZARD_STATE } from './types';
 import { BUS_SUMMARY_HEAD } from './vehicleInfo';
+import { pickupAgainstArrival } from './pickupAfterArrival';
 import type { WizardState } from './types';
 import { charterEndDateSuffix } from './charterDateSummary';
 import { Step1Origin } from './Step1Origin';
@@ -392,6 +393,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
         if (dayBlocked || isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
         // PR-W4 (이슈 35): 픽업 시각은 Step 3 select 입력. INITIAL_WIZARD_STATE 가 09:00 기본값.
         if (!state.pickupTime && !state.startTime) return false;
+        if (pickupAgainstArrival(state) === 'before') return false; // 비행기가 내리기 전에 데리러 갈 수는 없다
         // 2026-07-28: 마감(전세차량 1h / 투어 8h) 초과면 진행 차단.
         //   이전에는 amber 배너만 띄우고 결제까지 통과시켜, 서버가 400 으로 되받는 흐름이었다.
         if (isPastCutoff(
