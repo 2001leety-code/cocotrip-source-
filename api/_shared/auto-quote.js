@@ -304,6 +304,7 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
   const priced = rides.map((ride, i) => {
     if (isTour) {
       const krw = tour ? resolveLineItemKrw(spec, { productType: tour.type, vehicle: AUTO_QUOTE.vehicle, tourCards: 2, options: { childSeat: facts.childSeats > 0 }, pickupTime: tour.start }, OPTS(flags)) : null;
+    // minDaysAhead, maxDaysAhead: 두 끝의 날도 저절로 나간다 (inclusive)
       const seat = facts.childSeats > 0 ? charterExtrasKrw(spec, 1, { options: { childSeat: true } }).addonsKRW : 0;
       return krw > 0 ? { way: 'table', totalKRW: krw + seat * Math.max(0, facts.childSeats - 1), lines: [{ key: 'tour', krw: krw - seat }, ...(seat ? [{ key: 'childSeat', krw: seat * facts.childSeats }] : [])] } : null;
     }
