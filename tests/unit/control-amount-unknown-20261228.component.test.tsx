@@ -146,7 +146,7 @@ describe('정산', () => {
     h.store.bookings = [PAID, HAND, WON];
     h.store.booking_costs = [{ id: 'PAID', driverFee: 45000 }, { id: 'HAND', driverFee: 70000, overtimeKRW: 20000 }];
     await show(load(view === 'short'), view);
-    await waitFor(() => expect(text()).toContain('받은 돈이 안 적힌 예약 1건은 순이익과 마진에서 뺐어요. 회계 엑셀에는 0원으로 적혀요.'));
+    await waitFor(() => expect(text()).toContain('받은 돈이 안 적힌 예약 1건은 순이익과 마진에서 뺐어요. 회계 엑셀에도 금액 모름으로 적혀요.'));
     expect(text()).toContain(view === 'long' ? '순이익 (1건 뺌)400,000원' : '순이익 (1건 뺌)+₩400,000'); // 145,000 + 300,000 - 45,000. 전에는 350,000
     expect(text()).toContain(view === 'long' ? '총 비용115,000원' : '₩115,000'); // 45,000 + 70,000. 적어 둔 기사비는 사라지지 않는다
     expect(text()).toContain('465,000'); // 받은 돈을 아는 445,000 + 추가 수금 20,000

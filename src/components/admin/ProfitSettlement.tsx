@@ -13,6 +13,7 @@ import { ShortProfit } from '@/components/short/ShortProfit';
 import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { isClosedBooking, shownStatus } from '../../../api/_shared/admin-cancelled.js';
 import { kstDatePlusDays } from '@/lib/bookingDateChange';
+import { receiptState } from '../../../api/_shared/hand-amount.js';
 import { balanceKRW, dueKRW, paidInWon, recordedUSD } from '../../../api/_shared/booking-amount.js';
 
 export interface BookingRow {
@@ -32,6 +33,8 @@ export interface BookingRow {
   balanceKRW: number;
   dueKRW: number;
   balanceMethod: string;
+  cashReceipt: string;
+  balancePaidAtMs: number;
   status?: string;
   paymentMethod?: string;
   closed: boolean; // 취소·전액 환불. 매출은 0원이고, 운영자가 적어 둔 금액이 있을 때만 줄을 보인다
@@ -143,6 +146,8 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
             balanceKRW: closed ? 0 : balanceKRW(data),
             dueKRW: closed ? 0 : dueKRW(data),
             balanceMethod: String(data.balancePaidMethod || ''),
+            balancePaidAtMs: closed ? 0 : Number(data.balancePaidAtMs) || 0,
+            cashReceipt: closed ? '' : receiptState(data),
             paidUnknown: !closed && usd === null && !(Number(data.amountKRW) > 0),
             // 회계 엑셀용 거래일 환율/원화 (capturePaypalOrder.js 저장값, PR #425). 없으면 export 가 현재 환율로 추정.
             capturedExchangeRate: Number(data.capturedExchangeRate) || undefined,
@@ -241,7 +246,7 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
   const priced = enriched.filter((row) => !paidUnknown(row)); // 순이익과 마진은 받은 돈을 아는 예약으로만
   const { totalProfit, avgMargin } = summarizeSettlement(priced);
   const unknownCount = enriched.length - priced.length;
-  const unknownNote = bookingState === 'live' && unknownCount > 0 ? `받은 돈이 안 적힌 예약 ${unknownCount}건은 순이익과 마진에서 뺐어요. 회계 엑셀에는 0원으로 적혀요.` : null;
+  const unknownNote = bookingState === 'live' && unknownCount > 0 ? `받은 돈이 안 적힌 예약 ${unknownCount}건은 순이익과 마진에서 뺐어요. 회계 엑셀에도 금액 모름으로 적혀요.` : null;
   const leftWord = bookingState === 'live' && unknownCount > 0 ? ` (${unknownCount}건 뺌)` : '';
   /** 받은 돈을 아는 예약이 하나도 없다. 매출과 순이익을 0원이라고 하지 않는다. */
   const noneKnown = unknownCount > 0 && !priced.some((row) => !row.closed);
@@ -317,6 +322,9 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
               balanceKRW: b.balanceKRW,
               dueKRW: b.dueKRW,
               balanceMethod: b.balanceMethod,
+              cashReceipt: b.cashReceipt,
+              balancePaidAtMs: b.balancePaidAtMs,
+              paidUnknown: b.paidUnknown,
               capturedExchangeRate: b.capturedExchangeRate,
               status: b.status,
               paymentMethod: b.paymentMethod,

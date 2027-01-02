@@ -78,7 +78,7 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
     );
   }
   if (step.kind === 'collect') {
-    const cash = step.method === 'cash' && step.day.balanceKRW >= CASH_RECEIPT_KRW;
+    const cash = step.method === 'cash' && quote.totalKRW >= CASH_RECEIPT_KRW; // 그날 잔금이 아니라 거래 전체로 본다
     return (
       <Sheet title={title} onClose={onClose}>
         <ActStep job={jobOf('collect', step.day.date)} ask={`${won(step.day.balanceKRW)}, ${step.method === 'card' ? '카드로' : '현금으로'} 받았나요?`} why={`${dayWord(step.day.date)} 잔금이에요.`} label="네, 받았어요" busyText="적는 중"

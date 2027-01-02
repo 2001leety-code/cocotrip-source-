@@ -23,9 +23,9 @@ vi.mock('firebase/firestore', () => ({
   doc: (_db: unknown, name: string, id: string) => `${name}/${id}`,
   getDocs: async () => ({ forEach: () => undefined }),
   onSnapshot: (q: { name: string }, _options: unknown, ok: (snap: unknown) => void) => {
-    const shown = Object.entries(state.server).filter(([path]) => path.startsWith(`${q.name}/`))
+    const shownNow = () => Object.entries(state.server).filter(([path]) => path.startsWith(`${q.name}/`))
       .map(([path, data]) => ({ id: path.split('/')[1], data: () => ({ ...data }) as Data }));
-    const send = (offline: boolean) => ok({ empty: shown.length === 0, forEach: (fn: (d: unknown) => void) => shown.forEach(fn), metadata: { fromCache: offline } });
+    const send = (offline: boolean) => { const shown = shownNow(); ok({ empty: shown.length === 0, forEach: (fn: (d: unknown) => void) => shown.forEach(fn), metadata: { fromCache: offline } }); };
     if (q.name === 'bookings') state.send = send;
     send(false);
     return () => undefined;
@@ -196,6 +196,43 @@ describe('캘린더에서 바꾸고 지우기', () => {
     await waitFor(() => expect(alerts).toHaveLength(1));
     expect(state.writes).toEqual([]);
     expect(screen.getByLabelText('먼저 받은 돈 (선택)')).toHaveValue('30'); // 적은 것은 지우지 않는다
+  });
+
+  it('금액 창을 열어 둔 사이 다른 기기에서 잔금 받음을 저장하면, 알리고 저장을 막는다. 다시 열면 그 기록 위에서 고친다', async () => {
+    const before = booking({ createdBy: 'admin', amountUSD: 30, balanceDueKRW: 150000, balancePaidKRW: 0, adminStatus: 'confirmed' });
+    state.server['bookings/A'] = before;
+    open();
+    press('금액 고치기');
+    fireEvent.change(screen.getByLabelText('먼저 받은 돈 (선택)'), { target: { value: '35' } });
+    state.server['bookings/A'] = { ...before, balancePaidKRW: 150000, balancePaidMethod: 'cash', balancePaidAtMs: 1_800_000_000_000, cashReceiptDone: false };
+    act(() => state.send!(false)); // 화면은 저절로 새 값을 받는다
+    expect(screen.getByRole('alert')).toHaveTextContent('다른 곳에서 금액이 바뀌었어요');
+    expect(screen.getByRole('alert')).toHaveTextContent('현장에서 받은 잔금 150,000원');
+    expect(screen.getByRole('button', { name: '금액 저장' })).toBeDisabled();
+    fireEvent.submit(screen.getByLabelText('먼저 받은 돈 (선택)').closest('form')!);
+    expect(screen.getByLabelText('먼저 받은 돈 (선택)')).toHaveValue('35');
+    expect(state.writes).toEqual([]);
+    press('지금 값으로 다시 열기');
+    expect(screen.getByLabelText('먼저 받은 돈 (선택)')).toHaveValue('30');
+    expect(screen.getByLabelText('잔금은 지금')).toHaveValue('cash');
+    fireEvent.click(screen.getByLabelText('현금영수증 끊었어요'));
+    press('금액 저장');
+    await waitFor(() => expect(state.writes).toHaveLength(1));
+    expect(state.writes[0][2]).toMatchObject({ amountUSD: 30, balancePaidKRW: 150000, balancePaidMethod: 'cash', balancePaidAtMs: 1_800_000_000_000, cashReceiptDone: true });
+    expect(alerts).toEqual([]);
+  });
+
+  it('금액 창을 열어 둔 사이 기사만 바뀌었으면 금액은 저장된다', async () => {
+    const before = booking({ createdBy: 'admin', amountUSD: 30, balanceDueKRW: 0, adminStatus: 'confirmed' });
+    state.server['bookings/A'] = before;
+    open();
+    press('금액 고치기');
+    state.server['bookings/A'] = { ...before, driverName: '가짜 기사', driverChatId: 7 };
+    act(() => state.send!(false));
+    fireEvent.change(screen.getByLabelText('먼저 받은 돈 (선택)'), { target: { value: '35' } });
+    press('금액 저장');
+    await waitFor(() => expect(state.writes).toEqual([['update', 'bookings/A', expect.objectContaining({ amountUSD: 35 })]]));
+    expect(alerts).toEqual([]);
   });
 
   it('사이트 예약, 견적 예약, 취소한 예약에는 금액 고치기가 없다', () => {

@@ -78,10 +78,23 @@ describe('computeAccountingData — 거래일 환율 기준', () => {
 
   it('현장 잔금: 따로 적고 총 매출에 더하고, 아직 못 받은 돈과 안 간 투어를 나눠 보인다', () => {
     const late = { ...bk({ bookingId: 'D1', amountUSD: 40, amountKRW: 54000, capturedExchangeRate: 1350 }), balanceKRW: 200000, dueKRW: 200000, tourDate: '2026-06-20' };
-    const paid = { ...bk({ bookingId: 'D2', amountUSD: 40, amountKRW: 54000, capturedExchangeRate: 1350 }), balanceKRW: 100000, dueKRW: 0, balanceMethod: 'cash', tourDate: '2026-06-01' };
+    const paid = { ...bk({ bookingId: 'D2', amountUSD: 40, amountKRW: 54000, capturedExchangeRate: 1350 }), balanceKRW: 100000, dueKRW: 0, balanceMethod: 'cash', cashReceipt: '아직 안 끊음', balancePaidAtMs: Date.parse('2026-05-31T16:00:00Z'), tourDate: '2026-06-01' };
     const d = computeAccountingData([late, paid], new Map(), 9999, '2026-06', '2026-06-10');
     expect(d.sales.map((r) => [r.revenueKRW, r.balanceKRW, r.balanceState])).toEqual([[54000, 200000, '아직 안 받음'], [54000, 100000, '현금으로 받음']]);
+    expect([d.sales[1].balancePaidOn, d.sales[1].cashReceipt, d.sales[0].balancePaidOn]).toEqual(['2026-06-01', '아직 안 끊음', '']); // 한국 날짜
     expect(d.summary).toMatchObject({ totalRevenueKRW: 408000, dueKRW: 200000, upcomingKRW: 254000 });
+  });
+
+  it('금액을 모르는 예약은 0원이 아니라 금액 모름이고, 순이익과 마진은 정산 화면과 같다', () => {
+    const list = [bk({ bookingId: 'K1', amountUSD: 100, amountKRW: 140000, capturedExchangeRate: 1400 }), bk({ bookingId: 'U1', amountUSD: 0, wonOnly: true, paidUnknown: true })];
+    const d = computeAccountingData(list, new Map([['K1', cost({ driverFee: 40000 })], ['U1', cost({ driverFee: 70000, overtimeKRW: 20000 })]]), 1450, '2026-06');
+    expect(d.summary).toMatchObject({ totalRevenueKRW: 160000, totalCostKRW: 110000, netProfitKRW: 100000, marginPct: 71, unknownCount: 1, unknownCostKRW: 70000, unknownOvertimeKRW: 20000 });
+    expect(d.fx.map((r) => r.orderId)).toEqual(['K1']);
+    const [salesSheet, , summarySheet] = buildAccountingSheets(d);
+    const at = salesSheet.data[0].map(v).indexOf('미리 받은 돈 원화액(KRW)');
+    expect([v(salesSheet.data[1][at]), v(salesSheet.data[2][at])]).toEqual([140000, '금액 모름']);
+    expect(summarySheet.data.map((r) => v(r[0]))).toContain('  순이익에서 뺀 금액 모르는 예약');
+    for (const row of salesSheet.data) expect(row).toHaveLength(salesSheet.columns!.length); // 칸이 밀리지 않는다
   });
 
   it('원화로 받은 예약: 적힌 원화 그대로, 달러도 환율도 환율기록도 없다(전에는 매출 0원)', () => {
@@ -130,10 +143,10 @@ describe('buildAccountingSheets — 4 시트 + 세무 잠정칸', () => {
 
   it('매출장 데이터행: 매출유형/부가세 = 빈칸(잠정), 세무사확인필요 = Y (코드가 세무 단정 안 함)', () => {
     const row = sheets[0].data[1];
-    // 헤더 인덱스: 매출유형(12), 부가세액(13), 세무사확인필요(16). 2027-01-02 현장잔금과 잔금상태 칸이 앞에 늘었다
-    expect(v(row[12])).toBe('');
-    expect(v(row[13])).toBe('');
-    expect(v(row[16])).toBe('Y');
+    // 헤더 인덱스: 매출유형(14), 부가세액(15), 세무사확인필요(18). 2027-01-02 현장잔금, 잔금상태, 잔금 받은 날, 현금영수증 칸이 앞에 늘었다
+    expect(v(row[14])).toBe('');
+    expect(v(row[15])).toBe('');
+    expect(v(row[18])).toBe('Y');
   });
 
   it('비용장 헤더에 계정과목(추정)·세무사확인필요 포함', () => {

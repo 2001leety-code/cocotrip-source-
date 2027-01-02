@@ -158,7 +158,7 @@ interface FirestoreBooking {
 }
 
 /** 금액과 잔금 칸만. 없는 칸은 null 로 맞춰, 그 사이 금액이 바뀐 예약을 덮거나 지우지 않게 견준다(shownAs). */
-const AMOUNT_FIELDS = ['amountUSD', 'amountKRW', 'paidCurrency', 'balanceDueKRW', 'balanceMissed', 'balancePaidKRW', 'balancePaidMethod', 'balancePaidAtMs', 'createdBy'];
+const AMOUNT_FIELDS = ['amountUSD', 'amountKRW', 'paidCurrency', 'balanceDueKRW', 'balanceMissed', 'balancePaidKRW', 'balancePaidMethod', 'balancePaidAtMs', 'cashReceiptDone', 'createdBy'];
 const amountOf = (data: Record<string, unknown>) => Object.fromEntries(AMOUNT_FIELDS.map((field) => [field, data[field] === undefined ? null : data[field]]));
 
 function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
@@ -476,9 +476,10 @@ export default function AdminCalendar() {
     }
   };
 
-  const handleAmountSave = async (item: Booking, amount: Record<string, unknown>) => {
+  // base = 금액 칸을 열 때의 금액. 화면의 item 은 그 사이 저절로 새로워지므로, 연 때의 금액을 서버와 견줘야 다른 기기의 기록을 덮지 않는다.
+  const handleAmountSave = async (item: Booking, amount: Record<string, unknown>, base: Record<string, unknown>) => {
     try {
-      await writeIfUnchanged(item, { amount });
+      await writeIfUnchanged({ ...item, amount: base }, { amount });
       return true;
     } catch (err) {
       console.error('[AdminCalendar] amount update failed:', err);
@@ -998,7 +999,7 @@ export default function AdminCalendar() {
 
                       <div className="mt-4 pt-4 border-t border-white/[0.08] flex flex-col gap-2">
                         {booking.byHand && booking.amount && booking.status !== 'cancelled' && (
-                          <HandAmountEditor id={booking.id} booking={booking.amount} locked={liveOf(booking) !== 'live'} onSave={(amount) => handleAmountSave(booking, amount)} />
+                          <HandAmountEditor id={booking.id} booking={booking.amount} locked={liveOf(booking) !== 'live'} onSave={(amount, base) => handleAmountSave(booking, amount, base)} />
                         )}
                         {booking.collectionName === 'bookings' && booking.status !== 'cancelled' && (
                           <button

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { addBooking, bookedUSD, dueKRW, recordedUSD, WON_PER_USD } from '../../api/_shared/booking-amount.js';
 import { aggregateAdminSales } from '../../api/_shared/adminSalesAggregate.js';
 import { CASH_RECEIPT_KRW, QUOTE_KRW_PER_USD } from '../../api/_shared/deposit-quote.js';
-import { amountLines, HAND_CASH_RECEIPT_KRW, handAmountForm, handTotalKRW, needsCashReceipt, readHandAmount } from '../../api/_shared/hand-amount.js';
+import { amountLines, HAND_CASH_RECEIPT_KRW, handAmountForm, handTotalKRW, needsCashReceipt, readHandAmount, receiptState } from '../../api/_shared/hand-amount.js';
 import { WON_PER_USD as SCREEN_RATE, bucketWon, dueIn } from '../../src/lib/booksRate';
 
 const NOW = 1_800_000_000_000;
@@ -73,6 +73,10 @@ describe('금액 칸 읽기', () => {
     [{ received: '12만' }, '숫자로만'],
     [{ received: '-5' }, '숫자로만'],
     [{ received: '1.234' }, '숫자로만'],
+    [{ received: '12,50' }, '센트는 점으로'],
+    [{ received: '1,2500' }, '센트는 점으로'],
+    [{ received: '10', balance: '28,0000' }, '쉼표 자리'],
+    [{ received: '28,0000', currency: 'KRW' }, '쉼표 자리'],
     [{ received: '280000' }, '원으로 바꿔'],
     [{ received: '100.5', currency: 'KRW' }, '원 단위'],
     [{ received: '10', balance: '28만' }, '원 단위'],
@@ -87,10 +91,28 @@ describe('금액 칸 읽기', () => {
   });
 
   it('10만 원부터 현금이면 현금영수증을 말한다', () => {
-    expect(needsCashReceipt(form({ balance: '100,000', state: 'cash' }))).toBe(true);
-    expect(needsCashReceipt(form({ balance: '99000', state: 'cash' }))).toBe(false);
-    expect(needsCashReceipt(form({ balance: '100000', state: 'card' }))).toBe(false);
+    const needs = (more: Record<string, string>) => needsCashReceipt(form({ received: '0', ...more }));
+    expect(needs({ balance: '100,000', state: 'cash' })).toBe(true);
+    expect(needs({ balance: '99000', state: 'cash' })).toBe(false);
+    expect(needs({ received: '150', balance: '50000', state: 'cash' })).toBe(true); // 현금은 5만 원이어도 거래 전체가 10만 원을 넘는다
+    expect(needs({ balance: '100000', state: 'card' })).toBe(false);
     expect(HAND_CASH_RECEIPT_KRW).toBe(CASH_RECEIPT_KRW);
+  });
+
+  it('천 단위 쉼표는 그대로 받는다', () => {
+    expect(made({ received: '1,250.50', balance: '1,270,000' })).toMatchObject({ amountUSD: 1250.5, balanceDueKRW: 1270000 });
+  });
+
+  it('현금영수증: 현금으로 받은 10만 원부터 끊었는지 말하고, 상태를 바꾸면 체크도 지운다', () => {
+    const cash = (more: Record<string, unknown>) => readHandAmount({ ...form({ received: '10', balance: '150000', state: 'cash' }), ...more }, NOW).data!;
+    expect(receiptState(cash({}))).toBe('아직 안 끊음');
+    expect(receiptState(cash({ receipt: true }))).toBe('끊음');
+    expect(receiptState(cash({ balance: '50000' }))).toBe('');
+    expect(receiptState(cash({ received: '150', balance: '50000' }))).toBe('아직 안 끊음');
+    expect(cash({ receipt: true, state: 'card' }).cashReceiptDone).toBe(false);
+    expect(receiptState(cash({ receipt: true, state: 'card' }))).toBe('');
+    expect(receiptState({ balancePaidMethod: 'cash', balancePaidKRW: 150000 })).toBe('확인 필요'); // 견적 화면에서 받은 현금
+    expect(amountLines(cash({}))).toContain('현금영수증 아직 안 끊음');
   });
 
   it('환율은 견적, 서버, 화면이 같다', () => {
