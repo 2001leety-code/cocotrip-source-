@@ -1,6 +1,7 @@
 // PC 검수(2027-01-02) 11~15: 날짜 옆 연락처, 첫 출발 뒤의 결제, 고친 뒤의 판단, 아직 안 나간 메일, 들르는 곳마다의 시간. 지어낸 것만 쓴다.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_QUOTES, autoQuoteId, followRetries, hideContacts } from '../../api/_shared/auto-quote-run.js';
+import { AUTO_QUOTES, autoQuoteId, followRetries } from '../../api/_shared/auto-quote-run.js';
+import { hideContacts } from '../../api/_shared/auto-quote-hide.js';
 import { letterOf } from '../../api/_shared/auto-quote-letter.js';
 import { quoteFrom, readEdit, sendReady, sendToInquiry, shownReady } from '../../api/_shared/auto-quote-send.js';
 import { createQuotePay, guestQuote, hasLeft } from '../../api/_shared/quote-pay.js';

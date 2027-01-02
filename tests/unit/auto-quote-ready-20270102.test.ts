@@ -1,7 +1,8 @@
 // 문의에서 견적 미리 채우기와 한 번 눌러 보내기 (2027-01-02). 손님, 주소, 번호는 모두 지어낸 것이고 밖으로 나가는 것은 없다.
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_QUOTES, autoQuoteId, hideContacts, measureRide, personReason, readyQuotes } from '../../api/_shared/auto-quote-run.js';
+import { AUTO_QUOTES, autoQuoteId, measureRide, personReason, readyQuotes } from '../../api/_shared/auto-quote-run.js';
+import { hideContacts } from '../../api/_shared/auto-quote-hide.js';
 import { askLetter, letterOf } from '../../api/_shared/auto-quote-letter.js';
 import { kindOf, listReady, payByFor, sendReady, sendToInquiry, shownReady } from '../../api/_shared/auto-quote-send.js';
 import { quoteBookings } from '../../api/_shared/deposit-quote.js';
@@ -141,6 +142,13 @@ describe('미리 채우기', () => {
     expect([saved(db, 'c'.repeat(64)).status, saved(db, 'd'.repeat(64)).status]).toEqual(['replaced', 'ready']);
   });
 
+  it.each([['받을 때 잘렸다고 적힌 글', { truncated: true }], ['4,000자를 꽉 채운 글', { pad: 4000 }]])('WhatsApp %s은 뒤를 못 읽었으니 까닭을 적고 사람이 본다', async (_, { truncated = false, pad = 0 }: Any) => {
+    const item = row('1 ');
+    const db = createFakeFirestore({ ...ON, [`external_inbox_messages/${'b'.repeat(64)}`]: { channel: 'whatsapp', accountId: '1', kind: 'text', text: item.text.padEnd(pad, ' '), truncated, caseId: 'talk', sourceAtMs: NOW - 4 * MIN, receivedAtMs: NOW - 4 * MIN } });
+    await run(db, { item });
+    expect(saved(db, 'b'.repeat(64)).reasons).toContain('LONG');
+  });
+
   it('사이트 문의: 버스와 맞춤 투어만, 답이 나간 것은 빼고', async () => {
     const form = (more: Any) => ({ name: 'Mina Test', email: 'guest@example.invalid', phone: '+82 10-0000-0000', vehicle: 'tour_custom', language: 'en', details: body(row('1 ')), createdAt: new Date(NOW - 5 * MIN), ...more });
     const db = createFakeFirestore({ ...ON, 'charter_inquiries/one': form({}), 'charter_inquiries/two': form({ vehicle: 'charter' }), 'charter_inquiries/three': form({ status: 'responded' }), 'charter_inquiries/four': form({ responseWorkflow: { deliveryStatus: 'sent' } }), 'charter_inquiries/five': form({ isTest: true }) });
@@ -213,6 +221,13 @@ const press = (db: Any, out: Any, more: Any = {}, at = NOW + MIN) => sendReady(d
 const QUOTE = `deposit_quotes/${autoQuoteId(MAIL)}`;
 
 describe('한 번 눌러 보내기', () => {
+  it('첫 차가 떠난 뒤에는 처음 보내는 것도 막는다', async () => {
+    const db = await filled();
+    const leaves = Date.parse(`${saved(db).rides[0].date}T${saved(db).rides[0].time}:00+09:00`);
+    const out = sender();
+    expect(await press(db, out, {}, leaves + MIN)).toMatchObject({ ok: false });
+    expect([out.send.mock.calls.length, db.__get(QUOTE)]).toEqual([0, undefined]);
+  });
   it('화면에 보인 글 그대로, 그 문의의 손님께, 링크만 채워 한 번 나간다', async () => {
     const db = await filled();
     const [shown] = await listReady(db, NOW) as Any[];

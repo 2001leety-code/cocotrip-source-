@@ -6,7 +6,7 @@ import { parseReading, readFacts } from '../../api/_shared/auto-quote-read.js';
 import { NOW, TODAY, reading } from '../helpers/auto-quote-inquiries';
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const judge = (text: string, read: Any, { names = [], ...more }: Any = {}): Any => judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY, { names }), { nowMs: NOW, language: 'en', spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, ...more });
+const judge = (text: string, read: Any, { names = [], ...more }: Any = {}): Any => judgeQuote(readFacts(parseReading(JSON.stringify(read)), text, TODAY, { names, subject: true }), { nowMs: NOW, language: 'en', spec: pricing, flags: { transferEnabled: true, discountV2: true }, days: { blocked: [], busy: [] }, ...more });
 const n = (count: number, words: string) => [{ count, words }];
 const all = (count: number, words: string) => ({ adults: [], children: [], total: n(count, words) });
 const grown = (count: number, words: string) => ({ adults: n(count, words), children: [], total: [] });
@@ -179,12 +179,12 @@ describe('사람이 쓰는 보통 글은 그대로 나간다', () => {
     ['Dear CocoTrip team,\n\nI would like to book a private van with driver from Myeongdong to Incheon airport on January 20, 2027. Please pick us up at 10:00. We are a family of 4 and we have 4 suitcases.\n\nBest regards,\nMina Test', reading({ trips: [trip(['2027-01-20', 'January 20, 2027'], ['10:00', 'pickup', '10:00'], 'Myeongdong', 'Incheon airport')], people: all(4, 'family of 4'), bags: n(4, '4 suitcases') }), { names: ['Mina Test'] }],
     ['Quote request\nDate: January 20, 2027\nPickup time: 10:00\nPickup: Incheon airport\nDrop-off: Myeongdong\nPassengers: 4\nLuggage: 4 suitcases', reading({ trips: [trip(['2027-01-20', 'January 20, 2027'], ['10:00', 'pickup', '10:00'], 'Incheon airport', 'Myeongdong')], people: all(4, 'Passengers: 4'), bags: n(4, '4 suitcases') })],
     ['お見積もりのお願い\nこんにちは。1月20日、フライトZZ702が15時30分に到着します。仁川空港から明洞のホテルまで、大人2名、スーツケース2個です。料金はいくらですか？よろしくお願いします。', arrive(['2027-01-20', '1月20日'], ['15:30', '15時30分'], '仁川空港', '明洞のホテル', grown(2, '大人2名'), n(2, 'スーツケース2個')), { language: 'ja' }],
-    ['你好，請問1月20日從仁川機場到弘大的包車費用是多少？航班ZZ162，15:30抵達。我們2位大人，2個行李箱。謝謝！', arrive(['2027-01-20', '1月20日'], ['15:30', '15:30'], '仁川機場', '弘大', all(2, '2位大人'), n(2, '2個行李箱')), { language: 'zh' }],
+    ['你好，請問1月20日從仁川機場到弘大的接送費用是多少？航班ZZ162，15:30抵達。我們2位大人，2個行李箱。謝謝！', arrive(['2027-01-20', '1月20日'], ['15:30', '15:30'], '仁川機場', '弘大', all(2, '2位大人'), n(2, '2個行李箱')), { language: 'zh' }],
     ['DMZ tour\nHello! How much is the DMZ tour for 4 people on January 27, 2027? We are staying in Myeongdong. Thanks!', reading({ service: 'tour', tour: { words: 'DMZ tour' }, trips: [trip(['2027-01-27', 'January 27, 2027'], ['', '', ''], 'Myeongdong', '')], people: all(4, '4 people') })],
     [EN.replace('suitcases.', 'suitcases. What is included and how can we pay?'), { ...EN_READ(), asks: ['included', 'payment'] }],
   ];
   it.each(MAILS)('%s', (text, read, more = {}) => {
-    const facts = readFacts(parseReading(JSON.stringify(read)), text, TODAY, { names: more.names });
+    const facts = readFacts(parseReading(JSON.stringify(read)), text, TODAY, { names: more.names, subject: true });
     expect([facts.unknown, facts.odd]).toEqual(['', []]);
     expect(judge(text, read, more)).toMatchObject({ act: 'auto', reasons: [] });
   });
