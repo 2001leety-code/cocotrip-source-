@@ -87,7 +87,7 @@ describe('3, 4 숫자마다 쓴 자리를 보고, 아이가 남으면 사람에�
   it('모두 옮겼으면 나간다', () => {
     const read = (r: Any) => { r.people = { adults: n(2, '2 adults'), children: n(2, '2 children'), total: n(4, '4 people') }; };
     expect(said('en', swap('4 people', '4 people (2 adults and 2 children, ages 12 and 4)'), read).act).toBe('auto');
-    expect(said('en', (text) => `Van for 4 people\n${text}`).act).toBe('auto');
+    expect(said('en', (text) => `Price for 4 people\n${text}`).act).toBe('auto');
   });
 });
 
