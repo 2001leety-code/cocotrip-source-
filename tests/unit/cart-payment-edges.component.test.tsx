@@ -439,6 +439,51 @@ describe('a trip that another tab or device already paid', () => {
     expect(screen.queryByText('Failed to fetch')).toBeNull();
   });
 
+  it('the sign-in could not be checked: it says so, not that they may have paid', async () => {
+    setLocalCart([tour('t1')]);
+    refuse({ code: 'SIGN_IN_CHECK_FAILED' }, 503);
+    await open(); await press(pay());
+    expect(screen.getByText(/could not check your sign-in right now\. Nothing was charged/)).toBeTruthy();
+  });
+
+  it('an order of another device that this visitor cannot prove (signed out since) does not hold up this browser for good', async () => {
+    inCart('a', tour('t1')); fake.auth.currentUser = member('a');
+    refuse({ code: 'PAYMENT_RECOVERY_PENDING', orderID: 'PC1', flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', lines: [tour('t1').key] });
+    await open(); await press(pay());
+    expect(readPaymentRecovery('cart')).toMatchObject({ orderID: 'PC1', elsewhere: true });
+    await signIn(null); await flush();
+    capture = () => ({ ok: false, code: 'RECOVERY_AUTH_REQUIRED', error: 'synthetic' });
+    await press(screen.getByRole('button', { name: 'Check this order' }));
+    expect(readPaymentRecovery('cart')).toBeNull();
+    setLocalCart([tour('t2')]); await flush();
+    expect(pay()).toBeTruthy();
+  });
+
+  it('an order this browser started and cannot prove right now stays, and can be checked again after signing in', async () => {
+    inCart('a', tour('t1')); fake.auth.currentUser = member('a');
+    capture = () => { throw new TypeError('connection lost'); };
+    await open(); await press(pay()); await approve(0, 'ORDER1');
+    capture = () => ({ ok: false, code: 'RECOVERY_AUTH_REQUIRED', error: 'synthetic' });
+    await press(screen.getByRole('button', { name: 'Check this order' }));
+    expect(readPaymentRecovery('cart')).toMatchObject({ orderID: 'ORDER1', authRequired: true });
+    const again = screen.getByRole('button', { name: 'Check this order' }) as HTMLButtonElement;
+    expect(again.disabled).toBe(false);
+    capture = (orderID) => ({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', finalized: false });
+    await press(again);
+    expect(readPaymentRecovery('cart')?.authRequired).toBeFalsy();
+  });
+
+  it('somebody else’s finished order on a shared browser is not announced as this member’s booking', async () => {
+    inCart('b', tour('t2')); fake.auth.currentUser = member('b');
+    localStorage.setItem('cocotrip:payment-recovery:cart', JSON.stringify({ orderID: 'A1', flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false, updatedAt: 1, lines: [tour('t1').key] }));
+    capture = (orderID) => ({ ok: true, finalized: true, otherMember: true, data: { orderID, lineCount: 1 }, lines: [tour('t1').key] });
+    await open();
+    await press(screen.getByRole('button', { name: 'Check this order' }));
+    expect(screen.queryByText('Booking confirmed!')).toBeNull();
+    expect(screen.getByText(/different booking than this page/)).toBeTruthy();
+    expect(screen.getByText('Synthetic t2')).toBeTruthy();
+  });
+
   it('earlier payments cannot be checked right now: it says not to pay another way', async () => {
     setLocalCart([tour('t1')]);
     refuse({ code: 'RECOVERY_CHECK_UNAVAILABLE' }, 503);

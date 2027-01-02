@@ -26,7 +26,7 @@ import { READD_OLD_TOUR } from './_shared/day-tour-cards.js';
 import { checkCourseDate } from './_shared/course-season.js';
 import { isPastCutoff } from './_shared/booking-cutoff.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
-import { cartLineKeys, openCartOrder, refuseCartOrder, orderLineKeys } from './_shared/cart-checkout.js';
+import { cartLineKeys, openCartOrder, refuseCartOrder, orderLineKeys, saysSignedIn } from './_shared/cart-checkout.js';
 import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
@@ -93,9 +93,12 @@ export default async function handler(req, res) {
     const checkoutCapability = newCheckoutCapability();
     const ownerUid = await verifyBearerUid(req.headers && req.headers.authorization);
     const who = { uid: ownerUid, browserKey: body.browserKey, lineKeys: cartLineKeys(items) };
+    // 로그인했다고 하는데 누구인지 확인이 안 되면 만들지 않는다: 비회원 주문이 되면 이 회원의 다른 기기 주문과 서로 모른다.
+    if (!ownerUid && saysSignedIn(req, body)) {
+      res.writeHead(503, JSON_CORS);
+      return res.end(JSON.stringify(_err('Could not verify your sign-in right now. Nothing was charged — please retry', 'SIGN_IN_CHECK_FAILED')));
+    }
     try {
-      // 로그인했다고 하는데 누구인지 확인이 안 되면 만들지 않는다: 비회원 주문이 되면 이 회원의 다른 기기 주문과 서로 모른다.
-      if (!ownerUid && /^Bearer\s/.test((req.headers && req.headers.authorization) || '')) throw new Error('sign-in could not be verified');
       const db = initAdminDb('createCartOrder-recovery');
       let refusal = await findUnfinishedCheckout({ db, req });
       // 그 주문이 어느 줄로 만들어졌는지 함께 알린다 — 결제가 끝나면 화면이 그 줄만 뺀다.

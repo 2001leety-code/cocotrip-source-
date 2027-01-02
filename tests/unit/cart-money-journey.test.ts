@@ -380,11 +380,44 @@ it('an order made signed out is not charged by a request that is signed in: its 
   expect(charges()).toEqual([]);
 });
 
-it('the sign-in cannot be checked: no order is made as if they were a guest', async () => {
+it.each([['not verifiable', { authorization: 'Bearer ' }, {}], ['missing (the browser could not get one)', {}, { signedIn: true }]])('the sign-in is %s: no order is made as if they were a guest', async (_n, headers, body) => {
   const res = response();
-  await createCartOrder({ method: 'POST', headers: { authorization: 'Bearer ' }, body: { browserKey: BROWSER, items: [trip('a')] } } as never, res as never);
-  expect([res.out.status, res.out.json.code]).toEqual([503, 'RECOVERY_CHECK_UNAVAILABLE']);
+  await createCartOrder({ method: 'POST', headers, body: { browserKey: BROWSER, items: [trip('a')], ...body } } as never, res as never);
+  expect([res.out.status, res.out.json.code]).toEqual([503, 'SIGN_IN_CHECK_FAILED']);
   expect(state.calls).toEqual([]);
+});
+
+it('a guest order is not charged either when the browser says it is signed in but sends no proof', async () => {
+  await order('GUEST', { items: [trip('a')] });
+  expect((await call(captureCartOrder, { orderID: 'GUEST', signedIn: true })).json.code).toBe('PAYMENT_NOT_CAPTURED');
+  expect(charges()).toEqual([]);
+});
+
+it('the save went through but its answer was lost, so Firestore runs it again: the new order does not close itself', async () => {
+  const runTransaction = state.db.runTransaction.bind(state.db);
+  state.db.runTransaction = async (fn: (tx: unknown) => unknown) => { await runTransaction(fn); return runTransaction(fn); };
+  expect((await order('ONCE', { items: [trip('a')] })).status).toBe(200);
+  state.db.runTransaction = runTransaction;
+  expect(lockOf('ONCE')).toBeFalsy();
+  expect((await pay('ONCE')).json.finalized).toBe(true);
+});
+
+it('the unpaid order was deleted a month later: the check still says that it was not paid, so the browser is free again', async () => {
+  await order('OLD', { items: [trip('a')] });
+  await order('NEW', { items: [trip('a')] });
+  await state.db.doc('cart_orders/OLD').delete();
+  expect((await call(captureCartOrder, { orderID: 'OLD', reconcile: true })).json).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID: 'OLD' });
+  await state.db.doc('used_paypal_orders/OLD').delete();
+  expect((await call(captureCartOrder, { orderID: 'OLD', reconcile: true })).json.code).toBe('NO_SNAPSHOT');
+});
+
+it('another member checks it on a shared browser: no amount or capture number, and it is marked as somebody else’s', async () => {
+  await order('MINE', { items: [trip('a')] }, 'm1');
+  await pay('MINE', 'm1');
+  const out = (await call(captureCartOrder, { orderID: 'MINE', reconcile: true }, 'm2')).json;
+  expect(out).toMatchObject({ ok: true, otherMember: true, data: { orderID: 'MINE' } });
+  expect(JSON.stringify(out)).not.toMatch(/CAP-SYNTHETIC|259|guest@/);
+  expect((await call(captureCartOrder, { orderID: 'MINE', reconcile: true }, 'm1')).json).not.toHaveProperty('otherMember');
 });
 
 it('the same kind was booked directly in this browser: the cart asks once, and sells after the answer', async () => {

@@ -23,10 +23,12 @@ export type PaymentRecovery = {
   startedAt?: number;
   /** Cart order: the keys of the lines it was made from (cart-storage cartLineKey, 2027-01-02). While the order is unresolved they stay where they are (cart-member.ts). */
   lines?: string[];
+  /** Cart order that this browser did not start: the server named it (another device of this member). Whoever cannot prove it is not held up by it here. */
+  elsewhere?: boolean;
 };
 /** `lines` (cart only) = the cart lines of an order whose money the server says it received. Only these leave the cart. */
 export type CaptureOutcome =
-  | { kind: 'final'; data: Record<string, unknown>; lines?: string[] }
+  | { kind: 'final'; data: Record<string, unknown>; lines?: string[]; otherMember?: boolean } // otherMember (cart) = another member's order
   | { kind: 'pending'; status: PaymentStatus; answered?: boolean; moneyMoved?: boolean; lines?: string[] } // answered = the server said so (not a lost connection)
   | { kind: 'review'; captured: boolean; lines?: string[] }
   | { kind: 'not_captured'; message: string; code?: string } // code = why nothing was charged (server preCaptureCode)
@@ -50,6 +52,7 @@ function parsePointer(raw: string | null): PaymentRecovery | null {
       updatedAt: Number(value.updatedAt) || 0,
       ...(Number(value.startedAt) > 0 ? { startedAt: Number(value.startedAt) } : {}),
       ...(Array.isArray(value.lines) && value.lines.every((v: unknown) => typeof v === 'string') ? { lines: value.lines } : {}),
+      ...(value.elsewhere === true ? { elsewhere: true } : {}),
     };
   } catch {
     return null; // unreadable pointer: the server cookie record still blocks new orders
@@ -198,6 +201,7 @@ export function nextPointer(held: PaymentRecovery | null, value: RememberValue, 
   const next: PaymentRecovery = { ...base, flow: held.flow, productType: product };
   if (!product) delete next.productType;
   if (held.lines) next.lines = held.lines;
+  if (start || !held.elsewhere) delete next.elsewhere; else next.elsewhere = true;
   if (!value.review && !moneyMoved) {
     if (value.paymentStatus === 'CAPTURE_UNKNOWN' && held.paymentStatus === 'CAPTURED') next.paymentStatus = 'CAPTURED';
     // "Our team is checking it" stays until the order ends (booked, closed): a check that ran at the same time may still say "being recorded".
@@ -224,7 +228,7 @@ export function isFinalPayment(json: Record<string, unknown>, orderID: string): 
 export function classifyCaptureResponse(json: Record<string, unknown> | null, orderID: string): CaptureOutcome {
   if (!json || typeof json !== 'object') return { kind: 'pending', status: 'CAPTURE_UNKNOWN' };
   const lines = Array.isArray(json.lines) && json.lines.length ? { lines: json.lines as string[] } : {};
-  if (isFinalPayment(json, orderID)) return { kind: 'final', data: (json.data as Record<string, unknown>) || {}, ...lines };
+  if (isFinalPayment(json, orderID)) return { kind: 'final', data: (json.data as Record<string, unknown>) || {}, ...lines, ...(json.otherMember === true ? { otherMember: true } : {}) };
   if (json.code === 'PAYMENT_NOT_CAPTURED' && json.paymentStatus === 'NOT_CAPTURED' && json.orderID === orderID) {
     return { kind: 'not_captured', message: typeof json.error === 'string' ? json.error : 'Payment was not completed.', ...(typeof json.preCaptureCode === 'string' ? { code: json.preCaptureCode } : {}) };
   }

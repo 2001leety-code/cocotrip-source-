@@ -23,6 +23,8 @@ const MAX_PAID = 300;
 const sha = (value) => createHash('sha256').update(value).digest('hex').slice(0, 40);
 const cleanKey = (value) => (typeof value === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(value) ? value : '');
 
+/** 화면이 로그인한 상태라고 말하는가. 표(토큰)를 못 받아 오면 헤더 없이 온다(src/lib/authFetch.ts) — 그래서 몸통의 signedIn 도 본다. */
+export const saysSignedIn = (req, body) => (body && body.signedIn === true) || /^Bearer\s/.test((req.headers && req.headers.authorization) || '');
 /** 보낸 상품마다 줄의 표('' = 없음). */
 export const cartLineKeys = (items) => items.map((item) => cleanKey(item && item.key));
 /** 이 주문의 줄 표 — 이 주문을 낸 손님의 화면이 그 줄만 장바구니에서 뺀다. */
@@ -42,7 +44,7 @@ export function earlierOrderState(lock, nowMs = Date.now()) {
   return 'busy';
 }
 
-async function lookBack({ read, db, uid, browserKey, lineKeys }) {
+async function lookBack({ read, db, uid, browserKey, lineKeys, orderID: own }) {
   const browser = cleanKey(browserKey);
   const refs = [uid && `u:${uid}`, browser && `b:${browser}`].filter(Boolean).map((who) => db.collection(CART_CHECKOUTS_COLLECTION).doc(sha(who)));
   const docs = [];
@@ -50,7 +52,8 @@ async function lookBack({ read, db, uid, browserKey, lineKeys }) {
   const paid = new Set(docs.flatMap((doc) => doc.paid || []));
   const open = [];
   let busy = null;
-  for (const orderID of new Set(docs.map((doc) => doc.orderID).filter(Boolean))) {
+  // 저장은 됐는데 답만 사라지면 Firestore 가 같은 트랜잭션을 한 번 더 돌린다. 그때 문서에는 이미 새 주문이 적혀 있다 — 앞 주문으로 보고 스스로 닫지 않는다.
+  for (const orderID of new Set(docs.map((doc) => doc.orderID).filter((id) => id && id !== own))) {
     const lockRef = db.collection(USED_ORDERS_COLLECTION).doc(orderID);
     const lockSnap = await read(lockRef);
     const orderSnap = await read(db.collection(SNAPSHOT_COLLECTION.cart).doc(orderID));
@@ -76,7 +79,7 @@ export async function refuseCartOrder({ db, uid, browserKey, lineKeys }) {
 /** 새 주문을 저장하고 이 사람의 주문으로 적는다. 앞 주문은 같은 트랜잭션에서 닫는다. 거절할 답(아무것도 안 씀) 또는 null. */
 export async function openCartOrder({ db, uid, browserKey, lineKeys, orderID, snapshot, environment }) {
   return db.runTransaction(async (tx) => {
-    const { refs, docs, paid, open, refusal } = await lookBack({ read: (ref) => tx.get(ref), db, uid, browserKey, lineKeys });
+    const { refs, docs, paid, open, refusal } = await lookBack({ read: (ref) => tx.get(ref), db, uid, browserKey, lineKeys, orderID });
     if (refusal) return refusal;
     for (const earlier of open) closeUnpaid(tx, { ref: earlier.ref, flow: 'cart', environment: earlier.environment || environment, reason: ORDER_REPLACED });
     tx.set(db.collection(SNAPSHOT_COLLECTION.cart).doc(orderID), snapshot);
