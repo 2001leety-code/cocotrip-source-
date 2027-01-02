@@ -144,6 +144,7 @@ function againReasons(was, row, nowMs, spec) {
   const dates = row.rides.map((ride) => ride.date).filter(Boolean);
   mark('GROUP', row.pax > AUTO_QUOTE.maxGuests);
   mark('BAGS_MANY', row.bags > AUTO_QUOTE.maxBags);
+  // minDaysAhead, maxDaysAhead: 두 끝의 날도 괜찮다 (inclusive)
   mark('SOON', dates.some((date) => date < addDays(today, AUTO_QUOTE.minDaysAhead)));
   mark('FAR_AHEAD', dates.some((date) => date > addDays(today, AUTO_QUOTE.maxDaysAhead) || date > HOLIDAYS_THROUGH));
   mark('HOLIDAY', dates.some((date) => ['seollal', 'chuseok'].includes(PUBLIC_HOLIDAYS[date])));
