@@ -11,7 +11,7 @@ const TEXT: Record<Lang, {
 }> = {
   ko: {
     before: (arrival, pickup) => `비행기는 ${arrival}에 도착하는데 픽업 시각은 ${pickup}입니다. 픽업을 도착 시각이나 그 뒤로 바꿔 주세요.`,
-    fix: (arrival) => `픽업을 ${arrival}로 바꾸기`,
+    fix: (arrival) => `픽업을 ${arrival}에 맞추기`,
     dayBefore: '픽업 전날 도착하시면 도착 시간을 비워 주세요.',
     overnight: (arrival, pickup, day) => `기사는 ${day} ${pickup}에 갑니다. 비행기가 그 전날 밤 ${arrival}에 도착하면 맞습니다. 아니면 날짜나 픽업 시각을 바꿔 주세요.`,
     day: '고르신 날',
