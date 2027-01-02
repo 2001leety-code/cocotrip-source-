@@ -431,6 +431,57 @@ it('the same kind was booked directly in this browser: the cart asks once, and s
   expect((await order('CART', { items: [trip('a')], askPaidSame: true, paidSameAcks: { charter_seoul_city: asked.json.ack } })).status).toBe(200);
 });
 
+const direct = (body = {}, uid = '') => { state.nextId = 'DIRECT'; return call(createPaypalOrder, { productType: 'charter_seoul_city', passengers: 2, dateStart: '2030-02-02', dateEnd: '2030-02-02', pickupTime: '09:00', durationDays: 1, language: 'en', askPaidSame: true, ...body }, uid); };
+
+it('the other way round: paid in the cart, then booked directly — asked once before PayPal, sold after the answer', async () => {
+  await order('PAID', { items: [trip('a')] });
+  const cartCookie = cookieJar;
+  expect((await direct()).status).toBe(200); // the cart order is not paid yet: nothing to ask
+  cookieJar = cartCookie;
+  await pay('PAID');
+  state.calls = [];
+  const asked = await direct();
+  expect([asked.status, asked.json.code, asked.json.dates, asked.json.refundPending]).toEqual([409, 'ALREADY_PAID_SAME', [], false]);
+  expect(JSON.stringify(asked.json)).not.toMatch(/PAID__|CAP-SYNTHETIC|2030-/); // a guest order never shows its facts
+  expect(state.calls).toEqual([]);
+  expect((await direct({ askPaidSame: undefined })).status).toBe(200); // an old screen that cannot show the question
+  cookieJar = cartCookie;
+  expect((await direct({ paidSameAck: 'f'.repeat(64) })).status).toBe(409);
+  expect((await direct({ paidSameAck: asked.json.ack })).status).toBe(200);
+});
+
+it('paid in the cart: another kind, a stranger’s cookie and a cancelled booking are not asked about', async () => {
+  await order('PAID', { items: [trip('a'), trip('b')] });
+  await pay('PAID');
+  const paidCookie = cookieJar;
+  expect((await direct({ productType: 'airport_seoul_central', vehicle: 'staria_9' })).json?.code).not.toBe('ALREADY_PAID_SAME');
+  cookieJar = paidCookie.replace(/[a-f0-9]{64}/, '0'.repeat(64));
+  expect((await direct()).status).toBe(200);
+  cookieJar = paidCookie;
+  await state.db.doc('bookings/PAID__L0').set({ status: 'CANCELLED' }, { merge: true });
+  expect((await direct()).json.code).toBe('ALREADY_PAID_SAME'); // the second one still stands
+  await state.db.doc('bookings/PAID__L1').set({ status: 'REFUNDED' }, { merge: true });
+  expect((await direct()).status).toBe(200);
+});
+
+it('paid in the cart: only the member who paid sees the date; a failed look-up makes no order', async () => {
+  await order('PAID', { items: [trip('a')] }, 'm1');
+  await pay('PAID', 'm1');
+  expect((await direct({}, 'm1')).json).toMatchObject({ code: 'ALREADY_PAID_SAME', dates: ['2030-01-05'] });
+  expect((await direct({}, 'm2')).json).toMatchObject({ code: 'ALREADY_PAID_SAME', dates: [] });
+  const collection = state.db.collection;
+  state.calls = [];
+  let reads = 0;
+  state.db.collection = (name: string) => {
+    if (name === 'bookings') { reads += 1; throw new Error('offline'); }
+    return collection.call(state.db, name);
+  };
+  const failed = await direct({}, 'm1');
+  state.db.collection = collection;
+  expect([failed.status, failed.json.code, reads]).toEqual([503, 'RECOVERY_CHECK_UNAVAILABLE', 1]);
+  expect(state.calls).toEqual([]);
+});
+
 it('paid lines leave the member’s cart on the server; the same trip added again meanwhile stays', async () => {
   const put = (id: string, key: string) => state.db.doc(`users/m1/cart/${id}`).set({ id, key, addedAt: 1 });
   await put('a', KEY('a')); await put('b', KEY('n')); await put('c', KEY('c'));
