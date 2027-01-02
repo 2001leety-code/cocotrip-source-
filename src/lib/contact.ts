@@ -5,11 +5,9 @@
  * from here. `tests/unit/contact-single-source.test.ts` fails when a number, a `wa.me/…` or a `tel:…` link is typed
  * anywhere else under `src/`, `api/` or `public/`.
  */
-import { WHATSAPP_URL } from './contactInfo.js';
+import { CONTACT_EMAIL, WHATSAPP_URL } from './contactInfo.js';
 
-export { PHONE_DISPLAY, PHONE_NUMBER, PHONE_URL, WHATSAPP_DISPLAY, WHATSAPP_NUMBER, WHATSAPP_URL } from './contactInfo.js';
-
-export const CONTACT_EMAIL = 'cocotripkr@gmail.com';
+export { CONTACT_EMAIL, PHONE_DISPLAY, PHONE_NUMBER, PHONE_URL, WHATSAPP_DISPLAY, WHATSAPP_NUMBER, WHATSAPP_URL } from './contactInfo.js';
 
 /** WhatsApp chat link, optionally with a pre-filled greeting. */
 export function whatsappUrl(text?: string): string {

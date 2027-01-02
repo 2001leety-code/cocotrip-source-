@@ -1079,7 +1079,7 @@ for (const mode of ['reduced-motion', 'save-data'] as const) {
 const MENU_HREFS = [
   '/charter', '/tours', '/planner', '/community', '/about', '/mypage', '/my-plans',
   '/mypage?tab=bookings', '/mypage?tab=courses', '/mypage?tab=coupons', '/mypage?tab=wishlist',
-  '/mypage?tab=history', 'https://wa.me/821087140611', 'mailto:help@cocotripkr.com',
+  '/mypage?tab=history', 'https://wa.me/821087140611', 'mailto:cocotripkr@gmail.com',
   '/terms', '/privacy', '/travel-terms',
 ];
 for (const language of LANGUAGES) {
