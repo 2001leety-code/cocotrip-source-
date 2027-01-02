@@ -36,6 +36,7 @@ vi.mock('react-router-dom', async () => {
 });
 
 import { PayPalBookingButton } from '../../src/components/PayPalBookingButton';
+import { readCartPaid } from '../../src/lib/cart-storage';
 import { CartCheckout } from '../../src/components/CartCheckout';
 import { recoveryKey, recoveryCopy } from '../../src/lib/paymentRecovery';
 
@@ -343,7 +344,7 @@ describe('CartCheckout — cart stays intact while a capture is unresolved', () 
     route({ '/api/captureCartOrder': (body) => { expect(body).toEqual({ orderID: 'CART-1', reconcile: true, lookupOnly: true }); return { ok: true, finalized: true, data: { orderID: 'CART-1', lineCount: 1, amount: '100.00', currency: 'USD' } }; } });
     fireEvent.click(screen.getByText('Check this order'));
     expect(await screen.findByText('Booking confirmed!')).toBeInTheDocument();
-    expect(mocks.clear).toHaveBeenCalledTimes(1);
+    expect(readCartPaid().filter((mark) => mark === 'order:CART-1')).toHaveLength(1); // only this order's lines are taken out (cartPaid.ts)
     expect(localStorage.getItem(recoveryKey('cart'))).toBeNull();
   });
 

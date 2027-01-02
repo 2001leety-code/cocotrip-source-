@@ -200,7 +200,7 @@ describe('createCartOrder 배선 (소스 잠금)', () => {
   });
 
   it('🔴 한 라인이 막히면 이미 잡은 잠금을 되돌린다 (유령 pending 금지)', () => {
-    expect(cart).toMatch(/releaseSlotLock\(/);
+    expect(cart).toMatch(/releaseOrderSeat\(/);
     // import 줄이 아니라 **실제 호출 지점** 으로 비교한다 (indexOf 가 import 를 먼저 잡는다).
     const acquire = cart.indexOf('await acquireSlotLock(');
     expect(acquire, '취득 호출 없음').toBeGreaterThan(-1);

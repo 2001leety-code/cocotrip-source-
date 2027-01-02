@@ -23,14 +23,14 @@ export type PaymentRecovery = {
   startedAt?: number;
   /** This browser emptied the cart for this order once: what the guest adds afterwards is never removed because of it. */
   emptied?: boolean;
-  /** Cart order: the lines it was made from, as cartLineMark (2027-01-02). Only these leave the cart. Missing in older records. */
+  /** Cart order: the keys of the lines it was made from (cart-storage cartLineKey, 2027-01-02). Only these leave the cart. Missing in older records. */
   lines?: string[];
 };
 export type CaptureOutcome =
   | { kind: 'final'; data: Record<string, unknown> }
   | { kind: 'pending'; status: PaymentStatus; answered?: boolean; moneyMoved?: boolean } // answered = the server said so (not a lost connection)
   | { kind: 'review'; captured: boolean }
-  | { kind: 'not_captured'; message: string; code?: string } // code = why nothing was charged (server preCaptureCode)
+  | { kind: 'not_captured'; message: string; code?: string; paidLines?: string[] } // code = why nothing was charged (server preCaptureCode); paidLines = cart lines another order already paid
   | { kind: 'refunded'; message: string; refundID: string; closedAs?: ClosedAs }
   | { kind: 'auth_required' }
   | { kind: 'error'; message: string; code?: string };
@@ -228,7 +228,7 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
   if (!json || typeof json !== 'object') return { kind: 'pending', status: 'CAPTURE_UNKNOWN' };
   if (isFinalPayment(json, orderID)) return { kind: 'final', data: (json.data as Record<string, unknown>) || {} };
   if (json.code === 'PAYMENT_NOT_CAPTURED' && json.paymentStatus === 'NOT_CAPTURED' && json.orderID === orderID) {
-    return { kind: 'not_captured', message: typeof json.error === 'string' ? json.error : 'Payment was not completed.', ...(typeof json.preCaptureCode === 'string' ? { code: json.preCaptureCode } : {}) };
+    return { kind: 'not_captured', message: typeof json.error === 'string' ? json.error : 'Payment was not completed.', ...(typeof json.preCaptureCode === 'string' ? { code: json.preCaptureCode } : {}), ...(Array.isArray(json.paidLines) ? { paidLines: json.paidLines as string[] } : {}) };
   }
   // Server-proven full refund of THIS order (terminal, never a booking success). Any missing field — e.g. a
   // legacy promo 409 or a refund still pending — falls through and keeps the pointer.

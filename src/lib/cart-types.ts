@@ -72,6 +72,8 @@ export interface CartItem {
   priceUSD?: number;
   /** 추가 시각 (ms) */
   addedAt: number;
+  /** 담을 때마다 새로 붙는 뜻 없는 표(2027-01-02). 서버는 이 표로 한 줄을 한 번만 청구하고, 결제 뒤에는 이 표의 줄만 뺀다. */
+  key?: string;
 }
 
 export interface Cart {

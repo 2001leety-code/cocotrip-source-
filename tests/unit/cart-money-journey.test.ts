@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const state = vi.hoisted(() => ({ db: null, calls: [], processor: [], processorStatus: 200, charged: '', captureOverride: null, nextId: '' }));
+const state = vi.hoisted(() => ({ db: null, calls: [], processor: [], processorStatus: 200, charged: '', captureOverride: null, nextId: '', amounts: {} }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => state.db }));
 vi.mock('firebase-admin/firestore', async () => {
   const { FieldValue } = await import('../../tests/helpers/fake-firestore.js');
@@ -42,15 +42,18 @@ beforeEach(() => {
     const writes = [];
     return { set(ref, data, options) { writes.push(() => ref.set(data, options)); }, async commit() { for (const write of writes) await write(); } };
   };
-  state.calls = []; state.processor = []; state.processorStatus = 200; state.charged = ''; state.captureOverride = null; state.nextId = ''; cookieJar = '';
+  state.calls = []; state.processor = []; state.processorStatus = 200; state.charged = ''; state.captureOverride = null; state.nextId = ''; state.amounts = {}; cookieJar = '';
   vi.stubGlobal('fetch', vi.fn(async (input, init = {}) => {
     const url = String(input); state.calls.push(url);
     if (url === 'https://paypal.invalid/v2/checkout/orders') {
       state.charged = JSON.parse(init.body).purchase_units[0].amount.value;
+      state.amounts[state.nextId || ORDER] = state.charged;
       return new Response(JSON.stringify({ id: state.nextId || ORDER, status: 'CREATED' }), { status: 201 });
     }
-    if (url === `https://paypal.invalid/v2/checkout/orders/${ORDER}/capture`) {
-      return new Response(JSON.stringify({ id: ORDER, status: 'COMPLETED', payer: { email_address: 'guest@example.invalid', name: { given_name: 'Synthetic' } }, purchase_units: [{ payments: { captures: [{ id: 'CAP-SYNTHETIC', status: 'COMPLETED', amount: { value: state.captureOverride || state.charged, currency_code: 'USD' } }] } }] }), { status: 200 });
+    const paying = /^https:\/\/paypal\.invalid\/v2\/checkout\/orders\/(\w+)(\/capture)?$/.exec(url);
+    if (paying && !paying[2]) return new Response(JSON.stringify({ id: paying[1], status: 'APPROVED', purchase_units: [{}] }), { status: 200 });
+    if (paying) {
+      return new Response(JSON.stringify({ id: paying[1], status: 'COMPLETED', payer: { email_address: 'guest@example.invalid', name: { given_name: 'Synthetic' } }, purchase_units: [{ payments: { captures: [{ id: 'CAP-SYNTHETIC', status: 'COMPLETED', amount: { value: state.captureOverride || (paying[1] === ORDER ? state.charged : state.amounts[paying[1]]), currency_code: 'USD' } }] } }] }), { status: 200 });
     }
     if (url === 'https://cocotripkr.com/api/booking-processor') {
       state.processor.push(JSON.parse(init.body));
@@ -236,79 +239,229 @@ it('stops when a price changed after the item was added, gives the seats back, a
   expect(created.json.data.usdAmount).toBe('582.00');
 });
 
-it('gives back the seats of an order the screen dropped before payment, and only for that browser and an uncharged order', async () => {
-  await state.db.doc('tours/tour-seoul-city').set({ maxPax: 2, slots: [{ id: 'late', is_active: true, capacity: 2, price_modifier_krw: 0 }] });
-  const items = [{ ...item('late'), booking: { ...item('late').booking, tourId: 'tour-seoul-city', tourSlotId: 'late', bookingDate: '2030-01-05', slotCapacity: 2 } }];
-  expect((await call(createCartOrder, { items })).status).toBe(200);
-  const mine = cookieJar;
-  // the same order number without this browser's proof, and no order number at all: the seats stay held
-  cookieJar = '';
-  expect((await call(createCartOrder, { items, replacesOrderID: ORDER })).json.code).toBe('SLOT_FULL');
-  cookieJar = mine;
-  expect((await call(createCartOrder, { items })).json.code).toBe('SLOT_FULL');
-  expect((await call(createCartOrder, { items, replacesOrderID: '../x' })).json.code).toBe('SLOT_FULL');
-  // a charge was started for it (and ended without money): not ours to release here
-  await state.db.doc(`used_paypal_orders/${ORDER}`).set({ captureState: 'not_captured' });
-  expect((await call(createCartOrder, { items, replacesOrderID: ORDER })).json.code).toBe('SLOT_FULL');
-  await state.db.doc(`used_paypal_orders/${ORDER}`).delete();
+// ── 2027-01-02 담은 상품 한 줄에 청구는 한 번(api/_shared/cart-lines.js) ──
+const SEATS = 'tour_availability/tour-seoul-city/dates/2030-01-05';
+const KEY = (c: string) => `1767340000000-${c.repeat(10)}`;
+const BROWSER = 'b'.repeat(32);
+const seat = (key = KEY('a'), passengers = 2) => ({ ...item('late'), key, booking: { ...item('late').booking, passengers, tourId: 'tour-seoul-city', tourSlotId: 'late', bookingDate: '2030-01-05', slotCapacity: 2 } });
+const openSlot = (capacity = 2) => state.db.doc('tours/tour-seoul-city').set({ maxPax: capacity, slots: [{ id: 'late', is_active: true, capacity, price_modifier_krw: 0 }] });
+const held = () => Object.values(state.db.__get(SEATS)?.slot_pending?.late || {}).reduce((n: number, e: { count: number; expiresAt: string }) => n + (Date.parse(e.expiresAt) > Date.now() ? e.count : 0), 0);
+const sold = () => Number(state.db.__get(SEATS)?.slot_bookings?.late || 0);
+const charges = () => state.calls.filter((url) => url.endsWith('/capture')).map((url) => url.split('/').at(-2));
+const order = (id: string, body: object, uid = '') => { state.nextId = id; return call(createCartOrder, { browserKey: BROWSER, ...body }, uid); };
+/** Somebody else on another device (no cookie, another browser key). */
+const stranger = async (id: string, body: object, uid = '') => { const mine = cookieJar; cookieJar = ''; const out = await order(id, { browserKey: 'c'.repeat(32), ...body }, uid); cookieJar = mine; return out; };
 
-  // a member's order, asked by another member or by nobody signed in on the same browser: not theirs to release
-  await state.db.doc(`cart_orders/${ORDER}`).set({ ownerUid: 'someone' }, { merge: true });
-  expect((await call(createCartOrder, { items, replacesOrderID: ORDER }, 'other')).json.code).toBe('SLOT_FULL');
-  expect((await call(createCartOrder, { items, replacesOrderID: ORDER })).json.code).toBe('SLOT_FULL');
-
-  state.nextId = 'SYNTHETICCART002';
-  const again = await call(createCartOrder, { items, replacesOrderID: ORDER }, 'someone');
-  expect(again.status, JSON.stringify(again.json)).toBe(200);
-  // the new order holds both seats now — also when the dropped order is charged late after all
-  await call(captureCartOrder, { orderID: ORDER }, 'someone');
-  expect(state.calls.filter(url => url.endsWith('/capture'))).toHaveLength(1);
-  const day = state.db.__get('tour_availability/tour-seoul-city/dates/2030-01-05');
-  expect(Number((day.slot_bookings || {}).late || 0)).toBe(0);
-  cookieJar = '';
-  expect((await call(createCartOrder, { items })).json.code).toBe('SLOT_FULL');
+it('a duplicated tab makes two orders of the same trip: both are approved, one is charged, with its seats', async () => {
+  await openSlot();
+  const items = [seat()];
+  expect((await order('TAB1', { items })).status).toBe(200);
+  expect((await order('TAB2', { items })).status).toBe(200);
+  expect(held()).toBe(2); // one trip, one hold
+  expect((await call(captureCartOrder, { orderID: 'TAB1' })).json.finalized).toBe(true);
+  const second = await call(captureCartOrder, { orderID: 'TAB2' });
+  expect(second.status, JSON.stringify(second.json)).toBe(409);
+  expect(second.json).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'LINE_ALREADY_PAID', paidLines: [KEY('a')] });
+  expect(charges()).toEqual(['TAB1']);
+  expect([sold(), held()]).toEqual([2, 0]);
+  // and the refused order can never be charged later either
+  expect((await call(captureCartOrder, { orderID: 'TAB2' })).status).toBe(409);
+  expect(charges()).toEqual(['TAB1']);
 });
 
-it('a request whose answer never reached the guest does not leave them blocked by their own seats', async () => {
-  await state.db.doc('tours/tour-seoul-city').set({ maxPax: 2, slots: [{ id: 'late', is_active: true, capacity: 2, price_modifier_krw: 0 }] });
-  const items = [{ ...item('late'), booking: { ...item('late').booking, tourId: 'tour-seoul-city', tourSlotId: 'late', bookingDate: '2030-01-05', slotCapacity: 2 } }];
-  const key = (c) => c.repeat(32);
-  const ask = (body) => call(createCartOrder, { items, ...body });
-  expect((await ask({ tryKey: key('a') })).status).toBe(200);
-  cookieJar = ''; // the cookie travelled with the lost answer
-  // the seat list is public: it must not show the key itself
-  const day = () => state.db.__get('tour_availability/tour-seoul-city/dates/2030-01-05').slot_pending.late;
-  expect(JSON.stringify(day())).not.toContain(key('a'));
-  // without the key, with somebody else's key, or with the public seat name: still held
-  const shown = Object.keys(day())[0].split('-')[2];
-  expect(shown).toMatch(/^[a-f0-9]{32}$/);
-  for (const unansweredTries of [undefined, 'x', [], [key('b')], [shown], [''], [{ a: 1 }]]) {
-    expect((await ask({ tryKey: key('c'), unansweredTries })).json.code, JSON.stringify(unansweredTries)).toBe('SLOT_FULL');
+it('both tabs approve at the same moment: still one charge', async () => {
+  await openSlot();
+  await order('TAB1', { items: [seat()] }); await order('TAB2', { items: [seat()] });
+  const out = await Promise.all(['TAB1', 'TAB2'].map((orderID) => call(captureCartOrder, { orderID })));
+  expect(charges()).toHaveLength(1);
+  expect(out.map((o) => o.status).sort()).toEqual([200, 409]);
+  expect(out.find((o) => o.status === 409)!.json.preCaptureCode).toMatch(/^LINE_/);
+  expect([sold(), held()]).toEqual([2, 0]);
+});
+
+it('an order that shares only one line with a paid one is not charged; the other line can be paid again', async () => {
+  const [a, b] = ['a', 'b'].map((c) => ({ ...item(c), key: KEY(c) }));
+  await order('ONE', { items: [a] }); await order('TWO', { items: [a, b] });
+  await call(captureCartOrder, { orderID: 'ONE' });
+  expect((await call(captureCartOrder, { orderID: 'TWO' })).json).toMatchObject({ preCaptureCode: 'LINE_ALREADY_PAID', paidLines: [KEY('a')] });
+  const again = await order('THREE', { items: [a, b] });
+  expect(again.json).toMatchObject({ code: 'LINE_ALREADY_PAID', paidLines: [KEY('a')] });
+  expect((await order('THREE', { items: [b] })).status).toBe(200);
+  expect((await call(captureCartOrder, { orderID: 'THREE' })).json).toMatchObject({ finalized: true, data: { lines: [KEY('b')] } });
+  expect(charges()).toEqual(['ONE', 'THREE']);
+});
+
+it('a line whose order was not charged is free again; while the outcome is unknown it is not', async () => {
+  const items = [{ ...item('a'), key: KEY('a') }];
+  await order('FIRST', { items });
+  await call(captureCartOrder, { orderID: 'FIRST' });
+  const lock = `used_paypal_orders/FIRST`;
+  const base = { flow: 'cart', environment: 'sandbox', intent: {} };
+  const tries: [object | null, string | undefined][] = [
+    [{ ...base, captureState: 'unknown' }, 'LINE_IN_PAYMENT'],
+    [{ ...base, captureState: 'posted', claimUntil: 1 }, 'LINE_IN_PAYMENT'],
+    [{ ...base, captureState: 'none', claimUntil: Date.now() + 60_000 }, 'LINE_IN_PAYMENT'],
+    [{ ...base, captureState: 'captured', reviewQuarantined: true }, 'LINE_ALREADY_PAID'], // the money is here, only its amount is being checked
+    [{ ...base, captureState: 'captured', captureVerified: { captureID: 'x' } }, 'LINE_ALREADY_PAID'],
+    [{ ...base, captureState: 'none', claimUntil: 1 }, undefined], // stopped before anything was sent
+    [{ status: 'void_not_captured' }, undefined],
+    [{ ...base, captureState: 'captured', moneyMovedAs: 'DECLINED' }, undefined], // PayPal refused it after its review
+    [null, undefined],
+  ];
+  for (const [record, code] of tries) {
+    await (record ? state.db.doc(lock).set(record) : state.db.doc(lock).delete());
+    const out = await stranger('NEXT', { items });
+    expect([out.status, out.json.code], JSON.stringify(record)).toEqual(code ? [409, code] : [200, undefined]);
   }
-  state.nextId = 'SYNTHETICCART002';
-  const again = await ask({ tryKey: key('d'), unansweredTries: [key('b'), key('a')] });
-  expect(again.status, JSON.stringify(again.json)).toBe(200);
-  expect(Object.values(day()).filter((e) => e.count > 0)).toHaveLength(1);
-  // the seats belong to the new order now: the old key frees nothing any more
-  cookieJar = '';
-  expect((await ask({ tryKey: key('e'), unansweredTries: [key('a')] })).json.code).toBe('SLOT_FULL');
 });
 
-it('also frees the seats when the first request stopped before its order was saved', async () => {
-  await state.db.doc('tours/tour-seoul-city').set({ maxPax: 2, slots: [{ id: 'late', is_active: true, capacity: 2, price_modifier_krw: 0 }] });
-  const items = [{ ...item('late'), booking: { ...item('late').booking, tourId: 'tour-seoul-city', tourSlotId: 'late', bookingDate: '2030-01-05', slotCapacity: 2 } }];
-  const answer = vi.mocked(fetch).getMockImplementation();
-  let go = () => {};
-  const atPaypal = new Promise((reached) => {
-    vi.mocked(fetch).mockImplementationOnce(async (...args) => { reached(); await new Promise((r) => { go = r; }); return answer(...args); });
+it('the browser sends the same order request again by itself (Chrome, connection dropped): the guest keeps the last seats', async () => {
+  await openSlot();
+  const items = [seat()];
+  const [one, two] = await Promise.all([order('SENT1', { items }), order('SENT2', { items })]);
+  expect([one.status, two.status]).toEqual([200, 200]);
+  expect(held()).toBe(2);
+  cookieJar = ''; // no answer arrived, so no cookie either; the guest reloads and presses again
+  expect((await order('SENT3', { items })).status).toBe(200);
+  expect(held()).toBe(2);
+  // for everybody else those seats are taken, also for who copies what the public seat list shows
+  const shown = Object.keys(state.db.__get(SEATS).slot_pending.late);
+  expect(shown).toHaveLength(1);
+  expect(shown[0]).not.toContain(KEY('a')); expect(shown[0]).not.toContain(BROWSER);
+  expect((await stranger('X', { items })).json.code).toBe('SLOT_FULL');
+  expect((await stranger('X', { items, browserKey: shown[0].split('-')[2] })).json.code).toBe('SLOT_FULL');
+  expect((await stranger('X', { items, browserKey: undefined })).json.code).toBe('SLOT_FULL');
+  expect((await stranger('X', { items }, 'member')).json.code).toBe('SLOT_FULL');
+});
+
+it('the first request is still at PayPal when the guest presses again, and then fails: the second order keeps the seats', async () => {
+  await openSlot();
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  let fail: (error: Error) => void = () => {};
+  const atPaypal = new Promise<void>((reached) => {
+    vi.mocked(fetch).mockImplementationOnce(() => { reached(); return new Promise((_, no) => { fail = no; }); });
   });
-  const first = call(createCartOrder, { items, tryKey: 'a'.repeat(32) });
-  await atPaypal; // seats held, no order yet; the guest lost the connection and presses again
-  state.nextId = 'SYNTHETICCART002';
-  expect((await call(createCartOrder, { items, tryKey: 'b'.repeat(32), unansweredTries: ['a'.repeat(32)] })).status).toBe(200);
-  state.nextId = '';
-  go(); await first;
-  expect(Object.values(state.db.__get('tour_availability/tour-seoul-city/dates/2030-01-05').slot_pending.late).reduce((n, e) => n + e.count, 0)).toBe(2);
+  const first = order('FIRST', { items: [seat()] });
+  await atPaypal;
+  vi.mocked(fetch).mockImplementation(answer);
+  expect((await order('SECOND', { items: [seat()] })).status).toBe(200);
+  fail(new Error('synthetic')); expect((await first).status).toBe(500);
+  // the failed request gives the hold back; the charge takes it again before any money moves
+  expect((await call(captureCartOrder, { orderID: 'SECOND' })).json.finalized).toBe(true);
+  expect([sold(), held()]).toEqual([2, 0]);
+});
+
+it('a guest who changes the trip or signs in is not blocked by the seats of their own earlier order', async () => {
+  await openSlot(4);
+  await order('O1', { items: [seat(KEY('a'), 3)] });
+  expect((await order('O2', { items: [seat(KEY('b'), 4)] })).status).toBe(200); // four people now: a new line
+  expect(held()).toBe(4);
+  expect((await order('O3', { items: [seat(KEY('b'), 4)] }, 'member')).status).toBe(200); // signed in
+  expect(held()).toBe(4);
+  cookieJar = '';
+  expect((await order('O4', { browserKey: 'd'.repeat(32), items: [seat(KEY('b'), 4)] }, 'member')).status).toBe(200); // the same member on another device
+  expect(held()).toBe(4);
+  // two lines of one cart in the same slot are two holds
+  expect((await order('O5', { items: [seat(KEY('c'), 2), seat(KEY('e'), 2)] }, 'member')).status).toBe(200);
+  expect(held()).toBe(4);
+});
+
+it('the seats went to somebody else while the PayPal window was open: nothing is charged', async () => {
+  await openSlot();
+  await order('SLOW', { items: [seat()] });
+  const day = state.db.__get(SEATS);
+  for (const entry of Object.values(day.slot_pending.late) as { expiresAt: string }[]) entry.expiresAt = new Date(Date.now() - 1000).toISOString();
+  await state.db.doc(SEATS).set(day);
+  expect((await stranger('FAST', { items: [seat(KEY('z'))] })).status).toBe(200);
+  const late = await call(captureCartOrder, { orderID: 'SLOW' });
+  expect(late.json).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'SLOT_FULL' });
+  expect(charges()).toEqual([]);
+  expect(held()).toBe(2); // the other guest keeps theirs
+});
+
+it('paid lines leave the member’s cart on the server; the same trip added again meanwhile stays', async () => {
+  const put = (uid: string, id: string, key: string) => state.db.doc(`users/${uid}/cart/${id}`).set({ id, key, addedAt: 1 });
+  await put('m1', 'a', KEY('a')); await put('m1', 'b', KEY('n')); await put('m1', 'c', KEY('c'));
+  await order('PAID', { items: [{ ...item('a'), key: KEY('a') }, { ...item('b'), key: KEY('b') }] }, 'm1');
+  await call(captureCartOrder, { orderID: 'PAID' }, 'm1');
+  const left = (await state.db.collection('users/m1/cart').get()).docs.map((d: { id: string }) => d.id);
+  expect(left).toEqual(['b', 'c']); // 'b' was added again after the order was made
+  // a guest signed in while the payment ran: the line had moved into that member's cart
+  cookieJar = '';
+  await order('GUEST', { items: [{ ...item('g'), key: KEY('g') }] });
+  await put('m2', 'g', KEY('g'));
+  await call(captureCartOrder, { orderID: 'GUEST' }, 'm2');
+  expect((await state.db.collection('users/m2/cart').get()).docs).toHaveLength(0);
+});
+
+it('a booking that was cancelled afterwards can be paid again from the cart it was still in', async () => {
+  const items = [{ ...item('a'), key: KEY('a') }, { ...item('b'), key: KEY('b') }];
+  await order('FIRST', { items });
+  await call(captureCartOrder, { orderID: 'FIRST' });
+  expect((await stranger('NEXT', { items })).json.paidLines).toEqual([KEY('a'), KEY('b')]);
+  await state.db.doc('bookings/FIRST__L0').set({ status: 'REFUNDED' }, { merge: true });
+  expect((await stranger('NEXT', { items })).json.paidLines).toEqual([KEY('b')]);
+  expect((await stranger('NEXT', { items: [items[0]] })).status).toBe(200);
+});
+
+it('a refused charge gives its seats back before the order is closed, never the seats another order is charging', async () => {
+  await openSlot();
+  await order('FAILS', { items: [seat()] });
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  let seatsWhenClosed = -1;
+  const runTransaction = state.db.runTransaction.bind(state.db);
+  state.db.runTransaction = async (fn: (tx: unknown) => unknown) => {
+    const out = await runTransaction(fn);
+    if (seatsWhenClosed < 0 && state.db.__get('used_paypal_orders/FAILS')?.status === 'void_not_captured') seatsWhenClosed = held();
+    return out;
+  };
+  vi.mocked(fetch).mockImplementation(async (input, init) => (String(input).endsWith('/FAILS/capture')
+    ? new Response(JSON.stringify({ name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'INSTRUMENT_DECLINED' }] }), { status: 422 }) : answer(input, init)));
+  expect((await call(captureCartOrder, { orderID: 'FAILS' })).json.code).toBe('PAYMENT_NOT_CAPTURED');
+  expect(seatsWhenClosed).toBe(0);
+
+  // an order that is being charged right now holds the seats; a request for the same line that fails leaves them alone
+  await order('PAYS', { items: [seat()] });
+  const hold = Object.keys(state.db.__get(SEATS).slot_pending.late)[0];
+  await state.db.doc(SEATS).set({ slot_pending: { late: { [hold]: { count: 2, chargingUntilMs: Date.now() + 60_000, expiresAt: new Date(Date.now() + 60_000).toISOString() } } } }, { merge: true });
+  const { releaseOrderSeat } = await import('../../api/_shared/cart-lines.js');
+  const mine = { adminDb: state.db, tourId: 'tour-seoul-city', date: '2030-01-05', slotId: 'late', orderId: hold };
+  await releaseOrderSeat(mine);
+  expect(held()).toBe(2);
+  expect((await order('OTHER', { items: [seat(KEY('q'), 1)] })).json.code).toBe('SLOT_FULL'); // also not for another line of the same guest
+  await state.db.doc(SEATS).set({ slot_pending: { late: { [hold]: { chargingUntilMs: Date.now() - 1 } } } }, { merge: true });
+  expect((await order('OTHER', { items: [seat(KEY('q'), 1)] })).status).toBe(200); // the charge is long over
+  expect(held()).toBe(1);
+});
+
+it('an amount under review takes its lines out of the member’s other devices too', async () => {
+  await state.db.doc('users/m1/cart/a').set({ id: 'a', key: KEY('a'), addedAt: 1 });
+  await call(createCartOrder, { browserKey: BROWSER, items: [{ ...item('a'), key: KEY('a') }] }, 'm1');
+  state.captureOverride = '1.00';
+  expect((await call(captureCartOrder, { orderID: ORDER }, 'm1')).json.bookingStatus).toBe('PAYMENT_REVIEW');
+  expect((await state.db.collection('users/m1/cart').get()).docs).toHaveLength(0);
+});
+
+it('a page from before this change sends no keys: it works as before', async () => {
+  await openSlot();
+  const old = { ...seat(), key: undefined };
+  // two lines without a key in one slot keep both their seats, also for a member
+  await openSlot(4);
+  expect((await call(createCartOrder, { items: [old, old] }, 'member')).status).toBe(200);
+  expect(held()).toBe(4);
+  await state.db.doc(SEATS).delete(); await openSlot(); cookieJar = '';
+  expect((await call(createCartOrder, { items: [old] })).status).toBe(200);
+  expect((await call(createCartOrder, { items: [old] })).json.code).toBe('SLOT_FULL');
+  expect(state.db.__get(`cart_orders/${ORDER}`).lines[0]).not.toHaveProperty('lineKey');
+  expect((await call(captureCartOrder, { orderID: ORDER })).json.finalized).toBe(true);
+  expect(sold()).toBe(2);
+});
+
+it('the unfinished order that blocks a new one names its lines', async () => {
+  const items = [{ ...item('a'), key: KEY('a') }];
+  await order('OPEN', { items });
+  await state.db.doc('used_paypal_orders/OPEN').set({ flow: 'cart', captureState: 'unknown' });
+  expect((await order('NEW', { items: [{ ...item('b'), key: KEY('b') }] })).json).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', orderID: 'OPEN', lines: [KEY('a')] });
 });
 
 it('compares only the prices the screen could show', async () => {

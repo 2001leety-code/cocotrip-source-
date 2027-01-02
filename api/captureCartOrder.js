@@ -26,7 +26,8 @@ import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
 import { followSeatAlert, hasNoSeat, isSettleRun, seatAlertName, seatCheckBroke, seatWaitPatch, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
-import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
+import { confirmSlotLock, readSlotFields, releaseSlotLock } from './_shared/slot-capacity.js';
+import { claimCartLines, holdCartSeatsForCharge, dropPaidMemberLines, orderLineKeys } from './_shared/cart-lines.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
 import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payment-review.js';
 import { internalApiBase } from './_shared/internal-base-url.js';
@@ -288,9 +289,27 @@ export default async function handler(req, res) {
       }
       return null;
     };
-    const refuseCharge = async () => (await blockedTrip() ? 'DATE_UNAVAILABLE' : null);
+    // 담은 상품 한 줄에 청구는 한 번(cart-lines.js): 다른 주문이 먼저 낸 줄이 있으면 이 주문은 보내지 않는다.
+    //   자리는 아직 보낸 적 없는 청구만 다시 확인한다 — 보냈을지도 모르는 청구를 자리 때문에 멈추면 결과를 영영 모른다.
+    let paidLines = []; let seatsHeld = false;
+    const refuseCharge = async ({ retry = false } = {}) => {
+      if (await blockedTrip()) return 'DATE_UNAVAILABLE';
+      const claim = await claimCartLines({ db, orderID, snapshot });
+      paidLines = claim.paid;
+      if (claim.code) return claim.code;
+      if (retry) return null;
+      seatsHeld = true;
+      return holdCartSeatsForCharge({ db, snapshot });
+    };
+    const dropPaid = () => dropPaidMemberLines({ db, uids: [snapshot.ownerUid, verifiedUid], snapshot })
+      .catch((e) => console.warn('[captureCartOrder] paid cart lines not removed — the screen hides them:', orderID, e.message));
     const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid, refuseCharge, settling, bookingIDs });
     if (reconciled.state === 'not_captured') {
+      // 이 주문이 청구하려고 잡은 자리 — 청구되지 않았으니 돌려놓는다. 이 주문을 닫기 전에: 닫으면 같은 줄의 다른 주문이 그 자리로 청구를 시작할 수 있다.
+      if (seatsHeld) await Promise.allSettled(snapshot.lines.map((line) => {
+        const slot = readSlotFields(line && line.booking);
+        return slot && slot.lockKey ? releaseSlotLock({ adminDb: db, ...slot, orderId: slot.lockKey }) : null;
+      }));
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
       try { await discardAttempt(attempt, reconciled.reason, { voidOrder: sameOrderProven }); } catch (voidErr) {
@@ -299,7 +318,7 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN' })));
       }
       res.writeHead(409, JSON_CORS);
-      return res.end(JSON.stringify(notCapturedResponse({ orderID, flow: 'cart', reason: reconciled.reason })));
+      return res.end(JSON.stringify({ ...notCapturedResponse({ orderID, flow: 'cart', reason: reconciled.reason }), ...(paidLines.length ? { paidLines } : {}) }));
     }
     if (reconciled.state !== 'captured' && reconciled.noPost && !sameOrderProven && (attempt.lock || {}).captureState === 'none') {
       // r23: nothing was sent to PayPal ('posted' write failed) — an unproven request's record is deleted, not kept as 'unknown'.
@@ -406,6 +425,7 @@ export default async function handler(req, res) {
       }).catch((e) => { console.error('[captureCartOrder] mismatch 알림 실패:', e?.message); });
       await updateAttempt(attempt, { status: 'captured', captureState: 'captured', reviewQuarantined: true, captureID, claimUntil: 0, settleOpen: false, moneyMovedAs: notTaken(capture) }).catch(() => {});
 
+      if (captureNode?.status === 'COMPLETED') await dropPaid(); // 이 브라우저도 확인 중인 주문의 줄을 뺀다 — 다른 기기에도 남지 않게
       // 202 Accepted — 예약 미확정. retryable:false (재결제 = 이중청구).
       // paymentCaptured 는 실제 capture status 파생 (돈 안 움직인 verdict 에 "결제됨" 이라 하지 않음).
       res.writeHead(202, JSON_CORS);
@@ -460,6 +480,8 @@ export default async function handler(req, res) {
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified, stages, seatToldAtMs: attempt.lock.seatToldAtMs }) })));
     }
+    // 결제된 줄을 회원 장바구니에서 지운다(다른 기기에도 남지 않게). 결제하는 사이 로그인했으면 그 회원의 장바구니로 옮겨 간 줄도.
+    await dropPaid();
     // 돈을 받은 예약이 막힌 날에 걸렸으면 예약은 그대로 두고 운영자에게 알린다.
     const paidOnBlocked = await blockedTrip();
     if (paidOnBlocked) {
@@ -630,7 +652,7 @@ export default async function handler(req, res) {
       // 2026-12-22 (Astra re-review #5): a guest order's payer goes to the first answer only, never to a later recovery.
       orderID, captureID, ...(mustHideContact(snapshot, verifiedUid, attempt.recovering && !beforePost ? attempt.lock.intent : intent)
         || (attempt.recovering && isGuestOrder(snapshot, attempt.recovering && !beforePost ? attempt.lock.intent : intent)) ? {} : { payerEmail, payerName }),
-      lineCount: children.length,
+      lineCount: children.length, lines: orderLineKeys(snapshot),
       amount: capturedUsd, currency: 'USD',
       message: '장바구니 예약이 확정되었습니다. 상품별 확인 이메일을 발송 중입니다.',
     });

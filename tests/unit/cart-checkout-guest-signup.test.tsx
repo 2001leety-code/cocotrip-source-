@@ -11,13 +11,16 @@ import { MemoryRouter } from 'react-router-dom';
 const mocks = vi.hoisted(() => ({ language: 'en', productType: 'tour_test', authFetch: vi.fn(), clear: vi.fn(async () => {}), user: null as null | { uid: string; email: string }, signIn: vi.fn(async () => {}) }));
 vi.mock('@/lib/authFetch', () => ({ authFetch: mocks.authFetch }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: mocks.user }) }));
-vi.mock('@/hooks/useCart', () => ({ useCart: () => ({ items: [{ id: 'item-1', displayName: 'Airport pickup', priceUSD: '100', priceKRW: 135000, booking: { dateStart: '2026-12-01', passengers: 2, productType: mocks.productType, pickupLocation: 'Sample Park', memo: 'Tour: X | 2 pax | EN driver | Slot: AB @ 8:30' } }], clear: mocks.clear }) }));
+vi.mock('@/hooks/useCart', () => ({ useCart: () => ({ items: [{ id: 'item-1', addedAt: 7, displayName: 'Airport pickup', priceUSD: '100', priceKRW: 135000, booking: { dateStart: '2026-12-01', passengers: 2, productType: mocks.productType, pickupLocation: 'Sample Park', memo: 'Tour: X | 2 pax | EN driver | Slot: AB @ 8:30' } }], clear: mocks.clear }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ t: {}, language: mocks.language }) }));
 vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: mocks.signIn, auth: { get currentUser() { return mocks.user; } } }));
 vi.mock('@/lib/firebase', () => ({ auth: {}, db: {} }));
 vi.mock('@/lib/tourSlotBooking', () => ({ SLOT_REJECT_LABELS: { en: { SLOT_FULL: 'full', DATE_UNAVAILABLE: 'unavailable' } } }));
 import { CartCheckout } from '../../src/components/CartCheckout';
 import { readPaymentRecovery } from '../../src/lib/paymentRecovery';
+import { readCartPaid } from '../../src/lib/cart-storage';
+
+const PAID_LINE = '7'; // a line from before keys existed goes by when it was added
 
 type ButtonsConfig = { onApprove: (data: { orderID: string }) => Promise<void> };
 const buttons: ButtonsConfig[] = [];
@@ -80,15 +83,16 @@ describe('CartCheckout success — guest signup nudge', () => {
     fireEvent.click(screen.getByText('Confirm & pay'));
     await waitFor(() => expect(buttons).toHaveLength(1));
     await act(async () => { await buttons[0].onApprove({ orderID: 'CART-1' }); });
-    await waitFor(() => expect(mocks.clear).toHaveBeenCalledTimes(1));
-    expect(readPaymentRecovery('cart')).toMatchObject({ orderID: 'CART-1', review: true, emptied: true });
+    await waitFor(() => expect(readPaymentRecovery('cart')).toMatchObject({ orderID: 'CART-1', review: true, emptied: true }));
+    expect(readCartPaid()).toEqual([PAID_LINE]); // only the line of this order is taken out
     for (const next of [review, cartFinal]) {
       answer = next;
       cleanup(); screenOf();
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check this order' })); });
     }
     await waitFor(() => expect(readPaymentRecovery('cart')).toBeNull());
-    expect(mocks.clear).toHaveBeenCalledTimes(1);
+    expect(readCartPaid()).toEqual([PAID_LINE, 'order:CART-1']);
+    expect(mocks.clear).not.toHaveBeenCalled();
   });
 
   it('guest: the optional Google button still runs the shared sign-in', async () => {
