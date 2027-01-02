@@ -69,8 +69,24 @@ export function placeOf(words) {
   if (ANY_AIRPORT.test(text) || ELSEWHERE.test(text)) return {};
   const city = Object.keys(CITIES).filter((key) => CITIES[key].test(text));
   if (city.length > 1) return { many: true };
-  if (city.length) return { key: city[0] };
-  return SEOUL_ONLY.test(text) ? { key: 'SEL_METRO', area: true } : {};
+  if (city.length) return { key: city[0], ...(namesOnly(text, CITIES[city[0]]) ? {} : { loose: true }) };
+  // "Grand Hyatt Seoul" 은 어느 동네인지 모를 뿐 어디인지는 적은 것이다. 다시 묻지 않는다.
+  return SEOUL_ONLY.test(text) ? namesOnly(text, SEOUL_ONLY) ? { key: 'SEL_METRO', area: true } : {} : {};
+}
+/** 동네 이름에 아는 말만 붙었는가. 모르는 이름은 동네에 있는 호텔 하나일 때만 믿는다: "Hilton Busan" 은 시내가 아니고, "Pyeongchang-dong" 은 평창이 아니고, "Hongik University Sejong Campus" 는 홍대가 아니다. */
+const PLACE_REST = /\b(?:our|my|the|a|in|at|near|from|to|area|station|beach|island|street|district|city|resort|ski|south|korea|(?:gang|gyeong)[a-z]*-?(?:do|gu)|(?:jung|mapo|jongno|yongsan|gangnam|songpa|seocho|haeundae|suyeong)-gu|-?dong|exit|downtown)\b|駅|站|エリア|地区|地區|市|区|區|スキー(?:場|リゾート)?|滑雪场|滑雪場|度假村|リゾート|の|的|附近|近く|韓国|韩国|韓國|한국/gi;
+const LODGE = /\b(?:hotel|airbnb|guest ?-?house|hostel|accommodation|apartment|residence|inn|stay|suites?)\b|ホテル|旅館|酒店|宾馆|賓館|民宿|饭店|飯店|호텔/gi;
+const NOT_THERE = /\b(?:universit\w*|campus|college|branch|outlets?|mall|adventure|world|hospital|temple|museum|factory)\b|大学|大學|校区|校區|キャンパス|支店|分店|병원|大樓/i;
+function namesOnly(text, table) {
+  const found = text.match(new RegExp(table.source, 'gi')) || [];
+  const wide = found.every((name) => CITY_WIDE.test(name.trim()));
+  let rest = text.replace(new RegExp(table.source, 'gi'), ' \u0000 ');
+  if (/\u0000 *-? *(?:dong\b|洞|동)/i.test(rest) && found.some((name) => /^(?:pyeong-?chang|平昌|평창)$/i.test(name.trim()))) return false;
+  const lodges = (rest.match(LODGE) || []).length;
+  rest = rest.replace(LODGE, ' ').replace(new RegExp(`${SEOUL_ONLY.source}|\\bbusan\\b|釜山|부산`, 'gi'), ' ').replace(PLACE_REST, ' ').replace(/[\u0000()（）,，、.'’&-]/g, ' ').trim();
+  if (NOT_THERE.test(text) || lodges > 1) return false;
+  if (!rest) return true;
+  return lodges === 1 && !wide && rest.split(/\s+/).length <= 3 && rest.length <= 30;
 }
 
 /** 한 칸에 적힌 동네 이름이 둘 이상인가("明洞弘大"). 시의 이름은 세지 않는다. */
@@ -173,6 +189,7 @@ export const AUTO_QUOTE_REASONS = Object.freeze({
   MONEY: '글에 금액이 적혀 있어요', CHILD_SEATS: '카시트가 2개 이상이에요', MORE_ASKED: '값 말고 물은 것이 더 있어요', MANY_TRIPS: '이동이 많아요', SAME_DAY: '같은 날 이동이 두 번이에요', MANY_STOPS: '들르는 곳이 많거나 오래 걸려요',
   DATE_RANGE: '며칠부터 며칠까지라고 적혀 있어요', MORE_DATES: '글에 다른 날짜가 더 있어요', MORE_TIMES: '글에 다른 시각이 더 있어요', DATE_OR: '날짜가 둘 가운데 하나예요', NUMBER_LEFT: '무엇인지 모르는 숫자가 남아 있어요', NUMBER: '숫자를 확실하게 읽지 못했어요', PEOPLE: '몇 명인지 글 안에서 서로 달라요', BAGS: '짐 개수가 글 안에서 서로 달라요', PLACE: '장소를 확실하게 읽지 못했어요', STOPS: '들르는 곳 이야기가 있는데 확실하게 읽지 못했어요', CHILD_SEAT: '카시트 이야기를 확실하게 읽지 못했어요',
   NO_ROUTE: '길이를 재지 못해 값을 못 냈어요', ADDRESS: '가격표에 없는 길이라 주소로 쟀어요', STOP_PLACE: '들르는 가게가 어디인지 몰라요', TOUR_PICKUP: '투어를 시작하는 곳이 달라요', TOUR_TIME: '투어 출발 시각과 다른 시각을 적었어요', TOUR_DROP: '투어가 끝나고 내릴 곳이 달라요', TWO_RIDES: '이동이 둘 이상이라 한 번 봐 주세요', ARRIVAL: '공항이 아닌 곳의 도착 시각이에요', TOUR_CLOSED: '그날은 투어가 쉬어요',
+  PLACE_LOOSE: '어느 동네인지 확실하지 않아요. 곳과 금액을 한 번 봐 주세요',
   UNSURE: '글에 확실히 알아듣지 못한 말이 있어요. 손님 글을 한 번 봐 주세요',
   SOON: '출발이 너무 가까워요', FAR_AHEAD: '출발이 너무 멀어요', HOLIDAY: '설이나 추석 연휴예요', BLOCKED: '달력에서 막은 날이에요', BUSY: '그날 다른 예약이나 보낸 견적이 있어요', CALENDAR: '달력을 읽지 못했어요', SAME_GUEST: '같은 손님께 같은 날 견적이 이미 있어요', AMOUNT: '저절로 보내기에는 너무 적거나 큰 금액이에요',
 });
@@ -225,6 +242,7 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
     if (facts.pax === null) need('pax');
     if (start.none) need('from');
     else if (!fits.length || start.airport || start.many || !city) reasons.add('TOUR_PICKUP');
+    if (start.loose) reasons.add('PLACE_LOOSE');
     if (fits.length > 1) { if (!start.none) reasons.add('UNKNOWN_RIDE'); } else if (fits.length === 1) [tour] = fits;
     if (trip.timeKind === 'arrival' || (trip.time && trip.time !== tour?.start) || facts.unclear.includes('TIME') || facts.times.some((time) => time !== tour?.start)) reasons.add('TOUR_TIME');
     // 투어는 탄 곳으로 돌아온다. 다른 데서 내리는 말은 견적에 적을 칸이 없다.
@@ -251,6 +269,7 @@ export function judgeQuote(facts, { nowMs, language, spec, flags, routes = [], a
       if (area(ride.start, ride.end)) need('from', date);
       if (area(ride.end, ride.start)) need('to', date);
       if (ride.start.many || ride.end.many || twoNames(ride.from) || twoNames(ride.to)) reasons.add('PLACE');
+      if (ride.start.loose || ride.end.loose) reasons.add('PLACE_LOOSE');
       if (ride.stops.length > AUTO_QUOTE.maxStops || ride.stops.some((stop) => stop.minutes > AUTO_QUOTE.stopMinutes)) reasons.add('MANY_STOPS');
       if (ride.stops.some((stop) => placeOf(stop.name).none)) reasons.add('STOP_PLACE');
     }

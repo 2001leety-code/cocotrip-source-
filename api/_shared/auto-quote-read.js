@@ -118,7 +118,7 @@ function scanTimes(text) {
 export const findTimes = (text) => scanTimes(text).map(({ value, unclear }) => ({ value, unclear }));
 
 // 그 시각이 무엇인가: 그 문장에서 시각과 가장 가까운 말로 본다.
-const DEADLINE = { before: /(?:\b(?:by|before|until|till|no later than|not later than|latest(?: by)?)(?: around| about)?|늦어도|最迟|最遲|遅くとも) ?$/i, after: /^ ?(?:까지|이전|전에|전까지|まで(?:に)?|前|之前|以前|at the latest|or earlier)/i };
+const DEADLINE = { before: /(?:\b(?:for|by|before|until|till|no later than|not later than|latest(?: by)?)(?: around| about)?|늦어도|最迟|最遲|遅くとも) ?$/i, after: /^ ?(?:까지|이전|전에|전까지|まで(?:に)?|前|之前|以前|at the latest|or earlier)/i };
 const ROLES = [
   ['pickup', /\bpick(?:ed|ing)?(?: ?-?(?:us|me|you))? ?-?up\b|\bcollect(?:ed)?\b|\bstart(?:s|ing)?\b|\bleav(?:e|es|ing)\b|픽업|태우러|타는|출발|お?迎え|ピックアップ|出発|接(?:我|车|車|机|機)|上车|上車|出发|出發/gi],
   ['arrival', /\barriv(?:e|es|ed|ing|al)\b|\bland(?:s|ed|ing)?\b|\btouch(?:es)? down\b|도착|착륙|到着|着陸|着(?!陸)|到达|到達|抵达|抵達|落地|降落/gi],
@@ -131,6 +131,7 @@ const LODGING = /^(?:hotel|airbnb|guest ?house|hostel|accommodation|apartment|re
 const REACH_CJK = /(?:ホテル|宿|旅館|目的地|酒店|宾馆|賓館|民宿|호텔|숙소|목적지)(?:に|へ|까지|에)?[^\n。，,]{0,12}(?:到着|着き|着く|チェックイン|到达|到達|抵达|抵達|入住|도착|체크 ?인)|(?:到达|到達|抵达|抵達|到)(?:酒店|宾馆|賓館|民宿)/;
 /** 가는 곳(goal)이나 숙소에 닿는다는 말인가. */
 const reaches = (part, goal) => REACH_CJK.test(part) || [...part.matchAll(ARRIVE_AT)].some(([, where]) => LODGING.test(where) || (flat(goal) && flat(where).startsWith(flat(goal).replace(/^(?:the|our|my) /, ''))));
+const TO_AIRPORT = /\bairport\b|\b(?:icn|gmp|pus)\b|空港|机场|機場|공항/i;
 /** @returns {'pickup'|'arrival'|'departure'|'deadline'|''} */
 function timeRole(text, { at, end }, goal = '') {
   let from = 0;
@@ -142,6 +143,8 @@ function timeRole(text, { at, end }, goal = '') {
   if (/^ ?(?:에 ?)?(?:到(?!达|達|着)|至)/.test(after)) return 'deadline'; // "上午10点到机场"
   // "arrive at our hotel at 22:30" 는 비행기가 내리는 때가 아니라 가는 곳에 닿을 때다.
   if (reaches(before, goal) || reaches(after, goal)) return 'deadline';
+  // 바로 뒤에 떠나는 곳을 적은 시각("10:00 from our hotel", "上午10点从")은 타는 때다.
+  if (/^ ?(?:に|頃|ごろ|左右)?[、，, ]*(?:from\b|从|從)/i.test(after) && !/\b(?:arriv|land|flight)|到着|到达|到達|抵达|抵達|落地|航班|フライト/i.test(before)) return 'pickup';
   let best = '';
   let gap = Infinity;
   for (const [role, words] of ROLES) {
@@ -444,6 +447,8 @@ export function readFacts(reading, text, today, { names = [] } = {}) {
     const near = (from, to) => to >= from && /^[\s,.()a-z、，の]{0,14}$/i.test(whole.slice(from, to));
     return !flown(whole) && dates.some((item) => near(item.end, spot.at) || near(spot.end, item.at));
   };
+  // 공항에 가는 길에 무슨 시각인지 말이 없으면("to the airport on January 20 at 10:00") 공항에 닿을 때일 수 있어 다시 묻는다. "10時に明洞から" 는 타는 때다.
+  const leavesNext = (spot, from) => { const next = flat(whole.slice(spot.end, spot.end + from.length + 8)).replace(/^(?:に|頃|ごろ|、|，|,)+/, ''); return flat(from) !== '' && next.startsWith(flat(from)) && /^(?:の?ホテル)?(?:から|より|出発|发车|出发)/.test(flat(whole.slice(spot.end, spot.end + from.length + 24)).replace(/^(?:に|頃|ごろ|、|，|,)+/, '').slice(flat(from).length)); };
   const trips = reading.trips.map((trip) => {
     const date = inText(trip.date.words) ? findDates(trip.date.words, today).find((item) => item.value === trip.date.value) : null;
     const wrong = date && dates.find((item) => item.value === date.value)?.unclear;
@@ -452,8 +457,9 @@ export function readFacts(reading, text, today, { names = [] } = {}) {
     // 시각: 그 조각이 있는 자리에서, 적은 때가 정말 타는 때(pickup)나 내리는 때(arrival)인지 본다.
     const spot = inText(trip.time.words) ? times.find((item) => (item.value === trip.time.value || item.unclear) && inside(item, spansOf(whole, trip.time.words))) : null;
     const role = spot ? timeRole(whole, spot, trip.to.words) : '';
-    const fits = trip.time.kind === 'arrival' ? role === 'arrival' : trip.time.kind === 'pickup' ? role === 'pickup' || (role === '' && besideDate(spot)) : false;
+    const fits = trip.time.kind === 'arrival' ? role === 'arrival' : trip.time.kind === 'pickup' ? role === 'pickup' || (role === '' && besideDate(spot) && !(TO_AIRPORT.test(trip.to.words) && !leavesNext(spot, trip.from.words))) : false;
     if (spot) usedTimes.add(spot.value);
+    if (spot && /^0?0:/.test(spot.value) && /12/.test(whole.slice(spot.at, spot.end))) unclear.add('TIME'); // "12:00 AM" 을 낮 12시로 쓰는 사람이 많다
     if (spot && (spot.unclear || (!fits && trip.time.kind !== 'departure'))) unclear.add('TIME');
     const from = place(trip.from);
     const to = place(trip.to);
