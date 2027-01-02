@@ -11,10 +11,13 @@
  */
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from './useAuth';
-import { stripUndefined, type CartItem } from '@/lib/cart-types';
+import type { CartItem } from '@/lib/cart-types';
 import {
-  getLocalCart, addToLocalCart, removeFromLocalCart, clearLocalCart, mergeGuestCart, subscribeLocalCart,
+  getLocalCart, addToLocalCart, removeFromLocalCart, subscribeLocalCart,
 } from '@/lib/cart-storage';
+
+/** 회원 장바구니는 로그인했을 때만 불러온다. */
+const memberCart = () => import('@/lib/cart-member');
 
 export function useCart() {
   const { user } = useAuth();
@@ -24,68 +27,33 @@ export function useCart() {
   const [previousUserId, setPreviousUserId] = useState(userId);
   if (previousUserId !== userId) {
     setPreviousUserId(userId);
-    if (!userId) {
-      setItems(getLocalCart());
-      setLoading(false);
+    if (!userId || previousUserId) { // 다른 회원으로 바로 바뀌면 새 회원의 장바구니가 올 때까지 비워 둔다(앞 사람 것이 보이지 않게)
+      setItems(userId ? [] : getLocalCart());
+      setLoading(!!userId);
     }
   }
 
   // ── Firestore 실시간 구독 (로그인) / localStorage (게스트) ──
   useEffect(() => {
     if (!userId) return subscribeLocalCart(() => setItems(getLocalCart()));
-    const uid = userId;
     let cancelled = false;
-    let unsubscribe: (() => void) | undefined;
-    void (async () => {
-      try {
-        const [{ collection, doc, setDoc, onSnapshot, serverTimestamp }, { db }] = await Promise.all([
-          import('firebase/firestore'), import('@/lib/firebase.js'),
-        ]);
-        if (cancelled) return;
-        const colRef = collection(db, 'users', uid, 'cart');
-
-        // 게스트 cart → 로그인 머지 (1회, 멱등). writer = Firestore setDoc 주입.
-        // 차터는 booking 맵을 통째 교체(mergeFields) — merge:true 면 지운 짐/터미널이 남는다.
-        void mergeGuestCart((item) => {
-          const data = { ...stripUndefined(item), serverAddedAt: serverTimestamp() };
-          const charter = typeof item.id === 'string' && item.id.startsWith('charter-')
-            && !!item.booking && typeof item.booking.productType === 'string';
-          return setDoc(
-            doc(db, 'users', uid, 'cart', item.id), data,
-            charter ? { mergeFields: Object.keys(data) } : { merge: true },
-          );
-        });
-
-        unsubscribe = onSnapshot(colRef, (snap) => {
-          if (cancelled) return;
-          const list: CartItem[] = snap.docs.map(d => ({
-            id: d.id,
-            ...(d.data() as Omit<CartItem, 'id'>),
-          }));
-          list.sort((a, b) => b.addedAt - a.addedAt);
-          setItems(list);
-          setLoading(false);
-        });
-      } catch (err) {
-        if (!cancelled) setLoading(false);
-        console.warn('[useCart] subscription failed:', err);
-      }
-    })();
-    return () => { cancelled = true; unsubscribe?.(); };
+    let stop: (() => void) | undefined;
+    memberCart().then(({ subscribeMemberCart }) => {
+      if (!cancelled) stop = subscribeMemberCart(userId, (list) => { setItems(list); setLoading(false); });
+    }).catch((err) => {
+      if (!cancelled) setLoading(false);
+      console.warn('[useCart] subscription failed:', err);
+    });
+    return () => { cancelled = true; stop?.(); };
   }, [userId]);
 
   // ── 담기 ──
   const add = useCallback(async (item: Omit<CartItem, 'addedAt'>) => {
-    const full: CartItem = { ...item, addedAt: Date.now() };
+    const addedAt = Date.now();
+    const full: CartItem = { ...item, addedAt, key: `${addedAt}-${Math.random().toString(36).slice(2)}` };
     if (userId) {
       try {
-        const [{ doc, setDoc, serverTimestamp }, { db }] = await Promise.all([
-          import('firebase/firestore'), import('@/lib/firebase.js'),
-        ]);
-        await setDoc(doc(db, 'users', userId, 'cart', item.id), {
-          ...stripUndefined(full),
-          serverAddedAt: serverTimestamp(),
-        });
+        await (await memberCart()).saveMemberItem(userId, full);
       } catch (err) {
         console.warn('[useCart] add failed:', err);
       }
@@ -98,10 +66,7 @@ export function useCart() {
   const remove = useCallback(async (id: string) => {
     if (userId) {
       try {
-        const [{ doc, deleteDoc }, { db }] = await Promise.all([
-          import('firebase/firestore'), import('@/lib/firebase.js'),
-        ]);
-        await deleteDoc(doc(db, 'users', userId, 'cart', id));
+        await (await memberCart()).deleteMemberItem(userId, id);
       }
       catch (err) { console.warn('[useCart] remove failed:', err); }
     } else {
@@ -111,19 +76,8 @@ export function useCart() {
 
   // ── 비우기 ──
   const clear = useCallback(async () => {
-    if (userId) {
-      const uid = userId;
-      try {
-        const [{ doc, deleteDoc }, { db }] = await Promise.all([
-          import('firebase/firestore'), import('@/lib/firebase.js'),
-        ]);
-        await Promise.all(items.map(i => deleteDoc(doc(db, 'users', uid, 'cart', i.id))));
-      } catch (err) { console.warn('[useCart] clear failed:', err); }
-    } else {
-      clearLocalCart();
-      setItems([]);
-    }
-  }, [userId, items]);
+    await Promise.all((userId ? items : getLocalCart()).map(i => remove(i.id)));
+  }, [userId, items, remove]);
 
   const isInCart = useCallback((id: string) => items.some(i => i.id === id), [items]);
 

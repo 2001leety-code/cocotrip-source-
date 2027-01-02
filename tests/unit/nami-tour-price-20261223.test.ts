@@ -253,7 +253,7 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
     expect(isOldNamiCartLine({ productType: CODE, memo: MEMO })).toBe(false);
     const cart = read('api/createCartOrder.js');
     expect(cart.indexOf('isOldNamiCartLine(l.booking)')).toBeGreaterThan(cart.indexOf('computeCartTotalKrw(SPEC'));
-    expect(cart.indexOf('isOldNamiCartLine(l.booking)')).toBeLessThan(cart.indexOf('await acquireSlotLock('));
+    expect(cart.indexOf('isOldNamiCartLine(l.booking)')).toBeLessThan(cart.indexOf('/v2/checkout/orders'));
     expect(read('src/components/tours/TourBookingDialog.tsx')).toContain('tourPage={tour.id}');
     expect(read('src/components/PayPalBookingButton.tsx')).toContain('...(tourPage ? { tourPage } : {})');
     // 차터 화면이 차량을 빼먹으면 옛 투어 화면으로 잘못 거절된다.

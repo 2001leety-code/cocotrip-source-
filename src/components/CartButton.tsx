@@ -181,7 +181,8 @@ function CartPanelInner({ onOpen }: { onOpen?: () => void }) {
                 그리고 "다시 결제하지 마세요" 경고)이 아예 렌더되지 않는다.
                 showCheckout 은 아래 item 목록 분기에서만 true 가 되므로(= items 존재가 전제)
                 빈 장바구니로 체크아웃 화면에 갇힐 일은 없다. */}
-            {loading ? (
+            {/* 결제 화면은 계정이 바뀌어 새 장바구니를 읽는 동안에도 둔다 — 왜 멈췄는지 알리는 말이 그 화면에 있다. */}
+            {loading && !showCheckout ? (
               <div className="flex items-center justify-center py-20">
                 <div className="w-6 h-6 border-2 border-[#7C5CFC] border-t-transparent animate-spin rounded-full" />
               </div>

@@ -668,11 +668,11 @@ describe('captureCartOrder — the same account rule', () => {
     expect(row(`carts/${ORDER}`)).toMatchObject({ userEmail: 'a@example.invalid' });
     expect(posts()).toBe(1);
   });
-  it('order made without sign-in, paid by member A, write failed, then B → no contact data for B', async () => {
+  it('order made and paid without sign-in, write failed, then B → no contact data for B', async () => {
     db.rows.set(`cart_orders/${ORDER}`, { ...row(`cart_orders/${ORDER}`), ownerUid: null });
     provider.push(paid());
     for (let i = 0; i < 3; i += 1) db.failNext('carts/');
-    expect((await cart({ userEmail: 'a@example.invalid' }, { cookie: cartCookie, ...bearer(A) })).status).toBe(202);
+    expect((await cart({ userEmail: 'a@example.invalid' }, { cookie: cartCookie })).status).toBe(202) /* 2027-01-02: a signed-in request does not charge it any more (cart-money-journey) */;
     const out = await cart({ reconcile: true }, { cookie: cartCookie, ...bearer(B) });
     expect(out.status).toBe(200);
     contactFree(out.body);

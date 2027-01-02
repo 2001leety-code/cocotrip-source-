@@ -9,12 +9,26 @@ import type { CartItem, CartItemBooking } from './cart-types';
 
 export const CART_LS_KEY = 'COCO_CART';
 const CART_CHANGED_EVENT = 'cocotrip:cart-changed';
+/** 이 브라우저에서 결제된 줄의 표(cartPaid.ts 가 적는다). */
+export const CART_PAID_KEY = 'cocotrip:cart-paid';
+
+/** 줄의 표. 표가 생기기 전에 담은 줄은 담은 시각으로 갈음한다. */
+export const cartLineKey = (item: CartItem) => item.key || String(item.addedAt);
+
+export function readCartPaid(): string[] {
+  try { return ([] as string[]).concat(JSON.parse(localStorage.getItem(CART_PAID_KEY) || '[]')); } catch { return []; }
+}
+/** 이미 결제된 줄은 장바구니에 있어도 없는 것으로 본다 — 지우기가 실패했거나 결제하는 사이 로그인해 옮겨 간 줄. */
+export function withoutPaid(items: CartItem[]): CartItem[] {
+  const paid = readCartPaid();
+  return items.filter((item) => !paid.includes(cartLineKey(item)));
+}
 
 /** Same-tab writers and other tabs must refresh every mounted guest cart hook. */
 export function subscribeLocalCart(onChange: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
     if (event.storageArea && event.storageArea !== localStorage) return;
-    if (event.key === CART_LS_KEY || event.key === null) onChange();
+    if (event.key === CART_LS_KEY || event.key === CART_PAID_KEY || event.key === null) onChange();
   };
   window.addEventListener(CART_CHANGED_EVENT, onChange);
   window.addEventListener('storage', onStorage);
@@ -27,20 +41,13 @@ export function subscribeLocalCart(onChange: () => void): () => void {
 export function getLocalCart(): CartItem[] {
   try {
     const raw = JSON.parse(localStorage.getItem(CART_LS_KEY) || '[]');
-    return Array.isArray(raw) ? raw : [];
+    return Array.isArray(raw) ? withoutPaid(raw) : [];
   } catch { return []; }
 }
 
 export function setLocalCart(items: CartItem[]) {
   localStorage.setItem(CART_LS_KEY, JSON.stringify(items));
   window.dispatchEvent(new Event(CART_CHANGED_EVENT));
-}
-
-export function clearLocalCart() {
-  try {
-    localStorage.removeItem(CART_LS_KEY);
-    window.dispatchEvent(new Event(CART_CHANGED_EVENT));
-  } catch { /* noop */ }
 }
 
 /**
@@ -60,6 +67,10 @@ export function charterRideDetailsChanged(
   return a.pickupLocation !== b.pickupLocation
     || a.stopCount !== b.stopCount // 들르는 곳 수가 없던 옛 줄은 다시 담으면 새 줄로 바뀐다 — 안 바뀌면 결제가 계속 거절된다
     || (a.airport && a.airport.terminal) !== (b.airport && b.airport.terminal)
+    // 다시 조회했거나 손님이 직접 고른 값 — 같은 터미널이어도 옛 기한이나 "조회가 채웠다"는 표시가 남지 않게
+    || a.flightLookup?.expiresAt !== b.flightLookup?.expiresAt
+    || a.flightLookup?.terminal !== b.flightLookup?.terminal
+    || a.flightLookup?.arrival !== b.flightLookup?.arrival
     || la.small !== lb.small || la.medium !== lb.medium || la.large !== lb.large;
 }
 
@@ -85,18 +96,17 @@ export function removeFromLocalCart(id: string): CartItem[] {
 }
 
 /**
- * 게스트 cart → 로그인 머지. writer(item) 로 각 항목 영속화(Firestore setDoc 주입).
- * 성공 후 localStorage 클리어 → 재호출 시 빈 목록 = 멱등 (재머지 없음).
- * 개별 writer 실패는 무시하고 나머지 진행 (best-effort), 끝에 항상 클리어.
- * @returns 머지 시도한 항목 수
+ * 게스트 cart → 로그인 머지. writer(item) 로 각 항목 영속화(cart-member.ts). 옮긴 줄만 이 브라우저에서 뺀다:
+ * 못 옮긴 줄은 남아 다음에 다시 옮기고, 결과를 모르는 주문의 줄(stays)은 그 결제가 끝날 때까지 건드리지 않는다.
+ * @returns 옮긴 항목 수
  */
-export async function mergeGuestCart(writer: (item: CartItem) => Promise<void>): Promise<number> {
-  const localItems = getLocalCart();
-  if (localItems.length === 0) return 0;
-  for (const item of localItems) {
-    try { await writer(item); }
+export async function mergeGuestCart(writer: (item: CartItem) => Promise<void>, stays: string[] = []): Promise<number> {
+  const moved: string[] = [];
+  for (const item of getLocalCart()) {
+    if (stays.includes(cartLineKey(item))) continue;
+    try { await writer(item); moved.push(cartLineKey(item)); }
     catch (err) { console.warn('[cart-storage] merge writer failed:', err); }
   }
-  clearLocalCart();
-  return localItems.length;
+  if (moved.length) setLocalCart(getLocalCart().filter((item) => !moved.includes(cartLineKey(item))));
+  return moved.length;
 }

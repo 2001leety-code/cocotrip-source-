@@ -16,7 +16,7 @@ import { deriveNightFromPickup } from '@/lib/charterExtras';
  */
 const GUEST_DETAILS: ReadonlySet<string> = new Set([
   'customerName', 'customerLastName', 'customerFirstName', 'customerPhone', 'customerEmail', 'customerMessenger',
-  'meetingPlace', 'lodgingCustom', 'notes', 'flightArrivalTime', 'flightArrivalFor', 'flightArrivalTyped',
+  'meetingPlace', 'lodgingCustom', 'notes', 'flightArrivalTime', 'flightArrivalFor', 'flightArrivalTyped', 'flightLookupExpiresAt',
 ]);
 
 /** 저장본에서 손님 정보를 뺀다. 공항은 손님이 고른 터미널과 짐만 남긴다 — 조회가 고른 터미널(terminalLookedUp)은 편명과 함께 빠진다. 남기면 다른 편명을 적어도 그대로 간다. */

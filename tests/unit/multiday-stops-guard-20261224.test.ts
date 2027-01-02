@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { snapshots } = vi.hoisted(() => ({ snapshots: [] as Array<Record<string, unknown>> }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
-  initAdminDb: () => ({ collection: () => ({ doc: () => ({
+  initAdminDb: () => ({ runTransaction: async (run: (tx: unknown) => unknown) => run({ get: (ref: { get: () => unknown }) => ref.get(), set: (ref: { set: (d: unknown) => unknown }, d: unknown) => ref.set(d) }), collection: () => ({ doc: () => ({
     set: async (data: Record<string, unknown>) => { snapshots.push(data); },
     get: async () => ({ exists: false, data: () => ({}) }),
   }) }) }),

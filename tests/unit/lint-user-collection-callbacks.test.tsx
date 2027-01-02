@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock('../../src/hooks/useAuth', () => ({ useAuth: () => ({ user: state.user }) }));
 vi.mock('../../src/lib/firebase', () => ({ db: {} }));
+vi.mock('../../src/lib/firebase-auth', () => ({ auth: { currentUser: null } }));
 vi.mock('firebase/firestore', () => ({
   collection: (_db: unknown, ...parts: string[]) => parts.join('/'),
   doc: (_db: unknown, ...parts: string[]) => parts.join('/'),
