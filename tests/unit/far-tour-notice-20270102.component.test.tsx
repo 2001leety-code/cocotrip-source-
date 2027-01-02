@@ -14,8 +14,13 @@ vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: vi.fn()
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => true }));
 vi.mock('../../src/components/charter/useCharterFunnelTracking', () => ({ useCharterFunnelTracking: vi.fn() }));
 
-import { loadLocale } from '@/i18n';
-import { OVERTIME_HOURLY_KRW } from '@/data/charterPricing';
+import { loadLocale, translations } from '@/i18n';
+import { MemoryRouter } from 'react-router-dom';
+import { DAILY_TOUR_PRICES, OVERTIME_HOURLY_KRW } from '@/data/charterPricing';
+import { ESTIMATE_RECONCILE_TOLERANCE_PCT } from '@/lib/estimateConsent';
+import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
+import { Step2Service } from '@/components/charter/Step2Service';
+import { resolveProductType } from '@/components/charter/resolveProductType';
 import { calcTourQuote } from '@/lib/tourQuote';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
 import { Step3Destination } from '@/components/charter/Step3Destination';
@@ -54,8 +59,10 @@ describe('위저드 3단계', () => {
     wizard(state);
     const text = (await screen.findByTestId('charter-far-tour')).textContent!;
     expect(text).toMatch(/about \d{3} km one way/);
-    expect(text).toContain('9 hours');
-    expect(text).toContain('₩33,000');
+    // 추정가로 결제하는 곳이라 9시간 추가 요금이 아니라 결제 화면에서 동의하는 정산을 말한다.
+    expect(resolveProductType(state).payable).toBe(false);
+    expect(text).toContain('more than 10% longer');
+    expect(text).not.toMatch(/9 hours|₩/);
     // 안내가 생기기 전과 같은 값.
     expect(quoteOf(state)).toMatchObject({ subtotalKRW: TONGYEONG_KRW, needsCustomQuote: false });
     expect(document.body.textContent).toContain(TONGYEONG_KRW.toLocaleString('ko-KR'));
@@ -64,7 +71,10 @@ describe('위저드 3단계', () => {
 
   it('거리표에 있는 먼 도시(대구)도 알린다', async () => {
     wizard(trip(DAEGU));
-    expect(await screen.findByTestId('charter-far-tour')).toBeTruthy();
+    expect(resolveProductType(trip(DAEGU)).productType).toBe('tour_hourly'); // 영수증에 9시간 추가 요금 줄이 있는 길
+    const text = (await screen.findByTestId('charter-far-tour')).textContent!;
+    expect(text).toContain('9 hours');
+    expect(text).not.toContain('estimate');
   });
 
   it.each([
@@ -80,20 +90,34 @@ describe('3단계 부품', () => {
   const step = (state: WizardState, distanceKm?: number, language: 'ko' | 'en' | 'ja' | 'zh' = 'en') =>
     render(<Step3Destination state={state} patch={() => {}} language={language} price="ready" distanceKm={distanceKm} />);
 
-  it('네 언어로 거리와, 영수증과 같은 추가 요금을 말한다', async () => {
+  it('네 언어로: 시간제는 영수증과 같은 추가 요금을 두 차종 모두, 추정가는 정산 기준을 말한다', async () => {
+    const fee = (vehicle: string) => `₩${calcTourQuote({ km: 280, vehicle })!.overtimeHourly.toLocaleString('ko-KR')}`;
     for (const language of ['ko', 'en', 'ja', 'zh'] as const) {
       await loadLocale(language);
-      for (const vehicle of ['staria', 'staria_9', 'sprinter'] as const) {
+      for (const vehicle of ['staria', 'staria_9', 'sprinter'] as const) { // 차종은 다음 단계에서 고른다
+        step(trip({ ...DAEGU, vehicle }), 284.4, language);
+        const hourly = notice()!.textContent!;
+        for (const part of ['280', '9', fee(vehicle), fee('staria'), fee('sprinter')]) expect(hourly, language).toContain(part);
+        expect(hourly, language).not.toContain('%');
+        cleanup();
         step(trip({ ...TONGYEONG, vehicle }), 388.4, language);
-        const text = notice()!.textContent!;
-        expect(text, language).toContain('390');
-        expect(text, language).toContain(`₩${calcTourQuote({ km: 388, vehicle })!.overtimeHourly.toLocaleString('ko-KR')}`);
-        expect(text, language).toContain('9');
-        expect(text, language).not.toMatch(/[{}]/);
+        const estimate = notice()!.textContent!;
+        for (const part of ['390', `${ESTIMATE_RECONCILE_TOLERANCE_PCT}%`]) expect(estimate, language).toContain(part);
+        expect(estimate, language).not.toMatch(/₩|[{}]/);
         cleanup();
       }
     }
     expect(OVERTIME_HOURLY_KRW).toMatchObject({ staria: 33_000, staria_9: 33_000, sprinter: 55_000 });
+  });
+
+  it('하루 투어 글이 한 가지 시간(8~10시간)을 약속하지 않는다: 경주는 16시간이다', async () => {
+    for (const language of ['ko', 'en', 'ja', 'zh'] as const) {
+      await loadLocale(language);
+      const { container } = render(<MemoryRouter><CharterSeoInfo language={language} t={translations[language]} /><Step2Service state={trip({})} patch={() => {}} language={language} /></MemoryRouter>);
+      expect(container.textContent, language).not.toMatch(/8\s?[-~〜至]\s?10/);
+      cleanup();
+    }
+    expect(DAILY_TOUR_PRICES['gyeongju-day'].hours).toBe(16);
   });
 
   it('거리를 모르거나, 가깝거나, 하루 투어가 아니거나, 버스면 말하지 않는다', () => {
