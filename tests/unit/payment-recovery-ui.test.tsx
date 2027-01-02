@@ -500,7 +500,7 @@ describe('CartCheckout — wait notice while the capture request runs (2026-12-1
     expect(notice.closest('[role="status"]')).not.toBeNull();
     expect(panel.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(panel.querySelector('.animate-spin')).not.toBeNull();
-    expect(Object.keys(captureBody || {}).sort()).toEqual(['orderID', 'userEmail']);
+    expect(Object.keys(captureBody || {}).sort()).toEqual(['orderID', 'signedIn', 'userEmail']);
     await act(async () => { resolveCapture({ ...pending('CART-1'), flow: 'cart' }); await run; });
     expect(await screen.findByText('Check this order')).toBeInTheDocument();
     expect(screen.queryByText(WAIT)).toBeNull();
