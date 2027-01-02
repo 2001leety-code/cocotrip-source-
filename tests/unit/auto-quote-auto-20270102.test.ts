@@ -1,0 +1,220 @@
+// 견적과 되묻기를 저절로 보내기, 결제 직전의 날짜 확인 (2027-01-02). 손님은 모두 지어냈고 밖으로 나가는 것은 없다.
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AUTO_REPLIES } from '../../api/_shared/auto-reply-center.js';
+import { AUTO_SEND, createAutoSend, replyByItself } from '../../api/_shared/auto-quote-auto.js';
+import { AUTO_QUOTES, autoQuoteId, readyQuotes } from '../../api/_shared/auto-quote-run.js';
+import { payRows } from '../../api/_shared/auto-quote-letter.js';
+import { EXTERNAL_INBOX_REPLY_WORKFLOWS, externalInboxReplyDocId } from '../../api/_shared/external-inbox-reply-workflow.js';
+import { createQuotePay } from '../../api/_shared/quote-pay.js';
+import { daysFree } from '../../api/_shared/quote-pay-live.js';
+import { RUNTIME_FLAG_KEYS } from '../../api/_shared/runtime-flags.js';
+import { createFakeFirestore } from '../helpers/fake-firestore.js';
+import { INQUIRIES, NOW } from '../helpers/auto-quote-inquiries';
+
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const SPEC = JSON.parse(readFileSync('api/_pricing_spec.json', 'utf8'));
+const MIN = 60_000;
+const FLAG_DOC = 'admin_config/runtime_flags';
+const FLAGS = { auto_quote_ready_enabled: true, auto_quote_send_enabled: true, deposit_quote_enabled: true, quote_pay_enabled: true };
+const MAIL = 'a'.repeat(64);
+const MESSAGE = `external_inbox_messages/${MAIL}`;
+const QUOTE = `deposit_quotes/${autoQuoteId(MAIL)}`;
+const row = (id: string) => INQUIRIES.find((item) => item.id.startsWith(id))!;
+const mailDoc = (more: Any = {}) => ({ channel: 'email', accountId: 'company@example.invalid', providerMessageId: 'mail123', providerThreadId: 'thread123', sourceAtMs: NOW - 6 * MIN, receivedAtMs: NOW - 5 * MIN, subject: 'Airport pickup January 20', text: 'Hello', kind: 'email', caseId: 'case1',
+  gmailReply: { contextVerified: true, recipient: 'guest@example.invalid', references: [], subject: 'Airport pickup January 20' }, ...more });
+const HEADERS = [{ name: 'From', value: 'Mina Test <guest@example.invalid>' }, { name: 'To', value: 'cocotripkr@gmail.com' }, { name: 'Authentication-Results', value: 'mx.google.com; dkim=pass header.i=@example.invalid; spf=pass smtp.mailfrom=guest@example.invalid; dmarc=pass header.from=example.invalid' }];
+const mailText = (text: string, more: Any = {}) => ({ text, whole: text, cut: false, below: '', differs: false, hasAttachment: false, unclear: false, labelIds: ['INBOX'], headers: HEADERS, ...more });
+const body = (item: Any) => item.text.slice(item.text.indexOf('\n') + 1);
+const OK = { status: 'provider_accepted', receiptVerified: true, providerMessageId: 'receipt.synthetic' };
+
+function world(seed: Any = {}, flags: Any = {}) { return createFakeFirestore({ [FLAG_DOC]: { ...FLAGS, ...flags }, [MESSAGE]: mailDoc(), ...seed }); }
+async function run(db: Any, { item = row('1 '), mail = undefined as Any, now = NOW, answer = OK as Any, openDate = '2027-01-11', alone = async () => true, payEnv = 'sandbox' as Any, limits = AUTO_SEND, ...more }: Any = {}) {
+  if (!more.readMail && db.__get(MESSAGE) && !state(db)) db.__patch(MESSAGE, { subject: item.text.split('\n')[0] });
+  const sent: Any[] = [];
+  const send = vi.fn(async (payload: Any) => { sent.push(payload); if (answer instanceof Error) throw answer; return { ...answer }; });
+  const clock = () => now;
+  const resolve = async (_tx: Any, { channel }: Any) => ({ channel, recipient: 'guest@example.invalid' });
+  const by = (job: Any) => replyByItself({ db, ...job, resolve, send, now: clock } as Any);
+  const auto = createAutoSend({ db, now: clock, alone, payEnv, origin: 'https://cocotripkr.com', openDate, limits, channels: { email: by, whatsapp: by, inquiry: async ({ letter }: Any) => { sent.push(letter); return { result: 'sent' }; } } } as Any);
+  const alert = vi.fn(async () => true);
+  const on = (key: string) => db.collection('admin_config').doc('runtime_flags').get().then((snap: Any) => snap.data()?.[key] === true);
+  const generateContent = async () => ({ response: { text: () => JSON.stringify(item.read), candidates: [{ finishReason: 'STOP' }] } });
+  const result = await readyQuotes({ db, isOn: on, now: clock, spec: SPEC, flags: { transferEnabled: true, discountV2: true }, readMail: async () => mail || mailText(body(item)), createModel: async () => ({ modelId: 'fake', generateContent }), searchPlaces: async () => null, drive: async () => null, alert, auto, ...more } as Any);
+  return { result, sent, alert, auto };
+}
+const state = (db: Any, id = MAIL) => db.__get(`${AUTO_QUOTES}/${id}`)?.status;
+
+beforeEach(() => { vi.stubGlobal('fetch', vi.fn(() => { throw new Error('REAL_NETWORK_FORBIDDEN'); })); vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
+afterEach(() => { expect(fetch).not.toHaveBeenCalled(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe('모두 꺼진 채로 나간다', () => {
+  it('새 스위치는 기본 꺼짐이고, 시행일이 비어 있어 켜도 나가지 않는다', async () => {
+    expect([RUNTIME_FLAG_KEYS.auto_quote_ready_enabled, RUNTIME_FLAG_KEYS.auto_quote_send_enabled, RUNTIME_FLAG_KEYS.auto_quote_address_enabled].map((flag) => flag.default)).toEqual([false, false, false]);
+    expect(AUTO_SEND.openDate).toBe('');
+    const db = world();
+    const { sent } = await run(db, { openDate: AUTO_SEND.openDate });
+    expect([sent.length, state(db)]).toEqual([0, 'ready']);
+  });
+  it.each(['auto_quote_send_enabled', 'quote_pay_enabled'])('%s 가 꺼지면 채우기만 한다', async (key) => {
+    const db = world({}, { [key]: false });
+    const { sent } = await run(db);
+    expect([sent.length, state(db)]).toEqual([0, 'ready']);
+  });
+  it('모두 멈추기가 켜져 있으면 나가지 않는다', async () => {
+    const db = world({}, { auto_reply_paused: true });
+    expect((await run(db)).sent).toHaveLength(0);
+  });
+  it('시행일 전에 온 글에는 나가지 않는다', async () => {
+    const db = world();
+    const { sent } = await run(db, { openDate: '2027-01-12' });
+    expect([sent.length, state(db)]).toEqual([0, 'ready']);
+  });
+});
+
+describe('저절로 나가는 것', () => {
+  it('조건이 모두 맞으면 견적과 링크가 한 번 나가고, 봇의 답으로 적힌다', async () => {
+    const db = world();
+    const { sent, result, alert } = await run(db);
+    expect(result).toMatchObject({ read: 1, sent: 1 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toContain('https://cocotripkr.com/quote');
+    expect(sent[0].text).toContain('131,000');
+    expect(sent[0].text).toContain('worked out automatically');
+    expect(db.__get(QUOTE)).toMatchObject({ status: 'sent', auto: true, createdBy: 'auto-quote', guestEmail: 'guest@example.invalid' });
+    expect(db.__get(`${AUTO_QUOTES}/${MAIL}`)).toMatchObject({ status: 'sent', auto: true });
+    const mark = db.__get(`${AUTO_REPLIES}/${MAIL}`);
+    expect(mark).toMatchObject({ status: 'sent', sentMessageId: 'receipt.synthetic', needsStaff: false, channel: 'email' });
+    expect(`${mark.text}${mark.textKo}`).not.toContain('https://');
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect((await run(db)).sent).toHaveLength(0);
+  });
+  it('빠진 것이 있으면 한 번만 되묻고, 값과 링크와 취소 이야기는 없다', async () => {
+    const db = world();
+    const { sent } = await run(db, { item: row('5 ') });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).not.toMatch(/https?:|KRW|cancel/i);
+    expect(sent[0].text).toContain('sent automatically');
+    expect([state(db), db.__get(QUOTE)]).toEqual(['asked', undefined]);
+    // 그 답장: 견적까지 저절로. 되묻기와 견적은 저마다 하루 한 번이다.
+    const reply = 'f'.repeat(64);
+    db.__set(`external_inbox_messages/${reply}`, mailDoc({ subject: 'Re: DMZ tour', sourceAtMs: NOW + 5 * MIN, receivedAtMs: NOW + 5 * MIN, providerMessageId: 'reply1', gmailReply: { contextVerified: true, recipient: 'guest@example.invalid', references: ['<a@example.invalid>'], subject: 'Re: DMZ tour' } }));
+    const texts: Any = { mail123: mailText(body(row('5 '))), reply1: mailText('Our hotel is in Myeongdong.', { headers: [...HEADERS, { name: 'In-Reply-To', value: '<a@example.invalid>' }] }) };
+    const next = await run(db, { item: row('5-2'), now: NOW + 7 * MIN, readMail: async (data: Any) => texts[data.providerMessageId] });
+    expect(next.sent).toHaveLength(1);
+    expect(next.sent[0].text).toContain('403,000');
+  });
+});
+
+describe('나가지 않고 눌러 보낼 것으로 남는 것', () => {
+  const stays = async (options: Any, seed: Any = {}) => { const db = world(seed); const { sent } = await run(db, options); return [sent.length, state(db)]; };
+  it.each(INQUIRIES.filter((item) => item.act === 'press' && !['15', '17'].includes(item.id.slice(0, 2))).map((item) => [item.id, item]))('%s', async (_id, item: Any) => {
+    const [count] = await stays({ item });
+    expect(count).toBe(0);
+  });
+  it.each([
+    ['보낸 사람이 확인되지 않음', { mail: mailText(body(row('1 ')), { headers: HEADERS.slice(0, 2) }) }], ['함께 받은 사람이 있음', { mail: mailText(body(row('1 ')), { headers: [...HEADERS, { name: 'Cc', value: 'b@example.invalid' }] }) }],
+    ['첨부가 있음', { mail: mailText(body(row('1 ')), { hasAttachment: true }) }], ['링크가 있음', { mail: mailText(`${body(row('1 '))}\nhttps://x.invalid/a`) }], ['서명 아래에 더 쓴 말이 있음', { mail: mailText(body(row('1 ')), { below: 'Also, can you book a restaurant?' }) }],
+    ['메일함의 대화에 다른 글이 있음', { alone: async () => false }], ['결제 환경을 모름', { payEnv: null }], ['하루 한도', { limits: { day: 0, month: 300 } }],
+  ])('%s', async (_name, options) => expect(await stays(options)).toEqual([0, 'ready']));
+  it('그날 다른 예약이 있거나, 담당자가 그 대화에서 답을 쓰고 있으면 나가지 않는다', async () => {
+    expect(await stays({}, { 'bookings/x': { tourDate: '2027-01-20', status: 'confirmed' } })).toEqual([0, 'ready']);
+    const other = 'e'.repeat(64);
+    expect(await stays({}, { [`external_inbox_messages/${other}`]: mailDoc({ sourceAtMs: NOW - 60 * 60 * MIN, receivedAtMs: NOW - 60 * 60 * MIN }), [`${EXTERNAL_INBOX_REPLY_WORKFLOWS}/${externalInboxReplyDocId({ channel: 'email', messageId: other })}`]: { status: 'draft' } })).toEqual([0, 'ready']);
+  });
+  it('같은 손님께 하루에 견적은 한 번뿐이다', async () => {
+    const db = world();
+    await run(db);
+    const second = 'b'.repeat(64);
+    db.__set(`external_inbox_messages/${second}`, mailDoc({ caseId: 'case2', providerMessageId: 'mail2', sourceAtMs: NOW + MIN, receivedAtMs: NOW + MIN }));
+    const { sent } = await run(db, { item: row('2 '), now: NOW + 5 * MIN });
+    expect([sent.length, state(db, second)]).toEqual([0, 'ready']);
+  });
+  it('주소로 잰 길은 그 스위치까지 켜야 나간다', async () => {
+    const item = row('3 해운대에서 홍천, 주소 스위치 켬');
+    const spots = [{ title: '해운대', lat: 35.163, lng: 129.163 }, { title: '비발디파크', lat: 37.645, lng: 127.683 }];
+    const options = { item, searchPlaces: async (query: string) => [/비발디|Vivaldi/.test(query) ? spots[1] : spots[0]], drive: async () => ({ km: 385, minutes: 290 }) };
+    const off = world();
+    expect([(await run(off, options)).sent.length, state(off)]).toEqual([0, 'ready']);
+    const on = world({}, { auto_quote_address_enabled: true });
+    const { sent } = await run(on, options);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toContain('583,350');
+  });
+  it('사이트 문의는 로그인으로 확인된 주소에만', async () => {
+    const form = (ok: boolean) => ({ name: 'Mina Test', email: 'guest@example.invalid', vehicle: 'tour_custom', language: 'en', details: body(row('1 ')), createdAt: new Date(NOW - 5 * MIN), recipientVerifiedForAutoAck: ok });
+    for (const ok of [true, false]) {
+      const db = createFakeFirestore({ [FLAG_DOC]: FLAGS, 'charter_inquiries/one': form(ok) });
+      const { sent } = await run(db);
+      expect([sent.length, state(db, 'inq-one')]).toEqual(ok ? [1, 'sent'] : [0, 'ready']);
+    }
+  });
+});
+
+describe('보낸 결과를 모를 때', () => {
+  it('다시 보내지 않고, 견적과 봇의 기록에 모른다고 남는다', async () => {
+    const db = world();
+    const { sent } = await run(db, { answer: new Error('socket') });
+    expect(sent).toHaveLength(1);
+    expect([state(db), db.__get(QUOTE).maybeSent, db.__get(`${AUTO_REPLIES}/${MAIL}`).status]).toEqual(['unknown', true, 'unknown']);
+    expect((await run(db)).sent).toHaveLength(0);
+  });
+  it('안 나간 것이 확실하면 눌러 보낼 것으로 남고, 그 손님의 하루 한 번도 돌려준다', async () => {
+    const db = world();
+    await run(db, { answer: { status: 'failed_pre_send', preSendVerified: true } });
+    expect([state(db), db.__get(QUOTE)]).toEqual(['ready', undefined]);
+    expect(Object.entries(db.__dump()).filter(([path]) => path.startsWith('inquiry_auto_ack_recipients/')).every(([, mark]: Any) => mark.reservedAtMs === 0)).toBe(true);
+  });
+});
+
+describe('결제 직전에 그날을 다시 본다', () => {
+  async function paying(more: Any = {}) {
+    const db = world();
+    await run(db);
+    db.__patch(QUOTE, more);
+    const link = `${autoQuoteId(MAIL)}.${db.__get(QUOTE).payKey}`;
+    const told: string[] = [];
+    const paypal = { create: vi.fn(async () => 'ORDER000001'), lookup: vi.fn(async () => null), capture: vi.fn(), captured: vi.fn(), refund: vi.fn() };
+    const pay = createQuotePay({ db, env: 'sandbox', paypal, stamp: () => 0, now: () => NOW + 60 * MIN, tell: async (kind: string) => { told.push(kind); return true; }, daysFree: (id: string, quote: Any) => daysFree(db, id, quote) } as Any);
+    return { db, link, pay, paypal, told };
+  }
+  it('비어 있으면 주문을 만들고, 그사이 예약이 들어왔으면 만들지 않고 한 번만 알린다', async () => {
+    const open = await paying();
+    expect(await open.pay.order(open.link, true)).toMatchObject({ state: 'open', orderID: 'ORDER000001' });
+    const full = await paying();
+    full.db.__set('bookings/other', { tourDate: '2027-01-20', status: 'confirmed' });
+    expect(await full.pay.order(full.link, true)).toEqual({ state: 'held' });
+    expect(await full.pay.order(full.link, true)).toEqual({ state: 'held' });
+    expect([full.paypal.create.mock.calls.length, full.told]).toEqual([0, ['held']]);
+    full.db.__patch(QUOTE, { daysOk: true });
+    expect(await full.pay.order(full.link, true)).toMatchObject({ state: 'open' });
+  });
+  it('막은 날과, 달력을 읽지 못할 때', async () => {
+    const blocked = await paying();
+    blocked.db.__set('calendar_blocks/x', { date: '2027-01-20' });
+    expect(await blocked.pay.order(blocked.link, true)).toEqual({ state: 'held' });
+    const broken = await paying();
+    const real = broken.db.collection;
+    broken.db.collection = ((name: string) => { if (name === 'bookings') throw new Error('down'); return real(name); }) as Any;
+    expect(await broken.pay.order(broken.link, true)).toEqual({ state: 'busy' });
+    expect(broken.paypal.create).not.toHaveBeenCalled();
+  });
+  it('손으로 만든 견적과, 겹치는 날인 것을 알고 보낸 견적은 지금까지와 같다', async () => {
+    for (const more of [{ rides: undefined }, { daysOk: true }]) {
+      const made = await paying(more);
+      made.db.__set('bookings/other', { tourDate: '2027-01-20', status: 'confirmed' });
+      expect(await made.pay.order(made.link, true)).toMatchObject({ state: 'open' });
+    }
+  });
+  it('결제 화면에 일정과 인원이 네 언어로 보인다', async () => {
+    const { pay, link, db } = await paying();
+    const view = await pay.view(link) as Any;
+    for (const language of ['en', 'ja', 'zh', 'ko']) {
+      expect(view.rows[language].trip.join('\n')).toContain('17:30');
+      expect(view.rows[language].trip.join('\n')).not.toMatch(/undefined|null/);
+    }
+    expect(view.rows.en.trip.join('\n')).toContain('Incheon Terminal 2');
+    expect(JSON.stringify(view)).not.toMatch(/guest@example|case1/);
+    expect(payRows({ ...db.__get(QUOTE), rides: undefined })).toBeNull();
+  });
+});

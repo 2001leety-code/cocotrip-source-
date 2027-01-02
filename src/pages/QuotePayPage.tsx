@@ -19,10 +19,10 @@ import '@/styles/cream-page.css';
 import '@/styles/cream-booking-view.css';
 
 interface GuestQuote {
-  state: 'open' | 'paid' | 'checking' | 'refunded' | 'closed' | 'late'; guestName: string; language: Language; pax: number; stopWait: boolean;
+  state: 'open' | 'paid' | 'checking' | 'refunded' | 'closed' | 'late'; rows?: Record<Language, { trip: string[]; wrong: string }> | null; guestName: string; language: Language; pax: number; stopWait: boolean;
   totalKRW: number; depositKRW: number; depositUSD: string; days: { date: string; balanceKRW: number }[];
 }
-type Phase = 'loading' | 'ready' | 'invalid' | 'closed' | 'late' | 'error';
+type Phase = 'loading' | 'ready' | 'invalid' | 'closed' | 'late' | 'held' | 'error';
 const STATE_KEY = 'quotePayToken';
 const LOCALE: Record<Language, string> = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN' };
 const won = (krw: number) => `₩${krw.toLocaleString('en-US')}`;
@@ -94,7 +94,7 @@ export default function QuotePayPage() {
     let buttons: PaypalButtons | null = null;
     const settle = (next: string) => {
       if (next === 'paid' || next === 'checking') { setQuote((now) => (now ? { ...now, state: next } : now)); return; }
-      if (next === 'closed' || next === 'late') { setPhase(next); return; }
+      if (next === 'closed' || next === 'late' || next === 'held') { setPhase(next); return; }
       if (next === 'refunded') { void load(); return; }
       setPaypal('ready');
       setProblem('declined');
@@ -141,7 +141,7 @@ export default function QuotePayPage() {
               )}
             </div>
             {phase === 'loading' && <p className="booking-view-say">{copy.loading}</p>}
-            {(phase === 'invalid' || phase === 'closed' || phase === 'late') && <><p className="booking-view-say">{copy[phase]}</p><div className="booking-view-actions">{help}</div></>}
+            {(phase === 'invalid' || phase === 'closed' || phase === 'late' || phase === 'held') && <><p className="booking-view-say">{copy[phase]}</p><div className="booking-view-actions">{help}</div></>}
             {phase === 'error' && <><p className="booking-view-say" role="alert">{copy.error}</p><div className="booking-view-actions"><button type="button" className="ec-btn ec-btn-primary" onClick={() => { setPhase('loading'); void load(); }}>{copy.retry}</button></div></>}
             {phase === 'ready' && quote && (
               <>
@@ -149,6 +149,7 @@ export default function QuotePayPage() {
                 {state === 'refunded' && <p className="booking-view-say">{copy.refundedBody}</p>}
                 {state === 'checking' && <p className="booking-view-say">{copy.checkingBody}</p>}
                 {state === 'open' && <p className="quote-pay-now"><span>{copy.deposit}</span><strong>{quote.depositUSD}</strong><small>{won(quote.depositKRW)}</small></p>}
+                {quote.rows && state !== 'refunded' && <div className="quote-pay-trip">{quote.rows[shown].trip.map((block) => <p key={block}>{block}</p>)}{state === 'open' && <p className="quote-pay-wrong">{quote.rows[shown].wrong}</p>}</div>}
                 <dl className="booking-view-rows quote-pay-rows">
                   {state !== 'open' && <div><dt>{copy.depositWord}</dt><dd>{quote.depositUSD}{quote.depositKRW ? ` (${won(quote.depositKRW)})` : ''}</dd></div>}
                   {state !== 'refunded' && quote.days.map((day) => <div key={day.date}><dt>{dayOf(day.date, shown)}<small>{copy.balance}, {copy.onDay}</small></dt><dd>{won(day.balanceKRW)}</dd></div>)}

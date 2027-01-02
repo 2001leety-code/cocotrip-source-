@@ -294,6 +294,9 @@ export function depositView(id, q, now) {
 
 /** 문의에서 견적을 채워 두었다. WhatsApp 은 처리방침의 약속대로 날짜와 인원도 싣지 않는다. */
 export function quoteReadyView(id, q, now) {
+  if (q.auto === true && q.status === 'sent') return make('견적을 저절로 보냈어요', '보증금이 들어오면 다시 알려 드려요. 눌러서 무엇을 보냈는지 볼 수 있어요.', `/admin/quotes?focus=${str(q.quoteId)}`);
+  if (q.auto === true && q.status === 'asked') return make('빠진 것을 손님께 되물었어요', '답이 오면 견적을 이어서 채워요. 하실 일은 없어요.', q.channel === 'inquiry' ? `/admin/claims?focus=${str(q.sourceId)}` : `/admin/ai-center?inbox=${str(q.sourceId)}`);
+  if (q.status === 'unknown') return make('견적이 갔는지 확인하지 못했어요', '손님 대화를 먼저 봐 주세요. 다시 보내지 않았어요.', `/admin/quotes?focus=${str(q.quoteId)}`);
   if (q.status !== 'ready') return null;
   const asks = Array.isArray(q.missing) && q.missing.length > 0;
   const rides = Array.isArray(q.rides) ? q.rides : [];
@@ -314,7 +317,7 @@ export const OWNER_VIEW_FIELDS = Object.freeze({
   external_inbox_messages: ['channel', 'kind', 'subject', 'text', 'mailSort'],
   messages: ['from', 'text', 'ts'],
   deposit_quotes: ['pax', 'depositKRW', 'days'],
-  auto_quotes: ['status', 'channel', 'pax', 'rides', 'missing'],
+  auto_quotes: ['status', 'channel', 'pax', 'rides', 'missing', 'auto', 'quoteId', 'sourceId'],
 });
 
 async function readOne({ db, documentId }, name, id) {

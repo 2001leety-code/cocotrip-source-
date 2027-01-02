@@ -2,7 +2,7 @@
  * 들어온 문의에서 견적을 미리 채운다 (2027-01-02, 스위치 auto_quote_ready_enabled, 기본 꺼짐).
  *
  * 메일, WhatsApp, 사이트 견적 문의를 5분마다 한 번 보고, 값을 물은 글이면 견적이나 되물을 글을 지어 auto_quotes 에 둔다.
- * 손님께는 아무것도 보내지 않는다: 태윤 님이 견적 화면에서 보고 눌러야 나간다(auto-quote-send.js).
+ * 여기서는 손님께 아무것도 보내지 않는다: 태윤 님이 견적 화면에서 보고 누르거나(auto-quote-send.js), 저절로 보내기가 켜져 있고 모든 조건이 맞을 때만(auto-quote-auto.js) 나간다.
  *
  * 차례: 사람이 읽을 글인가(건강, 다침, 사람 찾기, 예약한 것을 바꾸는 말, 거래처) → 연락처 가리기 → AI 가 옮겨 적기 → 코드가 다시 읽기(auto-quote-read.js)
  *   → 셈과 판단(auto-quote.js) → 표에 없는 길은 주소로 재기 → 채워 두고 알림 한 번.
@@ -14,9 +14,9 @@ import { AUTO_QUOTE, AUTO_TOURS, judgeQuote } from './auto-quote.js';
 import { parseReading, readFacts } from './auto-quote-read.js';
 import { kstDatePlusDays } from './calendar-date.js';
 import { customerServiceLabel } from './customer-labels.js';
-import { listBlockedDays } from './day-blocks.js';
+import { bookedDays, listBlockedDays } from './day-blocks.js';
 import { DEPOSIT_QUOTES, DEPOSIT_QUOTE_FLAG } from './deposit-quote.js';
-import { mailFaults, nameOf } from './email-auto-reply.js';
+import { mailFaults, nameOf, writesBelowSignature } from './email-auto-reply.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS, externalInboxReplyDocId } from './external-inbox-reply-workflow.js';
 import { cleanContactName } from './booking-contact.js';
@@ -144,9 +144,7 @@ export async function readDays(db, dates, nowMs, ownQuoteId) {
   try {
     if (!dates.length) return { blocked: [], busy: [] };
     const blocked = await listBlockedDays(db, { from: dates[0], to: dates.at(-1) });
-    const busy = new Set();
-    const bookings = await db.collection('bookings').where('tourDate', 'in', dates.slice(0, 10)).get();
-    for (const doc of bookings.docs) { const row = doc.data(); if (![row.status, row.adminStatus].some((word) => /cancel|refund|reject/i.test(word || '')) && row.isTest !== true) busy.add(row.tourDate); }
+    const busy = new Set(await bookedDays(db, dates));
     const quotes = await db.collection(DEPOSIT_QUOTES).where('status', '==', 'sent').get();
     for (const doc of quotes.docs) { const row = doc.data(); if (doc.id !== ownQuoteId && !(row.payByMs && row.payByMs < nowMs)) for (const day of row.days) if (dates.includes(day.date)) busy.add(day.date); }
     return { blocked, busy: [...busy] };
@@ -179,7 +177,7 @@ export function rowOf(judged, { language, guestName, routes = [], asks = [] }) {
 }
 
 /** 글 하나를 읽어 무엇을 할지까지. 저장하지 않는다. */
-export async function workOut({ db, text, whole = text, guestName = '', guestEmail = '', quoteId, asked = false, more = [], spoken = '', spec, flags, nowMs, createModel, recordUsage, searchPlaces, drive }) {
+export async function workOut({ db, text, whole = text, guestName = '', guestEmail = '', quoteId, asked = false, more = [], hold = false, spoken = '', addressAuto = false, spec, flags, nowMs, createModel, recordUsage, searchPlaces, drive }) {
   const nobody = (...reasons) => ({ act: 'person', reasons });
   const person = personReason(whole);
   if (person) return nobody(person);
@@ -188,7 +186,7 @@ export async function workOut({ db, text, whole = text, guestName = '', guestEma
   const read = await readInquiry({ text: shown, spoken, today, createModel, recordUsage });
   if (!read) return nobody('UNREAD');
   const facts = readFacts(read.reading, shown, today);
-  const context = { nowMs, language: read.language, spec, flags, asked };
+  const context = { nowMs, language: read.language, spec, flags, asked, addressAuto };
   const dates = [...new Set(facts.trips.map((trip) => trip.date).filter(Boolean))].sort();
   const days = facts.isQuote ? await readDays(db, dates, nowMs, quoteId) : null;
   const sameGuest = facts.isQuote && await sameGuestQuote(db, guestEmail, dates[0], nowMs, quoteId).catch(() => true);
@@ -202,8 +200,10 @@ export async function workOut({ db, text, whole = text, guestName = '', guestEma
     judged = judgeQuote(facts, { ...context, days, sameGuest, routes: judged.rides.map((_, i) => routes[i] || null) });
     if (judged.act === 'person') return nobody(...judged.reasons);
   }
-  if (judged.rides.some((ride, i) => routes[i] && ride.stops.some((stop) => !stop.ko))) more = [...more, 'STOP_PLACE']; // 들르는 곳을 빼고 잰 길이다
-  return { act: judged.act, ...rowOf({ ...judged, reasons: [...new Set([...judged.reasons, ...more])] }, { language: read.language, guestName, routes, asks: facts.asks }) };
+  // 보낸 이나 글의 모양이 조금이라도 걸리면(more, hold) 저절로 나가지 않는다. 글에 링크가 있어도 그렇다.
+  let canAuto = ['auto', 'ask'].includes(judged.act) && !more.length && !hold && !shown.includes('[link]');
+  if (judged.rides.some((ride, i) => routes[i] && ride.stops.some((stop) => !stop.ko))) { more = [...more, 'STOP_PLACE']; canAuto = canAuto && judged.act === 'ask'; } // 들르는 곳을 빼고 잰 길이다
+  return { act: judged.act, canAuto, ...rowOf({ ...judged, reasons: [...new Set([...judged.reasons, ...more])] }, { language: read.language, guestName, routes, asks: facts.asks }) };
 }
 
 // ── 어느 글을 볼까 ──
@@ -248,7 +248,7 @@ function mailSource({ id, data }, { db, readMail }) {
       const stop = faults.find((code) => !PASSABLE[code] && code !== 'TEXT_TOO_LONG_OR_EMPTY' && !(asked && code === 'CONVERSATION'));
       if (stop || !content.text) return { stop: stop || 'EMPTY' };
       const name = cleanContactName(nameOf(content.headers.find((header) => header.name.toLowerCase() === 'from')?.value || ''));
-      return { text, whole, asked, guestName: name, more: [...faults.map((code) => PASSABLE[code]).filter(Boolean), ...(content.cut ? ['LONG'] : [])] };
+      return { text, whole, asked, guestName: name, hold: content.differs === true || writesBelowSignature(content.below || '', name), more: [...faults.map((code) => PASSABLE[code]).filter(Boolean), ...(content.cut ? ['LONG'] : [])] };
     },
   };
 }
@@ -279,9 +279,10 @@ function formSource(id, data) {
     wizard.origin && `From: ${wizard.origin}`, wizard.address && `Pickup address: ${wizard.address}`, (wizard.destinationCustom || wizard.destinationKey) && `To: ${wizard.destinationCustom || wizard.destinationKey}`,
     data.pax && `People: ${data.pax} people`, data.region && `Region: ${data.region}`, data.theme && `Theme: ${data.theme}`, data.duration && `Duration: ${data.duration}`, details].filter(Boolean).join('\n');
   return { key: `inq-${id}`, channel: 'inquiry', caseId: '', sourceId: id, sourceAtMs: timeOf(data.createdAt), guestEmail: email,
-    load: async () => ({ text, whole: text, asked: false, guestName: cleanContactName(data.name), more: [], spoken: details.trim() ? customerLanguage(details) : data.language }) };
+    load: async () => ({ text, whole: text, asked: false, guestName: cleanContactName(data.name), more: [], hold: data.recipientVerifiedForAutoAck !== true, // 로그인으로 확인된 주소에만 저절로 보낸다
+      spoken: details.trim() ? customerLanguage(details) : data.language }) };
 }
-const timeOf = (value) => (typeof value === 'number' ? value : typeof value?.toMillis === 'function' ? value.toMillis() : 0);
+const timeOf = (value) => (typeof value === 'number' ? value : typeof value?.toMillis === 'function' ? value.toMillis() : value instanceof Date ? value.getTime() : 0);
 
 /** 자동 답장이 이미 답했거나 답하는 중인가. 답하는 중이면 다음 차례에 본다. */
 async function answered(db, source) {
@@ -346,9 +347,10 @@ async function clearAnswered(db, nowMs) {
 /**
  * 한 번 돈다. 꺼져 있으면 스위치만 읽는다.
  * @param {object} deps readMail(data, maxChars) = 메일 전체 글, alert(row) = 운영자 알림, isOn(key) = 스위치
- * @returns {Promise<{ code: string, read?: number, ready?: number }>} 수만
+ *   auto = 저절로 보내기(auto-quote-auto.js). open(sourceAtMs) 가 참일 때만 send 를 부른다. 없으면 채우기만 한다
+ * @returns {Promise<{ code: string, read?: number, ready?: number, sent?: number }>} 수만
  */
-export async function readyQuotes({ db, isOn, now = Date.now, spec, flags, readMail, createModel, recordUsage, searchPlaces, drive, alert, hasTime = () => true }) {
+export async function readyQuotes({ db, isOn, now = Date.now, spec, flags, readMail, createModel, recordUsage, searchPlaces, drive, alert, auto = null, hasTime = () => true }) {
   const nowMs = now();
   const open = await isOn(READY_FLAG) && await isOn(DEPOSIT_QUOTE_FLAG);
   if (open || nowMs % (60 * MIN) < 5 * MIN) await tidy(db, nowMs); // 꺼도 기한이 지난 것은 지운다. 한 시간에 한 번이면 된다
@@ -369,7 +371,7 @@ export async function readyQuotes({ db, isOn, now = Date.now, spec, flags, readM
   const forms = await db.collection('charter_inquiries').where('createdAt', '>=', new Date(fromMs)).orderBy('createdAt', 'asc').limit(PAGE).get();
   for (const doc of forms.docs) sources.push(formSource(doc.id, doc.data()));
 
-  const result = { code: 'DONE', read: 0, ready: 0 };
+  const result = { code: 'DONE', read: 0, ready: 0, sent: 0 };
   for (const source of sources.filter(Boolean).sort((a, b) => a.sourceAtMs - b.sourceAtMs)) {
     if (!hasTime() || result.read >= MAX_RUN) return { ...result, code: 'MORE' };
     if (await oldRow(db, source.key) || await answered(db, source)) continue;
@@ -380,16 +382,17 @@ export async function readyQuotes({ db, isOn, now = Date.now, spec, flags, readM
     const ref = db.collection(AUTO_QUOTES).doc(source.key);
     const quoteId = autoQuoteId(source.key);
     let work;
+    const open = auto ? await auto.open(source.sourceAtMs) : { send: false, address: false };
     try {
       const loaded = await source.load();
       work = loaded.stop ? { act: 'person', reasons: [loaded.stop] }
-        : await workOut({ db, ...loaded, guestEmail: source.guestEmail, quoteId, spec, flags, nowMs, createModel, recordUsage, searchPlaces, drive });
+        : await workOut({ db, ...loaded, guestEmail: source.guestEmail, quoteId, addressAuto: open.send && open.address, spec, flags, nowMs, createModel, recordUsage, searchPlaces, drive });
     } catch (error) {
       console.warn(`[auto-quote] not read code=${/^[A-Z_]{1,40}$/.test(error?.code || '') ? error.code : 'unknown'}`); // 오류 글에는 손님 글이 있을 수 있다
       work = { act: 'person', reasons: ['UNREAD'] };
     }
     const at = now();
-    const { act, ...fields } = work;
+    const { act, canAuto = false, ...fields } = work;
     const saved = await db.runTransaction(async (tx) => {
       const row = (await tx.get(ref)).data();
       if (!row || row.status !== 'reading') return null;
@@ -402,6 +405,9 @@ export async function readyQuotes({ db, isOn, now = Date.now, spec, flags, readM
     // 같은 대화의 앞 견적은 새 글로 낡았다.
     if (source.caseId) for (const older of await caseRows(db, source.caseId)) if (older.id !== source.key && ['ready', 'asked'].includes(older.status)) await db.collection(AUTO_QUOTES).doc(older.id).set(emptied(older, 'replaced', at));
     result.ready += 1;
+    // 저절로 나가지 못했으면 채워 둔 것이 그대로 남아 눌러 보낼 수 있다.
+    const went = canAuto && open.send ? await auto.send({ id: source.key, row: saved }).catch(() => '') : '';
+    if (went) result.sent += 1;
     await alert({ id: source.key, ...saved }).catch(() => console.warn('[auto-quote] alert failed'));
   }
   return result;

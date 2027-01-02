@@ -106,6 +106,7 @@ export default function AdminQuotes() {
     if (quote.pay === 'twice') return { value: won(quote.depositKRW), word: '두 번 들어옴', tone: 'bad' };
     if (quote.maybeSent) return { value: won(quote.totalKRW), word: '갔는지 모름', tone: 'bad' };
     if (quote.status === 'draft') return { value: won(quote.totalKRW), word: '보낼 글 있음', tone: 'warn' };
+    if (quote.held) return { value: won(quote.depositKRW), word: '그날이 차서 멈춤', tone: 'bad' };
     if (quote.status === 'sent') return { value: won(quote.depositKRW), word: '보증금 기다림', tone: 'plain' };
     if (quote.status === 'canceled') return { value: won(quote.totalKRW), word: quote.pay === 'refunded' ? '돌려줌' : '그만둠', tone: 'quiet' };
     if (quote.status === 'done') return quote.days.some((day) => day.state === 'missed') ? { value: won(missedKRW(quote)), word: '못 받은 잔금', tone: 'bad' } : { value: won(quote.totalKRW), word: '다 받음', tone: 'good' };

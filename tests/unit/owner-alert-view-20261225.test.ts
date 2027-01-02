@@ -249,5 +249,9 @@ describe('문의에서 견적을 채웠다는 알림 (2027-01-02)', () => {
     expect(quoteReadyView(KEY, { ...row, channel: 'whatsapp' }, NOW)?.body).toBe('눌러서 글을 보고 보내 주세요. 아직 손님께 안 갔어요.');
     expect(quoteReadyView(KEY, { ...row, missing: [{ what: 'pax' }] }, NOW)?.title).toBe('되물을 글이 준비됐어요');
     expect(quoteReadyView(KEY, { ...row, status: 'sent' }, NOW)).toBeNull();
+    const went = (status: string, more = {}) => quoteReadyView(KEY, { status, auto: true, channel: 'email', quoteId: 'q123', sourceId: KEY, ...more }, NOW);
+    expect([went('sent')?.title, went('sent')?.path]).toEqual(['견적을 저절로 보냈어요', '/admin/quotes?focus=q123']);
+    expect([went('asked')?.title, went('asked')?.path]).toEqual(['빠진 것을 손님께 되물었어요', `/admin/ai-center?inbox=${KEY}`]);
+    expect(went('unknown')?.title).toBe('견적이 갔는지 확인하지 못했어요');
   });
 });

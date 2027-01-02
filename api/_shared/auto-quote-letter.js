@@ -88,20 +88,30 @@ const gap = { en: ' ', ja: '', zh: '', ko: ' ' };
 const priceOf = (krw, language) => ({ en: `KRW ${krwText(krw)}`, ja: `${krwText(krw)}ウォン`, zh: `${krwText(krw)}韩元`, ko: `${krwText(krw)}원` }[language]);
 const both = (write, language) => ({ guest: write(language), korean: write('ko') });
 
+/** 언제, 어디서 어디로, 몇 명, 어떤 차. 글과 결제 화면이 같은 말을 쓴다. */
+function tripOf(quote, language, prices = true) {
+  const copy = COPY[language];
+  const at = (ride, side) => (language === 'ko' ? ride[`${side}Ko`] || ride[side] : ride[side]);
+  const rides = quote.rides.map((ride) => {
+    const moment = !ride.time ? '' : quote.tour ? copy.start(ride.time) : ride.arrival ? copy.arrival(ride.time) : copy.pickup(ride.time);
+    const stops = ride.stops || [];
+    return [`${dayOf(ride.date, language)}${moment}`, ...(quote.tour ? [copy.tour(language === 'ko' ? quote.tour.ko : quote.tour.name), copy.meet(at(ride, 'from'))] : [copy.from(at(ride, 'from')), copy.to(at(ride, 'to'))]),
+      ...(stops.length ? [copy.stops(stops.map((stop) => (language === 'ko' && stop.ko) || stop.name).join(', '), Math.max(...stops.map((stop) => stop.minutes)))] : []),
+      ...(prices && quote.rides.length > 1 ? [priceOf(ride.priceKRW, language)] : [])].join('\n');
+  });
+  return [...rides, [copy.party(quote.pax, quote.bags ?? null, QUOTE_VEHICLES[quote.vehicle]?.[language] || ''), ...(quote.childSeats ? [copy.seat(quote.childSeats)] : []), ...(quote.night ? [copy.night] : [])].join('\n')];
+}
+/** 결제 화면의 일정 줄. 손님이 내기 전에 잘못 읽은 것을 알아채게 한다. 일정이 없는 견적이면 null. */
+export function payRows(quote) {
+  if (!Array.isArray(quote.rides) || !quote.rides.length) return null;
+  return Object.fromEntries(Object.keys(COPY).map((language) => [language, { trip: tripOf(quote, language, false), wrong: COPY[language].wrong }]));
+}
+
 /** quote.rides 가 있는 견적의 글. 나머지 견적은 지금까지의 글 그대로다. */
 export function letterOf(quote, link = '') {
   if (!Array.isArray(quote.rides) || !quote.rides.length) return quoteLetter(quote, link);
   return both((language) => {
     const copy = COPY[language];
-    const at = (ride, side) => (language === 'ko' ? ride[`${side}Ko`] || ride[side] : ride[side]);
-    const rides = quote.rides.map((ride) => {
-      const moment = !ride.time ? '' : quote.tour ? copy.start(ride.time) : ride.arrival ? copy.arrival(ride.time) : copy.pickup(ride.time);
-      const stops = ride.stops || [];
-      return [`${dayOf(ride.date, language)}${moment}`, ...(quote.tour ? [copy.tour(language === 'ko' ? quote.tour.ko : quote.tour.name), copy.meet(at(ride, 'from'))] : [copy.from(at(ride, 'from')), copy.to(at(ride, 'to'))]),
-        ...(stops.length ? [copy.stops(stops.map((stop) => (language === 'ko' && stop.ko) || stop.name).join(', '), Math.max(...stops.map((stop) => stop.minutes)))] : []),
-        ...(quote.rides.length > 1 ? [priceOf(ride.priceKRW, language)] : [])].join('\n');
-    });
-    const party = [copy.party(quote.pax, quote.bags ?? null, QUOTE_VEHICLES[quote.vehicle]?.[language] || ''), ...(quote.childSeats ? [copy.seat(quote.childSeats)] : []), ...(quote.night ? [copy.night] : [])].join('\n');
     const due = quote.days.filter((day) => day.balanceKRW > 0);
     const money = [copy.total(krwText(quote.totalKRW)), copy.deposit(krwText(quote.depositKRW), usdText(quote.depositUsdCents)),
       ...due.map((day) => (quote.days.length > 1 ? copy.onDate(dayOf(day.date, language), krwText(day.balanceKRW)) : copy.onDay(krwText(day.balanceKRW))))].join('\n');
@@ -109,7 +119,7 @@ export function letterOf(quote, link = '') {
     const access = quote.tour ? accessNote(quote.tour.type) : null;
     const more = [...(quote.tour ? [[copy.entry, access ? access[language] : ''].filter(Boolean).join(gap[language])] : []),
       [quote.asks?.includes('drive_time') && minutes ? copy.drive(Math.floor(minutes / 60), minutes % 60) : '', quote.asks?.includes('cancel_terms') ? copy.terms : ''].filter(Boolean).join(gap[language])].filter(Boolean);
-    return { subject: copy.subject, text: [copy.hello(quote.noName ? '' : quote.guestName), `${copy.opening}${quote.auto ? copy.byItself : ''}${end[language]}`, ...rides, party, money, ...more,
+    return { subject: copy.subject, text: [copy.hello(quote.noName ? '' : quote.guestName), `${copy.opening}${quote.auto ? copy.byItself : ''}${end[language]}`, ...tripOf(quote, language), money, ...more,
       `${copy.pay(quote.payByMs ? momentOf(quote.payByMs, language) : '')}\n${link || copy.link}`, copy.wrong, 'CocoTrip'].join('\n\n') };
   }, quote.language);
 }

@@ -5,6 +5,7 @@ import { notify, within } from './notify.js';
 import { startOwnerAlert } from './owner-alerts.js';
 import { escapeTelegram as esc } from './escape.js';
 import { createQuotePay, ORDER_GONE } from './quote-pay.js';
+import { bookedDays, listBlockedDays } from './day-blocks.js';
 import { usdText } from './deposit-quote.js';
 
 const TIMEOUT_MS = 20_000;
@@ -72,6 +73,7 @@ const NEWS = {
   returning: '견적 보증금 환불을 PayPal 이 처리하는 중이에요. 끝나면 다시 알려 드려요. 예약은 아직 그대로예요',
   refundFailed: '🔴 견적 보증금 환불이 실패했어요. 손님께 돈이 안 갔어요. 예약은 환불하기 전 그대로예요. PayPal 을 열어 다시 돌려주세요',
   refundFailedLook: '🔴 견적 보증금 환불이 실패했어요. 손님께 돈이 안 갔어요. 그 사이 예약을 고치거나 지우셔서 예약은 되돌리지 않았어요. PayPal 에서 다시 돌려주시거나, 여행을 그대로 가면 컨트롤에서 보증금을 받은 것으로 눌러 주세요',
+  held: '🔴 손님이 보증금을 내려고 했는데, 링크를 보낸 뒤 그날이 차서 멈췄어요. 손님 화면에는 답장을 부탁하는 말이 나와요. 컨트롤에서 그날을 보고 손님께 답해 주세요. 받아도 되면 "그날 괜찮아요"를 눌러 주세요',
   refused: '견적 보증금을 PayPal 이 받지 않았어요. 손님이 다시 내야 해요',
 };
 /** @returns {Promise<boolean>} 갔는가 */
@@ -84,8 +86,17 @@ async function tell(kind, quote) {
   return !sent || sent.ok !== false || sent.suppressed === true; // 미리보기는 일부러 안 보낸다
 }
 
+/** 그날들이 막히지 않았고 다른 확정 예약이 없는가. 읽지 못하면 null. */
+export async function daysFree(db, id, quote) {
+  const dates = quote.days.map((day) => day.date);
+  try {
+    const [blocked, booked] = await Promise.all([listBlockedDays(db, { from: dates[0], to: dates.at(-1) }), bookedDays(db, dates)]);
+    return !dates.some((date) => blocked.includes(date) || booked.includes(date));
+  } catch { console.warn('[quote-pay] days not readable'); return null; }
+}
+
 /** @returns {ReturnType<typeof createQuotePay> | null} */
 export function liveQuotePay(db) {
   const env = quotePayEnv();
-  return db && env ? createQuotePay({ db, env, paypal: paypalFor(env), tell, stamp: () => FieldValue.serverTimestamp() }) : null;
+  return db && env ? createQuotePay({ db, env, paypal: paypalFor(env), tell, daysFree: (id, quote) => daysFree(db, id, quote), stamp: () => FieldValue.serverTimestamp() }) : null;
 }

@@ -20,6 +20,7 @@ import { classifyCaptureResponse, classifyOrderLookup } from './payment-fulfillm
 import { verifyCaptureIntegrity } from './paypal-capture-verify.js';
 import { kstDatePlusDays } from './calendar-date.js';
 import { allReturned, blocksPayment, isPaid, leftOf, moneyState, putMoney, refundFailed, timesPaid } from './quote-money.js';
+import { payRows } from './auto-quote-letter.js';
 import { DEPOSIT_QUOTES, isQuoteId, quoteBookingId, quoteBookings, stepQuote, usdText } from './deposit-quote.js';
 
 export const QUOTE_PAY_FLAG = 'quote_pay_enabled';
@@ -105,6 +106,9 @@ export function payStateOf(quote, today) {
   return quote.days[0].date < today ? 'closed' : 'open';
 }
 
+/** 내기 전에 그날을 다시 볼 견적인가: 문의에서 채운 것이고, 운영자가 겹치는 날인 것을 알고 보낸 것이 아니다. */
+export const checksDays = (quote) => Array.isArray(quote.rides) && quote.daysOk !== true;
+
 /** 글에 적은 결제 기한이 지났다. 이미 시작한 결제는 막지 않고, 새로 시작하는 것만 막는다. */
 export const isLate = (quote, nowMs) => Number.isSafeInteger(quote.payByMs) && nowMs > quote.payByMs;
 
@@ -122,6 +126,7 @@ export function guestQuote(quote, today, nowMs = 0) {
     state, guestName: quote.noName ? '' : quote.guestName, language: quote.language, pax: quote.pax, stopWait: quote.stopWait === true,
     totalKRW: quote.totalKRW, depositKRW: quote.depositKRW, depositUSD: usdText(quote.depositUsdCents),
     days: quote.days.map(({ date, balanceKRW }) => ({ date, balanceKRW })),
+    rows: payRows(quote),
   };
 }
 
@@ -132,8 +137,9 @@ export function guestQuote(quote, today, nowMs = 0) {
  * @param {{ create: Function, lookup: Function, capture: Function, captured: Function, refund: Function }} deps.paypal
  * @param {(kind: string, quote: object) => Promise<unknown>} deps.tell   안 갔으면 false
  * @param {() => unknown} deps.stamp       예약의 createdAt
+ * @param {(id: string, quote: object) => Promise<boolean|null>} [deps.daysFree]   그날들에 차를 낼 수 있는가. null = 읽지 못했다
  */
-export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now }) {
+export function createQuotePay({ db, env, paypal, tell, stamp, daysFree = async () => true, now = Date.now }) {
   const quotes = db.collection(DEPOSIT_QUOTES);
   const today = () => kstDatePlusDays(now());
 
@@ -272,10 +278,27 @@ export function createQuotePay({ db, env, paypal, tell, stamp, now = Date.now })
       const age = now() - pay.createdAtMs;
       const expiredAndGone = result === ORDER_GONE && Number.isFinite(pay.createdAtMs) && age > ORDER_LIFE_MS;
       if (look.state === 'unknown' && !expiredAndGone) return { state: 'busy' };
-      if (age < ORDER_LIFE_MS && !isLate(quote, now())) return { state: 'open', orderID: pay.orderID };
+      if (age < ORDER_LIFE_MS && !isLate(quote, now()) && !checksDays(quote)) return { state: 'open', orderID: pay.orderID };
       if (pay.chargingAtMs && now() - pay.chargingAtMs < CHARGE_LEASE_MS) return { state: 'busy' }; // 방금 보낸 청구가 PayPal 에서 아직 돌고 있을 수 있다
     }
     if (isLate(quote, now())) return { state: 'late' }; // 낸 돈이 있는지는 위에서 먼저 봤다
+    if (checksDays(quote)) {
+      // 링크를 보낸 뒤에 그날이 찼을 수 있다. 새 주문을 만들지 않고 손님께 답장을 부탁한다. 시작한 청구와 환불은 건드리지 않는다.
+      const free = await daysFree(found.id, quote).catch(() => null);
+      if (free === null) return { state: 'busy' };
+      if (!free) {
+        const first = await db.runTransaction(async (tx) => {
+          const latest = (await tx.get(found.ref)).data();
+          if (latest.heldAtMs || latest.daysOk === true) return false;
+          tx.update(found.ref, { heldAtMs: now(), updatedAtMs: now() });
+          return true;
+        });
+        if (first) await say('held', { ...quote, id: found.id });
+        return { state: 'held' };
+      }
+      const age = now() - pay.createdAtMs;
+      if (pay.state === 'open' && age < ORDER_LIFE_MS) return { state: 'open', orderID: pay.orderID };
+    }
     const n = pay.n + 1;
     const orderID = await paypal.create({ id: found.id, n, cents: quote.depositUsdCents });
     return db.runTransaction(async (tx) => {
