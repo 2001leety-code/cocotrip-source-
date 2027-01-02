@@ -25,6 +25,7 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
   const [stamp, setStamp] = useState('');
   const [openedAt] = useState(() => Date.now());
   const [checking, setChecking] = useState(false);
+  const late = Boolean(quote.payByMs && quote.payByMs < openedAt); // 글 속의 기한이 지나 그 링크로는 낼 수 없다
   const own = quoteLetter(quote, quote.payLink ? quote.payLink : '') as { guest: { text: string }; korean: { text: string } };
   const letter = quote.letter ? { guest: { text: quote.letter.guest }, korean: { text: quote.letter.korean } } : own;
   const day = nextDay(quote) as QuoteDay | null;
@@ -112,6 +113,16 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
     );
   }
 
+  if (quote.status === 'draft' && quote.sendWait) {
+    return (
+      <Sheet title={title} onClose={onClose}>
+        <h2 className="cg-sheet-title">아직 손님께 안 갔어요</h2>
+        <p role="status" className="cg-why">메일 서버가 답하지 않아 몇 분 뒤 저절로 다시 보내요. 나가면 보증금 칸으로 옮겨요.</p>
+        <div className="cs-paper"><p className="cs-tag">한국어 뜻</p><p className="cs-quote-letter">{letter.korean.text}</p></div>
+        <div className="cs-acts">{shut}</div>
+      </Sheet>
+    );
+  }
   if (quote.status === 'draft' && quote.maybeSent && copied === 'yes' && !checking) {
     return (
       <Sheet title={title} onClose={onClose}>
@@ -124,13 +135,15 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
       <Sheet title={title} onClose={onClose}>
         <h2 className="cg-sheet-title">손님께 갈 글</h2>
         {quote.maybeSent && <div role="alert" className="cs-warns"><p>이 글이 갔는지 확인하지 못했어요. 손님 대화를 먼저 봐 주세요.</p></div>}
+        {quote.sendFailed && <div role="alert" className="cs-warns"><p>메일이 끝내 안 나갔어요. 손님은 아직 못 받았어요.</p></div>}
+        {late && <div role="alert" className="cs-warns"><p>글에 적힌 결제 기한이 지났어요. 이 링크로는 낼 수 없으니 그만두고 새 견적을 만들어 주세요.</p></div>}
         <div className="cs-paper"><p className="cs-tag">한국어 뜻</p><p className="cs-quote-letter">{letter.korean.text}</p>
           <details><summary className="cs-tag flex min-h-[44px] cursor-pointer items-center underline underline-offset-4">{LANGUAGE[quote.language]}로 이렇게 나가요</summary><p className="cs-quote-letter">{letter.guest.text}</p></details></div>
         <div className="cs-acts">
           <button type="button" className="cg-button" onClick={() => go({ kind: 'cancel' })}>그만두기</button>
-          {quote.maybeSent ? <GoButton className="flex-[1.7]" onClick={() => setCopied('yes')}>갔어요</GoButton> : <GoButton className="flex-[1.7]" onClick={() => setChecking(true)}>글이 맞아요</GoButton>}
+          {quote.maybeSent ? <GoButton className="flex-[1.7]" onClick={() => setCopied('yes')}>갔어요</GoButton> : late ? shut : <GoButton className="flex-[1.7]" onClick={() => setChecking(true)}>글이 맞아요</GoButton>}
         </div>
-        {quote.maybeSent && <button type="button" className="cs-link" onClick={() => setChecking(true)}>안 갔어요, 직접 보낼게요</button>}
+        {quote.maybeSent && !late && <button type="button" className="cs-link" onClick={() => setChecking(true)}>안 갔어요, 직접 보낼게요</button>}
       </Sheet>
     );
   }
@@ -186,8 +199,8 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
         {quote.pay === 'extra' && <p className="cs-say">링크로 들어온 보증금은 돌려줬어요.</p>}
         {quote.refunding && <p role="status" className="cs-say">PayPal이 보증금을 돌려주는 중이에요.</p>}
         {quote.status === 'paid' && quote.fromInquiry && !quote.arranged && !stamp && <p role="status" className="cs-say">차와 기사님을 아직 안 정했어요.<button type="button" className="ml-2 underline underline-offset-4" onClick={() => go({ kind: 'arranged' })}>정했어요</button></p>}
-        {quote.status === 'sent' && Boolean(quote.payByMs && quote.payByMs < openedAt) && <p role="status" className="cs-say">결제 기한이 지나 링크로는 낼 수 없어요. 손님이 다시 원하시면 새 견적을 만들어 주세요.</p>}
-        {quote.held && <p role="alert" className="cs-say !text-[#a3271f]">손님이 내려고 했는데 그날이 막혔거나 다른 예약이 있어 멈췄어요. 손님께 답해 주세요.{!stamp && <button type="button" className="ml-2 underline underline-offset-4" onClick={() => go({ kind: 'allow' })}>그날 괜찮아요</button>}</p>}
+        {quote.status === 'sent' && late && <p role="status" className="cs-say">결제 기한이 지나 링크로는 낼 수 없어요. 손님이 다시 원하시면 새 견적을 만들어 주세요.</p>}
+        {quote.held && <p role="alert" className="cs-say !text-[#a3271f]">손님이 내려고 했는데 그날이 막혔거나 다른 예약이 있어 멈췄어요. 손님께 답해 주세요.{!stamp && !late && <button type="button" className="ml-2 underline underline-offset-4" onClick={() => go({ kind: 'allow' })}>그날 괜찮아요</button>}</p>}
         {quote.pay === 'busy' && <p role="status" className="cs-say">손님이 지금 내는 중이에요. 끝나면 저절로 바뀌어요.</p>}
         <hr />
         <ShortFacts rows={money} />
@@ -202,8 +215,8 @@ export function QuoteSheet({ quote, today, onAct, onRead, onClose }: { quote: De
         : quote.pay === 'busy' ? <div className="cs-acts">{shut}</div>
         : quote.status === 'sent' && quote.payLink && quote.pay !== 'review' ? (
           <>
-            <p className="cg-why mt-2" role="status">{copied === 'yes' ? '링크를 복사했어요. 손님 대화에 붙여 주세요.' : copied === 'no' ? '복사하지 못했어요. 다시 눌러 주세요.' : '손님이 링크로 내면 저절로 확인되고 예약이 들어가요.'}</p>
-            <div className="cs-acts"><button type="button" className="cg-button" onClick={onClose}>닫기</button><GoButton className="flex-[1.7]" onClick={copyLink}>결제 링크 복사</GoButton></div>
+            {!late && <p className="cg-why mt-2" role="status">{copied === 'yes' ? '링크를 복사했어요. 손님 대화에 붙여 주세요.' : copied === 'no' ? '복사하지 못했어요. 다시 눌러 주세요.' : '손님이 링크로 내면 저절로 확인되고 예약이 들어가요.'}</p>}
+            <div className="cs-acts">{shut}{!late && <GoButton className="flex-[1.7]" onClick={copyLink}>결제 링크 복사</GoButton>}</div>
             <div className="flex justify-between"><button type="button" className="cs-link" onClick={() => go({ kind: 'deposit', from: 'other' })}>다른 길로 받았어요</button><button type="button" className="cs-link" onClick={() => go({ kind: 'cancel' })}>그만두기</button></div>
           </>
         ) : quote.pay === 'review' ? (

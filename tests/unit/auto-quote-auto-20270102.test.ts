@@ -29,14 +29,14 @@ const body = (item: Any) => item.text.slice(item.text.indexOf('\n') + 1);
 const OK = { status: 'provider_accepted', receiptVerified: true, providerMessageId: 'receipt.synthetic' };
 
 function world(seed: Any = {}, flags: Any = {}) { return createFakeFirestore({ [FLAG_DOC]: { ...FLAGS, ...flags }, [MESSAGE]: mailDoc(), ...seed }); }
-async function run(db: Any, { item = row('1 '), mail = undefined as Any, now = NOW, answer = OK as Any, openDate = '2027-01-11', alone = async () => true, payEnv = 'sandbox' as Any, limits = AUTO_SEND, ...more }: Any = {}) {
+async function run(db: Any, { item = row('1 '), mail = undefined as Any, now = NOW, answer = OK as Any, openDate = '2027-01-11', alone = async () => true, payEnv = 'sandbox' as Any, limits = AUTO_SEND, inquiry = 'sent', ...more }: Any = {}) {
   if (!more.readMail && db.__get(MESSAGE) && !state(db)) db.__patch(MESSAGE, { subject: item.text.split('\n')[0] });
   const sent: Any[] = [];
   const send = vi.fn(async (payload: Any) => { sent.push(payload); if (answer instanceof Error) throw answer; return { ...answer }; });
   const clock = () => now;
   const resolve = async (_tx: Any, { channel }: Any) => ({ channel, recipient: 'guest@example.invalid' });
   const by = (job: Any) => replyByItself({ db, ...job, resolve, send, now: clock } as Any);
-  const auto = createAutoSend({ db, now: clock, alone, payEnv, origin: 'https://cocotripkr.com', openDate, limits, channels: { email: by, whatsapp: by, inquiry: async ({ letter }: Any) => { sent.push(letter); return { result: 'sent' }; } } } as Any);
+  const auto = createAutoSend({ db, now: clock, alone, payEnv, origin: 'https://cocotripkr.com', openDate, limits, channels: { email: by, whatsapp: by, inquiry: async ({ letter }: Any) => { sent.push(letter); return { result: inquiry }; } } } as Any);
   const alert = vi.fn(async () => true);
   const on = (key: string) => db.collection('admin_config').doc('runtime_flags').get().then((snap: Any) => snap.data()?.[key] === true);
   const generateContent = async () => ({ response: { text: () => JSON.stringify(item.read), candidates: [{ finishReason: 'STOP' }] } });
@@ -167,6 +167,48 @@ describe('보낸 결과를 모를 때', () => {
   });
 });
 
+describe('다 읽지 못한 글은 저절로 나가지 않는다', () => {
+  const talk = (texts: string[]) => Object.fromEntries(texts.map((text, i) => [`external_inbox_messages/${String(i).padStart(64, 'b')}`, { channel: 'whatsapp', accountId: 'wa', providerMessageId: `wa${i}`, sourceAtMs: NOW - 60 * MIN + i * MIN, receivedAtMs: NOW - 60 * MIN + i * MIN, text, kind: 'text', caseId: 'talk1' }]));
+  async function chat(texts: string[]) {
+    const db = createFakeFirestore({ [FLAG_DOC]: FLAGS, ...talk(texts) });
+    const id = String(texts.length - 1).padStart(64, 'b');
+    const done = await run(db);
+    return { ...done, db, row: db.__get(`${AUTO_QUOTES}/${id}`) };
+  }
+  const ask = body(row('1 '));
+  const hello = (count: number) => Array.from({ length: count }, () => 'Hello');
+  it('WhatsApp 글이 12개까지면 나가고, 13개면 앞 글을 못 봤으니 눌러 보낸다', async () => {
+    const twelve = await chat([...hello(11), ask]);
+    expect([twelve.sent.length, twelve.row.status]).toEqual([1, 'sent']);
+    const more = await chat([...hello(12), ask]);
+    expect([more.sent.length, more.row.status, more.row.reasons]).toEqual([0, 'ready', ['LONG']]);
+  });
+  it('WhatsApp 글이 4,000자를 넘어 잘려도', async () => {
+    const long = await chat([ask, 'thank you '.repeat(420)]);
+    expect([long.sent.length, long.row?.status, long.row?.reasons]).toEqual([0, 'ready', ['LONG']]);
+  });
+  it('사이트 문의도 4,000자를 넘으면', async () => {
+    const db = createFakeFirestore({ [FLAG_DOC]: FLAGS, 'charter_inquiries/one': { name: 'Mina Test', email: 'guest@example.invalid', vehicle: 'tour_custom', language: 'en', details: `${ask}\n${'thank you '.repeat(420)}`, createdAt: new Date(NOW - 5 * MIN), recipientVerifiedForAutoAck: true } });
+    const { sent } = await run(db);
+    expect([sent.length, db.__get(`${AUTO_QUOTES}/inq-one`).reasons]).toEqual([0, ['LONG']]);
+  });
+});
+
+describe('저절로 보낸 메일이 막혀 다시 보내는 중일 때', () => {
+  it('보냈다고 알리지 않고, 끝이 났을 때 한 번 알린다', async () => {
+    for (const [state_, end] of [['sent', { status: 'sent', auto: true }], ['manual_required', { status: 'person', sendFailed: true }]] as Any[]) {
+      const db = createFakeFirestore({ [FLAG_DOC]: FLAGS, 'charter_inquiries/one': { name: 'Mina Test', email: 'guest@example.invalid', vehicle: 'tour_custom', language: 'en', details: body(row('1 ')), createdAt: new Date(NOW - 5 * MIN), recipientVerifiedForAutoAck: true } });
+      const first = await run(db, { inquiry: 'later' });
+      expect([first.result.sent, first.alert.mock.calls.length, state(db, 'inq-one'), db.__get(`deposit_quotes/${autoQuoteId('inq-one')}`).status]).toEqual([0, 0, 'retrying', 'draft']);
+      db.__patch('charter_inquiries/one', { responseWorkflow: { deliveryStatus: state_ }, status: state_ === 'sent' ? 'responded' : 'new' });
+      const second = await run(db, { now: NOW + 5 * MIN });
+      expect(second.alert.mock.calls).toEqual([[{ id: 'inq-one', once: 'inq-one-end' }]]);
+      expect(db.__get(`${AUTO_QUOTES}/inq-one`)).toMatchObject(end);
+      expect((await run(db, { now: NOW + 10 * MIN })).alert).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe('결제 직전에 그날을 다시 본다', () => {
   async function paying(more: Any = {}) {
     const db = world();
@@ -188,6 +230,35 @@ describe('결제 직전에 그날을 다시 본다', () => {
     expect([full.paypal.create.mock.calls.length, full.told]).toEqual([0, ['held']]);
     full.db.__patch(QUOTE, { daysOk: true });
     expect(await full.pay.order(full.link, true)).toMatchObject({ state: 'open' });
+  });
+  it('카드가 거절되면 90초를 기다리지 않고 바로 다시 낼 수 있다', async () => {
+    const { db, link, pay, paypal } = await paying();
+    const orderID = 'ORDER000001';
+    paypal.lookup.mockResolvedValue({ id: orderID, status: 'APPROVED', purchase_units: [] } as Any);
+    const declined = { status: 422, body: { details: [{ issue: 'INSTRUMENT_DECLINED' }] }, parseError: false };
+    expect(await pay.order(link, true)).toMatchObject({ state: 'open', orderID });
+    paypal.capture.mockResolvedValueOnce(declined as Any);
+    expect(await pay.capture(link, orderID)).toEqual({ state: 'declined' });
+    expect(await pay.order(link, true)).toEqual({ state: 'open', orderID }); // 같은 주문이라 두 번 받을 수 없다
+    paypal.capture.mockResolvedValueOnce(declined as Any);
+    expect(await pay.capture(link, orderID)).toEqual({ state: 'declined' });
+    expect(await pay.order(link, true)).toEqual({ state: 'open', orderID });
+    // 그날이 그사이 찼으면 거절된 뒤에도 막는다
+    db.__set('bookings/other', { tourDate: '2027-01-20', status: 'confirmed' });
+    expect(await pay.order(link, true)).toEqual({ state: 'held' });
+    expect([paypal.create.mock.calls.length, paypal.capture.mock.calls.map((call: Any[]) => call[1])]).toEqual([1, [1, 2]]);
+  });
+  it('앞 청구의 답을 모르면, 그 뒤 것이 거절돼도 90초는 기다린다', async () => {
+    const { link, pay, paypal } = await paying();
+    const orderID = 'ORDER000001';
+    paypal.lookup.mockResolvedValue({ id: orderID, status: 'APPROVED', purchase_units: [] } as Any);
+    await pay.order(link, true);
+    paypal.capture.mockResolvedValueOnce({ status: 0 } as Any);
+    await pay.capture(link, orderID);
+    expect(await pay.order(link, true)).toEqual({ state: 'busy' });
+    paypal.capture.mockResolvedValueOnce({ status: 422, body: { details: [{ issue: 'INSTRUMENT_DECLINED' }] }, parseError: false } as Any);
+    await pay.capture(link, orderID);
+    expect(await pay.order(link, true)).toEqual({ state: 'busy' });
   });
   it('막은 날과, 달력을 읽지 못할 때', async () => {
     const blocked = await paying();

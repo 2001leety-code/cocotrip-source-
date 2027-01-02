@@ -39,6 +39,7 @@ export const UNSENT_MS = 7 * DAY;
 /** 같은 글을 두 번 다루지 않으려고 남기는 줄. 손님 정보는 없다. */
 export const DONE_MS = 30 * DAY;
 const MAX_TEXT = 4000;
+const TALK_TEXTS = 12;
 const PAGE = 50;
 const MAX_PAGES = 6;
 /** 한 번 도는 동안 AI 로 읽는 글. */
@@ -58,17 +59,28 @@ export function personReason(text) {
 
 // ── 연락처 가리기 ──
 // 날짜, 시각, 편명, 인원은 남아야 값을 낼 수 있다. whatsapp-message-korean.js 의 withoutContacts 는 그것까지 지우므로 여기서는 쓰지 않는다.
-const DATE_IN = /(?:19|20)\d\d ?[-./] ?\d{1,2} ?[-./] ?\d{1,2}|\d{1,2} ?[-./] ?\d{1,2} ?[-./] ?(?:19|20)\d\d/;
+const DATE_IN = /((?<!\d)20\d\d ?[-./] ?\d{1,2} ?[-./] ?\d{1,2}(?!\d)|(?<!\d)\d{1,2} ?[-./] ?\d{1,2} ?[-./] ?20\d\d(?!\d)|(?<!\d)20\d\d[01]\d[0-3]\d(?!\d)|(?<!\d)\d{1,2}\.[0-5]\d(?= ?[-–~]| \d{1,2}[./]|$))/g;
+/** 숫자가 이어진 곳에서 날짜만 남긴다. 날짜 옆에 붙여 쓴 전화번호도 가린다. */
+const digits = (words) => words.replace(/\D/g, '').length;
+const hideRun = (run) => run.split(DATE_IN).map((part, i) => (i % 2 === 0 && digits(part) >= 7 ? part.replace(/\S.*\S/, '[phone]') : part)).join('');
+const GAP = '[ ().\\-\\/_\u00b7\u2010-\u2015\u2212]{0,3}';
+const PHONES = [new RegExp(`(?:\\+|\\b00) ?\\(?\\d(?:${GAP}\\d){6,}`, 'g'), new RegExp(`\\(?\\d(?:${GAP}\\d){8,}`, 'g'), /(?<![\d:./-])(?!20\d\d[ -]?(?:20\d\d|[01]\d[0-3]\d))\d{3,4}[ -]?\d{4}(?![\d:./-])/g];
 const LABEL = "(?:phone|mobile|cell|tel|telephone|contact(?: ?(?:no|number|details?))?|whats ?-?app|we ?-?chat|line|kakao(?: ?talk)?|telegram|instagram|insta|viber|skype|signal|e-?mail|전화(?:번호)?|휴대폰|핸드폰|연락처|카톡|카카오톡?|왓츠앱|라인|위챗|텔레그램|인스타(?:그램)?|이메일|메일|電話(?:番号)?|携帯(?:番号)?|連絡先|ライン|メール(?:アドレス)?|电话(?:号码)?|手机(?:号码?)?|联系(?:方式|电话)|微信(?:号)?|邮箱)";
 const LABELLED = new RegExp(`(^|[\\s(,;/])(${LABEL})((?: ?(?:id|no\\.?|number|#|아이디|번호|番号|号码|号))? ?[:：=] ?| (?:id|number|아이디|번호) (?:is )?)([^\\n,;]{2,60})`, 'gimu');
+// 표 없이 쓴 계정: "my WeChat is mina88", "카톡 mina88", "mina88 on LINE". 이어 주는 말이 없으면 숫자나 기호가 섞인 것만 계정으로 본다.
+const SAID_HANDLE = new RegExp(`(${LABEL})((?: ?(?:id|account|아이디|계정))?(?: ?(?:is|are|은|는|이|가|は|が|是|为|為) ?| ))(?:(?<=(?:is|are|은|는|이|가|は|が|是|为|為) ?)@?[A-Za-z][\\w.-]{2,}|@?(?=[\\w.-]*[\\d_.])[A-Za-z][\\w.-]{3,})`, 'gimu');
+const HANDLE_ON = new RegExp(`(?<![\\w.@])(@?(?=[\\w.-]*[\\d_])[A-Za-z][\\w.-]{3,})( ?(?:[(]|on |at |- ?|, ?)(?:my )?)(${LABEL})`, 'gimu');
 const NAMED = /^([ \t]*(?:(?:my |full |guest |lead |passenger )?names?(?: \(.{1,20}\))?|이름|성함|성명|名前|氏名|お名前|姓名|名字)[ \t]*[:：=][ \t]*)\S.*$/gimu;
 export function hideContacts(text) {
-  return String(text || '').normalize('NFKC')
-    .replace(/https?:\/\/\S+|\bwww\.\S+/gi, '[link]')
+  const words = String(text || '').normalize('NFKC')
+    .replace(/https?:\/\/\S+|\bwww\.\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|me|io|co|app|kr|jp|cn|tw|hk|sg|my|uk|au|ca|de|fr)\b(?:\/\S*)?(?!@)/gi, (found, at, all) => (all[at - 1] === '@' ? found : '[link]'))
     .replace(/[^\s<>"'()]*@[^\s<>"'()]+/g, '[email]')
     .replace(LABELLED, (_all, before, label, mark) => `${before}${label}${mark}[contact]`)
-    .replace(NAMED, '$1[name]')
-    .replace(/(?:\+|\b00) ?\(?\d(?:[ ().-]{0,2}\d){6,}|\(?\d(?:[ ().-]{0,2}\d){8,}/g, (found) => (DATE_IN.test(found) ? found : '[phone]'));
+    .replace(SAID_HANDLE, (_all, label, link) => `${label}${link}[contact]`)
+    .replace(HANDLE_ON, (_all, _handle, link, label) => `[contact]${link}${label}`)
+    .replace(/(?<![\w[])(?=\w*[a-z])\w*_\w+/gi, '[contact]')
+    .replace(NAMED, '$1[name]');
+  return PHONES.reduce((left, form) => left.replace(form, hideRun), words);
 }
 
 // ── AI 가 옮겨 적기 ──
@@ -172,7 +184,7 @@ export function rowOf(judged, { language, guestName, routes = [], asks = [] }) {
     })),
     tour: tour && TOUR_TYPES.has(tour.type) ? { ...tour, name: customerServiceLabel({ productType: tour.type }, language), ko: customerServiceLabel({ productType: tour.type }, 'ko') } : null,
     pax: judged.pax, bags: judged.bags, childSeats: judged.childSeats, asks,
-    vehicle: !judged.reasons.includes('BUS') && !(judged.pax > AUTO_QUOTE.maxGuests) && !(judged.bags > AUTO_QUOTE.maxBags) ? AUTO_QUOTE.vehicle : '',
+    vehicle: !judged.reasons.includes('BUS') && !judged.reasons.includes('VEHICLE') && !(judged.pax > AUTO_QUOTE.maxGuests) && !(judged.bags > AUTO_QUOTE.maxBags) ? AUTO_QUOTE.vehicle : '',
   };
 }
 
@@ -182,7 +194,9 @@ export async function workOut({ db, text, whole = text, guestName = '', guestEma
   const person = personReason(whole);
   if (person) return nobody(person);
   const today = kstDatePlusDays(nowMs);
-  const shown = hideContacts(text).slice(0, MAX_TEXT);
+  const hidden = hideContacts(text);
+  const shown = hidden.slice(0, MAX_TEXT);
+  if (hidden.length > MAX_TEXT) more = [...more, 'LONG']; // 읽지 못한 글이 있으면 저절로 나가지 않는다
   const read = await readInquiry({ text: shown, spoken, today, createModel, recordUsage });
   if (!read) return nobody('UNREAD');
   const facts = readFacts(read.reading, shown, today);
@@ -262,8 +276,8 @@ async function talkSource(rows, { db, nowMs }) {
     key: last.id, channel: 'whatsapp', caseId: last.data.caseId, sourceId: last.id, sourceAtMs: last.data.sourceAtMs, guestEmail: '',
     async load() {
       const asked = (await caseRows(db, last.data.caseId)).some((row) => row.status === 'asked');
-      const text = texts.slice(-12).map((row) => row.data.text).join('\n');
-      return text ? { text, whole: text, asked, guestName: '', more: other ? ['ATTACHMENT'] : [] } : { stop: 'EMPTY' };
+      const text = texts.slice(-TALK_TEXTS).map((row) => row.data.text).join('\n');
+      return text ? { text, whole: text, asked, guestName: '', more: [...(other ? ['ATTACHMENT'] : []), ...(texts.length > TALK_TEXTS ? ['LONG'] : [])] } : { stop: 'EMPTY' };
     },
   };
 }
@@ -312,6 +326,36 @@ async function claim(db, source, nowMs) {
 export const emptied = (row, status, nowMs, more = {}) => ({ schemaVersion: 1, channel: row.channel, sourceId: row.sourceId, caseId: row.caseId, sourceAtMs: row.sourceAtMs, quoteId: row.quoteId, status, rev: row.rev + 1, createdAtMs: row.createdAtMs, updatedAtMs: nowMs, expiresAtMs: nowMs + DONE_MS, ...more });
 
 /** 기한이 지난 줄을 지운다. 멈춘 것은 사람이 읽는 것으로 닫는다. */
+/**
+ * 메일 서버가 답하지 않아 문의 일꾼이 다시 보내는 중이던 견적(sendWait). 정말 나갔을 때만 "보증금 기다림" 으로 옮긴다.
+ * 손님이 그사이 냈으면 견적은 그대로 두고 표시만 지운다.
+ */
+export async function followRetries(db, nowMs) {
+  const waiting = await db.collection(AUTO_QUOTES).where('status', '==', 'retrying').get();
+  const told = [];
+  for (const doc of waiting.docs) {
+    const tell = await db.runTransaction(async (tx) => {
+      const row = (await tx.get(doc.ref)).data();
+      if (row?.status !== 'retrying') return false;
+      const inquiry = (await tx.get(db.collection('charter_inquiries').doc(row.sourceId))).data();
+      const ref = db.collection(DEPOSIT_QUOTES).doc(row.quoteId);
+      const quote = (await tx.get(ref)).data();
+      const state = inquiry?.responseWorkflow?.deliveryStatus || '';
+      if (['retryable', 'sending'].includes(state)) return false;
+      const end = state === 'sent' ? 'sent' : state === 'outcome_unknown' ? 'unknown' : 'failed';
+      if (quote?.sendWait) {
+        const { sendWait: _wait, ...rest } = quote;
+        tx.set(ref, { ...rest, rev: quote.rev + 1, updatedAtMs: nowMs, ...(quote.status !== 'draft' ? {} : end === 'sent' ? { status: 'sent', sentAtMs: inquiry.responseWorkflow.deliveredAtMs || nowMs } : end === 'unknown' ? { maybeSent: true } : { sendFailed: true }) });
+      }
+      // 되물은 글이면 견적이 없다.
+      tx.set(doc.ref, emptied(row, end === 'failed' ? 'person' : end === 'sent' && !quote ? 'asked' : end, nowMs, { ...(row.auto ? { auto: true } : {}), ...(end === 'failed' ? { sendFailed: true } : {}) }));
+      return row.auto === true || end !== 'sent'; // 눌러 보낸 것이 잘 갔으면 알릴 것이 없다
+    });
+    if (tell) told.push(doc.id);
+  }
+  return told;
+}
+
 async function tidy(db, nowMs) {
   const old = await db.collection(AUTO_QUOTES).where('expiresAtMs', '<=', nowMs).limit(50).get();
   for (const doc of old.docs) await doc.ref.delete();
@@ -353,6 +397,8 @@ async function clearAnswered(db, nowMs) {
 export async function readyQuotes({ db, isOn, now = Date.now, spec, flags, readMail, createModel, recordUsage, searchPlaces, drive, alert, auto = null, hasTime = () => true }) {
   const nowMs = now();
   const open = await isOn(READY_FLAG) && await isOn(DEPOSIT_QUOTE_FLAG);
+  const tell = (row) => alert(row).catch(() => console.warn('[auto-quote] alert failed'));
+  for (const id of await followRetries(db, nowMs)) await tell({ id, once: `${id}-end` }); // 이미 보낸 것의 끝이라 꺼도 본다
   if (open || nowMs % (60 * MIN) < 5 * MIN) await tidy(db, nowMs); // 꺼도 기한이 지난 것은 지운다. 한 시간에 한 번이면 된다
   if (!open) return { code: 'CLOSED' };
   await clearAnswered(db, nowMs);
@@ -407,8 +453,8 @@ export async function readyQuotes({ db, isOn, now = Date.now, spec, flags, readM
     result.ready += 1;
     // 저절로 나가지 못했으면 채워 둔 것이 그대로 남아 눌러 보낼 수 있다.
     const went = canAuto && open.send ? await auto.send({ id: source.key, row: saved }).catch(() => '') : '';
-    if (went) result.sent += 1;
-    await alert({ id: source.key, ...saved }).catch(() => console.warn('[auto-quote] alert failed'));
+    if (went && went !== 'later') result.sent += 1;
+    if (went !== 'later') await tell({ id: source.key, ...saved }); // 다시 보내는 중이면 끝이 났을 때 알린다
   }
   return result;
 }

@@ -71,7 +71,7 @@ export function createAutoSend({ db, now = Date.now, channels, alone, payEnv, or
       if (!(sourceAtMs >= opensAt(openDate)) || !await isOpen()) return { send: false, address: false };
       return { send: true, address: await on(ADDRESS_FLAG) };
     },
-    /** @returns {Promise<''|'sent'|'asked'|'unknown'>} '' = 나가지 않았고, 눌러 보낼 것으로 남았다 */
+    /** @returns {Promise<''|'sent'|'asked'|'unknown'|'later'>} '' = 나가지 않았고, 눌러 보낼 것으로 남았다. later = 메일이 막혀 몇 분 뒤 다시 보낸다 */
     async send({ id, row }) {
       if (row.caseId && await spokenFor(db, row)) return '';
       if (row.channel === 'email' && await alone(row) !== true) return '';
@@ -96,7 +96,7 @@ export function createAutoSend({ db, now = Date.now, channels, alone, payEnv, or
           } };
         },
       } });
-      if (done.ok) return done.quoteId ? 'sent' : 'asked';
+      if (done.ok) return done.later ? 'later' : done.quoteId ? 'sent' : 'asked';
       if (done.code === 'UNSURE') return 'unknown';
       // 안 나간 것이 확실하면 그 손님의 하루 한 번을 돌려준다. 못 돌려줘도 덜 보낼 뿐이다.
       await Promise.all(marks.map((ref) => ref.set({ day: ref.id.slice(0, 10), reservedAtMs: 0 }))).catch(() => {});

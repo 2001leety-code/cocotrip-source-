@@ -85,6 +85,6 @@ export function readyDeps({ db, env = process.env, now = Date.now, fetchImpl = g
     drive: fetchTmapCarRouteKm,
     auto: autoSend({ db, env, now, fetchImpl }),
     // 문의가 왔다는 알림은 이미 갔다. 이것은 견적이 준비됐다는 앱 알림 한 번이고, 못 가도 텔레그램으로 다시 보내지 않는다.
-    alert: (row) => startOwnerAlert('quote_ready', { once: row.id, ref: row.id }),
+    alert: (row) => startOwnerAlert('quote_ready', { once: row.once || row.id, ref: row.id }),
   };
 }

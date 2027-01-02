@@ -94,6 +94,8 @@ export function readPayLink(value) {
   return !rest.length && isQuoteId(id) && KEY_RE.test(key || '') ? { id, key } : null;
 }
 /** 물어볼 때 본 청구와 지금의 청구가 같은가. */
+/** 이 주문으로 보낸 청구를 PayPal 이 하나도 빠짐없이 거절했다고 말했는가. 그러면 돌고 있는 청구가 없으니 바로 다시 낼 수 있다. */
+const allDeclined = (pay) => !pay.chargingAtMs || (pay.tries > 0 && pay.declinedTry === pay.tries);
 const sameTry = (a, b) => (a.tries || 0) === ((b && b.tries) || 0) && (a.chargingAtMs || 0) === ((b && b.chargingAtMs) || 0);
 const sameKey = (a, b) => typeof a === 'string' && KEY_RE.test(a) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
@@ -110,7 +112,12 @@ export function payStateOf(quote, today) {
 export const checksDays = (quote) => Array.isArray(quote.rides) && quote.daysOk !== true;
 
 /** 글에 적은 결제 기한이 지났다. 이미 시작한 결제는 막지 않고, 새로 시작하는 것만 막는다. */
-export const isLate = (quote, nowMs) => Number.isSafeInteger(quote.payByMs) && nowMs > quote.payByMs;
+export const isLate = (quote, nowMs) => (Number.isSafeInteger(quote.payByMs) && nowMs > quote.payByMs) || hasLeft(quote, nowMs);
+/** 첫 차가 떠날 때가 지났다. 글에 기한이 없어도 이때부터는 시작한 결제도 청구하지 않는다: 지난 여행의 예약이 확정되면 안 된다. 시각을 모르는 견적은 날짜로만 본다(payStateOf). */
+export function hasLeft(quote, nowMs) {
+  const starts = (Array.isArray(quote.rides) ? quote.rides : []).filter((ride) => ride.date && ride.time).map((ride) => Date.parse(`${ride.date}T${ride.time}:00+09:00`));
+  return starts.length > 0 && nowMs >= Math.min(...starts);
+}
 
 /** 손님에게 보일 것만. 우리만 보는 장소, 메일, 누가 눌렀는지는 넣지 않는다. 닫힌 견적은 아무것도 말하지 않는다. */
 export function guestQuote(quote, today, nowMs = 0) {
@@ -279,7 +286,7 @@ export function createQuotePay({ db, env, paypal, tell, stamp, daysFree = async 
       const expiredAndGone = result === ORDER_GONE && Number.isFinite(pay.createdAtMs) && age > ORDER_LIFE_MS;
       if (look.state === 'unknown' && !expiredAndGone) return { state: 'busy' };
       if (age < ORDER_LIFE_MS && !isLate(quote, now()) && !checksDays(quote)) return { state: 'open', orderID: pay.orderID };
-      if (pay.chargingAtMs && now() - pay.chargingAtMs < CHARGE_LEASE_MS) return { state: 'busy' }; // 방금 보낸 청구가 PayPal 에서 아직 돌고 있을 수 있다
+      if (!allDeclined(pay) && now() - pay.chargingAtMs < CHARGE_LEASE_MS) return { state: 'busy' }; // 방금 보낸 청구가 PayPal 에서 아직 돌고 있을 수 있다
     }
     if (isLate(quote, now())) return { state: 'late' }; // 낸 돈이 있는지는 위에서 먼저 봤다
     if (checksDays(quote)) {
@@ -322,10 +329,11 @@ export function createQuotePay({ db, env, paypal, tell, stamp, daysFree = async 
       const quote = (await tx.get(found.ref)).data();
       const state = payStateOf(quote, today());
       if (state !== 'open' || !quote.pay || quote.pay.orderID !== orderID || quote.pay.state !== 'open') return { state: state === 'open' ? 'busy' : state };
+      if (hasLeft(quote, now())) return { state: 'late' };
       const tries = (quote.pay.tries || 0) + 1;
       const pay = { ...quote.pay, state: 'charging', tries, chargingAtMs: now(), askAtMs: now() };
       tx.set(found.ref, { ...quote, pay, updatedAtMs: now() });
-      return { go: true, tries, pay };
+      return { go: true, tries, pay, sure: allDeclined(quote.pay) };
     });
     if (!claim.go) return { state: claim.state };
     // PayPal 은 같은 요청 번호에 앞의 답(거절)을 다시 준다. 그래서 거절된 뒤의 새 청구는 차례(tries)로 새 번호를 쓴다.
@@ -333,7 +341,7 @@ export function createQuotePay({ db, env, paypal, tell, stamp, daysFree = async 
     const answer = classifyCaptureResponse(await paypal.capture(orderID, claim.tries).catch(() => ({ status: 0 })), orderID);
     if (answer.state === 'captured') return { state: payStateOf(await settle(found, orderID, answer.capture, claim.pay), today()) };
     if (answer.state === 'not_captured') { // PayPal 이 받지 않았다고 분명히 말했다
-      await setPay(found.ref, orderID, { state: answer.reason === 'INSTRUMENT_DECLINED' ? 'open' : 'dead' }, claim.pay, ['charging']);
+      await setPay(found.ref, orderID, { state: answer.reason === 'INSTRUMENT_DECLINED' ? 'open' : 'dead', ...(claim.sure ? { declinedTry: claim.tries } : {}) }, claim.pay, ['charging']);
       return { state: 'declined' };
     }
     const quote = await setPay(found.ref, orderID, { state: 'unknown' }, claim.pay, ['charging']);

@@ -18,7 +18,7 @@ type Act = (body: Record<string, unknown>) => Promise<Did>;
 type Look = 'look' | 'edit' | 'skip';
 
 /** 문의에서 채운 견적 하나. 한국어 뜻을 먼저 보고, 한 번 누르면 그 글 그대로 손님께 나간다. */
-export function ReadySheet({ row, today, onAct, onRead, onSent, onClose }: { row: ReadyQuote; today: string; onAct: Act; onRead: () => Promise<boolean>; onSent: (quoteId: string) => void; onClose: () => void }) {
+export function ReadySheet({ row, today, onAct, onRead, onSent, onClose }: { row: ReadyQuote; today: string; onAct: Act; onRead: () => Promise<boolean>; onSent: (quoteId: string, later: boolean) => void; onClose: () => void }) {
   const [look, setLook] = useState<Look>(row.kind === 'fill' ? 'edit' : 'look');
   const title = `${row.guestName ? row.guestName : '이름 모름'}${row.pax ? ` ${row.pax}명` : ''}`;
   const [newer, setNewer] = useState(false); // 손님이 그 뒤에 글을 더 보낸 것을 알고 보낸다
@@ -27,7 +27,7 @@ export function ReadySheet({ row, today, onAct, onRead, onSent, onClose }: { row
   const back = () => setLook('look');
   const send = async () => {
     const did = await run(() => onAct({ action: 'ready-send', id: row.id, rev: row.rev, ...(newer ? { newer: true } : {}) }));
-    if (did?.ok) onSent(String(did.json?.quoteId || ''));
+    if (did?.ok) onSent(String(did.json?.quoteId || ''), did.json?.later === true);
     else if (did?.json?.code === 'NEWER') setNewer(true);
   };
 
@@ -77,11 +77,14 @@ function ReadyEdit({ row, today, title, onAct, onRead, onBack, onSaved, onSkip, 
   const [rides, setRides] = useState<Draft[]>(row.rides.map((ride) => ({ date: ride.date, time: ride.time, from: ride.from, to: ride.to, krw: ride.priceKRW ? String(ride.priceKRW) : '' })));
   const job = `quote:ready:${row.id}:${row.rev}:edit`;
   const { busy, unsure, error, run } = useAct(job);
+  const [empty, setEmpty] = useState(false); // 저장은 됐지만 아직 보낼 글이 안 된다
   const change = (i: number, patch: Partial<Draft>) => setRides((all) => all.map((ride, at) => (at === i ? { ...ride, ...patch } : ride)));
   const save = async () => {
     const quote = { guestName, pax: numberOf(pax) || null, bags: bags === '' ? null : numberOf(bags), vehicle, rides: rides.map((ride) => ({ date: ride.date, time: ride.time, from: ride.from, to: ride.to, priceKRW: numberOf(ride.krw) || null })) };
     const did = await run(() => onAct({ action: 'ready-edit', id: row.id, rev: row.rev, quote }));
-    if (did?.ok && (did.json?.ready as ReadyQuote | undefined)?.kind !== 'fill') onSaved();
+    const fill = (did?.json?.ready as ReadyQuote | undefined)?.kind === 'fill';
+    setEmpty(Boolean(did?.ok) && fill);
+    if (did?.ok && !fill) onSaved();
   };
   return (
     <Sheet title={title} onClose={() => { if (!busy) onClose(); }}>
@@ -110,6 +113,7 @@ function ReadyEdit({ row, today, title, onAct, onRead, onBack, onSaved, onSkip, 
         </fieldset>
         <p className="cg-why mt-2">날짜나 장소를 바꿔도 금액은 저절로 안 바뀌어요. 금액도 함께 봐 주세요.</p>
         {unsure && <NotSure job={job} onCheck={onRead}>저장됐는지 답을 못 받았어요. 닫고 목록을 새로 읽어 주세요.</NotSure>}
+        {empty && <div role="alert" className="cs-warns"><p>아직 보낼 글이 안 돼요. 비어 있는 칸: {[!vehicle && '차', rides.some((ride) => !numberOf(ride.krw)) && '금액', rides.some((ride) => !ride.date) && '날짜'].filter(Boolean).join(', ')}. 채우고 다시 눌러 주세요.</p></div>}
         {error && <div role="alert" className="cs-warns"><p>안 됐어요. {plainTrouble(error)}</p></div>}
         <div className="cs-acts">
           <button type="button" className="cg-button" disabled={busy} onClick={onBack}>{row.kind === 'fill' ? '닫기' : '뒤로'}</button>

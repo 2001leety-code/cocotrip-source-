@@ -29,8 +29,8 @@ export const QUOTE_VEHICLES = Object.freeze({
 const COPY = {
   en: {
     subject: 'Your CocoTrip price', hello: (name) => (name ? `Hi ${name},` : 'Hello,'), opening: 'Thank you for writing to CocoTrip. Here is your price for a private car with a driver.', byItself: ' It was worked out automatically from our price list.',
-    pickup: (time) => `, pickup at ${time}`, arrival: (time) => `, flight arrival ${time}`, start: (time) => `, start at ${time}`, tour: (name) => `Tour: ${name}`, from: (at) => `From: ${at}`, to: (at) => `To: ${at}`, meet: (at) => `Pickup: ${at}`,
-    stops: (names, minutes) => `Stops: ${names} (up to ${minutes} minutes each)`, party: (n, bags, car) => [n === 1 ? '1 guest' : `${n} guests`, bags === null ? '' : bags === 1 ? '1 suitcase' : `${bags} suitcases`, car].filter(Boolean).join(', '),
+    pickup: (time) => `, pickup at ${time}`, arrival: (time) => `, flight arrival ${time}`, other: (time) => `, arrival ${time}`, start: (time) => `, start at ${time}`, tour: (name) => `Tour: ${name}`, from: (at) => `From: ${at}`, to: (at) => `To: ${at}`, meet: (at) => `Pickup: ${at}`,
+    stop: (name, minutes) => `${name} (up to ${minutes} minutes)`, stops: (all) => `Stops: ${all.join(', ')}`, party: (n, bags, car) => [n === 1 ? '1 guest' : `${n} guests`, bags === null ? '' : bags === 1 ? '1 suitcase' : `${bags} suitcases`, car].filter(Boolean).join(', '),
     seat: (n) => `Child seat: ${n}`, night: 'Night rate included', total: (krw) => `Total: KRW ${krw} (tax, fuel, tolls and parking included)`, deposit: (krw, usd) => `Deposit now: KRW ${krw} (US${usd}) by PayPal`,
     onDay: (krw) => `On the day: KRW ${krw}, by card or cash`, onDate: (date, krw) => `On ${date}: KRW ${krw}, by card or cash`, entry: 'Entry tickets and meals are not in the price.',
     drive: (h, m) => `Driving time is about ${[h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ')} without stops.`, terms: 'The cancellation terms are on the payment page, and you can read them before you pay.',
@@ -40,8 +40,8 @@ const COPY = {
   },
   ja: {
     subject: 'CocoTrip 料金のご案内', hello: (name) => (name ? `${name} 様` : 'こんにちは。'), opening: 'CocoTripへお問い合わせいただき、ありがとうございます。ドライバー付き専用車の料金です。', byItself: '当社の料金表から自動で計算しました。',
-    pickup: (time) => ` お迎え ${time}`, arrival: (time) => ` フライト到着 ${time}`, start: (time) => ` 出発 ${time}`, tour: (name) => `ツアー：${name}`, from: (at) => `出発：${at}`, to: (at) => `到着：${at}`, meet: (at) => `お迎え：${at}`,
-    stops: (names, minutes) => `立ち寄り：${names}（各${minutes}分まで）`, party: (n, bags, car) => [`${n}名`, bags === null ? '' : `スーツケース${bags}個`, car].filter(Boolean).join('、'),
+    pickup: (time) => ` お迎え ${time}`, arrival: (time) => ` フライト到着 ${time}`, other: (time) => ` 到着 ${time}`, start: (time) => ` 出発 ${time}`, tour: (name) => `ツアー：${name}`, from: (at) => `出発：${at}`, to: (at) => `到着：${at}`, meet: (at) => `お迎え：${at}`,
+    stop: (name, minutes) => `${name}（${minutes}分まで）`, stops: (all) => `立ち寄り：${all.join('、')}`, party: (n, bags, car) => [`${n}名`, bags === null ? '' : `スーツケース${bags}個`, car].filter(Boolean).join('、'),
     seat: (n) => `チャイルドシート：${n}台`, night: '深夜料金込み', total: (krw) => `合計：${krw}ウォン（税金、燃料、通行料、駐車料込み）`, deposit: (krw, usd) => `今お支払いいただく予約金：${krw}ウォン（US${usd}）PayPal`,
     onDay: (krw) => `当日：${krw}ウォン（カードまたは現金）`, onDate: (date, krw) => `${date}：${krw}ウォン（カードまたは現金）`, entry: '入場料とお食事代は料金に含まれていません。',
     drive: (h, m) => `移動時間は休憩なしで約${h ? `${h}時間` : ''}${m ? `${m}分` : ''}です。`, terms: 'キャンセル条件は支払い画面に記載しており、お支払いの前にご確認いただけます。',
@@ -51,8 +51,8 @@ const COPY = {
   },
   zh: {
     subject: 'CocoTrip 报价', hello: (name) => (name ? `${name}，您好：` : '您好：'), opening: '感谢您联系CocoTrip。以下是含司机专车的价格', byItself: '，由系统根据我们的价格表自动计算',
-    pickup: (time) => ` ${time} 接车`, arrival: (time) => ` ${time} 航班到达`, start: (time) => ` ${time} 出发`, tour: (name) => `行程：${name}`, from: (at) => `出发：${at}`, to: (at) => `到达：${at}`, meet: (at) => `上车：${at}`,
-    stops: (names, minutes) => `途中停留：${names}（每处最多${minutes}分钟）`, party: (n, bags, car) => [`${n}位客人`, bags === null ? '' : `${bags}件行李箱`, car].filter(Boolean).join('，'),
+    pickup: (time) => ` ${time} 接车`, arrival: (time) => ` ${time} 航班到达`, other: (time) => ` ${time} 到达`, start: (time) => ` ${time} 出发`, tour: (name) => `行程：${name}`, from: (at) => `出发：${at}`, to: (at) => `到达：${at}`, meet: (at) => `上车：${at}`,
+    stop: (name, minutes) => `${name}（最多${minutes}分钟）`, stops: (all) => `途中停留：${all.join('，')}`, party: (n, bags, car) => [`${n}位客人`, bags === null ? '' : `${bags}件行李箱`, car].filter(Boolean).join('，'),
     seat: (n) => `儿童座椅：${n}个`, night: '已含夜间附加费', total: (krw) => `总价：${krw}韩元（含税、燃油、过路费和停车费）`, deposit: (krw, usd) => `现在支付订金：${krw}韩元（US${usd}），通过PayPal`,
     onDay: (krw) => `当天支付：${krw}韩元，刷卡或现金`, onDate: (date, krw) => `${date}支付：${krw}韩元，刷卡或现金`, entry: '价格不含门票和餐费。',
     drive: (h, m) => `不停留的话，车程约${h ? `${h}小时` : ''}${m ? `${m}分钟` : ''}。`, terms: '取消条款写在支付页面上，付款前可以查看。',
@@ -62,8 +62,8 @@ const COPY = {
   },
   ko: {
     subject: '코코트립 견적', hello: (name) => (name ? `${name} 님, 안녕하세요.` : '안녕하세요.'), opening: '코코트립에 문의해 주셔서 고맙습니다. 기사님이 함께하는 전용 차의 값이에요.', byItself: ' 가격표로 저절로 셈했어요.',
-    pickup: (time) => ` ${time}에 태우러 가요`, arrival: (time) => ` ${time} 비행기 도착`, start: (time) => ` ${time} 출발`, tour: (name) => `투어: ${name}`, from: (at) => `출발: ${at}`, to: (at) => `도착: ${at}`, meet: (at) => `타는 곳: ${at}`,
-    stops: (names, minutes) => `들르는 곳: ${names} (한 곳에 ${minutes}분까지)`, party: (n, bags, car) => [`${n}명`, bags === null ? '' : `캐리어 ${bags}개`, car].filter(Boolean).join(', '),
+    pickup: (time) => ` ${time}에 태우러 가요`, arrival: (time) => ` ${time} 비행기 도착`, other: (time) => ` ${time} 도착`, start: (time) => ` ${time} 출발`, tour: (name) => `투어: ${name}`, from: (at) => `출발: ${at}`, to: (at) => `도착: ${at}`, meet: (at) => `타는 곳: ${at}`,
+    stop: (name, minutes) => `${name} (${minutes}분까지)`, stops: (all) => `들르는 곳: ${all.join(', ')}`, party: (n, bags, car) => [`${n}명`, bags === null ? '' : `캐리어 ${bags}개`, car].filter(Boolean).join(', '),
     seat: (n) => `카시트: ${n}개`, night: '밤 추가 요금 포함', total: (krw) => `전체: ${krw}원 (세금, 기름, 통행료, 주차 포함)`, deposit: (krw, usd) => `지금 낼 보증금: ${krw}원 (${usd}), PayPal`,
     onDay: (krw) => `그날: ${krw}원, 카드나 현금`, onDate: (date, krw) => `${date}: ${krw}원, 카드나 현금`, entry: '입장료와 밥값은 들어 있지 않아요.',
     drive: (h, m) => `쉬지 않고 가면 약 ${[h && `${h}시간`, m && `${m}분`].filter(Boolean).join(' ')} 걸려요.`, terms: '취소 조건은 결제 화면에 있고, 내기 전에 읽을 수 있어요.',
@@ -93,10 +93,10 @@ function tripOf(quote, language, prices = true) {
   const copy = COPY[language];
   const at = (ride, side) => (language === 'ko' ? ride[`${side}Ko`] || ride[side] : ride[side]);
   const rides = quote.rides.map((ride) => {
-    const moment = !ride.time ? '' : quote.tour ? copy.start(ride.time) : ride.arrival ? copy.arrival(ride.time) : copy.pickup(ride.time);
+    const moment = !ride.time ? '' : quote.tour ? copy.start(ride.time) : ride.arrival ? (ride.flight === false ? copy.other : copy.arrival)(ride.time) : copy.pickup(ride.time);
     const stops = ride.stops || [];
     return [`${dayOf(ride.date, language)}${moment}`, ...(quote.tour ? [copy.tour(language === 'ko' ? quote.tour.ko : quote.tour.name), copy.meet(at(ride, 'from'))] : [copy.from(at(ride, 'from')), copy.to(at(ride, 'to'))]),
-      ...(stops.length ? [copy.stops(stops.map((stop) => (language === 'ko' && stop.ko) || stop.name).join(', '), Math.max(...stops.map((stop) => stop.minutes)))] : []),
+      ...(stops.length ? [copy.stops(stops.map((stop) => copy.stop((language === 'ko' && stop.ko) || stop.name, stop.minutes)))] : []),
       ...(prices && quote.rides.length > 1 ? [priceOf(ride.priceKRW, language)] : [])].join('\n');
   });
   return [...rides, [copy.party(quote.pax, quote.bags ?? null, QUOTE_VEHICLES[quote.vehicle]?.[language] || ''), ...(quote.childSeats ? [copy.seat(quote.childSeats)] : []), ...(quote.night ? [copy.night] : [])].join('\n')];

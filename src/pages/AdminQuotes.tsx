@@ -105,6 +105,8 @@ export default function AdminQuotes() {
     if (quote.pay === 'review') return { value: won(quote.depositKRW), word: '보증금 확인', tone: 'bad' };
     if (quote.pay === 'twice') return { value: won(quote.depositKRW), word: '두 번 들어옴', tone: 'bad' };
     if (quote.maybeSent) return { value: won(quote.totalKRW), word: '갔는지 모름', tone: 'bad' };
+    if (quote.sendWait) return { value: won(quote.totalKRW), word: '아직 안 갔어요', tone: 'warn' };
+    if (quote.sendFailed) return { value: won(quote.totalKRW), word: '못 보냄', tone: 'bad' };
     if (quote.status === 'draft') return { value: won(quote.totalKRW), word: '보낼 글 있음', tone: 'warn' };
     if (quote.held) return { value: won(quote.depositKRW), word: '그날이 차서 멈춤', tone: 'bad' };
     if (quote.status === 'sent') return { value: won(quote.depositKRW), word: '보증금 기다림', tone: 'plain' };
@@ -139,16 +141,16 @@ export default function AdminQuotes() {
         {now === 'field' && list.length > 0 && <ShortLead value={list.reduce((sum, quote) => sum + dueKRW(quote), 0)} format={won} note="현장에서 받을 돈" />}
         {now === 'send' && ready.length > 0 && (
           <section aria-label="문의에서 채운 견적">
-            {ready.map((item) => <ShortRow key={item.id} when={item.rides[0]?.date ? whenOf(item.rides[0].date) : '날짜\n없음'} title={`${item.guestName ? item.guestName : '이름 모름'}${item.pax ? ` ${item.pax}명` : ''}`} sub={`${item.channel}에서, ${item.tour || [item.rides[0]?.fromKo || item.rides[0]?.from, item.rides[0]?.toKo || item.rides[0]?.to].filter(Boolean).join(' → ') || '장소 없음'}`} todo {...readyWord(item)} onOpen={() => setOpened(item.id)} />)}
+            {ready.map((item) => <ShortRow key={item.id} when={item.rides[0]?.date ? whenOf(item.rides[0].date) : '날짜\n없음'} title={item.guestName ? item.guestName : '이름 모름'} tail={item.pax ? ` ${item.pax}명` : ''} sub={`${item.channel}에서, ${item.tour || [item.rides[0]?.fromKo || item.rides[0]?.from, item.rides[0]?.toKo || item.rides[0]?.to].filter(Boolean).join(' → ') || '장소 없음'}`} todo {...readyWord(item)} onOpen={() => setOpened(item.id)} />)}
           </section>
         )}
         {!(now === 'send' && ready.length > 0 && list.length === 0) && <PagedRows key={now} label="견적" items={list} rowHeight={now === 'end' ? 62 : 88} grow={now === 'end' ? 0 : 118} keyOf={(quote) => quote.id}
           empty={state === 'live' ? <AllClear>{EMPTY[now]}</AllClear> : state === 'failed' ? '못 읽었어요.' : '서버에 확인하는 중이에요.'}
-          render={(quote) => <ShortRow when={whenOf(dateOf(quote))} title={`${quote.guestName} ${quote.pax}명`} sub={quote.days.length > 1 ? `${quote.days.length}일, 전체 ${won(quote.totalKRW)}` : `하루, 전체 ${won(quote.totalKRW)}`} todo={now === 'send' || now === 'field'} {...rowOf(quote)} onOpen={() => setOpened(quote.id)} />} />}
+          render={(quote) => <ShortRow when={whenOf(dateOf(quote))} title={quote.guestName} tail={` ${quote.pax}명`} sub={quote.days.length > 1 ? `${quote.days.length}일, 전체 ${won(quote.totalKRW)}` : `하루, 전체 ${won(quote.totalKRW)}`} todo={now === 'send' || now === 'field'} {...rowOf(quote)} onOpen={() => setOpened(quote.id)} />} />}
         <div className="cs-acts pb-3"><GoButton disabled={state !== 'live'} onClick={() => setMaking(true)}>견적 만들기</GoButton></div>
       </main>
       {making && <MakeQuote today={today} seed={seed} onAct={act} onClose={close} onMade={(id) => { close(); setTab('send'); setOpened(id); }} />}
-      {openReady && !making && <ReadySheet key={openReady.id} row={openReady} today={today} onAct={actReady} onRead={load} onSent={(id) => { setTab(id ? 'wait' : 'send'); setOpened(null); }} onClose={() => setOpened(null)} />}
+      {openReady && !making && <ReadySheet key={openReady.id} row={openReady} today={today} onAct={actReady} onRead={load} onSent={(id, later) => { setTab(id && !later ? 'wait' : 'send'); setOpened(null); }} onClose={() => setOpened(null)} />}
       {open && !making && <QuoteSheet key={open.id} quote={open} today={today} onAct={act} onRead={load} onClose={() => { setOpened(null); setTab(TAB_OF[open.status]); }} />}
     </div>
   );

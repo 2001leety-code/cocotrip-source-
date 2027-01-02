@@ -253,5 +253,7 @@ describe('문의에서 견적을 채웠다는 알림 (2027-01-02)', () => {
     expect([went('sent')?.title, went('sent')?.path]).toEqual(['견적을 저절로 보냈어요', '/admin/quotes?focus=q123']);
     expect([went('asked')?.title, went('asked')?.path]).toEqual(['빠진 것을 손님께 되물었어요', `/admin/ai-center?inbox=${KEY}`]);
     expect(went('unknown')?.title).toBe('견적이 갔는지 확인하지 못했어요');
+    expect(went('person')).toBeNull();
+    expect([went('person', { sendFailed: true })?.title, went('person', { sendFailed: true })?.path]).toEqual(['손님께 메일이 끝내 안 나갔어요', `/admin/claims?focus=${KEY}`]);
   });
 });

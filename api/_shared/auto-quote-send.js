@@ -8,7 +8,7 @@
  *   - 금액은 서버가 다시 더한다. 화면이 보낸 합계는 받지 않는다.
  */
 import { randomUUID } from 'node:crypto';
-import { AUTO_QUOTE, AUTO_QUOTE_REASONS, payByMs, splitByDay } from './auto-quote.js';
+import { AUTO_QUOTE, AUTO_QUOTE_REASONS, payByMs, placeOf, splitByDay } from './auto-quote.js';
 import { QUOTE_VEHICLES, askLetter, letterOf, missingWord } from './auto-quote-letter.js';
 import { AUTO_QUOTES, autoQuoteId, emptied, readDays } from './auto-quote-run.js';
 import { cleanContactName } from './booking-contact.js';
@@ -19,6 +19,9 @@ import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { approveAndSendInquiryResponse } from './inquiry-response-delivery.js';
 import { generateAndStoreInquiryDraft } from './inquiry-response-workflow.js';
 import { newPayKey, quotePayUrl } from './quote-pay.js';
+import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS } from './closed-days.js';
+import { addDays } from './day-blocks.js';
+import { GUEST_CAP } from '../../src/lib/passengerCap.js';
 
 const HOUR = 3_600_000;
 const NO_NAME = 'Guest';
@@ -65,7 +68,7 @@ export function quoteFrom(row, { nowMs, guestEmail = '', auto = false }) {
   if (!read.ok) return read;
   const rides = [...row.rides].sort((a, b) => (`${a.date}${a.time}` < `${b.date}${b.time}` ? -1 : 1));
   return { ok: true, quote: { ...read.quote, ...(row.guestName ? {} : { noName: true }), tour: row.tour, bags: row.bags, childSeats: row.childSeats, vehicle: row.vehicle, asks: row.asks || [], night: rides.some((ride) => (ride.lines || []).some((line) => line.key === 'night')),
-    rides: rides.map(({ date, time, arrival, from, to, fromKo, toKo, stops, priceKRW, driveMinutes }) => ({ date, time, arrival: arrival === true, from, to, fromKo: fromKo || '', toKo: toKo || '', stops: stops || [], priceKRW, driveMinutes: driveMinutes || null })),
+    rides: rides.map(({ date, time, arrival, from, to, fromKo, toKo, stops, priceKRW, driveMinutes }) => ({ date, time, arrival: arrival === true, flight: placeOf(from).airport === true || placeOf(fromKo).airport === true, from, to, fromKo: fromKo || '', toKo: toKo || '', stops: stops || [], priceKRW, driveMinutes: driveMinutes || null })),
     payByMs: payByFor(rides[0], nowMs), fromInquiry: row.channel, ...(auto ? { auto: true } : {}),
     // 겹치는 날인 것을 보고 눌렀다. 결제 화면이 그 까닭으로 막지 않는다(quote-pay.js)
     ...(row.reasons.some((reason) => reason === 'BUSY' || reason === 'BLOCKED') ? { daysOk: true } : {}) } };
@@ -123,7 +126,27 @@ export function readEdit(row, input, nowMs) {
   if (given.vehicle && !Object.hasOwn(QUOTE_VEHICLES, given.vehicle)) return no('VEHICLE', '차를 골라 주세요.');
   const guestName = text(given.guestName, 80) && cleanContactName(given.guestName);
   const next = { ...row, rides, pax, bags, vehicle: given.vehicle || '', guestName: guestName || '', edited: true };
-  return { ok: true, row: { ...next, missing: missingOf(next) } };
+  const cap = GUEST_CAP[next.vehicle];
+  if (cap && pax > cap) return no('CAP', `${QUOTE_VEHICLES[next.vehicle].ko}에는 ${cap}명까지 타요. 차와 금액을 다시 넣어 주세요.`);
+  return { ok: true, row: { ...next, missing: missingOf(next), reasons: againReasons(row, next, nowMs) } };
+}
+/** 고친 칸으로 다시 본 까닭. 차, 사람, 짐, 날, 시각, 장소를 바꿨는데 금액이 그대로면 꼭 보인다. */
+function againReasons(was, row, nowMs) {
+  const reasons = new Set(was.reasons);
+  const mark = (code, yes) => { if (yes) reasons.add(code); else reasons.delete(code); };
+  const today = kstDatePlusDays(nowMs);
+  const dates = row.rides.map((ride) => ride.date).filter(Boolean);
+  mark('GROUP', row.pax > AUTO_QUOTE.maxGuests);
+  mark('BAGS_MANY', row.bags > AUTO_QUOTE.maxBags);
+  mark('SOON', dates.some((date) => date < addDays(today, AUTO_QUOTE.minDaysAhead)));
+  mark('FAR_AHEAD', dates.some((date) => date > addDays(today, AUTO_QUOTE.maxDaysAhead) || date > HOLIDAYS_THROUGH));
+  mark('HOLIDAY', dates.some((date) => ['seollal', 'chuseok'].includes(PUBLIC_HOLIDAYS[date])));
+  const moved = row.rides.some((ride, i) => ['date', 'time', 'from', 'to'].some((key) => ride[key] !== was.rides[i][key]));
+  if (dates.join() !== was.rides.map((ride) => ride.date).filter(Boolean).join()) { reasons.delete('BLOCKED'); reasons.delete('BUSY'); } // 새 날은 보낼 때 다시 본다
+  const samePrice = row.rides.every((ride, i) => ride.priceKRW !== null && ride.priceKRW === was.rides[i].priceKRW);
+  if (!samePrice) reasons.delete('PRICE_KEPT');
+  else if (moved || row.pax !== was.pax || row.bags !== was.bags || row.vehicle !== was.vehicle) reasons.add('PRICE_KEPT');
+  return [...reasons];
 }
 
 export async function editReady(db, { id, rev, quote }, { nowMs, by }) {
@@ -177,8 +200,8 @@ export async function sendToInquiry(db, { row, letter, by, now = Date.now, deliv
   const draft = await generateAndStoreInquiryDraft(db, row.sourceId, { force: true, now: now(), actor: 'auto-quote', generate: async () => ({ subject: letter.subject, body: letter.text, language: row.language, source: 'quote' }) });
   if (!draft.ok || draft.code !== 'DRAFT_READY') return notSent(draft.code);
   const sent = await approveAndSendInquiryResponse(db, row.sourceId, { ...deliver, expectedDraftRevision: draft.workflow.draftRevision, subject: letter.subject, body: letter.text, approvedBy: by, now: now() });
-  // RETRY_SCHEDULED = 확실히 안 나갔고, 승인된 글을 문의 일꾼이 몇 분 뒤 저절로 다시 보낸다.
-  if (sent.code === 'SENT' || sent.code === 'RETRY_SCHEDULED') return { result: 'sent', later: sent.code === 'RETRY_SCHEDULED' };
+  // RETRY_SCHEDULED = 확실히 안 나갔고, 승인된 글을 문의 일꾼이 몇 분 뒤 저절로 다시 보낸다. 나간 것으로 적지 않는다(followRetries 가 끝을 본다).
+  if (sent.code === 'SENT' || sent.code === 'RETRY_SCHEDULED') return { result: sent.code === 'SENT' ? 'sent' : 'later' };
   return ['OUTCOME_UNKNOWN', 'SEND_IN_PROGRESS', 'DELIVERY_CLAIM_LOST'].includes(sent.code) ? { result: 'unknown' } : notSent(sent.code, true);
 }
 
@@ -191,7 +214,7 @@ export async function sendToInquiry(db, { row, letter, by, now = Date.now, deliv
 export async function sendReady(db, { id, rev, newer = false }, { now = Date.now, uid, by, channels, payEnv, origin, auto = null }) {
   const ref = db.collection(AUTO_QUOTES).doc(id);
   const before = (await ref.get()).data();
-  if (!before || before.status !== 'ready' || before.rev !== rev) return before && ['sending', 'sent', 'asked', 'unknown'].includes(before.status) ? no('ALREADY', '이미 누른 견적이에요. 새로 읽어 주세요.') : CHANGED;
+  if (!before || before.status !== 'ready' || before.rev !== rev) return before && ['sending', 'retrying', 'sent', 'asked', 'unknown'].includes(before.status) ? no('ALREADY', '이미 누른 견적이에요. 새로 읽어 주세요.') : CHANGED;
   const kind = kindOf(before);
   if (kind === 'fill') return no('FILL', '금액과 차를 먼저 넣어 주세요.');
   if (kind === 'quote' && !payEnv) return no('PAY_OFF', '보증금 링크가 꺼져 있어요. 기능 켜고 끄기에서 먼저 켜 주세요.');
@@ -264,13 +287,13 @@ export async function sendReady(db, { id, rev, newer = false }, { now = Date.now
       return;
     }
     // 되물은 글은 답장을 이어 읽으려고 번호만 남긴다.
-    if (row) tx.set(ref, emptied(row, sent.result === 'unknown' ? 'unknown' : kind === 'ask' ? 'asked' : 'sent', at, auto ? { auto: true } : {}));
+    if (row) tx.set(ref, emptied(row, sent.result === 'unknown' ? 'unknown' : sent.result === 'later' ? 'retrying' : kind === 'ask' ? 'asked' : 'sent', at, auto ? { auto: true } : {}));
     if (quote?.status === 'draft') { // 그새 손님이 냈으면 그대로 둔다
       const { hidden: _hidden, ...rest } = quote;
-      tx.set(quoteRef, { ...rest, rev: quote.rev + 1, updatedAtMs: at, ...(sent.result === 'sent' ? { status: 'sent', sentAtMs: at } : { maybeSent: true }) });
+      tx.set(quoteRef, { ...rest, rev: quote.rev + 1, updatedAtMs: at, ...(sent.result === 'sent' ? { status: 'sent', sentAtMs: at } : sent.result === 'later' ? { sendWait: true } : { maybeSent: true }) });
     } else if (quote?.hidden) { const { hidden: _hidden, ...rest } = quote; tx.set(quoteRef, rest); }
   });
   if (sent.result === 'not_sent') return { ok: false, code: sent.code, error: sent.error, ...(sent.kept ? { gone: id } : {}) };
   if (sent.result === 'unknown') return { ...no('UNSURE', '갔는지 확인하지 못했어요. 손님 대화를 먼저 봐 주세요. 다시 보내지 않았어요.'), gone: id, quoteId: kind === 'quote' ? quoteId : '' };
-  return { ok: true, gone: id, quoteId: kind === 'quote' ? quoteId : '', later: sent.later === true };
+  return { ok: true, gone: id, quoteId: kind === 'quote' ? quoteId : '', later: sent.result === 'later' };
 }
