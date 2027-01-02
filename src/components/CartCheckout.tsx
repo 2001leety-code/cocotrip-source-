@@ -98,6 +98,8 @@ function formatBookingDetails(input: CartItemBooking, language: string, displayN
 // 청구하지 않고 버린 마지막 주문(조회 기한 지남 · PayPal 오류 뒤 다시 · 화면 닫음). 다음 주문 때 서버가 그 주문이 잡은 투어 자리를 먼저 돌려놓는다.
 //   장바구니를 닫았다 다시 열어도 남아 있게 화면 밖에 둔다. 청구를 시작한 주문이면 서버가 거절한다.
 let droppedOrderID: string | undefined;
+// 만드는 중인 주문. 만드는 동안 닫고 바로 다시 결제하면, 앞 주문 번호가 온 뒤에 다음 주문을 보낸다.
+let orderBeingMade: Promise<void> | null = null;
 
 export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?: () => void }) {
   const { items: cartItems, clear } = useCart();
@@ -212,17 +214,27 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     setSubmittedItems(items);
     setSubmittedBy(user?.uid || '');
     setStatus('creating'); setError(null); setNotice(null);
+    const earlier = orderBeingMade;
+    let made = () => {};
+    const making = new Promise<void>((resolve) => { made = resolve; });
+    orderBeingMade = making;
     try {
+      if (earlier) {
+        await earlier;
+        if (closed.current) return;
+        if (lookupExpiry <= Date.now()) { setNow(Date.now()); setError(REVIEW_TEXT.lookupExpired[lng]); setStatus('idle'); return; } // 기다리는 사이 지났다
+      }
+      const replaces = droppedOrderID;
       const res = await authFetch('/api/createCartOrder', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: items.map((i) => ({ ...i, booking: { ...i.booking, flightLookup: undefined } })), shownLineUSD: priced(items).map(cartDisplayUsd), replacesOrderID: droppedOrderID, userEmail: user?.email || '', language: lng }),
+        body: JSON.stringify({ items: items.map((i) => ({ ...i, booking: { ...i.booking, flightLookup: undefined } })), shownLineUSD: priced(items).map(cartDisplayUsd), replacesOrderID: replaces, userEmail: user?.email || '', language: lng }),
       });
       const json = await res.json();
       if (json.code === 'PAYMENT_RECOVERY_PENDING' && typeof json.orderID === 'string') {
         remember({ orderID: json.orderID, flow: json.flow === 'single' ? 'single' : 'cart', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: json.bookingStatus === 'PAYMENT_REVIEW', ...(typeof json.productType === 'string' ? { productType: json.productType } : {}) });
         setStatus('idle');
       } else if (json.ok && json.data && json.data.orderID) {
-        droppedOrderID = undefined;
+        if (droppedOrderID === replaces) droppedOrderID = undefined;
         setOrderID(json.data.orderID);
         openOrderRef.current = json.data.orderID;
         if (closed.current) { dropOrder(); return; } // 주문을 만드는 동안 장바구니를 닫았다
@@ -258,6 +270,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       setError(e instanceof Error ? e.message : 'error');
       setStatus('error');
     } finally {
+      made();
+      if (orderBeingMade === making) orderBeingMade = null;
       orderRequestInFlight.current = false;
     }
   }

@@ -187,6 +187,32 @@ describe('paying a cart with looked-up flight details', () => {
     expect(replaced().slice(-1)).toEqual(['ORDER1']);
   });
 
+  it.each([['in time', 1, 'ORDER1'], ['after the details expired', 3, undefined]])('a cart reopened and paid while the first order is still being made waits for it: %s', async (_n, minutes, named) => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let arrive = () => {};
+    vi.mocked(fetch).mockImplementationOnce(async (...args) => { await new Promise<void>((r) => { arrive = r; }); return answer(...args); });
+    open(trip());
+    await press(pay());
+    cleanup();
+    open(trip());
+    await press(pay());
+    expect(sent()).toHaveLength(1);
+    vi.setSystemTime(T0 + minutes * MIN);
+    await act(async () => { arrive(); });
+    if (named) {
+      expect(replaced().slice(1)).toEqual([named]);
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0].createOrder()).toBe('ORDER2');
+    } else {
+      expect(sent()).toHaveLength(1);
+      expect(pay().disabled).toBe(true);
+      await press(screen.getByRole('button', { name: 'T1' }));
+      await press(pay());
+      expect(replaced().slice(1)).toEqual(['ORDER1']);
+      expect(sent()[1][0].booking.airport?.terminal).toBe('T1');
+    }
+  });
+
   it('does not name an order whose payment was started', async () => {
     open(trip());
     await press(pay());
