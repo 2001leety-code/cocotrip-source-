@@ -41,6 +41,8 @@ function serve(data: Any) {
   }));
   render(<MemoryRouter initialEntries={[`/admin/quotes?focus=${ID}`]}><AdminQuotes /></MemoryRouter>);
 }
+// 글은 창이 열리기 조금 전에 먼저 붙는다. 컴퓨터가 바쁘면 그 틈에 단추를 못 찾으므로 창이 열린 것까지 기다린다.
+const opened = async (text: string) => { await screen.findByText(text); await screen.findByRole('dialog'); };
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 /** 키보드와 화면 읽기로 누르면 두 번 눌러 확인한다. */
 const hold = (name: RegExp) => { press(name); fireEvent.click(screen.getByRole('button', { name: /한 번 더|꾹|보내기/ })); };
@@ -61,7 +63,7 @@ afterAll(async () => { await new Promise((done) => { setTimeout(done, 1_200); })
 describe('미리 채운 견적', () => {
   it('한국어 뜻을 먼저 보이고, 꾹 누르면 그 글이 한 번 나가고 보증금 칸으로 간다', async () => {
     serve(row());
-    await waitFor(() => expect(screen.getByText('손님께 갈 견적')).toBeTruthy());
+    await opened('손님께 갈 견적');
     expect(screen.getAllByText(/131,000원/).length).toBeGreaterThan(0);
     expect(screen.getByText('영어로 이렇게 나가요')).toBeTruthy();
     hold(/꾹 눌러 이대로 보내기/);
@@ -72,7 +74,7 @@ describe('미리 채운 견적', () => {
   });
   it('답이 끊기면 다시 보내는 단추를 내지 않는다', async () => {
     serve(row());
-    await waitFor(() => expect(screen.getByText('손님께 갈 견적')).toBeTruthy());
+    await opened('손님께 갈 견적');
     lose = true;
     hold(/꾹 눌러 이대로 보내기/);
     await waitFor(() => expect(screen.getByText(/다시 보내지 마세요/)).toBeTruthy());
@@ -85,17 +87,17 @@ describe('미리 채운 견적', () => {
   });
   it('금액이 비어 있으면 고치기가 먼저 열리고, 채우면 보낼 글이 나온다', async () => {
     serve(row({ vehicle: '', pax: 20, bags: 20, reasons: ['BUS'], rides: [ride({ priceKRW: null, lines: [] })] }));
-    await waitFor(() => expect(screen.getByText('금액과 차를 넣어 주세요')).toBeTruthy());
+    await opened('금액과 차를 넣어 주세요');
     press('버스');
     fireEvent.change(screen.getByLabelText('금액 (원, 세금 포함)'), { target: { value: '900000' } });
     press('고친 글 보기');
-    await waitFor(() => expect(screen.getByText('손님께 갈 견적')).toBeTruthy());
+    await opened('손님께 갈 견적');
     expect(screen.getAllByText(/900,000원/).length).toBeGreaterThan(0);
     expect(sent).toHaveLength(0);
   });
   it('보내지 않기는 묻고 나서 치운다', async () => {
     serve(row());
-    await waitFor(() => expect(screen.getByText('손님께 갈 견적')).toBeTruthy());
+    await opened('손님께 갈 견적');
     press('보내지 않기');
     press('치우기');
     await waitFor(() => expect(db.__get(`auto_quotes/${ID}`).status).toBe('skipped'));
